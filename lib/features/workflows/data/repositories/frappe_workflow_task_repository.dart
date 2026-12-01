@@ -12,7 +12,8 @@ class FrappeWorkflowTaskRepository
         WorkflowTaskRepository,
         CompleteWorkflowLists,
         WorkflowTaskSupplementaryRepository,
-        WorkflowInstanceSummariesRepository {
+        WorkflowInstanceSummariesRepository,
+        WorkflowTaskCounts {
   FrappeWorkflowTaskRepository(this._client);
   final FrappeClient _client;
   bool _complete = true;
@@ -114,10 +115,18 @@ class FrappeWorkflowTaskRepository
   }
 
   @override
-  Future<List<WorkflowTask>> getMyTasks({String status = 'Open'}) async {
+  Future<List<WorkflowTask>> getMyTasks(
+      {String status = 'Open',
+      String? company,
+      bool allOffices = false}) async {
     final data = await _allPages(
       'asoud_erp.api.v1.workflow_runtime.list_my_workflow_tasks',
-      {'status': status},
+      {
+        'status': status,
+        if (allOffices) 'all_offices': 1,
+        if (!allOffices && company != null && company.isNotEmpty)
+          'company': company,
+      },
     );
     return data.whereType<Map>().map((raw) {
       final item = Map<String, dynamic>.from(raw);
@@ -136,6 +145,31 @@ class FrappeWorkflowTaskRepository
         action: item['action']?.toString() ?? '',
       );
     }).toList(growable: false);
+  }
+
+  @override
+  Future<int> getMyTaskCount({String? company, bool allOffices = false}) async {
+    // One paged call: the server counts the shared open-task rule in SQL and
+    // returns it in `meta.total`, so this is the same figure the cartable's
+    // `meta.total` and the home `my_open_tasks` report.
+    final response = await _client.callMethod(
+      'asoud_erp.api.v1.workflow_runtime.list_my_workflow_tasks',
+      data: {
+        'status': 'Open',
+        'start': 0,
+        'paged': true,
+        if (allOffices) 'all_offices': 1,
+        if (!allOffices && company != null && company.isNotEmpty)
+          'company': company,
+      },
+    );
+    final envelope = response['message'];
+    if (envelope is! Map) throw StateError('پاسخ شمارش کارتابل معتبر نیست.');
+    final meta = envelope['meta'];
+    if (meta is! Map || meta['total'] is! int) {
+      throw StateError('پاسخ شمارش کارتابل معتبر نیست.');
+    }
+    return meta['total'] as int;
   }
 
   @override

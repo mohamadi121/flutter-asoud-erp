@@ -19,7 +19,7 @@ class _StoppedTasks implements WorkflowTaskRepository,
   bool get isOfflinePreview => false;
 
   @override
-  Future<List<WorkflowTask>> getMyTasks({String status = 'Open'}) async =>
+  Future<List<WorkflowTask>> getMyTasks({String status = 'Open', String? company, bool allOffices = false}) async =>
       status == 'Open'
           ? const [
               WorkflowTask(

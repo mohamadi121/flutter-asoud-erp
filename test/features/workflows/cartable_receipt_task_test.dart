@@ -17,7 +17,7 @@ class _Tasks implements WorkflowTaskRepository {
   @override
   bool get isOfflinePreview => false;
   @override
-  Future<List<WorkflowTask>> getMyTasks({String status = 'Open'}) async =>
+  Future<List<WorkflowTask>> getMyTasks({String status = 'Open', String? company, bool allOffices = false}) async =>
       status == 'Open' ? open : const [];
   @override
   Future<List<WorkflowInstanceSummary>> getMyInstances(

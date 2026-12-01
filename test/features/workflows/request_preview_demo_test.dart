@@ -27,7 +27,7 @@ class _OfflineTasks extends Fake implements WorkflowTaskRepository {
   @override
   Future<WorkflowInstanceDetail> getInstance(String instance) => throw error;
   @override
-  Future<List<WorkflowTask>> getMyTasks({String status = 'Open'}) =>
+  Future<List<WorkflowTask>> getMyTasks({String status = 'Open', String? company, bool allOffices = false}) =>
       throw error;
   @override
   Future<WorkflowTaskDetail> getTask(String task) => throw error;

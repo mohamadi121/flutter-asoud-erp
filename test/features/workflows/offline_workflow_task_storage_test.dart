@@ -23,7 +23,7 @@ class _OfflineRemote implements WorkflowTaskRepository {
   @override
   bool get isOfflinePreview => false;
   @override
-  Future<List<WorkflowTask>> getMyTasks({String status = 'Open'}) async =>
+  Future<List<WorkflowTask>> getMyTasks({String status = 'Open', String? company, bool allOffices = false}) async =>
       _fail();
   @override
   Future<WorkflowTaskDetail> getTask(String task) async => _fail();

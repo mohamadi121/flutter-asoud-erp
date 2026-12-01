@@ -17,7 +17,8 @@ class PreviewWorkflowTaskRepository
         WorkflowTaskRepository,
         CompleteWorkflowLists,
         WorkflowTaskSupplementaryRepository,
-        WorkflowInstanceSummariesRepository {
+        WorkflowInstanceSummariesRepository,
+        WorkflowTaskCounts {
   PreviewWorkflowTaskRepository(this._remote);
   static const _storageKey = 'asoud_workflow_offline_tasks_v1';
   static const _demoDoneKey = 'asoud_workflow_demo_done_v1';
@@ -99,9 +100,13 @@ class PreviewWorkflowTaskRepository
       );
 
   @override
-  Future<List<WorkflowTask>> getMyTasks({String status = 'Open'}) async {
+  Future<List<WorkflowTask>> getMyTasks(
+      {String status = 'Open',
+      String? company,
+      bool allOffices = false}) async {
     try {
-      final result = await _remote.getMyTasks(status: status);
+      final result = await _remote.getMyTasks(
+          status: status, company: company, allOffices: allOffices);
       _offline = false;
       return result;
     } catch (error) {
@@ -122,6 +127,24 @@ class PreviewWorkflowTaskRepository
           ? [_offlineTask(current, current: currentTask)]
           : const [];
     }
+  }
+
+  @override
+  Future<int> getMyTaskCount({String? company, bool allOffices = false}) async {
+    // Forward to the real server count when the wrapped repository has it.
+    // While offline the server is unreachable, so count the (local) list the
+    // same way getMyTasks does, keeping the preview's figure consistent.
+    final remote = _remote;
+    if (remote is WorkflowTaskCounts) {
+      try {
+        final count = await (remote as WorkflowTaskCounts)
+            .getMyTaskCount(company: company, allOffices: allOffices);
+        return count;
+      } on ApiException catch (error) {
+        if (!_networkFailure(error)) rethrow;
+      }
+    }
+    return (await getMyTasks(company: company, allOffices: allOffices)).length;
   }
 
   @override

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/offline/queued_offline_exception.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
+import 'package:asoud_erp/core/utils/failure_message.dart';
 import 'package:asoud_erp/core/utils/jalali_date.dart';
 import 'package:asoud_erp/features/workflows/data/generic_request_repository.dart';
 import 'package:asoud_erp/features/workflows/domain/entities/request_models.dart';
@@ -239,7 +240,9 @@ void main() {
         find.byKey(const ValueKey('request-comment-input')), 'ممنوع');
     await tester.tap(find.byTooltip('ارسال نظر'));
     await tester.pumpAndSettle();
-    expect(find.text('اجازه انجام این عملیات را ندارید.'), findsOneWidget);
+    // A refused add is routed through the shared Persian failure path, so the
+    // user sees the standard denial sentence, not the raw client 403 text.
+    expect(find.text(forbiddenFailureMessage), findsOneWidget);
     expect(find.byType(CircleAvatar), findsNWidgets(2),
         reason: 'the first comment and «بعداً»; «ممنوع» was not added');
     expect(

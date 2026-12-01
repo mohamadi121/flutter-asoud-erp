@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/asoud_colors.dart';
+import '../../../../core/utils/failure_message.dart';
 import '../../../../core/utils/jalali_date.dart';
+import '../../../../core/widgets/states.dart';
 import '../../data/generic_request_repository.dart';
 import '../../domain/entities/request_models.dart';
 
@@ -33,6 +35,7 @@ class _RequestCommentsThreadState extends State<RequestCommentsThread> {
   final input = TextEditingController();
   List<RequestComment> comments = const [];
   bool loading = true, failed = false, sending = false;
+  Object? loadError;
 
   @override
   void initState() {
@@ -54,14 +57,21 @@ class _RequestCommentsThreadState extends State<RequestCommentsThread> {
     setState(() {
       loading = true;
       failed = false;
+      loadError = null;
     });
     try {
       final value = await widget.repository.comments(widget.requestName);
       if (!mounted) return;
       setState(() => comments = value);
       widget.onChanged?.call(value.length);
-    } catch (_) {
-      if (mounted) setState(() => failed = true);
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        failed = true;
+        loadError = error;
+      });
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -80,9 +90,13 @@ class _RequestCommentsThreadState extends State<RequestCommentsThread> {
       widget.onChanged?.call(comments.length);
     } catch (error) {
       if (mounted) {
+        // The server is the authority on who may comment. A refusal (a
+        // MASKED previous participant, or a NONE viewer) comes back as a
+        // permission error; route it through the shared Persian failure path
+        // so the user sees the denial, never a raw exception or a silent no-op.
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(error is ApiException
-                ? error.message
+                ? failureMessage(error)
                 : 'ارسال نظر انجام نشد.')));
       }
     } finally {
@@ -126,10 +140,18 @@ class _RequestCommentsThreadState extends State<RequestCommentsThread> {
               padding: EdgeInsets.all(12),
               child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
         else if (failed)
-          Center(
-              child: TextButton(
-                  onPressed: _load,
-                  child: const Text('دریافت نظرات ممکن نشد؛ تلاش دوباره')))
+          // A permission refusal (a NONE viewer) is a denied state, not an
+          // empty-looking list: show the reason without a retry, since retrying
+          // will not grant access. Other failures keep the retry button.
+          failureIsForbidden(loadError)
+              ? const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: ErrorState.forbidden())
+              : Center(
+                  child: TextButton(
+                      onPressed: _load,
+                      child: const Text(
+                          'دریافت نظرات ممکن نشد؛ تلاش دوباره')))
         else
           for (final comment in comments) _CommentBubble(comment: comment),
       ]);

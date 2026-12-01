@@ -18,7 +18,13 @@ abstract interface class WorkflowInstanceSummariesRepository {
 
 abstract interface class WorkflowTaskRepository {
   bool get isOfflinePreview;
-  Future<List<WorkflowTask>> getMyTasks({String status = 'Open'});
+  /// The user's tasks. [company] scopes to one office; [allOffices] covers
+  /// every permitted office; neither covers every permitted office (the
+  /// server's backward-compatible default). The offline preview ignores both.
+  Future<List<WorkflowTask>> getMyTasks(
+      {String status = 'Open',
+      String? company,
+      bool allOffices = false});
   Future<List<WorkflowInstanceSummary>> getMyInstances({String? status});
   Future<WorkflowInstanceDetail> getInstance(String instance);
   Future<WorkflowTaskDetail> getTask(String task);
@@ -34,4 +40,14 @@ abstract interface class WorkflowTaskRepository {
     String? comment,
     Map<String, dynamic> response = const {},
   });
+}
+
+/// Optional capability for repositories that can report the server's count of
+/// the user's open, actionable tasks without fetching the rows.
+///
+/// The count comes from the same shared open-task rule the cartable list and
+/// the home `my_open_tasks` figure use, so the home card, the cartable and the
+/// «نیازمند اقدام من» page all read one number for the same office scope.
+abstract interface class WorkflowTaskCounts {
+  Future<int> getMyTaskCount({String? company, bool allOffices = false});
 }
