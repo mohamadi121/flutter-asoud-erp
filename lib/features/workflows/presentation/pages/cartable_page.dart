@@ -7,6 +7,7 @@ import '../../../../core/utils/failure_message.dart';
 import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/utils/persian_server_values.dart';
 import '../../../../core/widgets/asoud_ui.dart';
+import '../../../office_setup/domain/repositories/office_repository.dart';
 import '../../domain/entities/workflow_task.dart';
 import '../../domain/repositories/workflow_task_repository.dart';
 import '../widgets/request_status.dart' show stoppedOutcomeLabel;
@@ -35,6 +36,9 @@ enum _Metric { open, action, overdue }
 enum _Sort { newest, oldest, priority }
 
 class _CartablePageState extends State<CartablePage> {
+  /// The «همه دفاتر مجاز» scope marker for the office selector.
+  static const _allOffices = '__all_offices__';
+
   final _search = TextEditingController();
   final _scroll = ScrollController();
   List<_Item> _items = [];
@@ -50,12 +54,20 @@ class _CartablePageState extends State<CartablePage> {
   _Metric? _metric;
   _Sort _sort = _Sort.newest;
   String? _type;
+  // Office scope: the active office by default, or _allOffices. Empty means
+  // "no active office" (the server then covers every permitted office).
+  String _officeScope = '';
+  List<String> _offices = [];
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_started) {
       _started = true;
+      // Default to the active office; the selector appears when the user has
+      // more than one permitted office.
+      _officeScope = widget.company;
+      _loadOffices();
       _load();
     }
   }
@@ -65,6 +77,24 @@ class _CartablePageState extends State<CartablePage> {
     _search.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// The office scope for the task calls: the active office by default, or
+  /// every permitted office when the user chose «همه دفاتر مجاز».
+  ({String? company, bool allOffices}) get _scope {
+    if (_officeScope == _allOffices) return (company: null, allOffices: true);
+    final office = _officeScope.isEmpty ? null : _officeScope;
+    return (company: office, allOffices: false);
+  }
+
+  Future<void> _loadOffices() async {
+    try {
+      final offices = await context.read<OfficeRepository>().listOffices();
+      if (!mounted) return;
+      setState(() => _offices = offices.map((o) => o.name).toList());
+    } catch (_) {
+      // The selector is optional; a failure keeps the active office only.
+    }
   }
 
   Future<void> _load() async {
@@ -77,9 +107,13 @@ class _CartablePageState extends State<CartablePage> {
         throw StateError('برای دریافت کارتابل واقعی به نشست آنلاین نیاز است.');
       }
       final user = await client.getCurrentUser();
+      final scope = _scope;
       final groups = await Future.wait([
         for (final status in ['Open', 'Completed', 'Rejected', 'Cancelled'])
-          repository.getMyTasks(status: status),
+          repository.getMyTasks(
+              status: status,
+              company: scope.company,
+              allOffices: scope.allOffices),
       ]);
       final sent = await repository.getMyInstances();
       final complete = repository is CompleteWorkflowLists &&
@@ -270,6 +304,21 @@ class _CartablePageState extends State<CartablePage> {
         _sort = _Sort.newest;
       });
 
+  /// Switches the office scope and reloads the list, counters and filters
+  /// together. The previous office's rows are cleared first so nothing stale
+  /// lingers while the new scope loads.
+  void _switchOffice(String scope) {
+    if (scope == _officeScope || _loading) return;
+    setState(() {
+      _officeScope = scope;
+      _items = [];
+      _warnings = [];
+      _error = null;
+      _loading = true;
+    });
+    _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final visible = _visible;
@@ -317,6 +366,10 @@ class _CartablePageState extends State<CartablePage> {
                           _metricCard(_Metric.overdue, 'معوق', Icons.schedule,
                               AsoudColors.danger),
                         ]),
+                    if (_offices.length > 1) ...[
+                      const SizedBox(height: 10),
+                      _officeSelector(),
+                    ],
                     const SizedBox(height: 6),
                     Text(
                         _partial
@@ -382,7 +435,8 @@ class _CartablePageState extends State<CartablePage> {
                                   size: 18),
                               label: const Text('پاک کردن فیلترهای فعال'))),
                     TextButton.icon(
-                      onPressed: () => _openPage(const WorkflowTasksPage()),
+                      onPressed: () => _openPage(
+                          WorkflowTasksPage(company: widget.company)),
                       icon: const Icon(Icons.fact_check_outlined),
                       label: const Text('نیازمند اقدام من و ادامه پیش‌نویس‌ها'),
                     ),
@@ -417,6 +471,55 @@ class _CartablePageState extends State<CartablePage> {
           ),
         ),
       ),
+    );
+  }
+
+  /// A compact office selector shown when the user may access more than one
+  /// office. The active office is the default; «همه دفاتر مجاز» covers all.
+  Widget _officeSelector() {
+    final options = [
+      for (final office in _offices) (office, office),
+      (_allOffices, 'همه دفاتر مجاز'),
+    ];
+    final current = options.any((o) => o.$1 == _officeScope)
+        ? _officeScope
+        : (options.first.$1);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: AsoudColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AsoudColors.border),
+      ),
+      child: Row(children: [
+        const Icon(Icons.business_outlined,
+            size: 18, color: AsoudColors.primary),
+        const SizedBox(width: 8),
+        Expanded(
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              key: ValueKey('cartable-office:$_officeScope'),
+              value: current,
+              isExpanded: true,
+              isDense: true,
+              icon: const Icon(Icons.expand_more, size: 18),
+              items: [
+                for (final option in options)
+                  DropdownMenuItem(
+                      value: option.$1,
+                      child: Text(option.$2,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12))),
+              ],
+              onChanged: _loading ? null : (value) {
+                if (value != null) _switchOffice(value);
+              },
+            ),
+          ),
+        ),
+      ]),
     );
   }
 

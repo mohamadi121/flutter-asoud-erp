@@ -27,7 +27,7 @@ class _CaptureRepository implements WorkflowTaskRepository {
   Future<WorkflowTaskDetail> getTask(String task) async => detail;
 
   @override
-  Future<List<WorkflowTask>> getMyTasks({String status = 'Open'}) async =>
+  Future<List<WorkflowTask>> getMyTasks({String status = 'Open', String? company, bool allOffices = false}) async =>
       [detail.task];
 
   @override

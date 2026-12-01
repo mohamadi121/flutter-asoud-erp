@@ -6,6 +6,7 @@ import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/utils/persian_server_values.dart';
 import '../../../../core/widgets/asoud_ui.dart';
 import '../../../../core/widgets/states.dart';
+import '../../../office_setup/domain/repositories/office_repository.dart';
 import '../../domain/entities/workflow_task.dart';
 import '../../domain/repositories/workflow_task_repository.dart';
 import '../cubit/workflow_tasks_cubit.dart';
@@ -14,29 +15,88 @@ import 'workflow_instance_detail_page.dart';
 import 'workflow_task_detail_page.dart';
 import 'workflow_notifications_page.dart';
 
-class WorkflowTasksPage extends StatelessWidget {
-  const WorkflowTasksPage({super.key});
+class WorkflowTasksPage extends StatefulWidget {
+  const WorkflowTasksPage({super.key, this.company = ''});
+
+  /// The active office; the list loads for it by default.
+  final String company;
 
   @override
-  Widget build(BuildContext context) => MultiBlocProvider(
-        providers: [
-          BlocProvider(
-            create: (_) =>
-                WorkflowTasksCubit(context.read<WorkflowTaskRepository>())
-                  ..load(),
-          ),
-          BlocProvider(
-            create: (_) =>
-                WorkflowInstancesCubit(context.read<WorkflowTaskRepository>())
-                  ..load(),
-          ),
-        ],
-        child: const _WorkflowTasksView(),
-      );
+  State<WorkflowTasksPage> createState() => _WorkflowTasksPageState();
+}
+
+class _WorkflowTasksPageState extends State<WorkflowTasksPage> {
+  static const _allOffices = '__all_offices__';
+  late String _officeScope = widget.company;
+  List<String> _offices = [];
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_started) {
+      _started = true;
+      _loadOffices();
+    }
+  }
+
+  Future<void> _loadOffices() async {
+    try {
+      final offices = await context.read<OfficeRepository>().listOffices();
+      if (!mounted) return;
+      setState(() => _offices = offices.map((o) => o.name).toList());
+    } catch (_) {
+      // The selector is optional; a failure keeps the active office only.
+    }
+  }
+
+  ({String? company, bool allOffices}) get _scope {
+    if (_officeScope == _allOffices) return (company: null, allOffices: true);
+    final office = _officeScope.isEmpty ? null : _officeScope;
+    return (company: office, allOffices: false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = _scope;
+    return MultiBlocProvider(
+      providers: [
+        // The key carries the scope so switching office recreates the cubit
+        // and reloads the list, counter and filters together.
+        BlocProvider(
+          key: ValueKey('tasks:${scope.company}:${scope.allOffices}'),
+          create: (_) => WorkflowTasksCubit(
+                  context.read<WorkflowTaskRepository>())
+                ..load(null, scope.company, scope.allOffices),
+        ),
+        BlocProvider(
+          create: (_) =>
+              WorkflowInstancesCubit(context.read<WorkflowTaskRepository>())
+                ..load(),
+        ),
+      ],
+      child: _WorkflowTasksView(
+        offices: _offices,
+        officeScope: _officeScope,
+        allOffices: _allOffices,
+        onOfficeChanged: (scope) => setState(() => _officeScope = scope),
+      ),
+    );
+  }
 }
 
 class _WorkflowTasksView extends StatefulWidget {
-  const _WorkflowTasksView();
+  const _WorkflowTasksView({
+    required this.offices,
+    required this.officeScope,
+    required this.allOffices,
+    required this.onOfficeChanged,
+  });
+
+  final List<String> offices;
+  final String officeScope;
+  final String allOffices;
+  final ValueChanged<String> onOfficeChanged;
 
   @override
   State<_WorkflowTasksView> createState() => _WorkflowTasksViewState();
@@ -83,16 +143,21 @@ class _WorkflowTasksViewState extends State<_WorkflowTasksView> {
                   const Text('اقدام‌های ارجاع‌شده و مهلت انجام آن‌ها',
                       style: TextStyle(fontSize: 11, color: AsoudColors.muted)),
                   BlocBuilder<WorkflowTasksCubit, WorkflowTasksState>(
-                    builder: (_, state) => state.status ==
-                                WorkflowTasksStatus.ready &&
-                            state.filter == 'Open'
-                        ? Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(
-                                '${toPersianDigits(state.tasks.length)} اقدام باز',
-                                style: const TextStyle(
-                                    fontSize: 11, color: AsoudColors.primary)))
-                        : const SizedBox.shrink(),
+                    builder: (_, state) {
+                      if (state.status != WorkflowTasksStatus.ready ||
+                          state.filter != 'Open') {
+                        return const SizedBox.shrink();
+                      }
+                      // The shared open-task count (same rule as the home card
+                      // and the cartable), falling back to the visible list.
+                      final count = state.taskCount ?? state.tasks.length;
+                      return Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                              '${toPersianDigits(count)} اقدام باز',
+                              style: const TextStyle(
+                                  fontSize: 11, color: AsoudColors.primary)));
+                    },
                   ),
                 ],
               )),
@@ -100,6 +165,16 @@ class _WorkflowTasksViewState extends State<_WorkflowTasksView> {
                   color: AsoudColors.primary, size: 22),
             ]),
           ),
+          if (widget.offices.length > 1)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: _OfficeSelector(
+                offices: widget.offices,
+                scope: widget.officeScope,
+                allOffices: widget.allOffices,
+                onChanged: widget.onOfficeChanged,
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
             child: AsoudSegmentedControl<String>(
@@ -123,21 +198,27 @@ class _WorkflowTasksViewState extends State<_WorkflowTasksView> {
                           state.tasks.isEmpty) {
                         return ErrorState(
                           failure: state.message ?? 'دریافت کارتابل ممکن نشد.',
-                          onRetry: context.read<WorkflowTasksCubit>().load,
+                          onRetry: () => context
+                              .read<WorkflowTasksCubit>()
+                              .load(null, state.company, state.allOffices),
                         );
                       }
                       return Column(children: [
                         if (state.offline) const AsoudOfflinePreviewBanner(),
                         _TaskFilters(
                           selected: state.filter,
-                          onChanged: context.read<WorkflowTasksCubit>().load,
+                          onChanged: (filter) => context
+                              .read<WorkflowTasksCubit>()
+                              .load(filter, state.company, state.allOffices),
                         ),
                         Expanded(
                           child: state.tasks.isEmpty
                               ? const _EmptyTasks()
                               : RefreshIndicator(
-                                  onRefresh:
-                                      context.read<WorkflowTasksCubit>().load,
+                                  onRefresh: () => context
+                                      .read<WorkflowTasksCubit>()
+                                      .load(null, state.company,
+                                          state.allOffices),
                                   child: ListView.separated(
                                     padding: const EdgeInsets.all(16),
                                     itemCount: state.tasks.length,
@@ -162,7 +243,8 @@ class _WorkflowTasksViewState extends State<_WorkflowTasksView> {
                                             context.mounted) {
                                           await context
                                               .read<WorkflowTasksCubit>()
-                                              .load();
+                                              .load(null, state.company,
+                                                  state.allOffices);
                                         }
                                       },
                                     ),
@@ -274,6 +356,69 @@ class WorkflowInstanceSummaryCard extends StatelessWidget {
 }
 
 String _instanceStatus(String value) => persianWorkflowStatus(value);
+
+/// A compact office selector shown when the user may access more than one
+/// office. The active office is the default; «همه دفاتر مجاز» covers all.
+class _OfficeSelector extends StatelessWidget {
+  const _OfficeSelector({
+    required this.offices,
+    required this.scope,
+    required this.allOffices,
+    required this.onChanged,
+  });
+
+  final List<String> offices;
+  final String scope;
+  final String allOffices;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final options = [
+      for (final office in offices) (office, office),
+      (allOffices, 'همه دفاتر مجاز'),
+    ];
+    final current = options.any((o) => o.$1 == scope)
+        ? scope
+        : (options.first.$1);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AsoudColors.border),
+      ),
+      child: Row(children: [
+        const Icon(Icons.business_outlined,
+            size: 18, color: AsoudColors.primary),
+        const SizedBox(width: 8),
+        Expanded(
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              key: ValueKey('tasks-office:$scope'),
+              value: current,
+              isExpanded: true,
+              isDense: true,
+              icon: const Icon(Icons.expand_more, size: 18),
+              items: [
+                for (final option in options)
+                  DropdownMenuItem(
+                      value: option.$1,
+                      child: Text(option.$2,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12))),
+              ],
+              onChanged: (value) {
+                if (value != null) onChanged(value);
+              },
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
 
 class _TaskFilters extends StatelessWidget {
   const _TaskFilters({required this.selected, required this.onChanged});

@@ -21,7 +21,7 @@ class _BatchTasks implements WorkflowTaskRepository, WorkflowInstanceSummariesRe
   bool get isOfflinePreview => false;
 
   @override
-  Future<List<WorkflowTask>> getMyTasks({String status = 'Open'}) async =>
+  Future<List<WorkflowTask>> getMyTasks({String status = 'Open', String? company, bool allOffices = false}) async =>
       status == 'Open' ? open : const [];
 
   @override
@@ -167,7 +167,7 @@ class _OmittingBatchTasks implements WorkflowTaskRepository, WorkflowInstanceSum
   @override
   bool get isOfflinePreview => false;
   @override
-  Future<List<WorkflowTask>> getMyTasks({String status = 'Open'}) async =>
+  Future<List<WorkflowTask>> getMyTasks({String status = 'Open', String? company, bool allOffices = false}) async =>
       status == 'Open'
           ? const [
               WorkflowTask(

@@ -11,7 +11,7 @@ class _FakeRepo implements WorkflowTaskRepository, WorkflowInstanceSummariesRepo
   bool get isOfflinePreview => false;
 
   @override
-  Future<List<WorkflowTask>> getMyTasks({String status = 'Open'}) async => const [
+  Future<List<WorkflowTask>> getMyTasks({String status = 'Open', String? company, bool allOffices = false}) async => const [
         WorkflowTask(
           id: 'WFT-1',
           instance: 'WFI-123',

@@ -30,7 +30,7 @@ class _Repository implements WorkflowTaskRepository {
   bool get isOfflinePreview => true;
 
   @override
-  Future<List<WorkflowTask>> getMyTasks({String status = 'Open'}) async {
+  Future<List<WorkflowTask>> getMyTasks({String status = 'Open', String? company, bool allOffices = false}) async {
     lastStatus = status;
     if (failure != null) throw failure!;
     return completed.isEmpty && status == 'Open'
