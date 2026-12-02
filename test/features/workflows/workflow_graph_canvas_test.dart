@@ -112,7 +112,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(opened, same(saved));
         // No connect callback is wired in this case, so the handle is hidden.
-        expect(find.byIcon(Icons.add_link_rounded), findsNothing);
+        expect(find.byIcon(Icons.route_rounded), findsNothing);
         expect(design.stages.single, same(saved));
         expect(design.transitions, isEmpty);
         expect(tester.takeException(), isNull);
@@ -153,7 +153,7 @@ void main() {
     await tester.pumpWidget(app(WorkflowDesign(workflow: _workflow, stages: [start, end], transitions: [edge]),
         remove: (value) => removed = value));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.add_link_rounded), findsNothing);
+    expect(find.byIcon(Icons.route_rounded), findsNothing);
     await tester.tap(find.byIcon(Icons.link_rounded));
     await tester.pumpAndSettle();
     expect(find.byType(PopupMenuItem<String>), findsNWidgets(2));
@@ -239,6 +239,23 @@ void main() {
     await tester.pumpWidget(app(design, connect: (_, __) {}));
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('workflow-connect-handle-${end.id}')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('rendered connect handle uses the route icon, not the link icon',
+      (tester) async {
+    final from = node(WorkflowStageType.userTask, title: 'مرحله مبدأ', x: 30, y: 30);
+    final design = WorkflowDesign(
+        workflow: _workflow, stages: [from], transitions: const []);
+    await tester.pumpWidget(app(design, connect: (_, __) {}));
+    await tester.pumpAndSettle();
+
+    final handle = find.byKey(ValueKey('workflow-connect-handle-${from.id}'));
+    expect(handle, findsOneWidget);
+    expect(find.descendant(of: handle, matching: find.byIcon(Icons.route_rounded)),
+        findsOneWidget);
+    expect(find.descendant(of: handle, matching: find.byIcon(Icons.add_link_rounded)),
+        findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -454,4 +471,106 @@ void main() {
     }
     expect(actions, {'Approve', 'Reject', 'Return'});
   });
+
+  testWidgets(
+      'a stage added after an unpositioned start shares its column and sits below it',
+      (tester) async {
+    // Model the fixed backend's add_workflow_stage output: Start is stored
+    // with no positions at all (0,0, sequence 0) and the added User Task is
+    // stored at position_x 155, position_y 215 (= 40 + 0*175 + 175, sequence 1).
+    final start = WorkflowStage(
+        id: 'start',
+        key: 'start',
+        type: WorkflowStageType.start,
+        title: 'شروع',
+        sequence: 0,
+        configurationComplete: true,
+        positionX: 0,
+        positionY: 0);
+    final added = WorkflowStage(
+        id: 'added',
+        key: 'added',
+        type: WorkflowStageType.userTask,
+        title: 'اقدام کاربر',
+        sequence: 1,
+        configurationComplete: true,
+        positionX: 155,
+        positionY: 215);
+    final design = WorkflowDesign(
+        workflow: _workflow,
+        stages: [start, added],
+        transitions: const [
+          WorkflowTransition(
+              id: 'e', fromStage: 'start', toStage: 'added', label: 'ادامه')
+        ]);
+    await tester.pumpWidget(app(design));
+    await tester.pumpAndSettle();
+
+    final startPos = _nodePosition(tester, 'start');
+    final addedPos = _nodePosition(tester, 'added');
+    // The new stage stays in the same column as the stage it follows.
+    expect(addedPos.left, startPos.left,
+        reason: 'a stage added after another should share its column');
+    // And it sits below it, not beside or above it.
+    expect(addedPos.top, greaterThan(startPos.top!),
+        reason: 'a stage added after another should sit below it');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'a stage added after a user-positioned stage shares its column and sits below it',
+      (tester) async {
+    // The previous stage was dragged by the user to (420, 300); the backend
+    // stores the added stage at (420, 475) — same column, one row below.
+    final previous = WorkflowStage(
+        id: 'previous',
+        key: 'previous',
+        type: WorkflowStageType.userTask,
+        title: 'مرحله قبلی',
+        sequence: 0,
+        configurationComplete: true,
+        positionX: 420,
+        positionY: 300);
+    final added = WorkflowStage(
+        id: 'added',
+        key: 'added',
+        type: WorkflowStageType.userTask,
+        title: 'اقدام کاربر',
+        sequence: 1,
+        configurationComplete: true,
+        positionX: 420,
+        positionY: 475);
+    final design = WorkflowDesign(
+        workflow: _workflow,
+        stages: [previous, added],
+        transitions: const [
+          WorkflowTransition(
+              id: 'e', fromStage: 'previous', toStage: 'added', label: 'ادامه')
+        ]);
+    await tester.pumpWidget(app(design));
+    await tester.pumpAndSettle();
+
+    final previousPos = _nodePosition(tester, 'previous');
+    final addedPos = _nodePosition(tester, 'added');
+    expect(addedPos.left, previousPos.left,
+        reason: 'a stage added after a user-positioned stage should share its column');
+    expect(addedPos.top, greaterThan(previousPos.top!),
+        reason: 'a stage added after a user-positioned stage should sit below it');
+    expect(tester.takeException(), isNull);
+  });
+}
+
+/// The node's [Positioned] is the direct parent of the keyed GestureDetector,
+/// so walking up from the node key reaches the canvas's own x coordinate.
+Positioned _nodePosition(WidgetTester tester, String stageId) {
+  final element = tester.element(find.byKey(ValueKey('workflow-node-$stageId')));
+  Positioned? positioned;
+  element.visitAncestorElements((ancestor) {
+    if (ancestor.widget is Positioned) {
+      positioned = ancestor.widget as Positioned;
+      return false;
+    }
+    return true;
+  });
+  return positioned!;
 }
