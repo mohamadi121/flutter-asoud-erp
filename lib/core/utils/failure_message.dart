@@ -41,6 +41,14 @@ String failureMessage(Object? failure) {
       return message;
     }
   }
+  if (const {
+    'REPLAY_RESULT_UNAVAILABLE',
+    'INVALID_RESPONSE',
+    'REQUEST_IN_PROGRESS',
+    'QUEUE_CONTEXT_CHANGED',
+  }.contains(failure.code)) {
+    return failure.message;
+  }
   return switch (failure.kind) {
     ApiFailureKind.invalidCredentials => 'نام کاربری یا گذرواژه درست نیست.',
     ApiFailureKind.unauthenticated =>
@@ -65,13 +73,15 @@ String failureMessage(Object? failure) {
 /// Whether the failure was an authorization refusal. Works both for a raw
 /// [ApiException] and for a message string produced by [failureMessage].
 bool failureIsForbidden(Object? failure) =>
-    (failure is ApiException &&
-        failure.kind == ApiFailureKind.forbidden) ||
+    (failure is ApiException && failure.kind == ApiFailureKind.forbidden) ||
     (failure is String && failure.trim() == forbiddenFailureMessage);
 
 bool failureCanRetry(Object? failure) {
   if (failure is String) {
     return failure.trim() != forbiddenFailureMessage;
+  }
+  if (failure is ApiException && failure.code == 'REPLAY_RESULT_UNAVAILABLE') {
+    return false;
   }
   return failure is! ApiException ||
       !{

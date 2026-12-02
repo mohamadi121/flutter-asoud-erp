@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Offline sync: validate server acknowledgements before marking operations sent, keep ambiguous results out of automatic retries, and ignore stale results after the account or office changes.
+- Refresh the workflow list after returning from creation only while the original page is still mounted.
+
 - کارتابل من و «نیازمند اقدام من»: فهرست و شمارنده‌ها به‌طور پیش‌فرض برای دفتر فعال بارگذاری می‌شوند؛ وقتی کاربر به بیش از یک دفتر دسترسی دارد، انتخابگر کوچک دفتر در هدر صفحه ظاهر می‌شود و گزینهٔ «همه دفاتر مجاز» کل دفاتر مجاز را پوشش می‌دهد. تعویض دفتر فهرست، شمارنده‌ها و فیلترها را با هم تازه می‌کند و داده‌های دفتر قبلی را پاک می‌کند.
 - شمارش وظایف باز: کارت خانه، شمارندهٔ «نیازمند اقدام من» و کارتابل از یک قاعدهٔ مشترک سرور (همان `meta.total` کارتابل و `my_open_tasks` خانه) می‌خوانند تا برای یک دفتر، همه یک عدد را نشان دهند.
 - نظرات درخواست: اگر سرور افزودن نظر را رد کند (نمایشگر MASKED یا NONE)، پیام رد فارسی از مسیر مشترک خطا نمایش داده می‌شود و فهرست خالیِ گمراه‌کننده نشان داده نمی‌شود؛ نمایشگر NONE حالت «دسترسی محدود است» می‌بیند.

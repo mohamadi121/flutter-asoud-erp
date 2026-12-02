@@ -154,7 +154,9 @@ class _WorkflowListView extends StatelessWidget {
                       final cubit = context.read<WorkflowListCubit>();
                       await Navigator.of(context).push(MaterialPageRoute<void>(
                           builder: (_) => WorkflowFormPage(company: company)));
-                      if (!cubit.isClosed) await cubit.load();
+                      if (context.mounted && !cubit.isClosed) {
+                        await cubit.load();
+                      }
                     },
                     icon: const Icon(Icons.add_rounded),
                     label: const Text('ایجاد گردش‌کار جدید'),

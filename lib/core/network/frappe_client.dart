@@ -201,28 +201,40 @@ class FrappeClient implements FrappeApiClient {
   DateTime? representationExpiration;
 
   Future<({FrappeClient client, String personnelName})> representPersonnel({
-    required String company, required String employee, required String reason,
+    required String company,
+    required String employee,
+    required String reason,
   }) async {
-    if (isRepresentingPersonnel || !isAuthenticated || _baseUri.scheme != 'https') {
-      throw const ApiException(kind: ApiFailureKind.forbidden,
-        message: 'نمایندگی پرسنل فقط در نشست امن مدیر اصلی در دسترس است.');
+    if (isRepresentingPersonnel ||
+        !isAuthenticated ||
+        _baseUri.scheme != 'https') {
+      throw const ApiException(
+          kind: ApiFailureKind.forbidden,
+          message: 'نمایندگی پرسنل فقط در نشست امن مدیر اصلی در دسترس است.');
     }
     final value = _unwrapAsoudResponse(await callMethod(
-      'asoud_erp.api.v1.session.start_personnel_representation',
-      data: {'company': company, 'employee': employee, 'reason': reason}));
-    if (value is! Map || value['credential'] is! String ||
-        value['expires_in'] is! int || value['employee_name'] is! String) {
+        'asoud_erp.api.v1.session.start_personnel_representation',
+        data: {'company': company, 'employee': employee, 'reason': reason}));
+    if (value is! Map ||
+        value['credential'] is! String ||
+        value['expires_in'] is! int ||
+        value['employee_name'] is! String) {
       throw const ApiException.protocol();
     }
-    final isolated = FrappeClient(baseUrl: serverIdentity, apiKey: '', apiSecret: '');
+    final isolated =
+        FrappeClient(baseUrl: serverIdentity, apiKey: '', apiSecret: '');
     _representationStores[isolated] = SessionRecordStore();
-    isolated.representationExpiration = DateTime.now().add(Duration(seconds: value['expires_in'] as int));
-    isolated._dio.options.headers['Authorization'] = 'Asoud-Delegated ${value['credential']}';
+    isolated.representationExpiration =
+        DateTime.now().add(Duration(seconds: value['expires_in'] as int));
+    isolated._dio.options.headers['Authorization'] =
+        'Asoud-Delegated ${value['credential']}';
     isolated._dio.options.followRedirects = false;
     isolated._setAuthenticated(true);
     try {
       final user = await isolated.getCurrentUser();
-      if (user.employeeId != employee || user.company != company) throw const ApiException.protocol();
+      if (user.employeeId != employee || user.company != company) {
+        throw const ApiException.protocol();
+      }
       isolated._lastEnteredOffice = company;
     } catch (_) {
       try {
@@ -238,6 +250,20 @@ class FrappeClient implements FrappeApiClient {
   String? get localStorageUserId => isAuthenticated ? _knownUser?.userId : null;
   DateTime? _offlineUntil;
   int _sessionGeneration = 0;
+  int _officeGeneration = 0;
+  String? _queueOffice;
+  // A remembered office is a navigation hint, not confirmation of the
+  // server's current office after restarting or using another device.
+  String? get queueOffice => _queueOffice;
+  ({int session, int office}) get queueContext =>
+      (session: _sessionGeneration, office: _officeGeneration);
+
+  static const queueContextChanged = ApiException(
+    kind: ApiFailureKind.cancelled,
+    code: 'QUEUE_CONTEXT_CHANGED',
+    message:
+        'دفتر یا حساب تغییر کرده است؛ اطلاعات را دوباره از سرور دریافت کنید.',
+  );
   Future<void> _vaultWrites = Future<void>.value();
   String get serverIdentity => _baseUri.toString();
 
@@ -282,6 +308,8 @@ class FrappeClient implements FrappeApiClient {
     _sessionGeneration++;
     _knownUser = null;
     _offlineUntil = null;
+    _queueOffice = null;
+    _lastEnteredOffice = null;
     await _cookies.deleteAll();
     _dio.options.baseUrl = normalized;
     _baseUri = Uri.parse(normalized);
@@ -335,7 +363,8 @@ class FrappeClient implements FrappeApiClient {
       _knownUser = user;
       _offlineUntil = expires;
       final office = data['last_entered_office'];
-      _lastEnteredOffice = office is String && office.isNotEmpty ? office : null;
+      _lastEnteredOffice =
+          office is String && office.isNotEmpty ? office : null;
       _setAuthenticated(true);
       return true;
     } on FormatException {
@@ -348,15 +377,29 @@ class FrappeClient implements FrappeApiClient {
   }
 
   Future<void> rememberEnteredOffice(String office) async {
-    if (isRepresentingPersonnel || !isAuthenticated || office.trim().isEmpty) return;
+    if (isRepresentingPersonnel || !isAuthenticated || office.trim().isEmpty) {
+      return;
+    }
+    final selected = office.trim();
+    if (queueOffice != selected) {
+      _officeGeneration++;
+      _queueOffice = selected;
+    }
+    final scope = queueContext;
     final user = _knownUser ?? await getCurrentUser();
     final expires = _offlineUntil;
-    if (!isAuthenticated || _knownUser?.userId != user.userId || expires == null) return;
-    _lastEnteredOffice = office.trim();
+    if (scope != queueContext ||
+        !isAuthenticated ||
+        _knownUser?.userId != user.userId ||
+        expires == null) {
+      return;
+    }
+    _lastEnteredOffice = selected;
     await _remember(user, existingDeadline: expires);
   }
 
-  Future<void> _remember(FrappeUserContext user, {DateTime? existingDeadline}) async {
+  Future<void> _remember(FrappeUserContext user,
+      {DateTime? existingDeadline}) async {
     final generation = _sessionGeneration;
     var until = existingDeadline ?? DateTime.now().add(offlineSessionLifetime);
     final cookies = await _cookies.loadForRequest(_baseUri);
@@ -430,6 +473,7 @@ class FrappeClient implements FrappeApiClient {
 
   @override
   Future<void> logout() async {
+    _sessionGeneration++;
     try {
       // `session.logout` revokes the server session row and audits it; it
       // answers `{ok, data: {revoked}}`. Anything but `revoked: true` is
@@ -514,8 +558,49 @@ class FrappeClient implements FrappeApiClient {
   Future<Map<String, dynamic>> callMethod(
     String method, {
     Map<String, dynamic>? data,
-  }) =>
-      _requestJson('POST', '/api/method/$method', data: data);
+  }) async {
+    final office = method == 'asoud_erp.api.v1.session.select_office'
+        ? _beginOfficeSelection(data)
+        : null;
+    final scope = queueContext;
+    final result =
+        await _requestJson('POST', '/api/method/$method', data: data);
+    if (office != null) {
+      if (scope != queueContext) throw queueContextChanged;
+      final selected = _unwrapAsoudResponse(result);
+      if (selected is! Map || selected['selected_office'] != office) {
+        throw const ApiException.protocol();
+      }
+      _finishOfficeSelection(office);
+    } else if (method == 'asoud_erp.api.v1.session.login_state') {
+      if (scope != queueContext) throw queueContextChanged;
+      final selected = _unwrapAsoudResponse(result);
+      if (selected is Map) {
+        final value = selected['selected_office'];
+        final current =
+            value is String && value.trim().isNotEmpty ? value.trim() : null;
+        if (_queueOffice != current) {
+          _officeGeneration++;
+          _queueOffice = current;
+        }
+      }
+    }
+    return result;
+  }
+
+  String? _beginOfficeSelection(Map<String, dynamic>? data) {
+    final value = data?['company'];
+    if (value is! String || value.trim().isEmpty) return null;
+    _officeGeneration++;
+    return value.trim();
+  }
+
+  void _finishOfficeSelection(String office) {
+    // Invalidate both requests that preceded selection and requests started
+    // while the network was still confirming it.
+    _queueOffice = office;
+    _officeGeneration++;
+  }
 
   @override
   Future<Map<String, dynamic>> createResource(
@@ -526,11 +611,11 @@ class FrappeClient implements FrappeApiClient {
         operation: 'create_resource',
         target: doctype,
         data: data,
-        request: (mutationId) => _requestJson(
-          'POST',
+        request: (mutationId, payload) => _sendResourceMutation(
           '/api/resource/${Uri.encodeComponent(doctype)}',
-          data: data,
-          headers: {'X-ASOUD-Idempotency-Key': mutationId},
+          method: 'POST',
+          mutationId: mutationId,
+          payload: payload,
         ),
       );
 
@@ -544,11 +629,11 @@ class FrappeClient implements FrappeApiClient {
         operation: 'update_resource',
         target: '$doctype/$name',
         data: data,
-        request: (mutationId) => _requestJson(
-          'PUT',
+        request: (mutationId, payload) => _sendResourceMutation(
           '/api/resource/${Uri.encodeComponent(doctype)}/${Uri.encodeComponent(name)}',
-          data: data,
-          headers: {'X-ASOUD-Idempotency-Key': mutationId},
+          method: 'PUT',
+          mutationId: mutationId,
+          payload: payload,
         ),
       );
 
@@ -557,27 +642,25 @@ class FrappeClient implements FrappeApiClient {
     String method, {
     Map<String, dynamic>? data,
   }) async {
-    Future<Map<String, dynamic>> request([String? mutationId]) =>
-        mutationId == null
-            ? _requestJson(
-                'POST',
-                '/api/method/$method',
-                data: data,
-              )
-            : _requestAsoudMutation(
-                mutationId: mutationId,
-                target: method,
-                data: data ?? const {},
-              );
-    final body = _isReadOnlyAsoudMethod(method)
-        ? await request()
-        : await _queuedMutation(
-            operation: 'asoud_method',
-            target: method,
-            data: data ?? const {},
-            request: (mutationId) => request(mutationId),
-          );
-    return _unwrapAsoudResponse(body);
+    final office =
+        method == _selectDefaultOffice ? _beginOfficeSelection(data) : null;
+    final scope = queueContext;
+    if (_isReadOnlyAsoudMethod(method)) {
+      final body =
+          await _requestJson('POST', '/api/method/$method', data: data);
+      if (scope != queueContext) throw queueContextChanged;
+      return _unwrapAsoudResponse(body);
+    }
+    final result = await _queuedMutation<dynamic>(
+      operation: 'asoud_method',
+      target: method,
+      data: data ?? const {},
+      request: (mutationId, payload) =>
+          _sendAsoudMutation(mutationId, method, payload),
+    );
+    if (scope != queueContext) throw queueContextChanged;
+    if (office != null) _finishOfficeSelection(office);
+    return result;
   }
 
   @override
@@ -588,20 +671,27 @@ class FrappeClient implements FrappeApiClient {
     required Map<String, dynamic> data,
   }) async {
     if (isRepresentingPersonnel) throw const ApiException.protocol();
+    final office = operation == 'asoud_method' && target == _selectDefaultOffice
+        ? _beginOfficeSelection(data)
+        : null;
+    final scope = queueContext;
+    final response = await _replayMutation(mutationId, operation, target, data);
+    if (scope != queueContext) throw queueContextChanged;
+    if (office != null) _finishOfficeSelection(office);
+    return response;
+  }
+
+  Future<dynamic> _replayMutation(String mutationId, String operation,
+      String target, Map<String, dynamic> data) async {
     if (operation == 'asoud_method') {
-      final body = await _requestAsoudMutation(
-        mutationId: mutationId,
-        target: target,
-        data: data,
-      );
-      return _unwrapAsoudResponse(body);
+      return _sendAsoudMutation(mutationId, target, data);
     }
     if (operation == 'create_resource') {
-      return _requestJson(
-        'POST',
+      return _sendResourceMutation(
         '/api/resource/${Uri.encodeComponent(target)}',
-        data: data,
-        headers: {'X-ASOUD-Idempotency-Key': mutationId},
+        method: 'POST',
+        mutationId: mutationId,
+        payload: data,
       );
     }
     if (operation == 'update_resource') {
@@ -611,11 +701,11 @@ class FrappeClient implements FrappeApiClient {
       }
       final doctype = target.substring(0, separator);
       final name = target.substring(separator + 1);
-      return _requestJson(
-        'PUT',
+      return _sendResourceMutation(
         '/api/resource/${Uri.encodeComponent(doctype)}/${Uri.encodeComponent(name)}',
-        data: data,
-        headers: {'X-ASOUD-Idempotency-Key': mutationId},
+        method: 'PUT',
+        mutationId: mutationId,
+        payload: data,
       );
     }
     throw const ApiException(
@@ -624,37 +714,106 @@ class FrappeClient implements FrappeApiClient {
     );
   }
 
+  static const _selectDefaultOffice =
+      'asoud_erp.api.v1.setup.set_default_office';
+
+  Future<Map<String, dynamic>> _sendResourceMutation(
+    String path, {
+    required String method,
+    required String mutationId,
+    required Map<String, dynamic> payload,
+  }) async {
+    final body = await _requestJson(method, path,
+        data: payload, headers: {'X-ASOUD-Idempotency-Key': mutationId});
+    final result = body['data'];
+    if (result is! Map ||
+        result['name'] is! String ||
+        (result['name'] as String).trim().isEmpty) {
+      throw const ApiException.protocol();
+    }
+    return body;
+  }
+
+  Future<dynamic> _sendAsoudMutation(
+    String id,
+    String method,
+    Map<String, dynamic> payload,
+  ) async {
+    final body = await _requestAsoudMutation(
+        mutationId: id, target: method, data: payload);
+    final data = _unwrapAsoudResponse(body);
+    final valid = switch (method) {
+      _selectDefaultOffice =>
+        data is Map && data['company'] == payload['company'],
+      'asoud_erp.api.v1.workflow.create_workflow_draft' => data is Map &&
+          data['name'] is String &&
+          (data['name'] as String).trim().isNotEmpty,
+      'asoud_erp.api.v1.workflow_runtime.mark_workflow_notification_read' =>
+        data is Map &&
+            data['read'] == true &&
+            (!data.containsKey('name') ||
+                data['name'] == payload['notification']),
+      'asoud_erp.api.v1.workflow_runtime.save_workflow_task_draft' =>
+        data is Map &&
+            data['saved'] == true &&
+            data['task'] is String &&
+            data['task'] == payload['task'],
+      _ => true,
+    };
+    if (!valid) throw const ApiException.protocol();
+    return data;
+  }
+
   dynamic _unwrapAsoudResponse(Map<String, dynamic> body) {
     final message = body['message'];
     if (message is! Map) throw const ApiException.protocol();
 
     final envelope = Map<String, dynamic>.from(message);
-    if (envelope['ok'] != true && _errorCode(envelope) == _requestInProgress) {
+    final meta = envelope['meta'];
+    if (meta is! Map ||
+        meta['api_version'] != 'v1' ||
+        envelope['ok'] is! bool) {
+      throw const ApiException.protocol();
+    }
+    if (envelope['ok'] == true) {
+      if (!envelope.containsKey('data')) throw const ApiException.protocol();
+      return envelope['data'];
+    }
+    final code = _errorCode(envelope);
+    if (code == null || code.trim().isEmpty) {
+      throw const ApiException.protocol();
+    }
+    if (code == _requestInProgress) {
       // The first send of this key is still running (typically after a client
       // timeout). The same key replays later, so it is retried with backoff
       // instead of being parked as a validation failure.
       throw ApiException(
         kind: ApiFailureKind.server,
+        code: code,
         message: _errorMessage(envelope) ??
             'این درخواست هنوز در حال پردازش در سرور است.',
       );
     }
-    if (envelope['ok'] != true || !envelope.containsKey('data')) {
-      // The server's own Persian sentence (the `failure()` envelope's
-      // `error.message`) is the real reason; the generic sentence stays only
-      // when the server sent none or an English-only sentence.
-      throw ApiException(
-        kind: ApiFailureKind.validation,
-        message: persianOrFallback(_errorMessage(envelope),
-            'عملیات در سرور تکمیل نشد. اطلاعات واردشده را بررسی کنید.'),
-      );
-    }
-
-    final meta = envelope['meta'];
-    if (meta is! Map || meta['api_version'] != 'v1') {
-      throw const ApiException.protocol();
-    }
-    return envelope['data'];
+    final (kind, text) = switch (code) {
+      'REPLAY_RESULT_UNAVAILABLE' => (
+          ApiFailureKind.protocol,
+          'نتیجه عملیات قابل بازیابی نیست. برای بررسی وضعیت، اطلاعات را مجدداً از سرور دریافت کنید.'
+        ),
+      'INVALID_RESPONSE' => (
+          ApiFailureKind.protocol,
+          'پاسخ سرور معتبر نیست؛ اطلاعات عملیات را دوباره از سرور بررسی کنید.'
+        ),
+      'FORBIDDEN' || 'PERMISSION_DENIED' || 'ACCESS_DENIED' => (
+          ApiFailureKind.forbidden,
+          'دسترسی لازم برای این عملیات وجود ندارد.'
+        ),
+      _ => (
+          ApiFailureKind.validation,
+          persianOrFallback(_errorMessage(envelope),
+              'عملیات در سرور تکمیل نشد. اطلاعات واردشده را بررسی کنید.')
+        ),
+    };
+    throw ApiException(kind: kind, code: code, message: text);
   }
 
   /// Error code of the backend's `failure()` envelope
@@ -691,7 +850,9 @@ class FrappeClient implements FrappeApiClient {
 
   static bool isReadOnlyMethod(String method) {
     if (method == 'asoud_erp.api.v1.first_office_setup.status') return true;
-    if (method == 'asoud_erp.api.v1.employment_contracts.prepare_contract') return true;
+    if (method == 'asoud_erp.api.v1.employment_contracts.prepare_contract') {
+      return true;
+    }
     // Read-only graph check; must never be queued as an offline write.
     if (method == 'asoud_erp.api.v1.workflow.validate_workflow') return true;
     // Side-effect-free simulation; must fail offline, never be queued.
@@ -738,37 +899,74 @@ class FrappeClient implements FrappeApiClient {
     required String operation,
     required String target,
     required Map<String, dynamic> data,
-    required Future<T> Function(String mutationId) request,
+    required Future<T> Function(String mutationId, Map<String, dynamic> payload)
+        request,
   }) async {
+    final scope = queueContext;
+    final payload =
+        Map<String, dynamic>.from(jsonDecode(jsonEncode(data)) as Map);
     if (isRepresentingPersonnel) {
       final random = Random.secure();
-      return request(List.generate(24, (_) => random.nextInt(256)
-          .toRadixString(16).padLeft(2, '0')).join());
-    }
-    final id = await OfflineMutationStore.instance.stage(
-      operation: operation,
-      target: target,
-      payload: data,
-      owner: isAuthenticated ? _knownUser?.userId : null,
-      server: serverIdentity,
-    );
-    try {
-      final response = await request(id);
-      await OfflineMutationStore.instance.markSynced(id);
+      final response = await request(
+          List.generate(24,
+                  (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'))
+              .join(),
+          payload);
+      if (scope != queueContext) throw queueContextChanged;
       return response;
+    }
+    final queue = OfflineMutationStore.instance;
+    final id = queue.reserveSend();
+    try {
+      await queue.stage(
+        id: id,
+        operation: operation,
+        target: target,
+        payload: payload,
+        owner: isAuthenticated ? _knownUser?.userId : null,
+        server: serverIdentity,
+        office: queueOffice,
+      );
+      return await _completeStagedMutation(
+          id, () => request(id, payload), scope);
+    } finally {
+      queue.releaseSend(id);
+    }
+  }
+
+  Future<T> _completeStagedMutation<T>(String id, Future<T> Function() send,
+      ({int session, int office}) scope) async {
+    if (scope != queueContext) throw queueContextChanged;
+
+    final T response;
+    try {
+      response = await send();
     } on ApiException catch (error) {
       if (isRetryableOfflineFailure(error)) {
-        await OfflineMutationStore.instance.markPending(id);
+        final pendingMessage =
+            error.code == _requestInProgress ? error.message : null;
+        await OfflineMutationStore.instance
+            .markPending(id, error: pendingMessage);
+        if (scope != queueContext) throw queueContextChanged;
         // The write is safe on this device; the queue sends it after the
         // connection returns, so the caller reports "saved", not "failed".
-        throw QueuedOfflineException(localId: id);
+        throw QueuedOfflineException(
+          localId: id,
+          message: pendingMessage ?? QueuedOfflineException.queuedFeedback,
+        );
       }
       await OfflineMutationStore.instance.markFailed(id, error);
+      if (scope != queueContext) throw queueContextChanged;
       rethrow;
     } catch (error) {
       await OfflineMutationStore.instance.markFailed(id, error);
       rethrow;
     }
+    // Keep the staged row untouched if this SQLite update itself fails.
+    // Recovery can use the same key; don't report an unrecorded local success.
+    await OfflineMutationStore.instance.markSynced(id);
+    if (scope != queueContext) throw queueContextChanged;
+    return response;
   }
 
   Future<Map<String, dynamic>> _requestJson(
@@ -780,6 +978,7 @@ class FrappeClient implements FrappeApiClient {
     bool isLoginRequest = false,
     int maxResponseBytes = maxJsonResponseBytes,
   }) async {
+    final session = _sessionGeneration;
     try {
       final response = await _dio.request<dynamic>(
         path,
@@ -791,17 +990,28 @@ class FrappeClient implements FrappeApiClient {
           extra: {_maxResponseBytesKey: maxResponseBytes},
         ),
       );
+      final status = response.statusCode;
+      if (status == null || status < 200 || status >= 300) {
+        throw DioException.badResponse(
+          statusCode: status ?? 0,
+          requestOptions: response.requestOptions,
+          response: response,
+        );
+      }
       final body = response.data;
       if (body is! Map) throw const ApiException.protocol();
       return Map<String, dynamic>.from(body);
     } on DioException catch (error) {
       final exception = _safeException(error, isLoginRequest: isLoginRequest);
+      if (session != _sessionGeneration) throw queueContextChanged;
       if (exception.kind == ApiFailureKind.unauthenticated) {
         await _clearSession();
       }
       if (isRepresentingPersonnel && isRetryableOfflineFailure(exception)) {
-        throw const ApiException(kind: ApiFailureKind.forbidden,
-          message: 'برای ادامهٔ نمایندگی اتصال به سرور لازم است. عملیات آفلاین صف نمی‌شود.');
+        throw const ApiException(
+            kind: ApiFailureKind.forbidden,
+            message:
+                'برای ادامهٔ نمایندگی اتصال به سرور لازم است. عملیات آفلاین صف نمی‌شود.');
       }
       throw exception;
     }
@@ -822,9 +1032,10 @@ class FrappeClient implements FrappeApiClient {
       // Backend sentences are Persian; Frappe's own «Invalid login
       // credentials» is English. A Persian reason on the login call (for
       // example an expired temporary password) is shown as sent.
-      final server = isLoginRequest ? _serverMessage(error.response?.data) : null;
-      final persian = server != null &&
-          RegExp(r'[\u0600-\u06FF]').hasMatch(server.message);
+      final server =
+          isLoginRequest ? _serverMessage(error.response?.data) : null;
+      final persian =
+          server != null && RegExp(r'[\u0600-\u06FF]').hasMatch(server.message);
       return ApiException(
         kind: isLoginRequest
             ? ApiFailureKind.invalidCredentials
@@ -889,6 +1100,22 @@ class FrappeClient implements FrappeApiClient {
       return ApiException(
         kind: ApiFailureKind.server,
         message: 'سرور در حال حاضر قادر به پاسخ‌گویی نیست.',
+        statusCode: statusCode,
+      );
+    }
+    final request = error.requestOptions;
+    final queued =
+        request.path.endsWith('/asoud_erp.api.v1.sync.execute_mutation') ||
+            (request.path.startsWith('/api/resource/') &&
+                (request.method == 'POST' || request.method == 'PUT'));
+    if (queued && statusCode != null && statusCode >= 400 && statusCode < 500) {
+      return ApiException(
+        kind: statusCode == 408
+            ? ApiFailureKind.timeout
+            : ApiFailureKind.protocol,
+        message: statusCode == 408
+            ? 'زمان پاسخ عملیات به پایان رسید؛ نتیجه هنوز قطعی نیست.'
+            : 'عملیات در این مسیر سرور پذیرفته نشد.',
         statusCode: statusCode,
       );
     }
@@ -972,6 +1199,7 @@ class FrappeClient implements FrappeApiClient {
     _knownUser = null;
     _offlineUntil = null;
     _lastEnteredOffice = null;
+    _queueOffice = null;
     if (isRepresentingPersonnel) {
       _dio.options.headers.remove('Authorization');
       _representationStores[this]!.clear();
@@ -983,6 +1211,7 @@ class FrappeClient implements FrappeApiClient {
   }
 
   Future<void> close() async {
+    _sessionGeneration++;
     await _cookies.deleteAll();
     await _authenticationController.close();
     _dio.close(force: true);
