@@ -31,9 +31,8 @@ class ApiException implements Exception {
   final int? statusCode;
   final ApiFailureKind kind;
 
-  /// The server's error code (`title` of the first `_server_messages` entry,
-  /// e.g. `REQUEST_NOT_EDITABLE`), set only for validation failures (HTTP 417)
-  /// whose message was readable.
+  /// A machine-readable code from a validated envelope, a server validation
+  /// entry (HTTP 417), or an app-level cancellation such as a context change.
   final String? code;
 
   bool get isUnauthorized => kind == ApiFailureKind.unauthenticated;
