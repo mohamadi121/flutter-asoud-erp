@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -11,6 +13,7 @@ import '../../../../core/widgets/asoud_form.dart';
 import '../../../../core/widgets/states.dart';
 import '../../../../core/network/frappe_client.dart';
 import '../../data/generic_request_repository.dart';
+import '../../data/task_recovery_api.dart';
 import '../../domain/entities/workflow_definition.dart';
 import '../../domain/entities/workflow_task.dart';
 import '../../domain/repositories/workflow_task_repository.dart';
@@ -21,16 +24,22 @@ import '../widgets/receipt_confirmation_bar.dart';
 import '../widgets/request_link_fields.dart';
 import '../widgets/workflow_activity_timeline.dart';
 import '../widgets/user_action_execution.dart';
+import '../widgets/user_action_reassignment_picker.dart';
 import '../../../directives/presentation/directive_pages.dart';
 import '../../../form_builder/form_repository.dart';
 import '../../../form_builder/form_runtime/form_fields_view.dart';
 
 class WorkflowTaskDetailPage extends StatelessWidget {
-  const WorkflowTaskDetailPage({required this.task, super.key});
+  const WorkflowTaskDetailPage({required this.task, this.recoveryCompany, super.key});
   final String task;
+  final String? recoveryCompany;
 
   @override
-  Widget build(BuildContext context) => BlocProvider(
+  Widget build(BuildContext context) {
+    if (recoveryCompany case final String company) {
+      return _RecoveryDetail(key: ValueKey((task, company)), task: task, company: company);
+    }
+    return BlocProvider(
         create: (_) {
           FrappeApiClient? client;
           try { client = context.read<FrappeApiClient>(); } on ProviderNotFoundException { /* isolated repository preview */ }
@@ -38,6 +47,196 @@ class WorkflowTaskDetailPage extends StatelessWidget {
         },
         child: const _TaskDetailView(),
       );
+  }
+}
+
+class _RecoveryDetail extends StatefulWidget {
+  const _RecoveryDetail({required this.task, required this.company, super.key});
+  final String task;
+  final String company;
+
+  @override
+  State<_RecoveryDetail> createState() => _RecoveryDetailState();
+}
+
+class _RecoveryDetailState extends State<_RecoveryDetail> with WidgetsBindingObserver {
+  final _reason = TextEditingController();
+  Map<String, dynamic>? _data;
+  String? _replacement, _replacementName, _error;
+  bool _busy = false;
+  int _generation = 0;
+
+  TaskRecoveryApi get _api => TaskRecoveryApi(
+    context.read<FrappeApiClient>(), widget.company,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_generation == 0) _load();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_busy) _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _reason.dispose();
+    super.dispose();
+  }
+
+  Future<Map<String, dynamic>> _read() =>
+      _api.call('get_task_recovery', {'task': widget.task});
+
+  Future<void> _load({String? notice}) async {
+    final generation = ++_generation;
+    setState(() {
+      _data = null;
+      _error = null;
+      _replacement = _replacementName = null;
+      _reason.clear();
+    });
+    try {
+      final data = await _read();
+      if (!mounted || generation != _generation) return;
+      setState(() { _data = data; _error = notice; });
+    } catch (_) {
+      if (!mounted || generation != _generation) return;
+      setState(() => _error = 'دریافت اطلاعات یا احراز اختیار تعیین تکلیف ممکن نشد.');
+    }
+  }
+
+  Future<void> _pick() async {
+    final generation = _generation;
+    var invalidated = false;
+    final selected = await showModalBottomSheet<String>(
+      context: context, isScrollControlled: true,
+      builder: (_) => UserActionReassignmentPicker.recovery(
+        loadCandidates: (query, start) async {
+          final current = await _read().catchError((Object error) {
+            invalidated = true;
+            throw error;
+          });
+          if (!mounted || generation != _generation || current['revision'] != _data?['revision']) {
+            invalidated = true;
+            throw StateError('وظیفه تغییر کرده است.');
+          }
+          final candidates = (current['candidates'] as List).whereType<Map>();
+          final matches = candidates.where((row) => '${row['name']}'.contains(query)).toList();
+          return {
+            'reassignment_candidates': [
+              for (final row in matches.skip(start).take(25))
+                {'user': row['user'], 'label': row['name']},
+            ],
+            'has_more': matches.length > start + 25,
+          };
+        },
+      ),
+    );
+    if (!mounted || generation != _generation) return;
+    if (invalidated) {
+      await _load(notice: 'وضعیت وظیفه تغییر کرده است.');
+      return;
+    }
+    if (selected == null) return;
+    final candidates = (_data?['candidates'] as List? ?? const []).whereType<Map>();
+    for (final candidate in candidates) {
+      if (candidate['user'] != selected) continue;
+      setState(() { _replacement = selected; _replacementName = '${candidate['name']}'; });
+      break;
+    }
+  }
+
+  Future<void> _confirm() async {
+    final generation = _generation;
+    final reason = _reason.text.trim();
+    final replacement = _replacement;
+    if (_busy || replacement == null || reason.isEmpty) return;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('تأیید انتقال'),
+        content: Text('از ${_data?['assignee']} به $_replacementName\n$reason\n'
+          'وظیفه و سوابق دریافت آن حفظ می‌شوند.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('تأیید انتقال')),
+        ],
+      ),
+    );
+    if (!mounted || generation != _generation || accepted != true || _busy) return;
+    setState(() => _busy = true);
+    final random = Random.secure();
+    final key = List.generate(24, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+    try {
+      final result = await _api.call('recover_secretariat_task', {
+        'task': widget.task, 'assignee': replacement, 'reason': reason,
+        'revision': _data?['revision'], 'request_key': key,
+      });
+      if (result['reassigned'] != true) throw StateError('انتقال تأیید نشد.');
+      if (!mounted) return;
+      setState(() { _data = null; _reason.clear(); });
+      Navigator.of(context).pop(true);
+    } catch (_) {
+      if (mounted) await _load(notice: 'انتقال تأیید نشد؛ وضعیت تازهٔ وظیفه را بررسی کنید.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = _data;
+    return Scaffold(
+      appBar: const AsoudHeader(title: 'جزئیات کار'),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        if (_busy || (data == null && _error == null)) const LinearProgressIndicator(),
+        if (_error case final String message)
+          ListTile(title: Text(message), trailing: IconButton(
+            icon: const Icon(Icons.refresh), tooltip: 'تلاش دوباره', onPressed: _busy ? null : _load,
+          )),
+        if (data != null) ...[
+          Card(color: AsoudColors.surface, child: ListTile(
+            title: Text('${data['action_label']}'),
+            subtitle: Text('${data['task']}\n${data['secretariat']} · ${data['company']}\n'
+              'مسئول فعلی: ${data['assignee']}\nمهلت: ${data['due_on'] ?? '—'}'),
+          )),
+          Card(color: AsoudColors.surface, child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const ListTile(
+                leading: Icon(Icons.people_outline, color: AsoudColors.purple),
+                title: Text('تعیین تکلیف مدیریتی'),
+                subtitle: Text('انتخاب مجری جایگزین واجد شرایط'),
+              ),
+              if ((data['candidates'] as List).isEmpty)
+                const Text('هیچ مجری جایگزین واجد شرایطی وجود ندارد.')
+              else ...[
+                OutlinedButton(onPressed: _busy ? null : _pick,
+                  child: Text(_replacementName ?? 'انتخاب مجری جایگزین')),
+                TextField(controller: _reason, enabled: !_busy, maxLength: 1000, maxLines: 3,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(labelText: 'علت تعیین مجری جدید *')),
+                FilledButton(
+                  onPressed: _busy || _replacement == null || _reason.text.trim().isEmpty ? null : _confirm,
+                  child: const Text('بررسی و تأیید انتقال'),
+                ),
+              ],
+            ]),
+          )),
+        ],
+      ]),
+    );
+  }
 }
 
 class _TaskDetailView extends StatelessWidget {

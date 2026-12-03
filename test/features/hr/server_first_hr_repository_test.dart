@@ -72,7 +72,7 @@ void main() {
     expect(local.records.values.single.status, LocalSyncStatus.pendingSync);
   });
 
-  test('پیش‌نویس مکاتبه در قطع اتصال روی گوشی باقی می‌ماند', () async {
+  test('مکاتبه و اعلان از کش قدیمی راه دسترسی ندارند', () async {
     final local = FakeLocalRecordStore();
     final repository =
         ServerFirstHrRepository(_OfflineHrRepository(), local: local);
@@ -81,11 +81,13 @@ void main() {
         content: 'متن',
         recipients: ['manager@example.com']);
 
-    await repository.sendCommunication(communication);
-    final restored = await repository.communications();
-
-    expect(restored.single.subject, 'درخواست');
-    expect(restored.single.recipients, ['manager@example.com']);
+    await local.save(id: 'old', entityType: 'hr_communication',
+        payload: communication.toJson(), status: LocalSyncStatus.synced);
+    await expectLater(repository.sendCommunication(communication),
+        throwsA(isA<ApiException>()));
+    await expectLater(repository.communications(), throwsA(isA<ApiException>()));
+    await expectLater(repository.notifications(), throwsA(isA<ApiException>()));
+    expect(local.records.keys, ['old']); // No migration or new stored payload.
   });
 }
 

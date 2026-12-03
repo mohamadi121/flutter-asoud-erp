@@ -1,14 +1,18 @@
+import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/network/frappe_client.dart';
 import '../../../core/theme/asoud_colors.dart';
 import '../../../core/utils/failure_message.dart';
+import '../../../core/utils/jalali_date.dart';
 import '../../../core/widgets/asoud_ui.dart';
 import '../data/access_management_repository.dart';
 
 part 'access_catalog_editor.dart';
+part 'secretariat_permission_groups.dart';
 
 typedef AccessMap = Map<String, dynamic>;
 List<AccessMap> accessRows(dynamic value) => (value as List? ?? [])
@@ -29,8 +33,9 @@ class AccessProfilesPage extends StatefulWidget {
 class _AccessProfilesState extends State<AccessProfilesPage> {
   late final repo = widget.repository ??
       AccessManagementRepository(context.read<FrappeApiClient>());
-  List<AccessMap> profiles = [], catalog = [];
+  List<AccessMap> profiles = [], catalog = [], secretariatPermissions = [];
   AccessMap? catalogLayout;
+  int loadEpoch = 0;
   bool busy = true;
   String? error;
   @override
@@ -39,44 +44,68 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
     load();
   }
 
+  @override
+  void didUpdateWidget(covariant AccessProfilesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.company != widget.company) {
+      profiles = [];
+      catalog = [];
+      secretariatPermissions = [];
+      catalogLayout = null;
+      load();
+    }
+  }
+
   Future<void> load() async {
+    final epoch = ++loadEpoch;
+    final company = widget.company;
     setState(() {
       busy = true;
       error = null;
     });
     try {
       final data =
-          await repo.call('list_profiles', {'company': widget.company}) as Map;
-      if (mounted) {
+          await repo.call('list_profiles', {'company': company}) as Map;
+      if (mounted && epoch == loadEpoch) {
         setState(() {
           profiles = accessRows(data['profiles']);
           catalog = accessRows(data['catalog']);
+          secretariatPermissions = accessRows(data['secretariat_permissions']);
           catalogLayout = accessRows([data['catalog_layout']]).firstOrNull;
         });
       }
     } catch (e) {
-      if (mounted) setState(() => error = failureMessage(e));
+      if (mounted && epoch == loadEpoch) {
+        setState(() => error = failureMessage(e));
+      }
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted && epoch == loadEpoch) setState(() => busy = false);
     }
   }
 
   Future<void> edit([AccessMap? profile]) async {
+    final company = widget.company;
+    final originalCatalog = catalog;
+    final originalActions = secretariatPermissions;
+    final originalLayout = catalogLayout;
     final saved = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
             builder: (_) => AccessProfileEditor(
-                company: widget.company,
+                company: company,
                 repository: repo,
-                catalog: catalog,
+                catalog: originalCatalog,
+                secretariatPermissions: originalActions,
                 profile: profile,
-                catalogLayout: catalogLayout,
+                catalogLayout: originalLayout,
                 onCatalogSaved: (layout) {
-                  if (mounted) setState(() => catalogLayout = layout);
+                  if (mounted && company == widget.company) {
+                    setState(() => catalogLayout = layout);
+                  }
                 })));
-    if (saved == true && mounted) {
+    if (saved == true && mounted && company == widget.company) {
       await load();
-      if (mounted) {
+      if (mounted && company == widget.company) {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('پروفایل ذخیره شد.')));
       }
@@ -84,6 +113,7 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
   }
 
   Future<void> remove(AccessMap profile) async {
+    final company = widget.company;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
@@ -102,23 +132,25 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
         ],
       ),
     );
-    if (!mounted || confirmed != true || busy) return;
+    if (!mounted || confirmed != true || busy || company != widget.company) {
+      return;
+    }
     setState(() => busy = true);
     try {
       await repo.call('delete_profile', {
-        'company': widget.company,
+        'company': company,
         'name': profile['name'],
         'modified': profile['modified'],
       });
-      if (!mounted) return;
+      if (!mounted || company != widget.company) return;
       await load();
-      if (mounted) {
+      if (mounted && company == widget.company) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('پروفایل حذف شد.')),
         );
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || company != widget.company) return;
       setState(() => busy = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(failureMessage(e))),
@@ -214,6 +246,7 @@ class AccessProfileEditor extends StatefulWidget {
       {required this.company,
       required this.repository,
       required this.catalog,
+      this.secretariatPermissions = const [],
       this.profile,
       this.example,
       this.catalogLayout,
@@ -222,6 +255,7 @@ class AccessProfileEditor extends StatefulWidget {
   final String company;
   final AccessManagementRepository repository;
   final List<AccessMap> catalog;
+  final List<AccessMap> secretariatPermissions;
   final AccessMap? profile;
   final AccessMap? example;
   final AccessMap? catalogLayout;
@@ -240,6 +274,10 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
           '');
   late final grants =
       accessGrants(widget.profile?['grants'] ?? widget.example?['grants']);
+  late final initialActions =
+      actionPermissionKeys(widget.profile?['action_permissions']);
+  late final selectedActions = {...initialActions};
+  final actionRequest = ActionPermissionRequest();
   final form = GlobalKey<FormState>();
   late AccessMap? layout = widget.catalogLayout;
   bool busy = false;
@@ -254,22 +292,45 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
 
   Future<void> save() async {
     if (busy || readonly || !form.currentState!.validate()) return;
+    final actionChanged = !setEquals(initialActions, selectedActions);
     setState(() {
       busy = true;
       error = null;
     });
     try {
-      await widget.repository.call('save_profile', {
+      if (actionChanged &&
+          !await confirmActionPermissionChanges(context,
+              title: 'تأیید تغییر الگوی مجوز',
+              target: title.text.trim(),
+              before: initialActions,
+              after: selectedActions,
+              groups: widget.secretariatPermissions)) {
+        return;
+      }
+      final payload = <String, dynamic>{
         'company': widget.company,
         'title': title.text.trim(),
         'description': description.text.trim(),
         'grants': grants,
+        if (actionChanged)
+          'action_permissions': selectedActions.toList()..sort(),
         if (widget.profile != null) ...{
           'name': widget.profile!['name'],
           'modified': widget.profile!['modified']
         }
-      });
-      if (mounted) Navigator.pop(context, true);
+      };
+      if (actionChanged) {
+        payload['action_request_key'] = actionRequest.forPayload(payload);
+      }
+      await widget.repository.call('save_profile', payload);
+      if (mounted) {
+        if (actionChanged) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('الگوی مجوزهای پروفایل ذخیره شد.'),
+          ));
+        }
+        Navigator.pop(context, true);
+      }
     } catch (e) {
       if (mounted) setState(() => error = failureMessage(e));
     } finally {
@@ -455,6 +516,26 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
                       grants: grants,
                       enabled: !readonly && !busy,
                       onChanged: () => setState(() {})),
+                  if (widget.secretariatPermissions.isNotEmpty)
+                    SecretariatPermissionGroups(
+                        groups: widget.secretariatPermissions,
+                        selected: selectedActions,
+                        onChanged: busy || readonly
+                            ? null
+                            : (key, enabled) => setState(() {
+                                  if (enabled) {
+                                    selectedActions.add(key);
+                                  } else {
+                                    selectedActions.remove(key);
+                                  }
+                                })),
+                  if (widget.secretariatPermissions.isNotEmpty)
+                    const ListTile(
+                      dense: true,
+                      leading: Icon(Icons.info_outline),
+                      title: Text(
+                          'تغییر این الگو، مجوزهای قبلاً تخصیص‌یافته به کاربران را تغییر نمی‌دهد.'),
+                    ),
                   if (error != null)
                     Text(error!,
                         style: const TextStyle(color: AsoudColors.danger)),

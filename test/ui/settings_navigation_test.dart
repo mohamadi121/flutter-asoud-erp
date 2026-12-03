@@ -16,6 +16,17 @@ class _SettingsClient extends Fake implements FrappeApiClient {
   @override
   bool get isAuthenticated => true;
   @override
+  Future<dynamic> callAsoudMethod(String method, {Map<String, dynamic>? data}) async {
+    if (method != 'asoud_erp.api.v1.secretariats.list_secretariats') {
+      throw UnsupportedError(method);
+    }
+    return {
+      'company': 'دفتر نمونه',
+      'counts': {'all': 0, 'active': 0, 'inactive': 0},
+      'can_create': true, 'total': 0, 'next_start': null, 'items': [],
+    };
+  }
+  @override
   Future<FrappeUserContext> getCurrentUser() async => FrappeUserContext(
         userId: 'user@asoud-demo.local',
         fullName: roles.contains('System Manager')
@@ -157,6 +168,7 @@ void main() {
       'انواع درخواست',
       'پروفایل‌های دسترسی',
       'گردش کار',
+      'دبیرخانه',
     ]) {
       expect(find.text(tile), findsNothing);
     }
@@ -190,9 +202,15 @@ void main() {
       'انواع درخواست',
       'پروفایل‌های دسترسی',
       'گردش کار',
+      'دبیرخانه',
     ]) {
       expect(find.text(tile), findsOneWidget);
     }
+    await tester.ensureVisible(find.text('دبیرخانه'));
+    await tester.tap(find.text('دبیرخانه'));
+    await tester.pumpAndSettle();
+    expect(find.text('فهرست دبیرخانه‌ها'), findsOneWidget);
+    expect(find.text('هنوز دبیرخانه‌ای تعریف نشده است.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

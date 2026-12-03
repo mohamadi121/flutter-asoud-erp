@@ -1,0 +1,604 @@
+import '../../../core/network/api_exception.dart';
+import '../../../core/network/asoud_api_response.dart';
+import '../../../core/network/frappe_client.dart';
+import 'secretariat_registers.dart';
+import 'secretariat_workflows.dart';
+
+abstract interface class SecretariatRepository {
+  Future<SecretariatPageData> list(
+      {required String company,
+      required SecretariatStatus status,
+      required String search,
+      int start = 0});
+}
+
+enum SecretariatStatus {
+  all('کل دبیرخانه‌ها'),
+  active('فعال'),
+  inactive('غیرفعال');
+
+  const SecretariatStatus(this.label);
+  final String label;
+}
+
+class SecretariatEntry {
+  SecretariatEntry.fromMap(Map row)
+      : id = row['id'] as String,
+        title = row['title'] as String,
+        code = row['code'] as String,
+        active = row['active'] as bool,
+        entireCompany = row['coverage'] == 'Company',
+        units = (row['units'] as List).cast<String>(),
+        primaryContact = row['primary_contact'] as String?;
+
+  final String id, title, code;
+  final bool active, entireCompany;
+  final List<String> units;
+  final String? primaryContact;
+}
+
+class SecretariatDetails {
+  SecretariatDetails.fromMap(Map row)
+      : entry = SecretariatEntry.fromMap(row),
+        officeName = row['company_name'] as String,
+        branches = (row['branches'] as List).cast<String>(),
+        canEdit = row['can_edit'] == true;
+
+  final SecretariatEntry entry;
+  final String officeName;
+  final List<String> branches;
+  final bool canEdit;
+}
+
+abstract interface class SecretariatDetailsRepository {
+  Future<SecretariatDetails> details(String company, String id);
+}
+
+class SecretariatEditData {
+  SecretariatEditData.fromMap(Map row)
+      : details = SecretariatDetails.fromMap(row),
+        modified = row['modified'] as String,
+        contact = row['contact'] == null
+            ? null
+            : SecretariatChoice.fromMap(row['contact'] as Map),
+        contactEligible =
+            row['contact'] == null || row['contact']['eligible'] == true;
+
+  final SecretariatDetails details;
+  final String modified;
+  final SecretariatChoice? contact;
+  final bool contactEligible;
+}
+
+abstract interface class SecretariatEditRepository {
+  Future<SecretariatEditData> editData(String company, String id);
+  Future<SecretariatPeople> editPeople(String company, String id, String search,
+      {int start = 0});
+  Future<SecretariatEditData> updateDetails(String company, String id,
+      {required String modified,
+      required String title,
+      required String? contact,
+      required bool active});
+}
+
+class SecretariatPageData {
+  SecretariatPageData.fromMap(Map data)
+      : counts = {
+          for (final status in SecretariatStatus.values)
+            status: data['counts'][status.name] as int
+        },
+        items = [
+          for (final row in data['items'] as List)
+            SecretariatEntry.fromMap(row as Map)
+        ],
+        canCreate = data['can_create'] == true,
+        total = data['total'] as int,
+        nextStart = data['next_start'] as int?;
+
+  final Map<SecretariatStatus, int> counts;
+  final List<SecretariatEntry> items;
+  final bool canCreate;
+  final int total;
+  final int? nextStart;
+}
+
+class SecretariatChoice {
+  SecretariatChoice.fromMap(Map row)
+      : id = row['id'] as String,
+        title = row['title'] as String,
+        code = row['code'] as String?,
+        unit = row['unit'] as String?;
+  final String id, title;
+  final String? code, unit;
+}
+
+typedef SecretariatPeople = ({List<SecretariatChoice> items, int? next});
+
+abstract interface class SecretariatCreateRepository {
+  Future<List<SecretariatChoice>> createOptions(String company);
+  Future<SecretariatPeople> people(String company, String search,
+      {int start = 0});
+  Future<String> create(String company,
+      {required String title,
+      required bool wholeOffice,
+      required List<String> departments,
+      String? contact,
+      required bool active,
+      required String requestKey});
+}
+
+abstract interface class SecretariatMembershipRepository {
+  Future<Map> membership(String action, String company, String id,
+      [Map<String, dynamic> fields = const {}]);
+}
+
+class SecretariatCoverageUnit {
+  const SecretariatCoverageUnit(this.id, this.title, this.issue);
+  SecretariatCoverageUnit.fromMap(Map row)
+      : this(row['id'] as String?, row['title'] as String,
+            row['issue'] as String?);
+  final String? id, issue;
+  final String title;
+}
+
+class SecretariatCoverageSnapshot {
+  SecretariatCoverageSnapshot.fromMap(Map row)
+      : wholeOffice = row['coverage'] == 'Company',
+        units = (row['units'] as List)
+            .map((row) => SecretariatCoverageUnit.fromMap(row as Map))
+            .toList();
+  final bool wholeOffice;
+  final List<SecretariatCoverageUnit> units;
+}
+
+class SecretariatCoverageData {
+  SecretariatCoverageData.fromMap(Map row)
+      : title = row['title'] as String,
+        code = row['code'] as String,
+        office = row['company_name'] as String,
+        revision = row['revision'] as String,
+        active = row['active'] == true,
+        canEdit = row['can_edit'] == true,
+        hasBranch = row['has_branch'] == true,
+        current = SecretariatCoverageSnapshot.fromMap(row),
+        options = (row['options'] as List)
+            .map((row) => SecretariatChoice.fromMap(row as Map))
+            .toList();
+  final String title, code, office, revision;
+  final bool active, canEdit, hasBranch;
+  final SecretariatCoverageSnapshot current;
+  final List<SecretariatChoice> options;
+}
+
+abstract interface class SecretariatCoverageRepository {
+  Future<SecretariatCoverageData> coverage(String company, String id);
+  Future<Map> coverageHistory(String company, String id);
+  Future<SecretariatCoverageData> updateCoverage(String company, String id,
+      {required String revision,
+      required bool wholeOffice,
+      required List<String> departments});
+}
+
+class ServerSecretariatRepository
+    implements
+        SecretariatRepository,
+        SecretariatCreateRepository,
+        SecretariatDetailsRepository,
+        SecretariatEditRepository,
+        SecretariatMembershipRepository,
+        SecretariatCoverageRepository,
+        SecretariatRegisterEditRepository,
+        SecretariatNumberingRepository,
+        SecretariatRegisterCreateRepository,
+        SecretariatWorkflowsRepository,
+        SecretariatRecoveryDesignRepository {
+  const ServerSecretariatRepository(this.client);
+  final FrappeApiClient client;
+
+  @override
+  Future<Map> workflowLinks(String company, String id, String search,
+          String direction, int start) =>
+      _online(
+          'list_links',
+          company,
+          {
+            'secretariat_id': id,
+            'search': search,
+            'direction': direction,
+            'start': start
+          },
+          module: 'secretariat_workflows');
+
+  @override
+  Future<Map> workflowChoices(
+          String company, String id, String search, int start) =>
+      _online('list_workflows', company,
+          {'secretariat_id': id, 'search': search, 'start': start},
+          module: 'secretariat_workflows');
+
+  @override
+  Future<Map> workflowContext(String company, String id, String definition) =>
+      _online('get_context', company,
+          {'secretariat_id': id, 'definition': definition},
+          module: 'secretariat_workflows');
+
+  @override
+  Future<void> saveWorkflowLink(
+          String company,
+          String id,
+          String definition,
+          String stage,
+          String revision,
+          String direction,
+          String policy,
+          String? register,
+          String requestKey) =>
+      _saveLink(company, id, definition, stage, revision, direction, policy,
+          register, requestKey, null);
+
+  @override
+  Future<void> saveWorkflowLinkWithRecovery(
+          String company,
+          String id,
+          String definition,
+          String stage,
+          String revision,
+          String direction,
+          String policy,
+          String? register,
+          String requestKey,
+          Map<String, Object> recoveryPolicy) =>
+      _saveLink(company, id, definition, stage, revision, direction, policy,
+          register, requestKey, recoveryPolicy);
+
+  @override
+  Future<Map> recoveryPeople(String company, String id, String definition,
+          String stage, String search, int start) =>
+      _online(
+          'list_recovery_people',
+          company,
+          {
+            'secretariat_id': id,
+            'definition': definition,
+            'stage': stage,
+            'search': search,
+            'start': start
+          },
+          module: 'secretariat_workflows');
+
+  Future<void> _saveLink(
+      String company,
+      String id,
+      String definition,
+      String stage,
+      String revision,
+      String direction,
+      String policy,
+      String? register,
+      String requestKey,
+      Map<String, Object>? recoveryPolicy) async {
+    await _online(
+        'save_link',
+        company,
+        {
+          'secretariat_id': id,
+          'definition': definition,
+          'stage': stage,
+          'revision': revision,
+          'direction': direction,
+          'policy': policy,
+          if (register != null) 'register_id': register,
+          if (recoveryPolicy != null) 'recovery_policy': recoveryPolicy,
+          'request_key': requestKey,
+        },
+        module: 'secretariat_workflows');
+  }
+
+  @override
+  Future<SecretariatPageData> list(
+      {required String company,
+      required SecretariatStatus status,
+      required String search,
+      int start = 0}) async {
+    final data = await client.callAsoudMethod(
+        'asoud_erp.api.v1.secretariats.list_secretariats',
+        data: {
+          'company': company,
+          'status': status.name,
+          'search': search,
+          'start': start,
+        });
+    if (data is! Map || data['company'] != company) {
+      throw const ApiException.protocol();
+    }
+    return SecretariatPageData.fromMap(data);
+  }
+
+  Future<Map> _online(String action, String company, Map<String, dynamic> data,
+      {String module = 'secretariats'}) async {
+    if (!client.isAuthenticated) {
+      throw const ApiException(
+          kind: ApiFailureKind.unauthenticated,
+          message: 'ابتدا وارد حساب شوید.');
+    }
+    final response = await client.callMethod('asoud_erp.api.v1.$module.$action',
+        data: {'company': company, ...data});
+    final message = response['message'];
+    if (message is! Map) throw const ApiException.protocol();
+    final body = AsoudApiResponse<dynamic>.parse(
+        Map<String, dynamic>.from(message), (value) => value).data;
+    if (body is! Map ||
+        (body['company'] ?? (body['secretariat'] as Map?)?['company']) !=
+            company) {
+      throw const ApiException.protocol();
+    }
+    return body;
+  }
+
+  @override
+  Future<Map> membership(String action, String company, String id,
+          [Map<String, dynamic> fields = const {}]) =>
+      _online(action, company, {...fields, 'secretariat_id': id},
+          module: 'secretariat_members');
+
+  Future<Map> _registerRequest(String action, String company, String parent,
+      Map<String, dynamic> fields) async {
+    final data = await _online(
+        action, company, {...fields, 'secretariat_id': parent},
+        module: 'secretariat_registers');
+    final header = data['secretariat'];
+    if (header is! Map ||
+        header['id'] != parent ||
+        header['company'] != company) {
+      throw const ApiException.protocol();
+    }
+    return data;
+  }
+
+  @override
+  Future<SecretariatRegisterPageData> registers(
+          String company, String secretariatId,
+          {String search = '',
+          RegisterStatus status = RegisterStatus.all,
+          RegisterType type = RegisterType.all,
+          int start = 0}) async =>
+      SecretariatRegisterPageData.fromMap(await _registerRequest(
+          'list_secretariat_registers', company, secretariatId, {
+        'search': search,
+        'status': status.name,
+        'register_type': type.wire,
+        'start': start
+      }));
+
+  @override
+  Future<RegisterDetails> register(
+      String company, String secretariatId, String registerId) async {
+    final row = await _registerRequest('get_secretariat_register', company,
+        secretariatId, {'register_id': registerId});
+    return _decodeRegister(row, registerId);
+  }
+
+  RegisterDetails _decodeRegister(Map data, String id) {
+    final item = RegisterDetails.fromMap(data);
+    if (item.register.id != id || item.revision.isEmpty) {
+      throw const ApiException.protocol();
+    }
+    return item;
+  }
+
+  @override
+  Future<RegisterDetails> updateRegister(String company, String parent,
+          String id, String revision, RegisterValues changes) async =>
+      _decodeRegister(
+          await _registerRequest(
+              'update_secretariat_register', company, parent, {
+            'register_id': id,
+            'revision': revision,
+            'register_name': changes.title,
+            'register_code': changes.code,
+            'register_type': changes.type.wire,
+            'active': changes.active
+          }),
+          id);
+
+  @override
+  Future<RegisterHistory> registerHistory(
+      String company, String parent, String id,
+      {int start = 0}) async {
+    final data = await _registerRequest('get_secretariat_register_history',
+        company, parent, {'register_id': id, 'start': start});
+    _decodeRegister(data, id);
+    return RegisterHistory.fromMap(data);
+  }
+
+  @override
+  Future<RegisterNumbering> numbering(
+      String company, String parent, String id) async {
+    final data = await _registerRequest('get_secretariat_numbering_settings',
+        company, parent, {'register_id': id});
+    _decodeRegister(data, id);
+    return RegisterNumbering.fromMap(data);
+  }
+
+  @override
+  Future<RegisterNumbering> saveNumbering(String company, String parent,
+      String id, int year, String revision, NumberingValues values) async {
+    final data = await _registerRequest(
+        'save_secretariat_numbering_settings', company, parent, {
+      'register_id': id,
+      'year': year,
+      'revision': revision,
+      'shared_abbreviation': values.shared,
+      'register_abbreviation': values.mark,
+      'separator': values.separator,
+      'digit_width': values.width,
+      'start_number': values.start,
+    });
+    _decodeRegister(data, id);
+    return RegisterNumbering.fromMap(data);
+  }
+
+  @override
+  Future<RegisterHistory> numberingHistory(
+      String company, String parent, String id,
+      {int start = 0}) async {
+    final data = await _registerRequest('get_secretariat_numbering_history',
+        company, parent, {'register_id': id, 'start': start});
+    _decodeRegister(data, id);
+    return RegisterHistory.fromMap(data);
+  }
+
+  @override
+  Future<RegisterSecretariat> registerCreateContext(
+          String company, String id) async =>
+      RegisterSecretariat.fromMap((await _registerRequest(
+              'get_register_create_context', company, id, {}))['secretariat']
+          as Map);
+
+  @override
+  Future<String> suggestRegisterCode(
+      String company, String id, RegisterType type) async {
+    final response = await _registerRequest('suggest_secretariat_register_code',
+        company, id, {'register_type': type.wire});
+    if (response['type'] != type.wire || response['code'] is! String) {
+      throw const ApiException.protocol();
+    }
+    return response['code'] as String;
+  }
+
+  @override
+  Future<SecretariatRegister> createRegister(
+      String company, String id, RegisterDraft draft) async {
+    final response =
+        await _registerRequest('create_secretariat_register', company, id, {
+      'register_name': draft.title,
+      'register_code': draft.code,
+      'register_type': draft.type.wire,
+      'active': draft.active,
+      'request_key': draft.requestKey,
+    });
+    final item = SecretariatRegister.fromMap(response['register'] as Map);
+    if (item.id.isEmpty ||
+        item.title != draft.title ||
+        item.code != draft.code ||
+        item.type != draft.type ||
+        item.active != draft.active) {
+      throw const ApiException.protocol();
+    }
+    return item;
+  }
+
+  Future<Map> _coverage(String action, String company, String id,
+      [Map<String, dynamic> fields = const {}]) async {
+    final result = await _online(
+        action, company, {...fields, 'secretariat_id': id},
+        module: 'secretariat_coverage');
+    if (result['id'] != id) throw const ApiException.protocol();
+    return result;
+  }
+
+  @override
+  Future<SecretariatCoverageData> coverage(String company, String id) async =>
+      SecretariatCoverageData.fromMap(
+          await _coverage('get_coverage', company, id));
+
+  @override
+  Future<Map> coverageHistory(String company, String id) =>
+      _coverage('get_coverage_history', company, id);
+
+  @override
+  Future<SecretariatCoverageData> updateCoverage(String company, String id,
+          {required String revision,
+          required bool wholeOffice,
+          required List<String> departments}) async =>
+      SecretariatCoverageData.fromMap(
+          await _coverage('update_coverage', company, id, {
+        'revision': revision,
+        'coverage': wholeOffice ? 'Company' : 'Selected',
+        'departments': departments,
+      }));
+
+  List<SecretariatChoice> _choices(dynamic source) =>
+      [for (final row in source as List) SecretariatChoice.fromMap(row as Map)];
+
+  @override
+  Future<SecretariatDetails> details(String company, String id) async {
+    final data =
+        await _online('get_secretariat', company, {'secretariat_id': id});
+    if (data['id'] != id) throw const ApiException.protocol();
+    return SecretariatDetails.fromMap(data);
+  }
+
+  SecretariatEditData _editData(Map data, String id) {
+    if (data['id'] != id || data['modified'] is! String) {
+      throw const ApiException.protocol();
+    }
+    return SecretariatEditData.fromMap(data);
+  }
+
+  @override
+  Future<SecretariatEditData> editData(String company, String id) async =>
+      _editData(
+          await _online(
+              'get_secretariat_edit', company, {'secretariat_id': id}),
+          id);
+
+  @override
+  Future<SecretariatPeople> editPeople(String company, String id, String search,
+      {int start = 0}) async {
+    final data = await _online('list_edit_people', company,
+        {'secretariat_id': id, 'search': search, 'start': start});
+    return (items: _choices(data['items']), next: data['next_start'] as int?);
+  }
+
+  @override
+  Future<SecretariatEditData> updateDetails(String company, String id,
+          {required String modified,
+          required String title,
+          required String? contact,
+          required bool active}) async =>
+      _editData(
+          await _online('update_secretariat', company, {
+            'secretariat_id': id,
+            'modified': modified,
+            'title': title,
+            'primary_contact': contact,
+            'active': active,
+          }),
+          id);
+
+  @override
+  Future<List<SecretariatChoice>> createOptions(String company) async =>
+      _choices((await _online('get_create_options', company, {}))['units']);
+
+  @override
+  Future<SecretariatPeople> people(String company, String search,
+      {int start = 0}) async {
+    final data = await _online(
+        'list_create_people', company, {'search': search, 'start': start});
+    return (items: _choices(data['items']), next: data['next_start'] as int?);
+  }
+
+  @override
+  Future<String> create(String company,
+      {required String title,
+      required bool wholeOffice,
+      required List<String> departments,
+      String? contact,
+      required bool active,
+      required String requestKey}) async {
+    final data = await _online('create_secretariat', company, {
+      'title': title,
+      'coverage': wholeOffice ? 'Company' : 'Selected',
+      'departments': departments,
+      if (contact != null) 'primary_contact': contact,
+      'active': active,
+      'request_key': requestKey
+    });
+    final code = data['code'];
+    if (data['id'] is! String || code is! String || code.isEmpty) {
+      throw const ApiException.protocol();
+    }
+    return code;
+  }
+}

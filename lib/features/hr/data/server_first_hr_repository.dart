@@ -32,7 +32,11 @@ class ServerFirstHrRepository implements HrRepository {
       final cached = await local.get(
         'hr-dashboard:${Uri.encodeComponent(company)}',
       );
-      if (cached != null) return HrDashboard.fromJson(cached.payload);
+      if (cached != null) {
+        return HrDashboard.fromJson({...cached.payload}
+          ..remove('unread_notifications')
+          ..remove('unread_communications'));
+      }
       return HrDashboard(
         employee: HrEmployee(id: '', name: '', company: company),
       );
@@ -176,87 +180,18 @@ class ServerFirstHrRepository implements HrRepository {
       }.values.toList();
 
   @override
-  Future<List<HrCommunication>> communications({String box = 'inbox'}) async {
-    try {
-      final values = await remote.communications(box: box);
-      for (final value in values) {
-        await _saveCommunication(value, LocalSyncStatus.synced);
-      }
-      return _mergeCommunications(values, await _localCommunications());
-    } catch (error) {
-      if (!isRetryableOfflineFailure(error)) rethrow;
-      return _localCommunications();
-    }
-  }
+  Future<List<HrCommunication>> communications({String box = 'inbox'}) =>
+      remote.communications(box: box);
 
   @override
-  Future<HrCommunication> sendCommunication(HrCommunication value) async {
-    try {
-      final saved = await remote.sendCommunication(value);
-      await _saveCommunication(saved, LocalSyncStatus.synced);
-      return saved;
-    } catch (error) {
-      if (!isRetryableOfflineFailure(error)) rethrow;
-      final localValue = HrCommunication(
-          id: 'local-${DateTime.now().microsecondsSinceEpoch}',
-          subject: value.subject,
-          content: value.content,
-          sender: value.sender,
-          type: value.type,
-          priority: value.priority,
-          status: 'Draft',
-          confidential: value.confidential,
-          recipients: value.recipients);
-      await _saveCommunication(localValue, LocalSyncStatus.pendingSync);
-      return localValue;
-    }
-  }
-
-  Future<void> _saveCommunication(
-          HrCommunication value, LocalSyncStatus status) =>
-      local.save(
-          id: 'hr-communication:${value.id}',
-          entityType: 'hr_communication',
-          payload: value.toJson()
-            ..['name'] = value.id
-            ..['status'] = value.status,
-          status: status);
-  Future<List<HrCommunication>> _localCommunications() async =>
-      (await local.list(entityType: 'hr_communication'))
-          .map((e) => HrCommunication.fromJson(e.payload))
-          .toList();
-  List<HrCommunication> _mergeCommunications(
-          List<HrCommunication> a, List<HrCommunication> b) =>
-      <String, HrCommunication>{
-        for (final e in a) e.id: e,
-        for (final e in b) e.id: e
-      }.values.toList();
+  Future<HrCommunication> sendCommunication(HrCommunication value) =>
+      remote.sendCommunication(value);
   @override
-  Future<List<Map<String, dynamic>>> notifications() async {
-    try {
-      final values = await remote.notifications();
-      await local.save(
-        id: 'hr-notifications',
-        entityType: 'hr_notifications',
-        payload: {'items': values},
-        status: LocalSyncStatus.synced,
-      );
-      return values;
-    } catch (error) {
-      if (!isRetryableOfflineFailure(error)) rethrow;
-      final cached = await local.get('hr-notifications');
-      return (cached?.payload['items'] as List? ?? const [])
-          .whereType<Map>()
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList(growable: false);
-    }
-  }
+  Future<List<Map<String, dynamic>>> notifications() => remote.notifications();
 
   Map<String, dynamic> _dashboardToJson(HrDashboard value) => {
         'employee': value.employee.toJson(),
         'pending_tasks': value.pendingTasks,
-        'unread_notifications': value.unreadNotifications,
-        'unread_communications': value.unreadCommunications,
         'today_report': value.todayReportStatus == null
             ? null
             : {'status': value.todayReportStatus},
