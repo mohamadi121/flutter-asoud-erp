@@ -650,11 +650,23 @@ class HrCommunicationsPage extends StatelessWidget {
                         if (recipient.text.trim().isEmpty ||
                             subject.text.trim().isEmpty ||
                             body.text.trim().isEmpty) return;
-                        await context.read<HrCubit>().sendCommunication(
-                            HrCommunication(
-                                subject: subject.text.trim(),
-                                content: body.text.trim(),
-                                recipients: [recipient.text.trim()]));
+                        try {
+                          await context.read<HrCubit>().sendCommunication(
+                              HrCommunication(
+                                  subject: subject.text.trim(),
+                                  content: body.text.trim(),
+                                  recipients: [recipient.text.trim()]));
+                        } catch (_) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                    'مکاتبه ارسال نشد. اتصال و دفتر جاری را بررسی کنید.'),
+                              ),
+                            );
+                          }
+                          return;
+                        }
                         if (context.mounted) Navigator.pop(context);
                       },
                       child: const Text('ارسال مکاتبه'))),

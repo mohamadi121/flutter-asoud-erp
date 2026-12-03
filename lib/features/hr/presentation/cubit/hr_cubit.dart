@@ -52,6 +52,8 @@ class HrState extends Equatable {
 
 class HrCubit extends Cubit<HrState> {
   HrCubit(this.repository, this.company) : super(const HrState());
+  int _mailboxLoad = 0;
+  int _notificationsLoad = 0;
   final HrRepository repository;
   final String company;
   Future<void> loadDashboard() async {
@@ -119,14 +121,18 @@ class HrCubit extends Cubit<HrState> {
   }
 
   Future<void> loadCommunications() async {
-    emit(state.copyWith(status: HrStatus.loading));
+    final request = ++_mailboxLoad;
+    emit(state.copyWith(status: HrStatus.loading, communications: const []));
     try {
-      emit(state.copyWith(
-          status: HrStatus.success,
-          communications: await repository.communications()));
+      final items = await repository.communications();
+      if (!isClosed && request == _mailboxLoad) {
+        emit(state.copyWith(status: HrStatus.success, communications: items));
+      }
     } catch (_) {
-      emit(state.copyWith(
-          status: HrStatus.failure, message: 'دریافت مکاتبات ممکن نشد.'));
+      if (!isClosed && request == _mailboxLoad) {
+        emit(state.copyWith(
+            status: HrStatus.failure, message: 'دریافت مکاتبات ممکن نشد.'));
+      }
     }
   }
 
@@ -136,14 +142,18 @@ class HrCubit extends Cubit<HrState> {
   }
 
   Future<void> loadNotifications() async {
-    emit(state.copyWith(status: HrStatus.loading));
+    final request = ++_notificationsLoad;
+    emit(state.copyWith(status: HrStatus.loading, notifications: const []));
     try {
-      emit(state.copyWith(
-          status: HrStatus.success,
-          notifications: await repository.notifications()));
+      final items = await repository.notifications();
+      if (!isClosed && request == _notificationsLoad) {
+        emit(state.copyWith(status: HrStatus.success, notifications: items));
+      }
     } catch (_) {
-      emit(state.copyWith(
-          status: HrStatus.failure, message: 'دریافت اعلان‌ها ممکن نشد.'));
+      if (!isClosed && request == _notificationsLoad) {
+        emit(state.copyWith(
+            status: HrStatus.failure, message: 'دریافت اعلان‌ها ممکن نشد.'));
+      }
     }
   }
 }

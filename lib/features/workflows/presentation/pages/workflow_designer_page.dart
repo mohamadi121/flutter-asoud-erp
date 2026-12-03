@@ -41,7 +41,8 @@ class _DesignerView extends StatefulWidget {
 
 class _DesignerViewState extends State<_DesignerView> {
   bool editingPath = false;
-  WorkflowPathRepository paths(BuildContext context) => WorkflowPathRepository(context.read<FrappeApiClient>());
+  WorkflowPathRepository paths(BuildContext context) =>
+      WorkflowPathRepository(context.read<FrappeApiClient>());
 
   @override
   Widget build(BuildContext context) =>
@@ -69,8 +70,8 @@ class _DesignerViewState extends State<_DesignerView> {
               subtitle: design.workflow.title,
               action: IconButton(
                 tooltip: 'تنظیمات فرایند',
-                onPressed: () => _showWorkflowMenu(context, design,
-                    state.offlinePreview),
+                onPressed: () =>
+                    _showWorkflowMenu(context, design, state.offlinePreview),
                 icon: const Icon(Icons.settings_outlined),
               ),
             ),
@@ -133,7 +134,8 @@ class _DesignerViewState extends State<_DesignerView> {
     messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<void> _copySystem(BuildContext context, WorkflowDefinition workflow) async {
+  Future<void> _copySystem(
+      BuildContext context, WorkflowDefinition workflow) async {
     final created = await showDialog<WorkflowDefinition>(
         context: context,
         barrierDismissible: false,
@@ -144,8 +146,9 @@ class _DesignerViewState extends State<_DesignerView> {
         builder: (_) => WorkflowDesignerPage(definition: created.id)));
   }
 
-  Future<void> _openStage(BuildContext context, WorkflowStage stage,
-      WorkflowFormOptions? options, {WorkflowDesignerCubit? editor, VoidCallback? onCommitted}) async {
+  Future<void> _openStage(
+      BuildContext context, WorkflowStage stage, WorkflowFormOptions? options,
+      {WorkflowDesignerCubit? editor, VoidCallback? onCommitted}) async {
     final current = editor ?? context.read<WorkflowDesignerCubit>();
     if (stage.type == WorkflowStageType.start) {
       await _editWorkflow(context);
@@ -156,7 +159,8 @@ class _DesignerViewState extends State<_DesignerView> {
       await Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => BlocProvider.value(
           value: cubit,
-          child: WorkflowEndSettingsPage(stage: stage, onCommitted: onCommitted),
+          child:
+              WorkflowEndSettingsPage(stage: stage, onCommitted: onCommitted),
         ),
       ));
       return;
@@ -171,8 +175,11 @@ class _DesignerViewState extends State<_DesignerView> {
       await Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => BlocProvider.value(
           value: current,
-          child:
-              StageSettingsPage(stage: stage, design: design, options: options, onCommitted: onCommitted),
+          child: StageSettingsPage(
+              stage: stage,
+              design: design,
+              options: options,
+              onCommitted: onCommitted),
         ),
       ));
       return;
@@ -201,7 +208,9 @@ class _DesignerViewState extends State<_DesignerView> {
     );
     if (type == null) return;
     final stage = await cubit.addStage(type);
-    if (stage != null && type == WorkflowStageType.userTask && context.mounted) {
+    if (stage != null &&
+        type == WorkflowStageType.userTask &&
+        context.mounted) {
       await _openStage(context, stage, cubit.state.options);
     }
   }
@@ -269,8 +278,7 @@ class _DesignerViewState extends State<_DesignerView> {
     );
   }
 
-  Future<void> _showServerOnlySheet(
-      BuildContext context, String title) async {
+  Future<void> _showServerOnlySheet(BuildContext context, String title) async {
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -301,36 +309,51 @@ class _DesignerViewState extends State<_DesignerView> {
     String? created, ticket;
     bool committed = false;
     try {
-    final type = await showModalBottomSheet<WorkflowStageType>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => const _StagePickerSheet(),
-    );
-    if (type != null && context.mounted) {
-      final before = parent.state.design!.stages.map((stage) => stage.id).toSet();
-      final reply = await paths(context).insert(parent.definition, transition.id, type);
-      ticket = reply['insertion_token'] as String;
-      created = (reply['stages'] as List).cast<Map>().where((row) => !before.contains(row['name'])).single['name'] as String;
-      editor = WorkflowDesignerCubit(repository: parent.repository, definition: parent.definition);
-      await editor.load();
-      final node = editor.state.design?.stages.where((stage) => stage.id == created).single;
-      if (node == null) throw StateError('مرحلهٔ جدید از سرور دریافت نشد.');
-      created = node.id;
-      if (context.mounted) {
-        await _openStage(context, node, editor.state.options,
-            editor: editor, onCommitted: () => committed = true);
+      final type = await showModalBottomSheet<WorkflowStageType>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => const _StagePickerSheet(),
+      );
+      if (type != null && context.mounted) {
+        final before =
+            parent.state.design!.stages.map((stage) => stage.id).toSet();
+        final reply =
+            await paths(context).insert(parent.definition, transition.id, type);
+        ticket = reply['insertion_token'] as String;
+        created = (reply['stages'] as List)
+            .cast<Map>()
+            .where((row) => !before.contains(row['name']))
+            .single['name'] as String;
+        editor = WorkflowDesignerCubit(
+            repository: parent.repository, definition: parent.definition);
+        await editor.load();
+        final node = editor.state.design?.stages
+            .where((stage) => stage.id == created)
+            .single;
+        if (node == null) throw StateError('مرحلهٔ جدید از سرور دریافت نشد.');
+        created = node.id;
+        if (context.mounted) {
+          await _openStage(context, node, editor.state.options,
+              editor: editor, onCommitted: () => committed = true);
+        }
       }
-    }
     } catch (error) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failureMessage(error))));
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(failureMessage(error))));
+      }
     } finally {
       if (!committed && created != null && ticket != null && context.mounted) {
-        try { await paths(context).discard(parent.definition, created, ticket); }
-        catch (error) { if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('بازگردانی مرحله انجام نشد؛ نمودار را تازه کنید. ${failureMessage(error)}')));
-        } }
+        try {
+          await paths(context).discard(parent.definition, created, ticket);
+        } catch (error) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text(
+                    'بازگردانی مرحله انجام نشد؛ نمودار را تازه کنید. ${failureMessage(error)}')));
+          }
+        }
       }
       await editor?.close();
       if (!parent.isClosed) await parent.load();
@@ -338,28 +361,45 @@ class _DesignerViewState extends State<_DesignerView> {
     }
   }
 
-  Future<void> _removePath(BuildContext context, WorkflowTransition transition) async {
+  Future<void> _removePath(
+      BuildContext context, WorkflowTransition transition) async {
     if (editingPath) return;
     editingPath = true;
     final cubit = context.read<WorkflowDesignerCubit>();
     try {
-      final review = await paths(context).preview(cubit.definition, transition.id);
+      final review =
+          await paths(context).preview(cubit.definition, transition.id);
       if (!context.mounted) return;
       final names = (review['stage_labels'] as List).join('، ');
-      final accepted = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
-        title: const Text('حذف مسیر'),
-        content: SingleChildScrollView(child: Text('این مسیر حذف می‌شود.\n'
-          '${names.isEmpty ? 'هیچ مرحلهٔ مشترکی حذف نمی‌شود.' : 'مراحل اختصاصی قابل حذف: $names'}\n'
-          'مراحل مشترک و شاخه‌های دیگر حفظ می‌شوند.')),
-        actions: [TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('انصراف')),
-          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('تأیید حذف'))]));
+      final accepted = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+                  title: const Text('حذف مسیر'),
+                  content: SingleChildScrollView(
+                      child: Text('این مسیر حذف می‌شود.\n'
+                          '${names.isEmpty ? 'هیچ مرحلهٔ مشترکی حذف نمی‌شود.' : 'مراحل اختصاصی قابل حذف: $names'}\n'
+                          'مراحل مشترک و شاخه‌های دیگر حفظ می‌شوند.')),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(dialog, false),
+                        child: const Text('انصراف')),
+                    FilledButton(
+                        onPressed: () => Navigator.pop(dialog, true),
+                        child: const Text('تأیید حذف'))
+                  ]));
       if (accepted == true && context.mounted) {
-        await paths(context).remove(cubit.definition, transition.id, review['version'] as Object);
+        await paths(context).remove(
+            cubit.definition, transition.id, review['version'] as Object);
         await cubit.load();
       }
     } catch (error) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failureMessage(error))));
-    } finally { editingPath = false; }
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(failureMessage(error))));
+      }
+    } finally {
+      editingPath = false;
+    }
   }
 
   /// The user dragged from one node's handle onto another: ask for a route
@@ -394,8 +434,8 @@ class _DesignerViewState extends State<_DesignerView> {
       if (action == null || !context.mounted) return;
       final name = action.trim();
       if (name.isEmpty) {
-        messenger.showSnackBar(const SnackBar(
-            content: Text('نام مسیر را وارد کنید.')));
+        messenger.showSnackBar(
+            const SnackBar(content: Text('نام مسیر را وارد کنید.')));
         return;
       }
       if (name.length > 140) {
@@ -413,7 +453,6 @@ class _DesignerViewState extends State<_DesignerView> {
       editingPath = false;
     }
   }
-
 }
 
 /// Asks for a route name when the user drags one node onto another. The
@@ -439,7 +478,8 @@ class _ConnectRouteDialogState extends State<_ConnectRouteDialog> {
   Widget build(BuildContext context) => AlertDialog(
         title: const Text('اتصال دو مرحله'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('مسیر جدید از «${widget.from.title}» به «${widget.to.title}» ساخته می‌شود.'),
+          Text(
+              'مسیر جدید از «${widget.from.title}» به «${widget.to.title}» ساخته می‌شود.'),
           const SizedBox(height: 12),
           TextField(
             controller: controller,
@@ -567,42 +607,42 @@ class _DraftBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = failed ? AsoudColors.warning : AsoudColors.primary;
     return Container(
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: .06),
-          border: Border.all(color: color.withValues(alpha: .2)),
-          borderRadius: BorderRadius.circular(12),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .06),
+        border: Border.all(color: color.withValues(alpha: .2)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(children: [
+        Icon(
+          saving
+              ? Icons.sync_rounded
+              : failed
+                  ? Icons.cloud_off_outlined
+                  : Icons.cloud_done_outlined,
+          color: color,
+          size: 19,
         ),
-        child: Row(children: [
-          Icon(
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
             saving
-                ? Icons.sync_rounded
+                ? 'در حال ذخیره تغییرات...'
                 : failed
-                    ? Icons.cloud_off_outlined
-                    : Icons.cloud_done_outlined,
-            color: color,
-            size: 19,
+                    ? failureMessage ??
+                        'ذخیره تغییرات ناموفق بود؛ تغییرات را دوباره ذخیره کنید.'
+                    : offlinePreview
+                        ? 'تغییرات این پیش‌نویس روی دستگاه ذخیره شد؛ همگام‌سازی با سرور تأیید نشده است.'
+                        : 'تغییرات این پیش‌نویس روی سرور ذخیره شده است.',
+            style: TextStyle(fontSize: 9, color: color),
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              saving
-                  ? 'در حال ذخیره تغییرات...'
-                  : failed
-                      ? failureMessage ??
-                          'ذخیره تغییرات ناموفق بود؛ تغییرات را دوباره ذخیره کنید.'
-                      : offlinePreview
-                          ? 'تغییرات این پیش‌نویس روی دستگاه ذخیره شد؛ همگام‌سازی با سرور تأیید نشده است.'
-                          : 'تغییرات این پیش‌نویس روی سرور ذخیره شده است.',
-              style: TextStyle(fontSize: 9, color: color),
-            ),
-          ),
-          Text(workflow.code,
-              textDirection: TextDirection.ltr,
-              style: const TextStyle(fontSize: 9, color: AsoudColors.muted)),
-        ]),
-      );
+        ),
+        Text(workflow.code,
+            textDirection: TextDirection.ltr,
+            style: const TextStyle(fontSize: 9, color: AsoudColors.muted)),
+      ]),
+    );
   }
 }
 
@@ -864,12 +904,24 @@ class _WorkflowMenuSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const items = [
-      (_WorkflowMenuChoice.edit, Icons.edit_outlined,
-          'ویرایش تنظیمات گردش کار', 'محرک شروع، نقش‌ها و مشخصات فرایند'),
-      (_WorkflowMenuChoice.validate, Icons.verified_user_outlined,
-          'بررسی اعتبار گردش کار', 'یافتن خطاها و هشدارها قبل از فعال‌سازی'),
-      (_WorkflowMenuChoice.dryRun, Icons.play_circle_outline_rounded,
-          'اجرای آزمایشی فرایند', 'پیمایش مرحله‌به‌مرحله بدون اثر واقعی'),
+      (
+        _WorkflowMenuChoice.edit,
+        Icons.edit_outlined,
+        'ویرایش تنظیمات گردش کار',
+        'محرک شروع، نقش‌ها و مشخصات فرایند'
+      ),
+      (
+        _WorkflowMenuChoice.validate,
+        Icons.verified_user_outlined,
+        'بررسی اعتبار گردش کار',
+        'یافتن خطاها و هشدارها قبل از فعال‌سازی'
+      ),
+      (
+        _WorkflowMenuChoice.dryRun,
+        Icons.play_circle_outline_rounded,
+        'اجرای آزمایشی فرایند',
+        'پیمایش مرحله‌به‌مرحله بدون اثر واقعی'
+      ),
     ];
     return SafeArea(
       child: Padding(
@@ -893,9 +945,10 @@ class _WorkflowMenuSheet extends StatelessWidget {
                 child: Row(children: [
                   AsoudIconBox(icon: item.$2, color: AsoudColors.primary),
                   const SizedBox(width: 10),
-                  Expanded(child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
+                  Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                         Text(item.$3,
                             style: const TextStyle(
                                 fontSize: 12, fontWeight: FontWeight.w900)),
@@ -991,13 +1044,15 @@ class _StartSettingsPageState extends State<StartSettingsPage> {
         bottomNavigationBar: AsoudBottomActions(
           primaryLabel: 'ذخیره تنظیمات شروع',
           onPrimary: () async {
-            final saved = await context.read<WorkflowDesignerCubit>().saveStart(
-                  triggerType: triggerType,
-                  initiatorRoles: selectedRoles.toList(growable: false),
-                  subjectSource: 'Referenced Document',
-                  passMode: 'Direct',
-                );
-            if (saved && context.mounted) Navigator.pop(context);
+            final cubit = context.read<WorkflowDesignerCubit>();
+            final saved = await cubit.saveStart(
+              triggerType: triggerType,
+              initiatorRoles: selectedRoles.toList(growable: false),
+              subjectSource: 'Referenced Document',
+              passMode: 'Direct',
+            );
+            if (!context.mounted || !saved) return;
+            Navigator.of(context).pop();
           },
           secondaryLabel: 'انصراف',
           onSecondary: () => Navigator.pop(context),
@@ -1027,8 +1082,8 @@ class _StartSaveErrorBanner extends StatelessWidget {
               ),
               child: Text(
                 message,
-                style: const TextStyle(
-                    fontSize: 11, color: AsoudColors.warning),
+                style:
+                    const TextStyle(fontSize: 11, color: AsoudColors.warning),
               ),
             ),
           );

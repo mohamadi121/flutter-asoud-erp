@@ -21,6 +21,8 @@ import '../../../hr/presentation/pages/organization_page.dart';
 import '../../../office_setup/presentation/pages/offices_page.dart';
 import '../../../request_types/presentation/pages/request_types_page.dart';
 import '../../../form_builder/forms_page.dart';
+import '../../../secretariats/data/secretariat_repository.dart';
+import '../../../secretariats/presentation/secretariats_page.dart';
 import '../../../workflows/presentation/pages/generic_request_page.dart';
 import '../../../workflows/presentation/pages/workflow_list_page.dart';
 import '../../../workflows/presentation/pages/workflow_notifications_page.dart';
@@ -303,6 +305,18 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> {
                           onTap: hasOffice
                               ? () => _open(OrganizationPage(company: company!))
                               : null,
+                        ),
+                      if (!widget.offlinePreview &&
+                          (snapshot.data?.roles.any((role) =>
+                                  role == 'Administrator' || role == 'System Manager') ?? false))
+                        _ActionCard(
+                          'دبیرخانه',
+                          Icons.domain_outlined,
+                          AsoudColors.cyan,
+                          onTap: !hasOffice ? null : () => _open(SecretariatsPage(
+                            company: company,
+                            repository: ServerSecretariatRepository(context.read<FrappeApiClient>()),
+                          )),
                         ),
                       if (capabilities.canSeeSettingsAdmin)
                         _ActionCard(

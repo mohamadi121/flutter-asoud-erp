@@ -11,6 +11,7 @@ import '../../../office_setup/domain/repositories/office_repository.dart';
 import '../../domain/entities/workflow_task.dart';
 import '../../domain/repositories/workflow_task_repository.dart';
 import '../widgets/request_status.dart' show stoppedOutcomeLabel;
+import '../../data/task_recovery_api.dart';
 import 'workflow_instance_detail_page.dart';
 import 'workflow_task_detail_page.dart';
 import 'workflow_tasks_page.dart';
@@ -35,7 +36,7 @@ enum _Metric { open, action, overdue }
 
 enum _Sort { newest, oldest, priority }
 
-class _CartablePageState extends State<CartablePage> {
+class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver {
   /// The «همه دفاتر مجاز» scope marker for the office selector.
   static const _allOffices = '__all_offices__';
 
@@ -46,6 +47,7 @@ class _CartablePageState extends State<CartablePage> {
   String? _error;
   String _name = '';
   bool _loading = true;
+  int _loadGeneration = 0;
   bool _started = false;
   bool _partial = false;
   bool _canIssue = false;
@@ -58,6 +60,70 @@ class _CartablePageState extends State<CartablePage> {
   // "no active office" (the server then covers every permitted office).
   String _officeScope = '';
   List<String> _offices = [];
+  final _recoverySearch = TextEditingController();
+  Map<String, dynamic>? _recovery;
+  bool _recoverySelected = false;
+  bool _recoveryError = false;
+  int _recoveryGeneration = 0;
+  int _recoveryStart = 0;
+  String _recoveryQuery = '';
+
+  Future<void> _loadRecovery({int start = 0}) async {
+    final generation = ++_recoveryGeneration;
+    final office = widget.company;
+    if (office.isEmpty) return;
+    try {
+      final client = context.read<FrappeApiClient>();
+      final data = await TaskRecoveryApi(client, office).call(
+        'list_task_recovery', {'query': _recoveryQuery, 'start': start},
+      );
+      if (!mounted || generation != _recoveryGeneration) return;
+      setState(() {
+        _recovery = data['available'] == true ? data : null;
+        _recoveryStart = start;
+        _recoveryError = false;
+        if (_recovery == null) _recoverySelected = false;
+      });
+    } catch (_) {
+      if (!mounted || generation != _recoveryGeneration) return;
+      setState(() {
+        _recovery = null;
+        _recoveryError = true;
+      });
+    }
+  }
+
+  void _refreshRecovery() {
+    setState(() {
+      _recovery = null;
+      _recoveryError = false;
+    });
+    _loadRecovery();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshRecovery();
+  }
+
+  @override
+  void didUpdateWidget(covariant CartablePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.company == widget.company) return;
+    _recovery = null;
+    _recoverySelected = false;
+    _recoveryError = false;
+    _recoveryQuery = '';
+    _recoverySearch.clear();
+    _switchOffice(widget.company);
+    _loadRecovery();
+  }
 
   @override
   void didChangeDependencies() {
@@ -69,13 +135,16 @@ class _CartablePageState extends State<CartablePage> {
       _officeScope = widget.company;
       _loadOffices();
       _load();
+      _loadRecovery();
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _search.dispose();
     _scroll.dispose();
+    _recoverySearch.dispose();
     super.dispose();
   }
 
@@ -98,6 +167,9 @@ class _CartablePageState extends State<CartablePage> {
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
+    final scope = _scope;
+    final activeOffice = widget.company;
     if (!_loading) setState(() => _loading = true);
     final warnings = <String>[];
     try {
@@ -107,7 +179,7 @@ class _CartablePageState extends State<CartablePage> {
         throw StateError('برای دریافت کارتابل واقعی به نشست آنلاین نیاز است.');
       }
       final user = await client.getCurrentUser();
-      final scope = _scope;
+      if (!mounted || generation != _loadGeneration) return;
       final groups = await Future.wait([
         for (final status in ['Open', 'Completed', 'Rejected', 'Cancelled'])
           repository.getMyTasks(
@@ -116,6 +188,7 @@ class _CartablePageState extends State<CartablePage> {
               allOffices: scope.allOffices),
       ]);
       final sent = await repository.getMyInstances();
+      if (!mounted || generation != _loadGeneration) return;
       final complete = repository is CompleteWorkflowLists &&
           (repository as CompleteWorkflowLists).listsAreComplete;
       final capped = !complete &&
@@ -125,8 +198,9 @@ class _CartablePageState extends State<CartablePage> {
       var directives = <Map<String, dynamic>>[];
       try {
         final api = ApiDirectiveRepository(client);
-        directives = await api.list(widget.company);
-        canIssue = (await api.options(widget.company))
+        directives = await api.list(activeOffice);
+        if (!mounted || generation != _loadGeneration) return;
+        canIssue = (await api.options(activeOffice))
             .allowedActions
             .contains('issue');
       } catch (_) {
@@ -186,7 +260,7 @@ class _CartablePageState extends State<CartablePage> {
                 id, summaries[id], tasks[id] ?? [], sentIds.contains(id)),
         for (final directive in directives) _Item.directive(directive),
       ];
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _name = user.fullName.isNotEmpty ? user.fullName : user.userId;
         _items = items;
@@ -197,7 +271,7 @@ class _CartablePageState extends State<CartablePage> {
         _loading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         // Do not retain possibly revoked records after an access/session error.
         _items = [];
@@ -308,12 +382,14 @@ class _CartablePageState extends State<CartablePage> {
   /// together. The previous office's rows are cleared first so nothing stale
   /// lingers while the new scope loads.
   void _switchOffice(String scope) {
-    if (scope == _officeScope || _loading) return;
     setState(() {
       _officeScope = scope;
       _items = [];
       _warnings = [];
       _error = null;
+      _canIssue = false;
+      _partial = false;
+      _type = null;
       _loading = true;
     });
     _load();
@@ -334,15 +410,18 @@ class _CartablePageState extends State<CartablePage> {
           subtitle: _name.isEmpty ? 'کارتابل سازمانی' : _name,
           action: IconButton(
             tooltip: 'تازه‌سازی',
-            onPressed: _loading ? null : _load,
+            onPressed: _loading ? null : () { _load(); _refreshRecovery(); },
             icon: const Icon(Icons.refresh, color: AsoudColors.primary),
           ),
         ),
-        body: SafeArea(
+        body: _recoverySelected ? _recoveryBody() : SafeArea(
           top: false,
           child: RefreshIndicator(
             onRefresh: () async {
-              if (!_loading) await _load();
+              if (!_loading) {
+                _refreshRecovery();
+                await _load();
+              }
             },
             child: CustomScrollView(
               key: const PageStorageKey('unified-cartable'),
@@ -371,6 +450,8 @@ class _CartablePageState extends State<CartablePage> {
                       _officeSelector(),
                     ],
                     const SizedBox(height: 6),
+                    if (_recovery != null)
+                      _recoveryButton(),
                     Text(
                         _partial
                             ? 'آمار داده‌های دریافت‌شده · مستقل از تب و فیلتر'
@@ -521,6 +602,94 @@ class _CartablePageState extends State<CartablePage> {
         ),
       ]),
     );
+  }
+
+  Widget _recoveryButton() => Card(
+    color: AsoudColors.surface,
+    child: ListTile(
+      leading: const Icon(Icons.admin_panel_settings_outlined, color: AsoudColors.warning),
+      title: const Text('تعیین تکلیف'),
+      trailing: Text('${_recovery?['count'] ?? 0}'),
+      onTap: () {
+        setState(() {
+          _recoverySelected = true;
+          _recovery = null;
+        });
+        _loadRecovery();
+      },
+    ),
+  );
+
+  Widget _recoveryBody() {
+    final data = _recovery;
+    final rows = data?['items'] as List? ?? const [];
+    return SafeArea(
+      child: ListView(
+        key: const PageStorageKey('cartable-recovery'),
+        padding: const EdgeInsets.all(16),
+        children: [
+          TextButton(onPressed: () => setState(() => _recoverySelected = false),
+            child: const Text('بازگشت به کارتابل')),
+          const Card(child: ListTile(
+            leading: Icon(Icons.info_outline),
+            title: Text('وظایفی که مجاز به مدیریت آن‌ها هستید؛ نه وظایف تخصیص‌یافته به شما.'),
+          )),
+          TextField(
+            controller: _recoverySearch,
+            textInputAction: TextInputAction.search,
+            decoration: const InputDecoration(labelText: 'جست‌وجوی وظایف تعیین تکلیف'),
+            onSubmitted: (value) {
+              _recoveryQuery = value;
+              setState(() { _recovery = null; _recoveryError = false; });
+              _loadRecovery();
+            },
+          ),
+          if (_recoveryError)
+            TextButton(onPressed: _loadRecovery, child: const Text('دریافت اطلاعات انجام نشد. تلاش دوباره')),
+          if (data == null && !_recoveryError) const LinearProgressIndicator(),
+          if (data != null && rows.isEmpty) const ListTile(title: Text('وظیفه‌ای برای تعیین تکلیف وجود ندارد.')),
+          for (final row in rows.whereType<Map>())
+            Card(color: AsoudColors.surface, child: ListTile(
+              leading: const Icon(Icons.assignment_ind_outlined, color: AsoudColors.warning),
+              title: Text('${row['action_label']}'),
+              subtitle: Text(
+                '${row['secretariat']} · ${row['assignee']}\nنیازمند تعیین تکلیف'
+                '${_recoveryDate(row)}',
+              ),
+              onTap: () async {
+                final office = widget.company;
+                // Drop live metadata until the same-context list is refreshed.
+                setState(() => _recovery = null);
+                final transferred = await Navigator.of(context).push<bool>(MaterialPageRoute(
+                  builder: (_) => WorkflowTaskDetailPage(task: '${row['task']}', recoveryCompany: office),
+                ));
+                if (mounted && office == widget.company) {
+                  if (transferred == true) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('مسئول وظیفه تغییر کرد.')),
+                    );
+                  }
+                  await _loadRecovery(start: transferred == true ? 0 : _recoveryStart);
+                }
+              },
+            )),
+          if (data?['next_start'] case final int next)
+            TextButton(onPressed: () => _loadRecovery(start: next), child: const Text('صفحه بعد')),
+          if (data != null && _recoveryStart > 0)
+            TextButton(
+              onPressed: () => _loadRecovery(start: (_recoveryStart - 25).clamp(0, _recoveryStart)),
+              child: const Text('صفحه قبل'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _recoveryDate(Map row) {
+    final due = row['due_on'];
+    final raw = due ?? row['assigned_on'];
+    if (raw is! String || DateTime.tryParse(raw) == null) return '';
+    return '\n${due == null ? 'تاریخ تخصیص' : 'مهلت'}: ${formatJalaliDateTimeIso(raw)}';
   }
 
   Widget _metricCard(_Metric metric, String label, IconData icon, Color color) {

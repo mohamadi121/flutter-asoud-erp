@@ -92,9 +92,11 @@ class _WorkflowListView extends StatelessWidget {
             Expanded(
               child: BlocConsumer<WorkflowListCubit, WorkflowListState>(
                 listener: (context, state) {
-                  if (state.status == WorkflowListLoadStatus.failure && state.items.isNotEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
-                        state.message ?? 'دریافت دوبارهٔ فهرست ممکن نشد.')));
+                  if (state.status == WorkflowListLoadStatus.failure &&
+                      state.items.isNotEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content: Text(state.message ??
+                            'دریافت دوبارهٔ فهرست ممکن نشد.')));
                   }
                 },
                 builder: (context, state) {
@@ -125,7 +127,8 @@ class _WorkflowListView extends StatelessWidget {
                               style: const TextStyle(
                                   fontSize: 9, color: AsoudColors.muted)),
                           const Spacer(),
-                          Text('تعداد کل: ${toPersianDigits(state.items.length)}',
+                          Text(
+                              'تعداد کل: ${toPersianDigits(state.items.length)}',
                               style: const TextStyle(
                                   fontSize: 9, color: AsoudColors.muted)),
                         ]),
@@ -358,7 +361,8 @@ class _FilterTab extends StatelessWidget {
 }
 
 class _WorkflowCard extends StatefulWidget {
-  const _WorkflowCard({required this.item, required this.canManageWorkflows, super.key});
+  const _WorkflowCard(
+      {required this.item, required this.canManageWorkflows, super.key});
   final WorkflowDefinition item;
   final bool canManageWorkflows;
 
@@ -379,18 +383,27 @@ class _WorkflowCardState extends State<_WorkflowCard> {
     setState(() => _busy = true);
     try {
       if (action == 'delete') {
-        if (!item.canDelete || item.isSystemTemplate ||
-            item.templateKey?.isNotEmpty == true || item.code.startsWith('SYS-')) {
+        if (!item.canDelete ||
+            item.isSystemTemplate ||
+            item.templateKey?.isNotEmpty == true ||
+            item.code.startsWith('SYS-')) {
           return;
         }
-        final confirmed = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
-          title: const Text('حذف گردش‌کار'),
-          content: Text('«${item.title}» حذف شود؟ این کار برگشت‌پذیر نیست. اگر سابقه یا وابستگی داشته باشد، حذف انجام نمی‌شود.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('انصراف')),
-            TextButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('حذف')),
-          ],
-        ));
+        final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+                  title: const Text('حذف گردش‌کار'),
+                  content: Text(
+                      '«${item.title}» حذف شود؟ این کار برگشت‌پذیر نیست. اگر سابقه یا وابستگی داشته باشد، حذف انجام نمی‌شود.'),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(dialogContext, false),
+                        child: const Text('انصراف')),
+                    TextButton(
+                        onPressed: () => Navigator.pop(dialogContext, true),
+                        child: const Text('حذف')),
+                  ],
+                ));
         if (confirmed != true || !mounted) return;
       }
       if (!mounted) return;
@@ -400,16 +413,22 @@ class _WorkflowCardState extends State<_WorkflowCard> {
       if (action == 'delete') {
         await repository.delete(id);
       } else {
-        updated = await repository.setStatus(id, oldStatus == WorkflowDefinitionStatus.active
-            ? WorkflowDefinitionStatus.inactive : WorkflowDefinitionStatus.active);
+        updated = await repository.setStatus(
+            id,
+            oldStatus == WorkflowDefinitionStatus.active
+                ? WorkflowDefinitionStatus.inactive
+                : WorkflowDefinitionStatus.active);
       }
       if (!cubit.isClosed && messenger.mounted) {
-        messenger.showSnackBar(SnackBar(content:
-            Text(action == 'delete' ? 'گردش‌کار «$title» حذف شد.' : 'وضعیت گردش‌کار ذخیره شد.')));
+        messenger.showSnackBar(SnackBar(
+            content: Text(action == 'delete'
+                ? 'گردش‌کار «$title» حذف شد.'
+                : 'وضعیت گردش‌کار ذخیره شد.')));
       }
       if (!cubit.isClosed) {
         cubit.recordMutation(id, updated: updated);
-        await cubit.load(authoritativeRepository: repository.authoritativeListing);
+        await cubit.load(
+            authoritativeRepository: repository.authoritativeListing);
       }
     } catch (error) {
       if (!cubit.isClosed && messenger.mounted) {
@@ -423,8 +442,10 @@ class _WorkflowCardState extends State<_WorkflowCard> {
   @override
   Widget build(BuildContext context) {
     final visual = _workflowVisual(item.iconKey, item.status, item.isLocked);
-    final selectedColor = RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(item.colorHex ?? '')
-        ? Color(int.parse('ff${item.colorHex!.substring(1)}', radix: 16)) : visual.$2;
+    final selectedColor =
+        RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(item.colorHex ?? '')
+            ? Color(int.parse('ff${item.colorHex!.substring(1)}', radix: 16))
+            : visual.$2;
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: InkWell(
@@ -433,7 +454,10 @@ class _WorkflowCardState extends State<_WorkflowCard> {
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(children: [
-            AsoudIconBox(icon: visual.$1, color: item.isLocked ? visual.$2 : selectedColor, size: 43),
+            AsoudIconBox(
+                icon: visual.$1,
+                color: item.isLocked ? visual.$2 : selectedColor,
+                size: 43),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -470,30 +494,44 @@ class _WorkflowCardState extends State<_WorkflowCard> {
                   const PopupMenuItem(
                       value: 'details', child: Text('مشاهده جزئیات')),
                   if (item.canStartManual)
-                    const PopupMenuItem(value: 'start-manual', child: Text('شروع دستی')),
-                  if (widget.canManageWorkflows) const PopupMenuItem(
-                      value: 'design',
-                      child: Text('طراحی مراحل و فرم درخواست')),
+                    const PopupMenuItem(
+                        value: 'start-manual', child: Text('شروع دستی')),
+                  if (widget.canManageWorkflows)
+                    const PopupMenuItem(
+                        value: 'design',
+                        child: Text('طراحی مراحل و فرم درخواست')),
                   if (widget.canManageWorkflows && item.isSystemTemplate)
                     const PopupMenuItem(
                         value: 'copy-system', child: Text('ایجاد کپی مستقل')),
-                  if (widget.canManageWorkflows) PopupMenuItem(
-                    value: 'activate',
-                    child: Text(item.status == WorkflowDefinitionStatus.active
-                        ? 'غیرفعال‌سازی' : 'فعال‌سازی'),
-                  ),
-                  if (widget.canManageWorkflows && item.canDelete && !item.isSystemTemplate &&
-                      item.templateKey?.isNotEmpty != true && !item.code.startsWith('SYS-'))
+                  if (widget.canManageWorkflows)
+                    PopupMenuItem(
+                      value: 'activate',
+                      child: Text(item.status == WorkflowDefinitionStatus.active
+                          ? 'غیرفعال‌سازی'
+                          : 'فعال‌سازی'),
+                    ),
+                  if (widget.canManageWorkflows &&
+                      item.canDelete &&
+                      !item.isSystemTemplate &&
+                      item.templateKey?.isNotEmpty != true &&
+                      !item.code.startsWith('SYS-'))
                     const PopupMenuItem(value: 'delete', child: Text('حذف')),
                 ],
                 onSelected: (value) {
                   if (value == 'start-manual') {
-                    showDialog<String>(context: context, barrierDismissible: false, builder: (_) => WorkflowManualStartDialog(
-                      definition: item.id, client: context.read<FrappeApiClient>())).then((instance) {
-                        if (instance != null && context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('گردش کار آغاز شد؛ در فهرست اجراها قابل پیگیری است.')));
-                        }
-                      }).ignore();
+                    showDialog<String>(
+                            context: context,
+                            barrierDismissible: false,
+                            builder: (_) => WorkflowManualStartDialog(
+                                definition: item.id,
+                                client: context.read<FrappeApiClient>()))
+                        .then((instance) {
+                      if (instance != null && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                            content: Text(
+                                'گردش کار آغاز شد؛ در فهرست اجراها قابل پیگیری است.')));
+                      }
+                    }).ignore();
                   } else if (value == 'details') {
                     _showDetails(context);
                   } else if (value == 'design') {
@@ -538,8 +576,10 @@ class _WorkflowCardState extends State<_WorkflowCard> {
     } on ProviderNotFoundException {
       // Injected repositories also serve local previews and widget tests.
     }
-    final openStages = await showDialog<bool>(context: context,
-        builder: (_) => WorkflowDetailsDialog(load: () => repository.getDesign(item.id)));
+    final openStages = await showDialog<bool>(
+        context: context,
+        builder: (_) =>
+            WorkflowDetailsDialog(load: () => repository.getDesign(item.id)));
     if (openStages == true && context.mounted) {
       await _openDesigner(item.id);
     }
@@ -569,19 +609,28 @@ class _StatusBadge extends StatelessWidget {
     final (label, color, surface) = isDraft
         ? ('پیش‌نویس', AsoudColors.warning, AsoudColors.warningSurface)
         : item.isLocked
-        ? ('نیازمند تکمیل', AsoudColors.warning, AsoudColors.warningSurface)
-        : switch (item.status) {
-            WorkflowDefinitionStatus.active =>
-              ('فعال', AsoudColors.success, AsoudColors.successSurface),
-            WorkflowDefinitionStatus.inactive =>
-              ('غیرفعال', AsoudColors.muted, AsoudColors.border),
-            WorkflowDefinitionStatus.archived =>
-              ('آرشیو', AsoudColors.purple, Color(0xFFF1E8FD)),
-          };
+            ? ('نیازمند تکمیل', AsoudColors.warning, AsoudColors.warningSurface)
+            : switch (item.status) {
+                WorkflowDefinitionStatus.active => (
+                    'فعال',
+                    AsoudColors.success,
+                    AsoudColors.successSurface
+                  ),
+                WorkflowDefinitionStatus.inactive => (
+                    'غیرفعال',
+                    AsoudColors.muted,
+                    AsoudColors.border
+                  ),
+                WorkflowDefinitionStatus.archived => (
+                    'آرشیو',
+                    AsoudColors.purple,
+                    Color(0xFFF1E8FD)
+                  ),
+              };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      decoration: BoxDecoration(
-          color: surface, borderRadius: BorderRadius.circular(8)),
+      decoration:
+          BoxDecoration(color: surface, borderRadius: BorderRadius.circular(8)),
       child: Text(label,
           style: TextStyle(
               fontSize: 8, color: color, fontWeight: FontWeight.w900)),

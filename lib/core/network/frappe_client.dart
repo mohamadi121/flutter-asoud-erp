@@ -645,7 +645,9 @@ class FrappeClient implements FrappeApiClient {
     final office =
         method == _selectDefaultOffice ? _beginOfficeSelection(data) : null;
     final scope = queueContext;
-    if (_isReadOnlyAsoudMethod(method)) {
+    // Correspondence must never enter the shared persisted mutation queue.
+    if (_isReadOnlyAsoudMethod(method) ||
+        method == 'asoud_erp.api.v1.hr.create_communication') {
       final body =
           await _requestJson('POST', '/api/method/$method', data: data);
       if (scope != queueContext) throw queueContextChanged;
