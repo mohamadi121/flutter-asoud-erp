@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/features/workflows/domain/entities/workflow_task.dart';
@@ -115,6 +117,45 @@ Future<_BatchTasks> _pump(WidgetTester tester, double width) async {
 }
 
 void main() {
+  testWidgets('a late response does not replace the new active office',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final oldOffice = Completer<List<WorkflowTask>>();
+    final repository = _SwitchingTasks(oldOffice.future);
+    final api = _Api();
+    when(() => api.isAuthenticated).thenReturn(true);
+    when(() => api.getCurrentUser()).thenAnswer((_) async =>
+        const FrappeUserContext(userId: 'test', fullName: 'کارمند', roles: []));
+    when(() => api.callAsoudMethod(any(), data: any(named: 'data')))
+        .thenThrow(StateError('directives are not part of this test'));
+    final office = ValueNotifier('A');
+    addTearDown(office.dispose);
+    await tester.pumpWidget(MultiRepositoryProvider(
+      providers: [
+        RepositoryProvider<FrappeApiClient>.value(value: api),
+        RepositoryProvider<WorkflowTaskRepository>.value(value: repository),
+      ],
+      child: MaterialApp(
+        theme: AsoudTheme.light,
+        home: ValueListenableBuilder<String>(
+          valueListenable: office,
+          builder: (_, company, __) => CartablePage(company: company),
+        ),
+      ),
+    ));
+    await tester.pump();
+    expect(repository.requested, ['A']);
+    office.value = 'B';
+    await tester.pumpAndSettle();
+    expect(repository.requested, ['A', 'B']);
+    expect(find.text('وظیفهٔ دفتر جدید'), findsOneWidget);
+    oldOffice.complete([_SwitchingTasks.task('وظیفهٔ دفتر قبلی')]);
+    await tester.pumpAndSettle();
+    expect(find.text('وظیفهٔ دفتر قبلی'), findsNothing);
+    expect(find.text('وظیفهٔ دفتر جدید'), findsOneWidget);
+  });
+
   for (final width in [320.0, 390.0]) {
     testWidgets('the cartable renders batch summaries without overflow at $width',
         (tester) async {
@@ -161,6 +202,24 @@ void main() {
         findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+}
+
+class _SwitchingTasks extends _BatchTasks {
+  _SwitchingTasks(this.oldOffice) : super(const []);
+  final Future<List<WorkflowTask>> oldOffice;
+  final requested = <String?>[];
+
+  static WorkflowTask task(String title) => WorkflowTask(
+      id: title, instance: '', stage: 'S', title: title, status: 'Open');
+
+  @override
+  Future<List<WorkflowTask>> getMyTasks(
+      {String status = 'Open', String? company, bool allOffices = false}) async {
+    if (status != 'Open') return const [];
+    requested.add(company);
+    if (company == 'A') return oldOffice;
+    return [task('وظیفهٔ دفتر جدید')];
+  }
 }
 
 class _OmittingBatchTasks implements WorkflowTaskRepository, WorkflowInstanceSummariesRepository {

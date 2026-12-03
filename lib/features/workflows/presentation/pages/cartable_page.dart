@@ -46,6 +46,7 @@ class _CartablePageState extends State<CartablePage> {
   String? _error;
   String _name = '';
   bool _loading = true;
+  int _loadGeneration = 0;
   bool _started = false;
   bool _partial = false;
   bool _canIssue = false;
@@ -69,6 +70,14 @@ class _CartablePageState extends State<CartablePage> {
       _officeScope = widget.company;
       _loadOffices();
       _load();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant CartablePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.company != widget.company) {
+      _switchOffice(widget.company);
     }
   }
 
@@ -98,6 +107,9 @@ class _CartablePageState extends State<CartablePage> {
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
+    final scope = _scope;
+    final activeOffice = widget.company;
     if (!_loading) setState(() => _loading = true);
     final warnings = <String>[];
     try {
@@ -107,7 +119,7 @@ class _CartablePageState extends State<CartablePage> {
         throw StateError('برای دریافت کارتابل واقعی به نشست آنلاین نیاز است.');
       }
       final user = await client.getCurrentUser();
-      final scope = _scope;
+      if (!mounted || generation != _loadGeneration) return;
       final groups = await Future.wait([
         for (final status in ['Open', 'Completed', 'Rejected', 'Cancelled'])
           repository.getMyTasks(
@@ -116,6 +128,7 @@ class _CartablePageState extends State<CartablePage> {
               allOffices: scope.allOffices),
       ]);
       final sent = await repository.getMyInstances();
+      if (!mounted || generation != _loadGeneration) return;
       final complete = repository is CompleteWorkflowLists &&
           (repository as CompleteWorkflowLists).listsAreComplete;
       final capped = !complete &&
@@ -125,8 +138,9 @@ class _CartablePageState extends State<CartablePage> {
       var directives = <Map<String, dynamic>>[];
       try {
         final api = ApiDirectiveRepository(client);
-        directives = await api.list(widget.company);
-        canIssue = (await api.options(widget.company))
+        directives = await api.list(activeOffice);
+        if (!mounted || generation != _loadGeneration) return;
+        canIssue = (await api.options(activeOffice))
             .allowedActions
             .contains('issue');
       } catch (_) {
@@ -186,7 +200,7 @@ class _CartablePageState extends State<CartablePage> {
                 id, summaries[id], tasks[id] ?? [], sentIds.contains(id)),
         for (final directive in directives) _Item.directive(directive),
       ];
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _name = user.fullName.isNotEmpty ? user.fullName : user.userId;
         _items = items;
@@ -197,7 +211,7 @@ class _CartablePageState extends State<CartablePage> {
         _loading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         // Do not retain possibly revoked records after an access/session error.
         _items = [];
@@ -308,12 +322,14 @@ class _CartablePageState extends State<CartablePage> {
   /// together. The previous office's rows are cleared first so nothing stale
   /// lingers while the new scope loads.
   void _switchOffice(String scope) {
-    if (scope == _officeScope || _loading) return;
     setState(() {
       _officeScope = scope;
       _items = [];
       _warnings = [];
       _error = null;
+      _canIssue = false;
+      _partial = false;
+      _type = null;
       _loading = true;
     });
     _load();
