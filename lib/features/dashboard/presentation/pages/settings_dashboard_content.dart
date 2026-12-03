@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/network/frappe_client.dart';
 import '../../../../core/auth/capabilities.dart';
 import '../../../../core/offline/local_database_store.dart';
+import '../../../../core/offline/offline_sync_service.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/utils/persian_server_values.dart';
@@ -316,6 +317,7 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> {
                           onTap: !hasOffice ? null : () => _open(SecretariatsPage(
                             company: company,
                             repository: ServerSecretariatRepository(context.read<FrappeApiClient>()),
+                            syncService: context.read<OfflineSyncService?>(),
                           )),
                         ),
                       if (capabilities.canSeeSettingsAdmin)

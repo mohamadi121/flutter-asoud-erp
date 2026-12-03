@@ -26,6 +26,7 @@ class FrappeSession {
 
 /// Server method that revokes the current session (`session.logout`).
 const sessionLogoutMethod = 'asoud_erp.api.v1.session.logout';
+const secretariatCreateMethod = 'asoud_erp.api.v1.secretariats.create_secretariat';
 
 // Only transports created by representPersonnel may use isolated storage.
 // Keep this metadata on the client instance without calling implementation
@@ -248,6 +249,13 @@ class FrappeClient implements FrappeApiClient {
 
   /// Local storage identity only; never use this as authorization.
   String? get localStorageUserId => isAuthenticated ? _knownUser?.userId : null;
+  String? get offlineSessionUserId =>
+      _offlineUntil?.isAfter(DateTime.now()) == true ? localStorageUserId : null;
+
+  bool canResumeSecretariatOffline(String office) =>
+      !isRepresentingPersonnel && offlineSessionUserId != null &&
+      office.isNotEmpty && _lastEnteredOffice == office &&
+      (_knownUser?.roles.any((role) => role == 'Administrator' || role == 'System Manager') ?? false);
   DateTime? _offlineUntil;
   int _sessionGeneration = 0;
   int _officeGeneration = 0;
@@ -719,6 +727,23 @@ class FrappeClient implements FrappeApiClient {
   static const _selectDefaultOffice =
       'asoud_erp.api.v1.setup.set_default_office';
 
+  /// The Secretariat create endpoint already authenticates the current office
+  /// and implements its own idempotency, including previously completed writes.
+  Future<dynamic> queueSecretariatCreate(Map<String, dynamic> payload) {
+    final company = payload['company'];
+    if (company is! String || company.isEmpty || localStorageUserId == null ||
+        isRepresentingPersonnel || (queueOffice != null && queueOffice != company)) {
+      throw queueContextChanged;
+    }
+    return _queuedMutation(
+      operation: 'asoud_method',
+      target: secretariatCreateMethod,
+      data: payload,
+      boundOffice: company,
+      request: (id, values) => _sendAsoudMutation(id, secretariatCreateMethod, values),
+    );
+  }
+
   Future<Map<String, dynamic>> _sendResourceMutation(
     String path, {
     required String method,
@@ -741,12 +766,17 @@ class FrappeClient implements FrappeApiClient {
     String method,
     Map<String, dynamic> payload,
   ) async {
-    final body = await _requestAsoudMutation(
-        mutationId: id, target: method, data: payload);
+    final body = method == secretariatCreateMethod
+        ? await _requestJson('POST', '/api/method/$method', data: payload)
+        : await _requestAsoudMutation(mutationId: id, target: method, data: payload);
     final data = _unwrapAsoudResponse(body);
     final valid = switch (method) {
       _selectDefaultOffice =>
         data is Map && data['company'] == payload['company'],
+      secretariatCreateMethod => data is Map &&
+          data['company'] == payload['company'] &&
+          data['id'] is String && (data['id'] as String).trim().isNotEmpty &&
+          data['code'] is String && (data['code'] as String).trim().isNotEmpty,
       'asoud_erp.api.v1.workflow.create_workflow_draft' => data is Map &&
           data['name'] is String &&
           (data['name'] as String).trim().isNotEmpty,
@@ -901,6 +931,7 @@ class FrappeClient implements FrappeApiClient {
     required String operation,
     required String target,
     required Map<String, dynamic> data,
+    String? boundOffice,
     required Future<T> Function(String mutationId, Map<String, dynamic> payload)
         request,
   }) async {
@@ -927,7 +958,7 @@ class FrappeClient implements FrappeApiClient {
         payload: payload,
         owner: isAuthenticated ? _knownUser?.userId : null,
         server: serverIdentity,
-        office: queueOffice,
+        office: boundOffice ?? queueOffice,
       );
       return await _completeStagedMutation(
           id, () => request(id, payload), scope);
@@ -1030,6 +1061,16 @@ class FrappeClient implements FrappeApiClient {
       );
     }
     final statusCode = error.response?.statusCode;
+    if (statusCode == 417 &&
+        error.requestOptions.path.startsWith('/api/method/asoud_erp.api.v1.secretariats.') &&
+        (_serverMessage(error.response?.data)?.message.toLowerCase().contains(
+                'failed to get method for command') ?? false)) {
+      return const ApiException(
+        kind: ApiFailureKind.server,
+        code: 'SECRETARIAT_API_UNAVAILABLE',
+        message: 'امکانات دبیرخانه هنوز روی این سرور در دسترس نیست.',
+      );
+    }
     if (statusCode == 401) {
       // Backend sentences are Persian; Frappe's own «Invalid login
       // credentials» is English. A Persian reason on the login call (for

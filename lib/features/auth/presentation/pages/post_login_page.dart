@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/asoud_colors.dart';
+import '../../../../core/offline/offline_failure.dart';
+import '../../../../core/offline/offline_sync_service.dart';
 import '../../../../core/utils/failure_message.dart';
 import '../../../dashboard/presentation/pages/dashboard_page.dart';
 import '../../../office_setup/presentation/pages/office_type_page.dart';
 import '../../../office_setup/presentation/pages/first_office_setup_page.dart';
 import '../../../office_setup/presentation/pages/offices_page.dart';
+import '../../../secretariats/data/secretariat_repository.dart';
+import '../../../secretariats/presentation/secretariats_page.dart';
 import '../../../../core/network/frappe_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../data/account_repository.dart';
@@ -37,6 +41,7 @@ class _PostLoginPageState extends State<PostLoginPage> {
   AuthRepository? _auth;
   String? _error;
   bool _loading = true;
+  bool _allowOfflineSecretariat = false;
 
   @override
   void initState() {
@@ -59,6 +64,7 @@ class _PostLoginPageState extends State<PostLoginPage> {
     setState(() {
       _loading = true;
       _error = null;
+      _allowOfflineSecretariat = false;
     });
     try {
       final state = await accounts.loginState();
@@ -75,6 +81,9 @@ class _PostLoginPageState extends State<PostLoginPage> {
         setState(() {
           _error = failureMessage(e);
           _loading = false;
+          _allowOfflineSecretariat = isRetryableOfflineFailure(e) &&
+              client is FrappeClient &&
+              client.canResumeSecretariatOffline(widget.officeToResume ?? '');
         });
       }
     }
@@ -93,6 +102,17 @@ class _PostLoginPageState extends State<PostLoginPage> {
       (_) => false);
 
   void _openHome() => _replace(const DashboardLandingPage());
+
+  void _openOfflineSecretariat() {
+    final client = _client;
+    final office = widget.officeToResume;
+    if (client is! FrappeClient || office == null || !client.canResumeSecretariatOffline(office)) return;
+    _nav.push<void>(MaterialPageRoute(
+      builder: (context) => SecretariatsPage(company: office,
+          repository: ServerSecretariatRepository(client),
+          syncService: context.read<OfflineSyncService?>()),
+    ));
+  }
 
   Future<void> _go(LoginState state) async {
     final route = decideLoginRoute(state);
@@ -164,6 +184,9 @@ class _PostLoginPageState extends State<PostLoginPage> {
                           FilledButton(
                               onPressed: _load,
                               child: const Text('تلاش دوباره')),
+                          if (_allowOfflineSecretariat)
+                            OutlinedButton(onPressed: _openOfflineSecretariat,
+                                child: const Text('باز کردن دبیرخانه آفلاین')),
                           TextButton(
                               onPressed: () => _signOut(),
                               child: const Text('خروج از حساب')),

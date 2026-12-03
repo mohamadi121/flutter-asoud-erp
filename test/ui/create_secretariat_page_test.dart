@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:asoud_erp/core/offline/queued_offline_exception.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/core/widgets/app_fields.dart';
 import 'package:asoud_erp/features/secretariats/data/secretariat_repository.dart';
@@ -12,6 +13,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class Fixture implements SecretariatRepository, SecretariatCreateRepository {
+  Fixture({this.offline = false});
+
+  final bool offline;
   int loads = 0;
   final saves = <Map<String, Object?>>[];
   Completer<String>? response;
@@ -42,14 +46,15 @@ class Fixture implements SecretariatRepository, SecretariatCreateRepository {
             'primary_contact': 'مریم محمدی',
           }
       ],
-    });
+    }, offline: offline);
   }
 
   @override
   Future<List<SecretariatChoice>> createOptions(String company) async => [
+      if (!offline) ...[
         SecretariatChoice.fromMap({'id': 'finance', 'title': 'امور مالی'}),
         SecretariatChoice.fromMap({'id': 'hr', 'title': 'منابع انسانی'}),
-      ];
+      ]];
 
   @override
   Future<SecretariatPeople> people(String company, String search,
@@ -84,6 +89,7 @@ class Fixture implements SecretariatRepository, SecretariatCreateRepository {
       'active': active,
       'key': requestKey
     });
+    if (offline) throw const QueuedOfflineException(localId: 'offline-create');
     final code = response == null ? 'SEC-001' : await response!.future;
     saved = true;
     return code;
@@ -141,6 +147,19 @@ void main() {
     await tap(tester, 'منابع انسانی');
     await tap(tester, 'تأیید انتخاب');
   }
+
+  testWidgets('first offline visit can save a draft without claiming it was created', (tester) async {
+    final fixture = Fixture(offline: true);
+    await open(tester, fixture, 390);
+    expect(find.text('پوشش انتخابی'), findsNothing);
+    await tester.enterText(name, 'دبیرخانه آفلاین');
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(fixture.saves.single['whole'], true);
+    expect(find.text('روی دستگاه ذخیره شد؛ در انتظار ارسال به سرور است.'), findsOneWidget);
+    expect(find.text('دبیرخانه با موفقیت ایجاد شد.'), findsNothing);
+  });
 
   for (final width in [320.0, 390.0, 430.0]) {
     testWidgets(

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- دبیرخانه: نمایش آفلاین آخرین فهرست مجاز دفتر و نگهداری ایجاد دبیرخانه در صف همان حساب و دفتر تا دریافت تأیید سرور. انتخاب مسئول، شماره‌گذاری و عملیات رسمی همچنان برخط هستند.
+
 - Offline sync: validate server acknowledgements before marking operations sent, keep ambiguous results out of automatic retries, and ignore stale results after the account or office changes.
 - Refresh the workflow list after returning from creation only while the original page is still mounted.
 

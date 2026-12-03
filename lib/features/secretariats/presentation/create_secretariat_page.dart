@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/offline/queued_offline_exception.dart';
 import '../../../core/theme/asoud_colors.dart';
 import '../../../core/utils/failure_message.dart';
 import '../../../core/widgets/app_fields.dart';
@@ -11,11 +12,14 @@ import '../../../core/widgets/states.dart';
 import '../data/secretariat_repository.dart';
 import 'secretariat_form_widgets.dart';
 
+enum SecretariatCreateResult { created, queued }
+
 class CreateSecretariatPage extends StatefulWidget {
   const CreateSecretariatPage(
-      {required this.company, required this.repository, super.key});
+      {required this.company, required this.repository, this.offline = false, super.key});
   final String company;
   final SecretariatCreateRepository repository;
+  final bool offline;
 
   @override
   State<CreateSecretariatPage> createState() => _CreateSecretariatPageState();
@@ -57,10 +61,10 @@ class _CreateSecretariatPageState extends State<CreateSecretariatPage> {
       departments.isNotEmpty ||
       draftDepartments.isNotEmpty;
 
-  void leave([String? code]) {
+  void leave([SecretariatCreateResult? result]) {
     setState(() => canPop = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.of(context).pop(code);
+      if (mounted) Navigator.of(context).pop(result);
     });
   }
 
@@ -99,14 +103,16 @@ class _CreateSecretariatPageState extends State<CreateSecretariatPage> {
       error = null;
     });
     try {
-      final code = await widget.repository.create(widget.company,
+      await widget.repository.create(widget.company,
           title: title.text.trim(),
           wholeOffice: wholeOffice,
           departments: wholeOffice ? [] : departments.toList(),
           contact: contact?.id,
           active: active,
           requestKey: requestKey);
-      if (mounted) leave(code);
+      if (mounted) leave(SecretariatCreateResult.created);
+    } on QueuedOfflineException {
+      if (mounted) leave(SecretariatCreateResult.queued);
     } catch (failure) {
       if (mounted) {
         setState(() {
@@ -124,7 +130,7 @@ class _CreateSecretariatPageState extends State<CreateSecretariatPage> {
         subtitle: 'تنظیمات دبیرخانه',
         action: AsoudIconBox(
             icon: Icons.domain_outlined, color: AsoudColors.primary));
-    return PopScope<String>(
+    return PopScope<SecretariatCreateResult>(
       canPop: canPop,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(cancel());
@@ -189,6 +195,11 @@ class _CreateSecretariatPageState extends State<CreateSecretariatPage> {
                       child: ListView(
                           padding: const EdgeInsets.all(14),
                           children: [
+                            if (widget.offline)
+                              const Padding(
+                                padding: EdgeInsets.only(bottom: 12),
+                                child: Text('ثبت روی این دستگاه می‌ماند؛ کد را سرور پس از تأیید اختصاص می‌دهد.'),
+                              ),
                             secretariatSection('مشخصات دبیرخانه',
                                 Icons.domain_outlined, AsoudColors.primary, [
                               AppTextField(
@@ -244,16 +255,19 @@ class _CreateSecretariatPageState extends State<CreateSecretariatPage> {
                                   'پوشش تمام واحدهای سازمانی دفتر جاری',
                                   Icons.domain_outlined),
                               const SizedBox(height: 7),
-                              coverageOption(
-                                  false,
-                                  'پوشش انتخابی',
-                                  'پوشش واحدهای سازمانی مشخص',
-                                  Icons.account_tree_outlined),
+                              if (units.isNotEmpty || !widget.offline)
+                                coverageOption(
+                                    false,
+                                    'پوشش انتخابی',
+                                    'پوشش واحدهای سازمانی مشخص',
+                                    Icons.account_tree_outlined),
                               if (!wholeOffice) ...unitPicker(units),
                             ]),
                             secretariatSection('مسئول دبیرخانه',
                                 Icons.person_outline, AsoudColors.purple, [
-                              SecretariatContactPicker(
+                              if (widget.offline)
+                                const Text('انتخاب مسئول پرسنلی به اتصال سرور نیاز دارد.')
+                              else SecretariatContactPicker(
                                 search: (query, {required start}) => widget
                                     .repository
                                     .people(widget.company, query,

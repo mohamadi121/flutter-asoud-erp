@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/offline/local_record.dart';
+import '../../../core/offline/offline_sync_service.dart';
 import '../../../core/theme/asoud_colors.dart';
 import '../../../core/utils/failure_message.dart';
 import '../../../core/utils/jalali_date.dart';
@@ -14,9 +16,10 @@ import 'secretariat_details_page.dart';
 
 class SecretariatsPage extends StatefulWidget {
   const SecretariatsPage(
-      {required this.company, required this.repository, super.key});
+      {required this.company, required this.repository, this.syncService, super.key});
   final String? company;
   final SecretariatRepository repository;
+  final OfflineSyncService? syncService;
 
   @override
   State<SecretariatsPage> createState() => _SecretariatsPageState();
@@ -34,12 +37,17 @@ class _SecretariatsPageState extends State<SecretariatsPage> {
   int request = 0;
   late final officeContext = ValueNotifier(company);
   bool detailsOpen = false;
+  List<LocalRecord> pending = [];
+  StreamSubscription<void>? syncChanges;
   String get company => widget.company?.trim() ?? '';
 
   @override
   void initState() {
     super.initState();
     officeContext.value = company;
+    syncChanges = widget.syncService?.changes.listen((_) {
+      if (widget.syncService?.isSyncing == false) unawaited(_reloadPending(afterSync: true));
+    });
     unawaited(load());
   }
 
@@ -55,6 +63,7 @@ class _SecretariatsPageState extends State<SecretariatsPage> {
     debounce?.cancel();
     data = null;
     items = [];
+    pending = [];
     error = pageError = null;
     paging = false;
     reset();
@@ -63,6 +72,7 @@ class _SecretariatsPageState extends State<SecretariatsPage> {
   @override
   void dispose() {
     debounce?.cancel();
+    unawaited(syncChanges?.cancel());
     search.dispose();
     officeContext.dispose();
     super.dispose();
@@ -78,6 +88,7 @@ class _SecretariatsPageState extends State<SecretariatsPage> {
     }
     debounce?.cancel();
     final ticket = ++request;
+    if (!more) unawaited(_reloadPending());
     final previousSize = items.length;
     setState(() {
       paging = more;
@@ -92,6 +103,11 @@ class _SecretariatsPageState extends State<SecretariatsPage> {
           search: search.text.trim(),
           start: start);
       if (!mounted || request != ticket) return;
+      if (more && page.offline) {
+        // Do not append a cached first page to a previously loaded online list.
+        unawaited(load());
+        return;
+      }
       final rows = [...page.items];
       while (keepRows && rows.length < previousSize && page.nextStart != null) {
         page = await widget.repository.list(
@@ -100,6 +116,10 @@ class _SecretariatsPageState extends State<SecretariatsPage> {
             search: search.text.trim(),
             start: page.nextStart!);
         if (!mounted || request != ticket) return;
+        if (page.offline) {
+          unawaited(load());
+          return;
+        }
         rows.addAll(page.items);
       }
       setState(() {
@@ -134,16 +154,34 @@ class _SecretariatsPageState extends State<SecretariatsPage> {
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(message)));
 
+  Future<void> _reloadPending({bool afterSync = false}) async {
+    final repository = widget.repository;
+    final office = company;
+    if (repository is! SecretariatOutboxRepository || office.isEmpty) return;
+    try {
+      final rows = await (repository as SecretariatOutboxRepository).pendingCreates(office);
+      if (!mounted || company != office) return;
+      final completed = pending.isNotEmpty && rows.length < pending.length;
+      setState(() => pending = rows);
+      if (afterSync && completed) unawaited(load(keepRows: true));
+    } catch (_) {
+      // Outbox storage availability is independent of the server list.
+    }
+  }
+
   Future<void> openCreate() async {
     final creator = widget.repository;
     final office = company;
     if (creator is! SecretariatCreateRepository || office.isEmpty) return;
-    final code = await Navigator.of(context).push<String>(MaterialPageRoute(
+    final result = await Navigator.of(context).push<SecretariatCreateResult>(MaterialPageRoute(
       builder: (_) => CreateSecretariatPage(
-          company: office, repository: creator as SecretariatCreateRepository),
+          company: office, repository: creator as SecretariatCreateRepository,
+          offline: data?.offline == true),
     ));
-    if (!mounted || company != office || code == null) return;
-    later('دبیرخانه با موفقیت ایجاد شد.');
+    if (!mounted || company != office || result == null) return;
+    later(result == SecretariatCreateResult.queued
+        ? 'روی دستگاه ذخیره شد؛ در انتظار ارسال به سرور است.'
+        : 'دبیرخانه با موفقیت ایجاد شد.');
     await load();
   }
 
@@ -229,7 +267,7 @@ class _SecretariatsPageState extends State<SecretariatsPage> {
                               const SliverToBoxAdapter(
                                   child: LinearProgressIndicator(
                                       semanticsLabel: 'در حال به‌روزرسانی'))
-                            else if (items.isEmpty)
+                            else if (items.isEmpty && !data!.offline)
                               SliverToBoxAdapter(
                                   child: Padding(
                                       padding: const EdgeInsets.only(top: 24),
@@ -262,8 +300,9 @@ class _SecretariatsPageState extends State<SecretariatsPage> {
                                           entry: items[index],
                                           color: _cardColors[
                                               index % _cardColors.length],
-                                          onTap: () => unawaited(
-                                              openDetails(items[index])),
+                                          onTap: () => data!.offline
+                                              ? later('بازکردن جزئیات به اتصال سرور نیاز دارد.')
+                                              : unawaited(openDetails(items[index])),
                                         )),
                               ),
                             if (paging)
@@ -294,6 +333,21 @@ class _SecretariatsPageState extends State<SecretariatsPage> {
 
   Widget controls() =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (data!.offline) ...[
+          Text(data!.cached
+              ? 'آفلاین — آخرین فهرست دریافت‌شده، بدون اطلاعات پرسنلی'
+              : 'فهرست سرور در دسترس نیست؛ می‌توانید ثبت جدید را برای ارسال ذخیره کنید.'),
+          TextButton(onPressed: () => unawaited(load()), child: const Text('تلاش دوباره')),
+        ],
+        for (final row in pending)
+          ListTile(
+            leading: const Icon(Icons.cloud_upload_outlined),
+            title: Text(row.payload['title'] as String? ?? 'دبیرخانه جدید'),
+            subtitle: Text(row.status == LocalSyncStatus.syncFailed
+                ? (row.lastError ?? 'ارسال پذیرفته نشد؛ این ثبت روی دستگاه محفوظ است.')
+                : 'در انتظار ارسال به سرور'),
+          ),
+        if (!data!.offline || data!.cached)
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           for (final value in SecretariatStatus.values) ...[
             if (value != SecretariatStatus.all) const SizedBox(width: 7),
@@ -346,7 +400,7 @@ class _SecretariatsPageState extends State<SecretariatsPage> {
                       style: TextStyle(
                           fontWeight: FontWeight.w800,
                           color: AsoudColors.text))),
-              if (!loading)
+              if (!loading && (!data!.offline || data!.cached))
                 Text('${toPersianDigits(data!.total)} دبیرخانه',
                     style: const TextStyle(
                         fontSize: 12, color: AsoudColors.muted)),

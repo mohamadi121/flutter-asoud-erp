@@ -377,6 +377,7 @@ const _mutationLabels = <String, String>{
   'save_party': 'ذخیره طرف حساب',
   'disable_party': 'غیرفعال‌سازی طرف حساب',
   'create_purchase_request': 'ثبت درخواست خرید',
+  'create_secretariat': 'ایجاد دبیرخانه',
   'save_voucher': 'ثبت سند',
   'submit_for_approval': 'ارسال سند برای تأیید',
   'approve_voucher': 'تأیید سند',

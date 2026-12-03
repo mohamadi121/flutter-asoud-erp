@@ -1,6 +1,12 @@
+import 'dart:convert';
+
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/asoud_api_response.dart';
 import '../../../core/network/frappe_client.dart';
+import '../../../core/offline/local_database_store.dart';
+import '../../../core/offline/local_record.dart';
+import '../../../core/offline/offline_failure.dart';
+import '../../../core/offline/offline_mutation_store.dart';
 import 'secretariat_registers.dart';
 import 'secretariat_workflows.dart';
 
@@ -82,7 +88,7 @@ abstract interface class SecretariatEditRepository {
 }
 
 class SecretariatPageData {
-  SecretariatPageData.fromMap(Map data)
+  SecretariatPageData.fromMap(Map data, {this.offline = false, this.cached = false})
       : counts = {
           for (final status in SecretariatStatus.values)
             status: data['counts'][status.name] as int
@@ -100,6 +106,11 @@ class SecretariatPageData {
   final bool canCreate;
   final int total;
   final int? nextStart;
+  final bool offline, cached;
+}
+
+abstract interface class SecretariatOutboxRepository {
+  Future<List<LocalRecord>> pendingCreates(String company);
 }
 
 class SecretariatChoice {
@@ -191,9 +202,40 @@ class ServerSecretariatRepository
         SecretariatNumberingRepository,
         SecretariatRegisterCreateRepository,
         SecretariatWorkflowsRepository,
-        SecretariatRecoveryDesignRepository {
-  const ServerSecretariatRepository(this.client);
+        SecretariatRecoveryDesignRepository,
+        SecretariatOutboxRepository {
+  const ServerSecretariatRepository(this.client, {LocalRecordStore? local})
+      : _local = local;
   final FrappeApiClient client;
+  final LocalRecordStore? _local;
+  LocalRecordStore get _store => _local ?? LocalDatabaseStore.instance;
+  static const _cacheType = 'secretariat_list_cache';
+
+  ({String user, String server, String id, ({int session, int office}) context})? _offlineScope(String company) {
+    final api = client;
+    if (api is! FrappeClient || isPersonnelRepresentation(api) ||
+        company.trim().isEmpty || (api.queueOffice != null && api.queueOffice != company)) {
+      return null;
+    }
+    final user = api.offlineSessionUserId;
+    if (user == null || user.isEmpty) return null;
+    final server = api.serverIdentity;
+    final id = base64Url.encode(utf8.encode(jsonEncode([user, server, company])));
+    return (user: user, server: server, id: 'secretariat-cache-$id', context: api.queueContext);
+  }
+
+  @override
+  Future<List<LocalRecord>> pendingCreates(String company) async {
+    final scope = _offlineScope(company);
+    if (scope == null) return const [];
+    final rows = await _store.list(entityType: secretariatCreateMethod, statuses: const {
+      LocalSyncStatus.localOnly, LocalSyncStatus.pendingSync, LocalSyncStatus.syncFailed,
+    });
+    if (scope != _offlineScope(company)) return const [];
+    return rows.where((row) => row.payload['_asoud_owner'] == scope.user &&
+        row.payload['_asoud_server'] == scope.server && row.payload[queuedOfficeKey] == company &&
+        row.payload['company'] == company).toList();
+  }
 
   @override
   Future<Map> workflowLinks(String company, String id, String search,
@@ -300,18 +342,53 @@ class ServerSecretariatRepository
       required SecretariatStatus status,
       required String search,
       int start = 0}) async {
-    final data = await client.callAsoudMethod(
-        'asoud_erp.api.v1.secretariats.list_secretariats',
-        data: {
-          'company': company,
-          'status': status.name,
-          'search': search,
-          'start': start,
-        });
-    if (data is! Map || data['company'] != company) {
-      throw const ApiException.protocol();
+    final scope = _offlineScope(company);
+    try {
+      final data = await client.callAsoudMethod(
+          'asoud_erp.api.v1.secretariats.list_secretariats',
+          data: {'company': company, 'status': status.name, 'search': search, 'start': start});
+      if (data is! Map || data['company'] != company) throw const ApiException.protocol();
+      final page = SecretariatPageData.fromMap(data);
+      if (scope != null && scope == _offlineScope(company) &&
+          status == SecretariatStatus.all && search.isEmpty && start == 0) {
+        try {
+          // Do not keep personnel names or individual contacts in the offline list.
+          await _store.save(id: scope.id, entityType: _cacheType, payload: {
+            'counts': data['counts'], 'can_create': page.canCreate,
+            'items': [for (final row in page.items) {
+              'id': row.id, 'title': row.title, 'code': row.code, 'active': row.active,
+              'coverage': row.entireCompany ? 'Company' : 'Selected', 'units': const <String>[],
+            }],
+          });
+        } catch (_) {
+          // Lack of local storage must not break a valid online response.
+        }
+        if (scope != _offlineScope(company)) throw FrappeClient.queueContextChanged;
+      }
+      return page;
+    } on ApiException catch (error) {
+      if (scope == null || scope != _offlineScope(company)) rethrow;
+      if (!isRetryableOfflineFailure(error)) {
+        // An online denial or scope conflict must not revive an old snapshot.
+        try { await _store.delete(scope.id); } catch (_) {}
+        rethrow;
+      }
+      final record = await _store.get(scope.id);
+      if (scope != _offlineScope(company)) throw FrappeClient.queueContextChanged;
+      final snapshot = record != null &&
+              DateTime.now().difference(record.updatedAt) < const Duration(hours: 24)
+          ? record.payload : null;
+      final needle = search.trim().toLowerCase().replaceAll('ي', 'ی').replaceAll('ك', 'ک');
+      String normalize(String value) => value.toLowerCase().replaceAll('ي', 'ی').replaceAll('ك', 'ک');
+      final items = [for (final row in (snapshot?['items'] as List? ?? const []).whereType<Map>())
+        if ((status == SecretariatStatus.all || (row['active'] == true) == (status == SecretariatStatus.active)) &&
+            (normalize(row['title'] as String).contains(needle) || normalize(row['code'] as String).contains(needle))) row];
+      return SecretariatPageData.fromMap({
+        'counts': snapshot?['counts'] ?? {'all': 0, 'active': 0, 'inactive': 0},
+        'can_create': snapshot?['can_create'] ?? true,
+        'items': start == 0 ? items : const [], 'total': items.length,
+      }, offline: true, cached: snapshot != null);
     }
-    return SecretariatPageData.fromMap(data);
   }
 
   Future<Map> _online(String action, String company, Map<String, dynamic> data,
@@ -568,8 +645,15 @@ class ServerSecretariatRepository
           id);
 
   @override
-  Future<List<SecretariatChoice>> createOptions(String company) async =>
-      _choices((await _online('get_create_options', company, {}))['units']);
+  Future<List<SecretariatChoice>> createOptions(String company) async {
+    final scope = _offlineScope(company);
+    try {
+      return _choices((await _online('get_create_options', company, {}))['units']);
+    } on ApiException catch (error) {
+      if (scope == null || scope != _offlineScope(company) || !isRetryableOfflineFailure(error)) rethrow;
+      return const [];
+    }
+  }
 
   @override
   Future<SecretariatPeople> people(String company, String search,
@@ -587,16 +671,20 @@ class ServerSecretariatRepository
       String? contact,
       required bool active,
       required String requestKey}) async {
-    final data = await _online('create_secretariat', company, {
+    final payload = <String, dynamic>{
       'title': title,
       'coverage': wholeOffice ? 'Company' : 'Selected',
       'departments': departments,
       if (contact != null) 'primary_contact': contact,
       'active': active,
       'request_key': requestKey
-    });
-    final code = data['code'];
-    if (data['id'] is! String || code is! String || code.isEmpty) {
+    };
+    final api = client;
+    final data = api is FrappeClient && !isPersonnelRepresentation(api)
+        ? await api.queueSecretariatCreate({'company': company, ...payload})
+        : await _online('create_secretariat', company, payload);
+    final code = data is Map ? data['code'] : null;
+    if (data is! Map || data['id'] is! String || code is! String || code.isEmpty) {
       throw const ApiException.protocol();
     }
     return code;

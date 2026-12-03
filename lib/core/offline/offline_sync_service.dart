@@ -381,6 +381,21 @@ class OfflineSyncService {
     }
     final owner = scope.owner;
     final server = scope.server;
+    final api = _client;
+    // After an offline restart the remembered office may be only a UI hint.
+    // Confirm it with the server, without selecting or changing any office.
+    if (api is FrappeClient && api.queueOffice == null && all.any((row) =>
+        row.entityType == secretariatCreateMethod && row.payload['_asoud_owner'] == owner &&
+        row.payload['_asoud_server'] == server)) {
+      try {
+        await api.callMethod('asoud_erp.api.v1.session.login_state');
+      } on ApiException {
+        // The office-bound operation remains pending until scope is confirmed.
+      }
+      if (await _scope() != scope) {
+        return OfflineSyncReport(synced: 0, failed: 0, remaining: all.length);
+      }
+    }
     final context = _context;
     final mine = all.where((record) => _ownedBy(record, scope)).toList()
       ..sort(_queueOrder);
