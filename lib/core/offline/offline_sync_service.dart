@@ -5,6 +5,7 @@ import '../network/frappe_client.dart';
 import 'local_database_store.dart';
 import 'local_record.dart';
 import 'offline_failure.dart';
+import 'offline_mutation_store.dart';
 import 'queued_request_adapter.dart';
 
 /// What one replay run achieved. [remaining] counts every unsent row, failed
@@ -21,7 +22,12 @@ class OfflineSyncReport {
   final int remaining;
 }
 
-enum _ReplayOutcome { synced, retryLater, failed }
+enum _ReplayOutcome { synced, retryLater, failed, skipped }
+
+int _queueOrder(LocalRecord a, LocalRecord b) {
+  final byTime = a.createdAt.compareTo(b.createdAt);
+  return byTime == 0 ? a.id.compareTo(b.id) : byTime;
+}
 
 /// Replays queued writes oldest first, one exponential backoff per row.
 /// Statuses of a write that has not reached the server yet.
@@ -84,8 +90,8 @@ class OfflineSyncService {
   Future<OfflineSyncReport>? _activeSync;
 
   /// Without a session there is nothing to replay and no owner to scope by.
-  bool get isAuthenticated => _client.isAuthenticated &&
-      !isPersonnelRepresentation(_client);
+  bool get isAuthenticated =>
+      _client.isAuthenticated && !isPersonnelRepresentation(_client);
 
   /// True while a run or a manual retry is in flight.
   bool get isSyncing => _activeSync != null;
@@ -114,7 +120,7 @@ class OfflineSyncService {
     final scope = await _scope();
     if (scope == null) return const <LocalRecord>[];
     final rows = [...await _unsentFor(scope), ...await _requestsFor(scope)]
-      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      ..sort(_queueOrder);
     return rows;
   }
 
@@ -124,15 +130,33 @@ class OfflineSyncService {
   /// user; null while there is no session to scope by.
   Future<({String owner, String server})?> _scope() async {
     if (!isAuthenticated) return null;
-    final owner = (await _client.getCurrentUser()).userId;
+    final context = _context;
+    final String owner;
+    try {
+      owner = (await _client.getCurrentUser()).userId;
+    } on ApiException catch (error) {
+      if (error.code == 'QUEUE_CONTEXT_CHANGED') return null;
+      rethrow;
+    }
+    if (!isAuthenticated || _context != context) return null;
     return (owner: owner, server: _server());
+  }
+
+  ({int session, int office})? get _context =>
+      _client is FrappeClient ? _client.queueContext : null;
+
+  bool _officeMatches(LocalRecord record) {
+    final office = record.payload[queuedOfficeKey];
+    return office == null ||
+        (_client is FrappeClient && _client.queueOffice == office);
   }
 
   bool _ownedBy(LocalRecord record, ({String owner, String server}) scope) =>
       isQueuedRequest(record)
           ? isRequestOwnedBy(record, scope)
           : record.payload['_asoud_owner'] == scope.owner &&
-              record.payload['_asoud_server'] == scope.server;
+              record.payload['_asoud_server'] == scope.server &&
+              _officeMatches(record);
 
   /// Every queued mutation on the device, regardless of owner or server.
   Future<List<LocalRecord>> _queued() async =>
@@ -148,8 +172,7 @@ class OfflineSyncService {
           .toList();
 
   /// The offline request rows of the signed-in user on the current server.
-  Future<List<LocalRecord>> _requestsFor(
-          QueueScope scope) async =>
+  Future<List<LocalRecord>> _requestsFor(QueueScope scope) async =>
       (await _requestOutbox())
           .where((row) => isRequestOwnedBy(row, scope))
           .toList();
@@ -159,7 +182,7 @@ class OfflineSyncService {
     final rows = (await _queued())
         .where((record) => _ownedBy(record, scope))
         .toList()
-      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      ..sort(_queueOrder);
     return rows;
   }
 
@@ -190,40 +213,52 @@ class OfflineSyncService {
   /// touched and only while that user is still the one signed in.
   Future<void> _retryOwned(
       String id, ({String owner, String server}) scope) async {
-    final record = await _local.get(id);
-    if (record == null || !_ownedBy(record, scope)) return;
-    await _local.setStatus(
-      id,
-      LocalSyncStatus.pendingSync,
-      error: null,
-      attempts: 0,
-      nextAttemptAt: null,
-    );
-    final current = await _scope();
-    if (current == null || current.owner != scope.owner) {
+    final queue = OfflineMutationStore.instance;
+    if (!queue.tryReplay(id)) return;
+    final context = _context;
+    try {
+      if (!await _resetPending(id, scope, context)) return;
+      final current = await _scope();
+      if (current != scope || context != _context) return;
+      // The replay must use the row as stored now, with a fresh budget.
+      final updated = await _local.get(id);
+      if (updated != null && context == _context && _ownedBy(updated, scope)) {
+        await _replayOwned(updated);
+      }
+    } finally {
+      queue.releaseSend(id);
       _notify();
-      return;
     }
-    // The replay must work on the row as it is stored now, with a fresh budget.
-    final updated = await _local.get(id);
-    if (updated == null) return;
-    await _replay(updated, owner: current.owner, server: current.server);
-    _notify();
+  }
+
+  Future<bool> _resetPending(
+      String id, QueueScope scope, ({int session, int office})? context) async {
+    final record = await _local.get(id);
+    if (context != _context ||
+        record == null ||
+        !unsentQueueStatuses.contains(record.status) ||
+        !_ownedBy(record, scope)) {
+      return false;
+    }
+    await _local.setStatus(id, LocalSyncStatus.pendingSync, attempts: 0);
+    return true;
   }
 
   /// A manual resend of the whole queue; every row gets a fresh attempt budget.
   Future<void> sendAll() async {
     final scope = await _scope();
     if (scope == null) return;
+    final context = _context;
+    final queue = OfflineMutationStore.instance;
     for (final record in await _unsentFor(scope)) {
-      await _local.setStatus(
-        record.id,
-        LocalSyncStatus.pendingSync,
-        error: null,
-        attempts: 0,
-        nextAttemptAt: null,
-      );
+      if (!queue.tryReplay(record.id)) continue;
+      try {
+        await _resetPending(record.id, scope, context);
+      } finally {
+        queue.releaseSend(record.id);
+      }
     }
+    if (context != _context) return;
     await syncNow();
     await _resendRequests(scope, retry: true);
   }
@@ -233,19 +268,12 @@ class OfflineSyncService {
   Future<void> retryAll() async {
     final scope = await _scope();
     if (scope == null) return;
+    final context = _context;
     for (final record in await _unsentFor(scope)) {
-      await _local.setStatus(
-        record.id,
-        LocalSyncStatus.pendingSync,
-        error: null,
-        attempts: 0,
-        nextAttemptAt: null,
-      );
-    }
-    for (final record in await _unsentFor(scope)) {
+      if (context != _context) return;
       await _retryOwned(record.id, scope);
     }
-    await _resendRequests(scope, retry: true);
+    if (context == _context) await _resendRequests(scope, retry: true);
   }
 
   /// Replays the offline request rows of [scope] through `syncRequests`, once
@@ -326,9 +354,11 @@ class OfflineSyncService {
   }
 
   Future<OfflineSyncReport> _runAll() async {
+    final context = _context;
     final report = await _run();
+    if (context != _context) return report;
     await _syncQueuedRequests();
-    await afterSync?.call();
+    if (context == _context) await afterSync?.call();
     return report;
   }
 
@@ -351,8 +381,9 @@ class OfflineSyncService {
     }
     final owner = scope.owner;
     final server = scope.server;
+    final context = _context;
     final mine = all.where((record) => _ownedBy(record, scope)).toList()
-      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      ..sort(_queueOrder);
     final now = _clock();
     // A row the queue will not retry on its own still holds back everything
     // that writes the same server record; unrelated rows keep moving.
@@ -361,7 +392,9 @@ class OfflineSyncService {
     rows:
     for (final record in mine) {
       if (!_client.isAuthenticated ||
-          (await _client.getCurrentUser()).userId != owner) {
+          (await _client.getCurrentUser()).userId != owner ||
+          context != _context ||
+          _server() != server) {
         break;
       }
       if (record.status == LocalSyncStatus.syncFailed &&
@@ -386,6 +419,8 @@ class OfflineSyncService {
           _block(blocked, record);
         case _ReplayOutcome.retryLater:
           break rows;
+        case _ReplayOutcome.skipped:
+          continue rows;
       }
     }
 
@@ -401,25 +436,48 @@ class OfflineSyncService {
     required String owner,
     required String server,
   }) async {
-    if (record.payload['_asoud_owner'] != owner ||
-        record.payload['_asoud_server'] != server) {
-      return _ReplayOutcome.failed;
+    final queue = OfflineMutationStore.instance;
+    if (!queue.tryReplay(record.id)) {
+      return _ReplayOutcome.retryLater;
     }
+    final context = _context;
+    try {
+      final current = await _local.get(record.id);
+      if (context != _context) return _ReplayOutcome.retryLater;
+      if (current == null ||
+          !unsentQueueStatuses.contains(current.status) ||
+          !_ownedBy(current, (owner: owner, server: server))) {
+        return _ReplayOutcome.skipped;
+      }
+      return await _replayOwned(current);
+    } finally {
+      queue.releaseSend(record.id);
+    }
+  }
+
+  Future<_ReplayOutcome> _replayOwned(LocalRecord record) async {
+    final context = _context;
+    final selectsOffice =
+        record.entityType == 'asoud_erp.api.v1.setup.set_default_office';
     final payload = Map<String, dynamic>.from(record.payload)
       ..remove('operation')
       ..remove('_asoud_owner')
-      ..remove('_asoud_server');
+      ..remove('_asoud_server')
+      ..remove(queuedOfficeKey);
+    final dynamic response;
     try {
-      final response = await _client.replayOfflineMutation(
+      response = await _client.replayOfflineMutation(
         mutationId: record.id,
         operation: record.payload['operation'] as String,
         target: record.entityType,
         data: payload,
       );
-      await _local.setStatus(record.id, LocalSyncStatus.synced, attempts: 0);
-      await _reconcileDomainRecord(record.entityType, payload, response);
-      return _ReplayOutcome.synced;
     } catch (error) {
+      if (error is ApiException && error.code == 'QUEUE_CONTEXT_CHANGED') {
+        // The outcome is unknown to this context. Keep the same staged key
+        // without applying the old response/error to the new office.
+        return _ReplayOutcome.retryLater;
+      }
       final attempt = record.attempts + 1;
       final message = offlineFailureMessage(error);
       if (_shouldPause(error)) {
@@ -441,6 +499,19 @@ class OfflineSyncService {
       );
       return _ReplayOutcome.failed;
     }
+    if (context != _context && !selectsOffice) return _ReplayOutcome.retryLater;
+    try {
+      await _local.setStatus(record.id, LocalSyncStatus.synced, attempts: 0);
+    } catch (_) {
+      // The response was validated but the local update failed. Leave the
+      // original row recoverable; never replace the idempotency key.
+      return _ReplayOutcome.retryLater;
+    }
+    if (context == _context) {
+      await _reconcileDomainRecord(
+          record.entityType, payload, response, context);
+    }
+    return _ReplayOutcome.synced;
   }
 
   bool _shouldPause(Object error) =>
@@ -471,11 +542,13 @@ class OfflineSyncService {
     String target,
     Map<String, dynamic> payload,
     dynamic response,
+    ({int session, int office})? context,
   ) async {
     final mirror = _mirrorOf(target, payload);
     if (mirror == null) return;
     final candidates = await _local.list(entityType: mirror.entityType);
     for (final candidate in candidates.where(mirror.matches)) {
+      if (context != _context) return;
       await _local.setStatus(
         candidate.id,
         LocalSyncStatus.synced,

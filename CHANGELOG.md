@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- Secretariat phase 5.4: replace the numbering placeholder with authorized period settings, live non-consuming previews and numbering history.
+
+- Secretariat phase 5.3: show register details and history, edit with review of concurrent changes, and preserve list filters after a successful edit.
+
+- Secretariat phase 5.2: open the real register creation form from both directory actions, preserve manual codes, and refresh server counts after confirmed creation.
+
+- Add the Secretariat register list, status and type filters, and read-only destinations for the next phases.
+
+- Add Secretariat coverage settings and history, with a shared searchable Department picker.
+
+- Add secretariat member lists, multi-person registration, and membership history without changing access grants.
+
+- Secretariat phase 4.1: edit name, primary contact and status, with confirmation, conflict review and refreshed details and counts.
+
+- Secretariat phase 3: open read-only details from the directory and show permission-aware entry points for later management phases.
+
+- Secretariat phase 2: add the current-office creation form, with selective department coverage and an optional employee contact. Refresh the directory after confirmed online creation.
+- Secretariat phase 1: add a current-office directory under Settings, with office-scoped counts, status filters and full-width search. The detail page remains deferred.
+
 - پرونده پرسنلی: سربرگ مشترک چهار تب، نمای کلی شش‌کارتی از داده‌های موجود، و برش عکس پیش از تأیید ذخیره. مسیر قدیمی تنظیم حساب و دسترسی از فهرست پرسنل برداشته شد و راه‌های ارتباطی و نشانی در فرم ایجاد در دسترس‌اند.
 
 - ایجاد پرسنل: ترتیب و محتوای فیلدها مطابق مرجع فرم ثبت، بدون تغییر استایل یا فرم ویرایش.

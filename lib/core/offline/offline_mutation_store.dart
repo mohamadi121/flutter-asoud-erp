@@ -1,33 +1,76 @@
+import 'dart:math';
+
+import '../network/api_exception.dart';
 import 'local_database_store.dart';
 import 'local_record.dart';
 import 'offline_failure.dart';
 
+const queuedOfficeKey = '_asoud_queue_office';
+
 class OfflineMutationStore {
   OfflineMutationStore._();
   static final instance = OfflineMutationStore._();
+  final _sending = <String>{};
+
+  String reserveSend() {
+    final random = Random.secure();
+    final key = List.generate(
+            16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'))
+        .join();
+    final id = 'LOCAL-$key';
+    _sending.add(id);
+    return id;
+  }
+
+  bool isSending(String id) => _sending.contains(id);
+  bool tryReplay(String id) => _sending.add(id);
+  void releaseSend(String id) => _sending.remove(id);
 
   Future<String> stage({
+    required String id,
     required String operation,
     required String target,
     required Map<String, dynamic> payload,
     String? owner,
     String? server,
+    String? office,
   }) async {
+    if (payload.keys.any((key) {
+      final lower = key.toLowerCase();
+      return const {
+            'operation',
+            '_asoud_owner',
+            '_asoud_server',
+            queuedOfficeKey
+          }.contains(key) ||
+          lower.contains('password') ||
+          lower.contains('secret') ||
+          lower.contains('token');
+    })) {
+      // These fields would be removed or overwritten in SQLite. An altered
+      // payload must never be replayed under the original key.
+      throw const ApiException(
+          kind: ApiFailureKind.validation,
+          message: 'این عملیات با اطلاعات فعلی قابل ذخیره در صف نیست.');
+    }
     final record = await LocalDatabaseStore.instance.save(
+      id: id,
       entityType: target,
       payload: {
         ...payload,
         'operation': operation,
         '_asoud_owner': owner,
-        '_asoud_server': server
+        '_asoud_server': server,
+        if (office != null) queuedOfficeKey: office,
       },
       status: LocalSyncStatus.localOnly,
     );
     return record.id;
   }
 
-  Future<void> markPending(String id) =>
-      LocalDatabaseStore.instance.setStatus(id, LocalSyncStatus.pendingSync);
+  Future<void> markPending(String id, {String? error}) =>
+      LocalDatabaseStore.instance
+          .setStatus(id, LocalSyncStatus.pendingSync, error: error);
 
   Future<void> markSynced(String id, {String? remoteId}) =>
       LocalDatabaseStore.instance.setStatus(

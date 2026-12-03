@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/auth/personnel_representation.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
@@ -28,6 +30,35 @@ const catalog = <AccessMap>[
   },
 ];
 
+const actionGrant = 'secretariat.task.reassign';
+const actionGroups = <AccessMap>[
+  {
+    'key': 'oversight',
+    'title': 'کنترل و نظارت',
+    'permissions': [
+      {
+        'action_keys': [actionGrant],
+        'title': 'تعیین تکلیف وظایف بلاتکلیف',
+        'status': 'عملیات هنوز فعال نیست.',
+        'grantable': true,
+        'editable': true,
+      },
+    ],
+  },
+];
+
+class DelayedOfficeProfiles extends Repo {
+  final old = Completer<dynamic>();
+
+  @override
+  Future<dynamic> call(String method, Map<String, dynamic> args) {
+    if (method == 'list_profiles' && args['company'] == 'دفتر قبلی') {
+      return old.future;
+    }
+    return super.call(method, args);
+  }
+}
+
 class Client extends Fake implements FrappeApiClient {}
 
 class Repo extends AccessManagementRepository {
@@ -36,6 +67,7 @@ class Repo extends AccessManagementRepository {
   List<AccessMap> people = [];
   bool deleted = false;
   bool pending = false;
+  bool specialized = false;
   AccessMap? layout;
   static const activation = {
     'method': 'manual_code',
@@ -49,6 +81,7 @@ class Repo extends AccessManagementRepository {
     if (method == 'list_profiles') {
       return {
         'catalog': catalog,
+        if (specialized) 'secretariat_permissions': actionGroups,
         if (layout != null) 'catalog_layout': layout,
         'profiles': [
           if (!deleted)
@@ -59,6 +92,7 @@ class Repo extends AccessManagementRepository {
               'company': 'دفتر الف',
               'readonly': false,
               'modified': 'stamp',
+              if (specialized) 'action_permissions': [actionGrant],
               'grants': {
                 'Journal Entry': ['read', 'create']
               }
@@ -81,6 +115,8 @@ class Repo extends AccessManagementRepository {
         'token': 'stamp',
         'catalog': catalog,
         'activation_pending': pending,
+        if (specialized) 'secretariat_permissions': actionGroups,
+        if (specialized) 'action_permissions': <String>[],
         'grants': {
           'Account': ['read']
         }
@@ -123,15 +159,26 @@ Future<void> expandMatrix(WidgetTester tester) async {
 void main() {
   testWidgets('representation requires a server-approved row and a reason',
       (tester) async {
-    final repo = Repo()..people = [
-      {'name': 'EMP-1', 'employee_name': 'صبا تستی', 'user_id': 'saba@example.com',
-        'account_status': 'active', 'can_represent': true},
-      {'name': 'EMP-2', 'employee_name': 'بدون نشست', 'account_status': 'no_account',
-        'can_represent': false},
-    ];
+    final repo = Repo()
+      ..people = [
+        {
+          'name': 'EMP-1',
+          'employee_name': 'صبا تستی',
+          'user_id': 'saba@example.com',
+          'account_status': 'active',
+          'can_represent': true
+        },
+        {
+          'name': 'EMP-2',
+          'employee_name': 'بدون نشست',
+          'account_status': 'no_account',
+          'can_represent': false
+        },
+      ];
     (String, String, String)? selected;
     await tester.pumpWidget(app(RepositoryProvider.value(
-      value: PersonnelRepresentationLauncher((_, office, employee, reason) async {
+      value:
+          PersonnelRepresentationLauncher((_, office, employee, reason) async {
         selected = (office, employee, reason);
       }),
       child: OfficeUsersPage(company: 'دفتر الف', repository: repo),
@@ -145,7 +192,8 @@ void main() {
     await tester.tap(find.text('ورود و اقدام به نمایندگی'));
     await tester.pumpAndSettle();
     expect(selected, isNull);
-    await tester.enterText(find.byType(TextFormField), 'پیگیری درخواست کارتابل');
+    await tester.enterText(
+        find.byType(TextFormField), 'پیگیری درخواست کارتابل');
     await tester.tap(find.text('ورود و اقدام به نمایندگی'));
     await tester.pumpAndSettle();
     expect(selected, ('دفتر الف', 'EMP-1', 'پیگیری درخواست کارتابل'));
@@ -461,6 +509,60 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('late profile list cannot replace the new office',
+      (tester) async {
+    final repo = DelayedOfficeProfiles();
+    var office = 'دفتر قبلی';
+    late StateSetter switchOffice;
+    await tester.pumpWidget(app(StatefulBuilder(builder: (context, setState) {
+      switchOffice = setState;
+      return AccessProfilesPage(company: office, repository: repo);
+    })));
+    await tester.pump();
+    switchOffice(() => office = 'دفتر الف');
+    await tester.pumpAndSettle();
+    expect(find.text('حسابدار'), findsWidgets);
+    repo.old.complete({
+      'profiles': [
+        {'name': 'OLD', 'title': 'پروفایل دفتر قبلی'}
+      ],
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('پروفایل دفتر قبلی'), findsNothing);
+    expect(find.text('حسابدار'), findsWidgets);
+  });
+
+  testWidgets('profile action change saves the template, not an account',
+      (tester) async {
+    final repo = Repo()..specialized = true;
+    await tester.pumpWidget(
+        app(AccessProfilesPage(company: 'دفتر الف', repository: repo)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حسابدار').first);
+    await tester.pumpAndSettle();
+    final scroll = find.byType(Scrollable).last;
+    await tester.scrollUntilVisible(find.text('کنترل و نظارت'), 180,
+        scrollable: scroll);
+    await tester.tap(find.text('کنترل و نظارت'));
+    await tester.pumpAndSettle();
+    final check = find.byKey(const ValueKey(actionGrant));
+    await tester.ensureVisible(check);
+    expect(tester.widget<CheckboxListTile>(check).value, isTrue);
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+    expect(repo.writes, isEmpty);
+    await tester.tap(find.text('ذخیره پروفایل'));
+    await tester.pumpAndSettle();
+    expect(find.text('تأیید تغییر الگوی مجوز'), findsOneWidget);
+    expect(find.textContaining('حذف: تعیین تکلیف'), findsOneWidget);
+    await tester.tap(find.text('تأیید'));
+    await tester.pumpAndSettle();
+    expect(repo.writes.single['endpoint'], 'save_profile');
+    expect(repo.writes.single['action_permissions'], isEmpty);
+    expect(repo.writes.single['modified'], 'stamp');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
       'applying profile previews merged rights without saving automatically',
       (tester) async {
@@ -485,6 +587,61 @@ void main() {
     });
     expect(tester.takeException(), isNull);
   });
+
+  for (final width in [320.0, 390.0, 430.0]) {
+    testWidgets('specialized account copy waits for confirmation at $width',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 840);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repo = Repo()..specialized = true;
+      await tester.pumpWidget(app(OfficeAccountDetails(
+        company: 'دفتر الف',
+        employee: 'EMP',
+        repository: repo,
+      )));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('دسترسی‌ها'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('حسابدار').last);
+      await tester.pumpAndSettle();
+      final accessScroll = find
+          .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down)
+          .last;
+      await tester.scrollUntilVisible(find.text('کنترل و نظارت'), 160,
+          scrollable: accessScroll);
+      await tester.tap(find.text('کنترل و نظارت'));
+      await tester.pumpAndSettle();
+      final check = find.byKey(const ValueKey(actionGrant));
+      expect(tester.widget<CheckboxListTile>(check).value, isFalse);
+      await tester.scrollUntilVisible(find.text('اعمال الگوی ذخیره‌شده'), -100,
+          scrollable: accessScroll);
+      await tester.tap(find.text('اعمال الگوی ذخیره‌شده'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<CheckboxListTile>(check).value, isTrue);
+      expect(repo.writes, isEmpty);
+      final save = find.text('ذخیره دسترسی‌ها');
+      await tester.scrollUntilVisible(save, 160, scrollable: accessScroll);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.text('تأیید تغییر دسترسی حساب'), findsOneWidget);
+      await tester.tap(find.text('ادامه ویرایش'));
+      await tester.pumpAndSettle();
+      expect(repo.writes, isEmpty);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('تأیید'));
+      await tester.pumpAndSettle();
+      expect(repo.writes.single['action_profile_revision'], 'stamp');
+      expect(repo.writes.single['action_permissions'], [actionGrant]);
+      expect(repo.writes.single['action_request_key'], isA<String>());
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets(
       'accountant example is an unsaved editable preview not an assignment',

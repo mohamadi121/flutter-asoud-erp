@@ -67,6 +67,17 @@ Future<LocalRecord> _queue(
     );
 
 void main() {
+  test('a stale retry cannot reopen an already synced queue row', () async {
+    final store = FakeLocalRecordStore();
+    await _queue(store, 'done',
+        target: _office, status: LocalSyncStatus.synced);
+    final client = _QueueClient();
+    final service = OfflineSyncService(client, local: store);
+    await service.retry('done');
+    expect(client.replays, isEmpty);
+    expect((await store.get('done'))?.status, LocalSyncStatus.synced);
+  });
+
   test('فاصله تلاش‌های ناموفق ۳۰ ثانیه، ۱، ۲، ۵، ۱۵ و ۳۰ دقیقه است', () {
     expect(OfflineSyncService.backoffFor(1), const Duration(seconds: 30));
     expect(OfflineSyncService.backoffFor(2), const Duration(minutes: 1));

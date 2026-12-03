@@ -7,8 +7,13 @@ import '../../data/workflow_action_repository.dart';
 
 /// Reads only eligible native recipients. The caller performs the transfer.
 class UserActionReassignmentPicker extends StatefulWidget {
-  const UserActionReassignmentPicker({required this.repository, super.key});
-  final WorkflowActionRepository repository;
+  const UserActionReassignmentPicker({required WorkflowActionRepository this.repository, super.key})
+      : loadCandidates = null;
+  const UserActionReassignmentPicker.recovery({required this.loadCandidates, super.key})
+      : repository = null;
+
+  final WorkflowActionRepository? repository;
+  final Future<FormMap> Function(String query, int start)? loadCandidates;
 
   @override
   State<UserActionReassignmentPicker> createState() => _PickerState();
@@ -41,8 +46,8 @@ class _PickerState extends State<UserActionReassignmentPicker> {
     });
     try {
       final term = next ? query : search.text.trim();
-      final result =
-          await widget.repository.candidates(term, next ? rows.length : 0);
+      final loader = widget.loadCandidates ?? widget.repository!.candidates;
+      final result = await loader(term, next ? rows.length : 0);
       if (!mounted) return;
       setState(() {
         query = term;
@@ -54,7 +59,16 @@ class _PickerState extends State<UserActionReassignmentPicker> {
         if (!next) selected = null;
       });
     } catch (failure) {
-      if (mounted) setState(() => error = failureMessage(failure));
+      if (mounted) {
+        setState(() {
+          if (widget.loadCandidates != null) {
+            rows = [];
+            selected = null;
+            more = false;
+          }
+          error = failureMessage(failure);
+        });
+      }
     } finally {
       if (mounted) setState(() => loading = false);
     }
