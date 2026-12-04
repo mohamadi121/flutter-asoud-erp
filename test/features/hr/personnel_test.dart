@@ -451,4 +451,67 @@ void main() {
     expect(find.text('پرسنلی با این مشخصات وجود ندارد.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('name-only personnel opens the existing editable file after re-entry',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repo = _Repository();
+    final person = <String, dynamic>{
+      'id': 'party-1',
+      'company': 'office',
+      'display_name': 'سارا نمونه',
+      'employee_code': 'party-1',
+      'needs_employee_details': true,
+      'disabled': false,
+    };
+    when(() => repo.localDemo).thenReturn(false);
+    when(() => repo.list('office')).thenAnswer((_) async => {
+          'can_edit': true,
+          'rows': [person],
+        });
+    when(() => repo.detail('party-1')).thenAnswer((_) async => {
+          'profile': person,
+          'records': <Map<String, dynamic>>[],
+          'revision': '1',
+          'can_edit': true,
+        });
+    when(() => repo.profileOptions('party-1')).thenAnswer((_) async => {});
+
+    await tester.pumpWidget(
+        MaterialApp(home: PersonnelPage(company: 'office', repository: repo)));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('افزودن پرسنل'), findsOneWidget);
+
+    for (var visit = 0; visit < 2; visit++) {
+      await tester.tap(find.text('سارا نمونه'));
+      await tester.pumpAndSettle();
+      expect(find.text('پرونده پرسنلی'), findsOneWidget);
+      expect(find.text('در انتظار تکمیل'), findsOneWidget);
+      expect(find.text('party-1'), findsNothing);
+      for (final tab in ['نمای کلی', 'اطلاعات پرسنلی', 'سوابق', 'مدارک']) {
+        expect(find.text(tab), findsWidgets);
+      }
+      final completion = find.text('تکمیل پرونده پرسنلی');
+      await tester.scrollUntilVisible(completion, 250);
+      expect(completion, findsOneWidget);
+      await tester.tap(find.byTooltip('بازگشت'));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.text('سارا نمونه'));
+    await tester.pumpAndSettle();
+    final edit = find.widgetWithText(FilledButton, 'ویرایش اطلاعات');
+    await tester.scrollUntilVisible(edit, 300);
+    await tester.ensureVisible(edit);
+    await tester.pumpAndSettle();
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    expect(find.text('ویرایش اطلاعات'), findsWidgets);
+    expect(find.text('سارا'), findsOneWidget);
+    expect(find.text('نمونه'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

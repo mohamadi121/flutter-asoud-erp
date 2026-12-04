@@ -228,41 +228,13 @@ class _PersonnelList extends StatelessWidget {
                           profile: person,
                           repository: cubit.repository,
                           onTap: () async {
-                            if (person['needs_employee_details'] == true &&
-                                canWritePersonnel) {
-                              try {
-                                final profiles = await context.read<PartyRepository>().list(
-                                  company: cubit.company,
-                                  role: PartyRole.employee,
-                                  search: '${person['display_name'] ?? ''}',
-                                );
-                                if (!context.mounted) return;
-                                final profile = profiles.where((p) => p.id == person['id']).firstOrNull;
-                                if (profile == null) {
-                                  throw const FormatException('پرونده برای تکمیل در دسترس نیست.');
-                                }
-                                final saved = await Navigator.push<bool>(context,
-                                  MaterialPageRoute(builder: (_) => PartyFormPage(
-                                    initialRole: PartyRole.employee,
-                                    company: cubit.company,
-                                    profile: profile,
-                                    pageTitle: 'تکمیل پرونده پرسنلی')));
-                                if (saved == true && context.mounted) await cubit.load();
-                              } catch (failure) {
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                                    content: Text(failure is FormatException
-                                      ? failure.message : failureMessage(failure))));
-                                }
-                              }
-                              return;
-                            }
                             await Navigator.push(
                                 context,
                                 MaterialPageRoute<void>(
                                     builder: (_) => PersonnelDetailPage(
                                         id: '${person['id']}',
-                                        repository: cubit.repository)));
+                                        repository: cubit.repository,
+                                        allowProfileCompletion: true)));
                             if (context.mounted) await cubit.load();
                           }),
                   ])),
@@ -322,7 +294,8 @@ class _PersonnelRow extends StatelessWidget {
                                 style: const TextStyle(
                                     color: Color(0xFF7A8DBB), fontSize: 10)),
                             capValueText(
-                                capEmployeeCode(profile['employee_code']),
+                                capEmployeeCode(profile['needs_employee_details'] == true
+                                    ? null : profile['employee_code']),
                                 maxLines: 1,
                                 style: const TextStyle(
                                     color: Color(0xFF7A8DBB), fontSize: 10)),
@@ -434,11 +407,48 @@ class _PersonnelOverview extends StatefulWidget {
 class _PersonnelOverviewState extends State<_PersonnelOverview> {
   int get tab => widget.tab;
   bool showTenure = false;
+  bool changingPortrait = false;
   void selectTab(int value) => widget.onTab(value);
+
+  Future<void> _changePortrait(Future<bool> Function() action) async {
+    if (changingPortrait) return;
+    setState(() => changingPortrait = true);
+    try {
+      final saved = await action();
+      if (saved && mounted) widget.onPhotoSaved();
+    } finally {
+      if (mounted) setState(() => changingPortrait = false);
+    }
+  }
+
+  Future<bool> _removePortrait(String id, String photo) async {
+    final confirmed = await showDialog<bool>(context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('حذف عکس فعلی؟'),
+          content: const Text('عکس از سربرگ برداشته می‌شود؛ سابقهٔ پرونده باقی می‌ماند.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('انصراف')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('حذف عکس')),
+          ],
+        ));
+    if (!mounted || confirmed != true) return false;
+    try {
+      await widget.repository.removePortrait(id, photo);
+      return true;
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('حذف عکس انجام نشد؛ ${failureDetail(error)}')));
+      }
+      return false;
+    }
+  }
 
   Widget _header(Map<String, dynamic> profile) {
     final header = widget.file?.header;
     final photo = header?.photoRecord ?? profile['photo_record'] as String?;
+    final pending = profile['needs_employee_details'] == true;
+    final id = '${profile['id']}';
     String field(String? value, String key) =>
         value == null || value.trim().isEmpty ? _valueOf(profile, key) : capText(value);
     return Container(
@@ -471,8 +481,10 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
               color: const Color(0xFFD6F3E8),
               borderRadius: BorderRadius.circular(20),
             ),
-            child: _EmploymentStatus(disabled: profile['disabled'] == true ||
-                (header != null && header.status.isNotEmpty && !header.isActive)),
+            child: pending && profile['disabled'] != true
+                ? const Text('در انتظار تکمیل', style: TextStyle(color: _ink, fontSize: 10))
+                : _EmploymentStatus(disabled: profile['disabled'] == true ||
+                    (header != null && header.status.isNotEmpty && !header.isActive)),
           ),
           const SizedBox(height: 5),
           Text(field(header?.name, 'display_name'),
@@ -482,27 +494,29 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
               style: const TextStyle(color: _ink, fontSize: 12)),
           Text(field(header?.departmentName, 'department'),
               style: const TextStyle(color: Color(0xFF536B8D), fontSize: 11)),
-          capValueText(capEmployeeCode(isLocalPersonnelId('${profile['id'] ?? ''}')
+          capValueText(capEmployeeCode(pending || isLocalPersonnelId(id)
               ? null
               : (header?.employeeCode ?? profile['employee_code']?.toString())),
               maxLines: 1,
               style: const TextStyle(color: Color(0xFF536B8D), fontSize: 10)),
           if (widget.canEditPhoto)
-            SizedBox(width: double.infinity, child: OutlinedButton(
-              onPressed: () async {
-                final saved = await _pickPersonnelPhoto(
-                  context, widget.repository, '${profile['id']}',
-                  widget.imagePicker,
-                );
-                if (saved && mounted) widget.onPhotoSaved();
-              },
+            Row(children: [
+            Expanded(child: OutlinedButton(
+              onPressed: changingPortrait ? null : () => _changePortrait(() =>
+                  _pickPersonnelPhoto(context, widget.repository, id, widget.imagePicker)),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 side: const BorderSide(color: Color(0xFFBFD1E7)),
               ),
               child: Text(photo == null ? 'افزودن عکس' : 'تعویض عکس',
-                  textAlign: TextAlign.center),
+                  textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
             )),
+            if (photo != null)
+              IconButton(tooltip: 'برداشتن عکس فعلی',
+                icon: const Icon(Icons.delete_outline, size: 18),
+                onPressed: changingPortrait ? null : () =>
+                    _changePortrait(() => _removePortrait(id, photo))),
+          ]),
         ])),
       ]),
     );
@@ -522,6 +536,8 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
     final documents = file?.documents;
     final followUp = documents?.where((row) =>
         ['pending', 'expired', 'expiring'].contains(row.status)).length;
+    final urgentDocuments = documents?.any((row) =>
+        row.status == 'expired' || row.status == 'expiring') ?? false;
     final leaveValue = leave == null || leave.isEmpty ? '—' :
         '${toPersianDigits(leave.fold<double>(0, (total, balance) => total + balance.remainingLeaves).toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), ''))} روز';
     final items = <(String, String, IconData, Color, VoidCallback?)>[
@@ -531,7 +547,8 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
       ('پایان قرارداد', contract?.state == 'expired'
             ? '${capDate(contract!.endDate)} · منقضی'
             : capDate(contract?.endDate ?? ''),
-        Icons.description_outlined, const Color(0xFF7752BC),
+        contract?.state == 'expired' ? Icons.warning_amber_rounded : Icons.description_outlined,
+        const Color(0xFF7752BC),
         () => widget.onCategory('contracts')),
       ('مانده مرخصی', leaveValue, Icons.event_available_outlined,
         const Color(0xFF157950), null),
@@ -540,7 +557,8 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
         Icons.schedule, const Color(0xFFA45910), () => widget.onRecords('attendance')),
       ('درخواست‌های باز', '—', Icons.assignment_outlined, const Color(0xFF197C8E), null),
       ('مدارک نیازمند پیگیری', followUp == null ? '—' : toPersianDigits(followUp),
-        Icons.folder_open_outlined, const Color(0xFFAA4168), () => selectTab(3)),
+        urgentDocuments ? Icons.warning_amber_rounded : Icons.folder_open_outlined,
+        const Color(0xFFAA4168), () => selectTab(3)),
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       capSectionTitle('وضعیت در یک نگاه'),
