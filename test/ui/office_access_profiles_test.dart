@@ -111,7 +111,8 @@ class Repo extends AccessManagementRepository {
         'title': 'سارا احمدی',
         'designation': 'کارشناس اداری',
         'personnel_code': 'P-105',
-        'mobile': '09120000000',
+        'mobile': mobile,
+        'email': email,
         'company': 'دفتر الف',
         'user': 'sara@example.com',
         'legacy': false,
@@ -141,13 +142,24 @@ class Repo extends AccessManagementRepository {
       };
     }
     if (method == 'delete_profile') deleted = true;
-    if (args['delivery'] == 'manual_code') {
-      return method == 'create_account'
-          ? {'activation': activation}
-          : activation;
+    if (method == 'invite_account') {
+      final channels = args['channels'] as List;
+      return {
+        if (channels.contains('manual'))
+          ...activation
+        else
+          'method': 'channels',
+        'delivery_outcomes': {
+          for (final channel in channels)
+            channel: channel == 'manual' ? 'issued' : 'failed',
+        },
+      };
     }
     return {};
   }
+
+  String mobile = '09120000000';
+  String email = '';
 }
 
 Widget app(Widget child) => MaterialApp(
@@ -167,10 +179,13 @@ Future<void> expandMatrix(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('account state requires a reason and refreshes from the server', (tester) async {
+  testWidgets('account state requires a reason and refreshes from the server',
+      (tester) async {
     final repo = Repo()..canManageState = true;
     await tester.pumpWidget(app(OfficeAccountDetails(
-      company: 'دفتر الف', employee: 'EMP', repository: repo,
+      company: 'دفتر الف',
+      employee: 'EMP',
+      repository: repo,
     )));
     await tester.pumpAndSettle();
     final disable = find.widgetWithText(OutlinedButton, 'غیرفعال‌سازی حساب');
@@ -388,20 +403,29 @@ void main() {
         },
       ],
     )));
-    final manual = find.text('دریافت کد دعوت دستی');
-    await tester.ensureVisible(manual);
+    repo.mobile = '';
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'sara_ahmadi');
+    await tester.pumpAndSettle();
+    final manual = find.text('تحویل دستی کد یک‌بارمصرف');
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(manual.hitTestable(), findsOneWidget);
     await tester.tap(manual);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'ایجاد حساب کاربری'));
+    await tester.tap(find.widgetWithText(FilledButton, 'بررسی و ایجاد حساب'));
     await tester.pumpAndSettle();
-    expect(repo.writes.single, {
+    expect(repo.writes, isEmpty);
+    await tester.tap(find.widgetWithText(FilledButton, 'ایجاد حساب'));
+    await tester.pumpAndSettle();
+    expect(repo.writes.first, {
       'endpoint': 'create_account',
       'employee': 'EMP',
       'company': 'دفتر الف',
-      'method': 'email',
-      'delivery': 'manual_code',
-      'invite': 1,
+      'username': 'sara_ahmadi',
+      'channels': ['manual'],
     });
+    expect(repo.writes.last['endpoint'], 'invite_account');
     expect(find.text('کد دعوت یک‌بارمصرف'), findsOneWidget);
     expect(find.text('H2K5D6F8G9'), findsOneWidget);
     await tester.tap(find.byTooltip('کپی کد'));
@@ -423,7 +447,7 @@ void main() {
     await tester.tap(find.text('صدور مجدد کد دعوت دستی'));
     await tester.pumpAndSettle();
     expect(repo.writes.single['endpoint'], 'invite_account');
-    expect(repo.writes.single['delivery'], 'manual_code');
+    expect(repo.writes.single['channels'], ['manual']);
     await tester.tap(find.text('بستن'));
     await tester.pumpAndSettle();
     repo.pending = false;
@@ -471,11 +495,11 @@ void main() {
     });
 
     testWidgets(
-        'create existing employee account has no profile or office chooser $width',
+        'create account uses masked HR contacts and independent channels $width',
         (tester) async {
       await tester.binding.setSurfaceSize(Size(width, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final repo = Repo();
+      final repo = Repo()..email = 'sara@example.com';
       await tester.pumpWidget(app(OfficeAccountCreate(
           company: 'دفتر الف',
           repository: repo,
@@ -493,20 +517,32 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('سارا احمدی').last);
       await tester.pumpAndSettle();
-      expect(find.byType(TextField), findsNothing);
-      expect(find.text('09120000000'), findsOneWidget);
-      expect(find.text('در منابع انسانی ثبت نشده'), findsOneWidget);
-      expect(find.text('نام کاربری و رمز موقت به موبایل ثبت‌شده پیامک می‌شود.'),
-          findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'ایجاد حساب کاربری'));
+      await tester.enterText(find.byType(TextField), 'sara_ahmadi');
+      expect(find.text('091 *** 0000'), findsOneWidget);
+      expect(find.text('s***@example.com'), findsOneWidget);
+      for (final label in [
+        'ارسال پیامک',
+        'ارسال ایمیل',
+        'تحویل دستی کد یک‌بارمصرف'
+      ]) {
+        final tile = find.widgetWithText(CheckboxListTile, label);
+        await tester.ensureVisible(tile);
+        await tester.tap(tile);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.widgetWithText(FilledButton, 'بررسی و ایجاد حساب'));
       await tester.pumpAndSettle();
-      expect(repo.writes.single, {
+      await tester.tap(find.widgetWithText(FilledButton, 'ایجاد حساب'));
+      await tester.pumpAndSettle();
+      expect(repo.writes.first, {
         'endpoint': 'create_account',
-        'method': 'mobile',
+        'username': 'sara_ahmadi',
+        'channels': ['mobile', 'email', 'manual'],
         'employee': 'EMP',
         'company': 'دفتر الف',
-        'invite': 1,
       });
+      expect(repo.writes.last['channels'], ['mobile', 'email', 'manual']);
+      expect(find.textContaining('ارسال ناموفق'), findsNWidgets(2));
       expect(tester.takeException(), isNull);
     });
   }

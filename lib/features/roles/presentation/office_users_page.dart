@@ -5,29 +5,33 @@ import '../../../core/network/frappe_client.dart';
 import '../../../core/auth/personnel_representation.dart';
 import '../../../core/theme/asoud_colors.dart';
 import '../../../core/utils/failure_message.dart';
-import '../../../core/utils/jalali_date.dart' show formatJalaliDateTimeIso, toPersianDigits;
+import '../../../core/utils/jalali_date.dart'
+    show formatJalaliDateTimeIso, toPersianDigits;
 import '../../../core/widgets/asoud_ui.dart';
 import '../data/access_management_repository.dart';
 import 'access_profiles_page.dart';
 
 part 'office_access_layout.dart';
+part 'office_account_create.dart';
 
 String _accountEventLabel(String action) => switch (action) {
-  'access.account_create' => 'ایجاد حساب',
-  'account.office_disable' => 'غیرفعال‌سازی حساب',
-  'account.office_enable' => 'فعال‌سازی مجدد حساب',
-  'account.office_cancel_invitation' => 'لغو دعوت',
-  'account.manual_invitation_issue' => 'صدور دعوت دستی',
-  'account.invitation_send' => 'ارسال دعوت',
-  'access.account_save' => 'ذخیرهٔ دسترسی‌ها',
-  _ => 'تغییر حساب',
-};
+      'access.account_create' => 'ایجاد حساب',
+      'account.office_disable' => 'غیرفعال‌سازی حساب',
+      'account.office_enable' => 'فعال‌سازی مجدد حساب',
+      'account.office_cancel_invitation' => 'لغو دعوت',
+      'account.manual_invitation_issue' => 'صدور دعوت دستی',
+      'account.invitation_send' => 'ارسال دعوت',
+      'account.office_invitation_attempt' => 'تلاش ارسال یا صدور دعوت',
+      'access.account_save' => 'ذخیرهٔ دسترسی‌ها',
+      _ => 'تغییر حساب',
+    };
 
 class _AccountStateConfirmation extends StatefulWidget {
   const _AccountStateConfirmation({required this.action, required this.label});
   final String action, label;
   @override
-  State<_AccountStateConfirmation> createState() => _AccountStateConfirmationState();
+  State<_AccountStateConfirmation> createState() =>
+      _AccountStateConfirmationState();
 }
 
 class _AccountStateConfirmationState extends State<_AccountStateConfirmation> {
@@ -35,33 +39,43 @@ class _AccountStateConfirmationState extends State<_AccountStateConfirmation> {
 
   @override
   Widget build(BuildContext context) => Directionality(
-    textDirection: TextDirection.rtl,
-    child: AlertDialog(
-      title: Text(widget.label),
-      content: SingleChildScrollView(child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(switch (widget.action) {
-            'disable' => 'ورود این حساب در همهٔ دفترها متوقف می‌شود. سوابق و پروندهٔ پرسنلی حفظ می‌شوند.',
-            'enable' => 'ورود این حساب دوباره مجاز می‌شود. دعوت‌های قبلی معتبر نمی‌شوند.',
-            _ => 'کد و رمز موقت قبلی باطل می‌شوند. در صورت نیاز می‌توانید دعوت جدید صادر کنید.',
-          }),
-          const SizedBox(height: 12),
-          TextField(
-            maxLength: 250,
-            decoration: const InputDecoration(labelText: 'دلیل اقدام', hintText: 'رمز یا کد وارد نکنید'),
-            onChanged: (value) => setState(() => reason = value.trim()),
-          ),
-        ],
-      )),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
-        FilledButton(onPressed: reason.isEmpty ? null : () => Navigator.pop(context, reason),
-            child: const Text('تأیید')),
-      ],
-    ),
-  );
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: Text(widget.label),
+          content: SingleChildScrollView(
+              child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(switch (widget.action) {
+                'disable' =>
+                  'ورود این حساب در همهٔ دفترها متوقف می‌شود. سوابق و پروندهٔ پرسنلی حفظ می‌شوند.',
+                'enable' =>
+                  'ورود این حساب دوباره مجاز می‌شود. دعوت‌های قبلی معتبر نمی‌شوند.',
+                _ =>
+                  'کد و رمز موقت قبلی باطل می‌شوند. در صورت نیاز می‌توانید دعوت جدید صادر کنید.',
+              }),
+              const SizedBox(height: 12),
+              TextField(
+                maxLength: 250,
+                decoration: const InputDecoration(
+                    labelText: 'دلیل اقدام', hintText: 'رمز یا کد وارد نکنید'),
+                onChanged: (value) => setState(() => reason = value.trim()),
+              ),
+            ],
+          )),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('انصراف')),
+            FilledButton(
+                onPressed: reason.isEmpty
+                    ? null
+                    : () => Navigator.pop(context, reason),
+                child: const Text('تأیید')),
+          ],
+        ),
+      );
 }
 
 class OfficeUsersPage extends StatefulWidget {
@@ -444,206 +458,14 @@ class OfficeAccountCreate extends StatefulWidget {
   State<OfficeAccountCreate> createState() => _OfficeAccountCreateState();
 }
 
-class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
-  String? employee, error;
-  String method = 'mobile';
-  bool manualCode = false;
-  bool busy = false;
-  Future<AccessMap>? hrSnapshot;
-
-  Future<AccessMap>? _readPersonnel(String? name) {
-    if (name == null || name.isEmpty) return null;
-    return widget.repository.call('get_account', {
-      'company': widget.company,
-      'employee': name,
-    }).then((result) => Map<String, dynamic>.from(result as Map));
-  }
-  List<String> get methods {
-    for (final person in widget.people) {
-      if (person['name'] == employee) {
-        return (person['contact_methods'] as List? ?? [])
-            .whereType<String>()
-            .where((value) => value == 'mobile' || value == 'email')
-            .toList();
-      }
-    }
-    return [];
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    employee = widget.initialEmployee;
-    if (methods.isNotEmpty) method = methods.first;
-    hrSnapshot = _readPersonnel(employee);
-  }
-
-  Future<void> save() async {
-    if (busy) return;
-    if (employee == null || !methods.contains(method)) {
-      setState(() => error =
-          'پرسنلی را انتخاب کنید که شماره موبایل یا ایمیل معتبر در پرونده دارد.');
-      return;
-    }
-    setState(() {
-      busy = true;
-      error = null;
-    });
-    try {
-      final result = await widget.repository.call('create_account', {
-        'company': widget.company,
-        'employee': employee,
-        'method': method,
-        'invite': 1,
-        if (manualCode) 'delivery': 'manual_code',
-      });
-      if (!mounted) return;
-      await showActivation(
-          context, result is Map ? result['activation'] : null);
-      if (mounted) Navigator.pop(context);
-    } catch (e) {
-      if (mounted) setState(() => error = failureMessage(e));
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-          backgroundColor: AsoudColors.background,
-          appBar: const AsoudHeader(title: 'ایجاد حساب کاربری'),
-          body: ListView(padding: const EdgeInsets.all(16), children: [
-            if (widget.people.isEmpty)
-              const Card(
-                  child: Padding(
-                      padding: EdgeInsets.all(14),
-                      child: Text(
-                          'برای ایجاد حساب، پروندهٔ پرسنلیِ موجود باید از سرور دریافت شود. این فرم پرسنل جدید ایجاد نمی‌کند و تا دریافت فهرست پرسنل، امکان ثبت حساب وجود ندارد.'))),
-            Card(
-                child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: DropdownButtonFormField<String>(
-                        initialValue: employee,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                            labelText: 'انتخاب پرسنل موجود'),
-                        items: [
-                          for (final p in widget.people
-                              .where((p) => '${p['user_id'] ?? ''}'.isEmpty))
-                            DropdownMenuItem(
-                                value: '${p['name']}',
-                                child: Text('${p['employee_name']}',
-                                    overflow: TextOverflow.ellipsis))
-                        ],
-                        onChanged: busy
-                            ? null
-                            : (v) => setState(() {
-                                  employee = v;
-                                  hrSnapshot = _readPersonnel(v);
-                                  error = null;
-                                  if (methods.isNotEmpty) {
-                                    method = methods.first;
-                                  }
-                                })))),
-            if (hrSnapshot != null)
-              FutureBuilder<AccessMap>(
-                key: ValueKey(employee),
-                future: hrSnapshot,
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
-                    return const _OfficePanel(child: Text('اطلاعات تماس پرونده دریافت نشد.'));
-                  }
-                  final person = snapshot.data;
-                  if (person == null) return const SizedBox.shrink();
-                  return _OfficePanel(child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text('${person['title'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                      Text([
-                        person['department'], person['designation'],
-                        person['personnel_code'],
-                      ].where((part) => part != null && '$part'.trim().isNotEmpty).join(' · ')),
-                      const SizedBox(height: 8),
-                      for (final (label, key) in [
-                        ('شماره همراه در پرونده پرسنل', 'mobile'), ('ایمیل در پرونده پرسنل', 'email'),
-                      ]) ...[
-                        Text(label),
-                        Text('${person[key] ?? ''}'.isEmpty ? 'در منابع انسانی ثبت نشده' : '${person[key]}'),
-                      ],
-                    ],
-                  ));
-                },
-              ),
-            Card(
-                child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(children: [
-                      if (methods.length > 1)
-                        SegmentedButton<String>(
-                            segments: const [
-                              ButtonSegment(
-                                  value: 'mobile', label: Text('موبایل')),
-                              ButtonSegment(
-                                  value: 'email', label: Text('ایمیل'))
-                            ],
-                            selected: {
-                              method
-                            },
-                            onSelectionChanged: busy
-                                ? null
-                                : (v) => setState(() {
-                                      method = v.first;
-                                    })),
-                      Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Text(employee == null
-                              ? 'ابتدا پرسنل را انتخاب کنید.'
-                              : methods.isEmpty
-                                  ? 'شماره موبایل یا ایمیل معتبر در پرونده ثبت نشده است.'
-                                  : manualCode
-                                      ? 'کد و شناسهٔ ورود بعد از ساخت حساب نمایش داده می‌شوند؛ ارسال خودکار انجام نمی‌شود.'
-                                      : method == 'mobile'
-                                          ? 'نام کاربری و رمز موقت به موبایل ثبت‌شده پیامک می‌شود.'
-                                          : 'نام کاربری و کد فعال‌سازی به ایمیل ثبت‌شده ارسال می‌شود.')),
-                      CheckboxListTile(
-                        title: const Text('دریافت کد دعوت دستی'),
-                        value: manualCode,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        contentPadding: EdgeInsets.zero,
-                        onChanged: busy
-                            ? null
-                            : (value) =>
-                                setState(() => manualCode = value == true),
-                      ),
-                    ]))),
-            const Card(
-                child: Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text(
-                        'دسترسی اولیه حساب فقط شخصی است. دفتر از پرونده پرسنلی تعیین می‌شود؛ دسترسی تخصصی بعداً در تب دسترسی‌ها تنظیم می‌شود.'))),
-            if (error != null)
-              Text(error!, style: const TextStyle(color: AsoudColors.danger)),
-          ]),
-          bottomNavigationBar: SafeArea(
-              child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(children: [
-                    Expanded(
-                        child: FilledButton(
-                            onPressed:
-                                busy || !methods.contains(method) ? null : save,
-                            child: Text(
-                                busy ? 'در حال ایجاد…' : 'ایجاد حساب کاربری'))),
-                    const SizedBox(width: 8),
-                    OutlinedButton(
-                        onPressed: busy ? null : () => Navigator.pop(context),
-                        child: const Text('انصراف')),
-                  ])))));
-}
-
 Future<void> showActivation(BuildContext context, dynamic activation) async {
+  final outcomes = activation is Map ? activation['delivery_outcomes'] : null;
+  final deliveryMessages = [
+    if (outcomes is Map)
+      for (final channel in ['mobile', 'email'])
+        if (outcomes.containsKey(channel))
+          '${_invitationLabels[channel]}: ${outcomes[channel] == 'accepted' ? 'پذیرفته‌شده توسط سرویس ارسال' : 'ارسال ناموفق؛ از مدیریت حساب دوباره تلاش کنید'}',
+  ];
   if (activation is Map &&
       activation['method'] == 'manual_code' &&
       activation['code'] is String) {
@@ -684,12 +506,27 @@ Future<void> showActivation(BuildContext context, dynamic activation) async {
             Text('اعتبار: ${activation['expires_in_hours']} ساعت'),
             const Text(
                 'صاحب حساب در صفحهٔ ورود، گزینهٔ «کد دعوت‌نامه دارید؟ فعال‌سازی حساب» را انتخاب کند.'),
+            for (final message in deliveryMessages) Text(message),
           ],
         )),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(dialog),
               child: const Text('بستن')),
+        ],
+      ),
+    );
+    return;
+  }
+  if (outcomes is Map) {
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('نتیجهٔ دعوت و فعال‌سازی'),
+        content: Text(deliveryMessages.join('\n')),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialog), child: const Text('بستن'))
         ],
       ),
     );
@@ -896,6 +733,8 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
 
   Future<void> invite({bool manual = false}) async {
     if (busy) return;
+    final selected = manual ? ['manual'] : await _chooseInvitationChannels();
+    if (!mounted || selected == null || busy) return;
     setState(() {
       busy = true;
       error = null;
@@ -903,15 +742,61 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
     try {
       final result = await widget.repository.call('invite_account', {
         ...args,
-        'registered': account?['registered_delivery'] == true ? 1 : 0,
-        if (manual) 'delivery': 'manual_code',
+        'channels': selected,
       });
-      if (mounted) await showActivation(context, result);
+      if (mounted) {
+        await showActivation(context, result);
+        if (mounted) await load();
+      }
     } catch (e) {
       if (mounted) setState(() => error = failureMessage(e));
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  Future<List<String>?> _chooseInvitationChannels() {
+    final selected = <String>{};
+    final current = account;
+    return showDialog<List<String>>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('روش‌های دعوت و فعال‌سازی'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final entry in _invitationLabels.entries)
+                CheckboxListTile(
+                  title: Text(entry.value),
+                  contentPadding: EdgeInsets.zero,
+                  value: selected.contains(entry.key),
+                  onChanged: entry.key != 'manual' &&
+                          '${current?[entry.key] ?? ''}'.isEmpty
+                      ? null
+                      : (checked) => update(() {
+                            if (checked == true) {
+                              selected.add(entry.key);
+                            } else {
+                              selected.remove(entry.key);
+                            }
+                          }),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: const Text('انصراف')),
+            FilledButton(
+                onPressed: selected.isEmpty
+                    ? null
+                    : () => Navigator.pop(dialog, selected.toList()),
+                child: const Text('صدور دعوت')),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> changeState(String action, String label) async {
@@ -920,7 +805,8 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
     final requestArgs = args;
     final reason = await showDialog<String>(
       context: context,
-      builder: (context) => _AccountStateConfirmation(action: action, label: label),
+      builder: (context) =>
+          _AccountStateConfirmation(action: action, label: label),
     );
     if (!mounted || reason == null || busy || sequence != loadSequence) return;
     setState(() {
@@ -933,26 +819,31 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
         'action': action,
         'reason': reason,
       });
-      final current = await widget.repository.call('get_account', requestArgs) as Map;
+      final current =
+          await widget.repository.call('get_account', requestArgs) as Map;
       if (mounted && sequence == loadSequence) {
         setState(() => account = Map<String, dynamic>.from(current));
       }
     } catch (e) {
-      if (mounted && sequence == loadSequence) setState(() => error = failureMessage(e));
+      if (mounted && sequence == loadSequence) {
+        setState(() => error = failureMessage(e));
+      }
     } finally {
       if (mounted && sequence == loadSequence) setState(() => busy = false);
     }
   }
 
-  String dateLabel(Object? value) =>
-      value is String && value.isNotEmpty ? formatJalaliDateTimeIso(value) : 'ثبت نشده';
+  String dateLabel(Object? value) => value is String && value.isNotEmpty
+      ? formatJalaliDateTimeIso(value)
+      : 'ثبت نشده';
 
   Widget accountRow(String label, Object? value, {bool ltr = false}) =>
       ListTile(
         dense: true,
         contentPadding: EdgeInsets.zero,
         title: Text(label),
-        subtitle: Text(value == null || '$value'.trim().isEmpty ? 'ثبت نشده' : '$value',
+        subtitle: Text(
+            value == null || '$value'.trim().isEmpty ? 'ثبت نشده' : '$value',
             textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
             textAlign: TextAlign.right),
       );
@@ -1019,7 +910,10 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
                       Expanded(
                           child: TabBarView(children: [
                         ListView(padding: const EdgeInsets.all(12), children: [
-                          if (error != null) Text(error!, style: const TextStyle(color: AsoudColors.danger)),
+                          if (error != null)
+                            Text(error!,
+                                style:
+                                    const TextStyle(color: AsoudColors.danger)),
                           if (account!['activation_pending'] == true) ...[
                             OutlinedButton(
                                 onPressed: busy ? null : () => invite(),
@@ -1034,39 +928,69 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
                           if (account!['can_manage_state'] == true) ...[
                             if (account!['activation_pending'] == true)
                               OutlinedButton(
-                                onPressed: busy ? null : () => changeState('cancel_invitation', 'لغو دعوت'),
+                                onPressed: busy
+                                    ? null
+                                    : () => changeState(
+                                        'cancel_invitation', 'لغو دعوت'),
                                 child: const Text('لغو دعوت'),
                               ),
                             if (account!['account_status'] == 'disabled')
                               OutlinedButton(
-                                onPressed: busy ? null : () => changeState('enable', 'فعال‌سازی مجدد حساب'),
+                                onPressed: busy
+                                    ? null
+                                    : () => changeState(
+                                        'enable', 'فعال‌سازی مجدد حساب'),
                                 child: const Text('فعال‌سازی مجدد حساب'),
                               )
                             else
                               OutlinedButton(
-                                onPressed: busy ? null : () => changeState('disable', 'غیرفعال‌سازی حساب'),
+                                onPressed: busy
+                                    ? null
+                                    : () => changeState(
+                                        'disable', 'غیرفعال‌سازی حساب'),
                                 child: const Text('غیرفعال‌سازی حساب'),
                               ),
                           ],
-                          _OfficePanel(child: Column(
+                          _OfficePanel(
+                              child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               const Text('اطلاعات حساب'),
-                              accountRow('نام کاربری', account!['login'] ?? account!['user'], ltr: true),
-                              accountRow('شماره همراه در پرونده پرسنل', account!['mobile'], ltr: true),
-                              accountRow('ایمیل در پرونده پرسنل', account!['email'], ltr: true),
-                              accountRow('تاریخ ایجاد', dateLabel(account!['created_on'])),
-                              accountRow('آخرین ورود موفق', dateLabel(account!['last_login'])),
-                              accountRow('آخرین تغییر حساب', dateLabel(account!['account_modified_on'])),
+                              accountRow(
+                                  'نام کاربری',
+                                  account!['username'] ??
+                                      account!['login'] ??
+                                      account!['user'],
+                                  ltr: true),
+                              if (account!['username'] != null &&
+                                  account!['username'] != account!['login'])
+                                accountRow('شناسهٔ ورود', account!['login'],
+                                    ltr: true),
+                              accountRow('شماره همراه در پرونده پرسنل',
+                                  account!['mobile'],
+                                  ltr: true),
+                              accountRow(
+                                  'ایمیل در پرونده پرسنل', account!['email'],
+                                  ltr: true),
+                              accountRow('تاریخ ایجاد',
+                                  dateLabel(account!['created_on'])),
+                              accountRow('آخرین ورود موفق',
+                                  dateLabel(account!['last_login'])),
+                              accountRow('آخرین تغییر حساب',
+                                  dateLabel(account!['account_modified_on'])),
                             ],
                           )),
-                          if (accessRows(account!['account_history']).isNotEmpty)
-                            _OfficePanel(child: Column(
+                          if (accessRows(account!['account_history'])
+                              .isNotEmpty)
+                            _OfficePanel(
+                                child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 const Text('سوابق مدیریت حساب'),
-                                for (final event in accessRows(account!['account_history']))
-                                  accountRow(_accountEventLabel('${event['action']}'),
+                                for (final event
+                                    in accessRows(account!['account_history']))
+                                  accountRow(
+                                      _accountEventLabel('${event['action']}'),
                                       '${dateLabel(event['occurred_on'])} · ${event['actor'] ?? ''}'),
                               ],
                             )),
