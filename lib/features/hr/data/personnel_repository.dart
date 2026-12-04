@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import '../../../core/network/api_exception.dart';
 import '../../../core/network/frappe_client.dart';
 import '../../../core/offline/offline_failure.dart';
 import '../../../core/config/app_config.dart';
@@ -604,6 +605,21 @@ class PersonnelRepository {
     await _identify();
     await _remote('add_record',
         {'name': id, 'payload': payload, 'request_id': requestId});
+  }
+
+  Future<void> removePortrait(String id, String expectedPhoto) async {
+    if (!client.isAuthenticated || isLocalPersonnelId(id)) {
+      throw StateError('برای حذف عکس از پرونده به حساب سازمانی متصل شوید.');
+    }
+    await _identify();
+    final result = await _remote('remove_personnel_portrait', {
+      'name': id,
+      'expected_photo': expectedPhoto,
+      'request_id': _requestId(),
+    });
+    if (result['removed'] != true || result['profile_id'] != id) {
+      throw const ApiException.protocol();
+    }
   }
 
   Future<void> updateRecord(String personId, String recordId,

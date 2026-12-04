@@ -220,11 +220,13 @@ class PersonnelDetailPage extends StatefulWidget {
       required this.repository,
       this.fileRepository,
       this.imagePicker,
+      this.allowProfileCompletion = false,
       super.key});
   final String id;
   final PersonnelRepository repository;
   final PersonnelFileRepository? fileRepository;
   final ImagePicker? imagePicker;
+  final bool allowProfileCompletion;
   @override
   State<PersonnelDetailPage> createState() => _PersonnelDetailState();
 }
@@ -233,6 +235,7 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
   int _selectedTab = 0;
   void _selectTab(int value) => setState(() => _selectedTab = value);
   bool _importing = false;
+  bool _completingProfile = false;
   String? _operationMessage;
   PersonnelFileRepository? _fileRepository;
   late Future<_PersonnelBundle> future;
@@ -279,6 +282,40 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
           data['profile']['needs_employee_details'] != true &&
           photoSession,
     );
+  }
+
+  Future<void> _completeProfile(Map<String, dynamic> profile) async {
+    if (_completingProfile) return;
+    final company = '${profile['company'] ?? ''}'.trim();
+    if (company.isEmpty) return;
+    setState(() => _completingProfile = true);
+    try {
+      final people = await context.read<PartyRepository>().list(
+          company: company,
+          role: PartyRole.employee,
+          search: '${profile['display_name'] ?? ''}');
+      if (!mounted) return;
+      final person = people.where((row) => row.id == widget.id).firstOrNull;
+      if (person == null) {
+        throw const FormatException('پرونده برای تکمیل در دسترس نیست.');
+      }
+      final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
+          builder: (_) => PartyFormPage(
+              initialRole: PartyRole.employee,
+              company: company,
+              profile: person,
+              pageTitle: 'تکمیل پرونده پرسنلی')));
+      if (mounted && saved == true) reload();
+    } catch (failure) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(failure is FormatException
+                ? failure.message
+                : failureMessage(failure))));
+      }
+    } finally {
+      if (mounted) setState(() => _completingProfile = false);
+    }
   }
 
   Future<void> _import(Map<String, dynamic> target) async {
@@ -478,6 +515,16 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                                           .toList())));
                           if (mounted) reload();
                         }),
+                    if (widget.allowProfileCompletion &&
+                        canEdit &&
+                        profile['needs_employee_details'] == true &&
+                        '${profile['company'] ?? ''}'.trim().isNotEmpty)
+                      OutlinedButton.icon(
+                          onPressed: _completingProfile
+                              ? null
+                              : () => _completeProfile(profile),
+                          icon: const Icon(Icons.person_add_alt_1_outlined),
+                          label: const Text('تکمیل پرونده پرسنلی')),
                     if (canEdit && !widget.id.startsWith('LOCAL-'))
                       Card(
                           child: ListTile(

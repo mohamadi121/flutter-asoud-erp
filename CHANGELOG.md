@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- لیست پرسنل: کارت‌های ثبت‌شده با نام و نام خانوادگی هم پروندهٔ چهار‌تب را باز می‌کنند؛ فرم تکمیل از داخل پرونده در دسترس است.
+- پروندهٔ پرسنلی: وضعیت پروندهٔ در انتظار تکمیل، راهنمای برش عکس و برداشتن عکس فعلی با تأیید کاربر مجاز.
+
 - دبیرخانه: نمایش آفلاین آخرین فهرست مجاز دفتر و نگهداری ایجاد دبیرخانه در صف همان حساب و دفتر تا دریافت تأیید سرور. انتخاب مسئول، شماره‌گذاری و عملیات رسمی همچنان برخط هستند.
 
 - Offline sync: validate server acknowledgements before marking operations sent, keep ambiguous results out of automatic retries, and ignore stale results after the account or office changes.

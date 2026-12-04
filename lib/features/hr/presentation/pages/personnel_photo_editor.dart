@@ -164,6 +164,9 @@ class _PersonnelPhotoEditorState extends State<_PersonnelPhotoEditor> {
   Widget build(BuildContext context) => PopScope(
         canPop: !busy,
         child: Dialog(
+            backgroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: Color(0xFFBDD9FC))),
             child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 400),
           child: SingleChildScrollView(
@@ -218,7 +221,8 @@ class _PersonnelPhotoEditorState extends State<_PersonnelPhotoEditor> {
                                           event.localFocalPoint - _lastTouch;
                                       _lastTouch = event.localFocalPoint;
                                     }, side),
-                            child: RepaintBoundary(
+                            child: Stack(children: [
+                              RepaintBoundary(
                                 key: _capture,
                                 child: SizedBox.square(
                                   dimension: side,
@@ -238,6 +242,17 @@ class _PersonnelPhotoEditorState extends State<_PersonnelPhotoEditor> {
                                         )),
                                   )),
                                 )),
+                              Positioned.fill(child: IgnorePointer(
+                                child: Stack(children: [
+                                  for (final fraction in [1 / 3, 2 / 3]) ...[
+                                    Positioned(left: side * fraction, top: 0, bottom: 0,
+                                      child: const ColoredBox(color: Color(0x66FFFFFF), child: SizedBox(width: 1))),
+                                    Positioned(top: side * fraction, left: 0, right: 0,
+                                      child: const ColoredBox(color: Color(0x66FFFFFF), child: SizedBox(height: 1))),
+                                  ],
+                                ]),
+                              )),
+                            ]),
                           ),
                         ),
                       )),

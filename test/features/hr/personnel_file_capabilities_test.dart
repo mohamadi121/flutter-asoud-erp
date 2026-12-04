@@ -128,6 +128,7 @@ class _FakePeopleRepo extends Fake implements PersonnelRepository {
   String? portraitRecord;
   String? uploadedPortrait;
   int portraitWrites = 0;
+  int portraitRemovals = 0;
   bool failUpload = false;
 
   @override
@@ -177,6 +178,13 @@ class _FakePeopleRepo extends Fake implements PersonnelRepository {
     if (failUpload) throw StateError('upload failed');
     uploadedPortrait = file;
     portraitRecord = 'portrait-new';
+  }
+
+  @override
+  Future<void> removePortrait(String id, String expectedPhoto) async {
+    expect(expectedPhoto, portraitRecord);
+    portraitRemovals++;
+    portraitRecord = null;
   }
 }
 
@@ -446,6 +454,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('تعویض عکس'), findsNothing);
+    expect(find.byTooltip('برداشتن عکس فعلی'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('personnel-file-portrait')));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsOneWidget);
@@ -510,6 +519,49 @@ void main() {
     await tester.tap(find.byTooltip('انصراف از ویرایش عکس'));
     await tester.pumpAndSettle();
     expect(find.text('تعویض عکس'), findsOneWidget);
+  });
+
+  testWidgets('HR must confirm before detaching the current portrait', (tester) async {
+    final people = _FakePeopleRepo()..portraitRecord = 'portrait-original';
+    await tester.pumpWidget(RepositoryProvider<FrappeApiClient>.value(
+      value: _PortraitClient(['HR Manager']),
+      child: MaterialApp(home: PersonnelDetailPage(
+        id: 'PARTY-42', repository: people, fileRepository: _FakeFileRepo(),
+      )),
+    ));
+    await tester.pumpAndSettle();
+    final remove = find.byTooltip('برداشتن عکس فعلی');
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('انصراف'));
+    await tester.pumpAndSettle();
+    expect(people.portraitRemovals, 0);
+    expect(people.portraitRecord, 'portrait-original');
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حذف عکس'));
+    await tester.pumpAndSettle();
+    expect(people.portraitRemovals, 1);
+    expect(find.text('افزودن عکس'), findsOneWidget);
+  });
+
+  testWidgets('overview shows at most three real important events with detail links', (tester) async {
+    final opened = <String>[];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: PersonnelActivityFeedSlot(
+      records: const [
+        {'name': 'old', 'kind': 'history', 'title': 'سابقه قدیمی', 'record_date': '2024-01-01'},
+        {'name': 'doc', 'kind': 'document', 'title': 'مدرک جدید', 'record_date': '2025-01-04'},
+        {'name': 'time', 'kind': 'attendance', 'title': 'تردد عادی', 'record_date': '2025-12-01'},
+        {'name': 'eval', 'kind': 'evaluation', 'title': 'ارزیابی', 'record_date': '2025-01-02'},
+        {'name': 'note', 'kind': 'history', 'title': 'رویداد پرونده', 'record_date': '2025-01-03'},
+      ],
+      onRecord: (row) => opened.add(row['name'] as String),
+    ))));
+    expect(find.text('سابقه قدیمی'), findsNothing);
+    expect(find.text('تردد عادی'), findsNothing);
+    expect(find.text('۳ مورد اخیر'), findsOneWidget);
+    await tester.tap(find.text('مدرک جدید'));
+    expect(opened, ['doc']);
   });
 
   group('Capability 4: Direct Manager & Service Length', () {
