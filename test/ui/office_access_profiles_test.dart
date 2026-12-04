@@ -67,6 +67,8 @@ class Repo extends AccessManagementRepository {
   List<AccessMap> people = [];
   bool deleted = false;
   bool pending = false;
+  bool canManageState = false;
+  bool disabled = false;
   bool specialized = false;
   AccessMap? layout;
   static const activation = {
@@ -108,6 +110,8 @@ class Repo extends AccessManagementRepository {
         'employee': 'EMP',
         'title': 'سارا احمدی',
         'designation': 'کارشناس اداری',
+        'personnel_code': 'P-105',
+        'mobile': '09120000000',
         'company': 'دفتر الف',
         'user': 'sara@example.com',
         'legacy': false,
@@ -115,6 +119,8 @@ class Repo extends AccessManagementRepository {
         'token': 'stamp',
         'catalog': catalog,
         'activation_pending': pending,
+        if (canManageState) 'can_manage_state': true,
+        if (canManageState) 'account_status': disabled ? 'disabled' : 'active',
         if (specialized) 'secretariat_permissions': actionGroups,
         if (specialized) 'action_permissions': <String>[],
         'grants': {
@@ -123,6 +129,10 @@ class Repo extends AccessManagementRepository {
       };
     }
     writes.add({'endpoint': method, ...args});
+    if (method == 'change_account_state') {
+      disabled = args['action'] == 'disable';
+      return {'changed': true};
+    }
     if (method == 'save_catalog_layout') {
       return layout = {
         'modules': args['modules'],
@@ -157,6 +167,26 @@ Future<void> expandMatrix(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('account state requires a reason and refreshes from the server', (tester) async {
+    final repo = Repo()..canManageState = true;
+    await tester.pumpWidget(app(OfficeAccountDetails(
+      company: 'دفتر الف', employee: 'EMP', repository: repo,
+    )));
+    await tester.pumpAndSettle();
+    final disable = find.widgetWithText(OutlinedButton, 'غیرفعال‌سازی حساب');
+    await tester.ensureVisible(disable);
+    await tester.tap(disable);
+    await tester.pumpAndSettle();
+    final confirm = find.widgetWithText(FilledButton, 'تأیید');
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await tester.enterText(find.byType(TextField), 'پایان دسترسی');
+    await tester.pump();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(repo.writes.single['action'], 'disable');
+    expect(repo.writes.single['reason'], 'پایان دسترسی');
+    expect(find.text('فعال‌سازی مجدد حساب'), findsOneWidget);
+  });
   testWidgets('representation requires a server-approved row and a reason',
       (tester) async {
     final repo = Repo()
@@ -464,6 +494,8 @@ void main() {
       await tester.tap(find.text('سارا احمدی').last);
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsNothing);
+      expect(find.text('09120000000'), findsOneWidget);
+      expect(find.text('در منابع انسانی ثبت نشده'), findsOneWidget);
       expect(find.text('نام کاربری و رمز موقت به موبایل ثبت‌شده پیامک می‌شود.'),
           findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'ایجاد حساب کاربری'));
