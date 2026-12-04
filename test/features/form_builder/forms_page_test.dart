@@ -7,7 +7,16 @@ import 'package:asoud_erp/core/auth/access_denied.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/features/form_builder/create_form_page.dart';
 import 'package:asoud_erp/features/form_builder/form_editor.dart';
+import 'package:asoud_erp/features/form_builder/form_repository.dart';
 import 'package:asoud_erp/features/form_builder/forms_page.dart';
+import 'package:asoud_erp/features/form_builder/presets/hr_traffic_correction.dart';
+import 'package:asoud_erp/features/form_builder/presets/hr_salary_advance.dart';
+import 'package:asoud_erp/features/form_builder/presets/hr_employment_certificate.dart';
+import 'package:asoud_erp/features/form_builder/presets/hr_shift_change.dart';
+import 'package:asoud_erp/features/form_builder/presets/hr_settlement.dart';
+import 'package:asoud_erp/features/form_builder/presets/hr_training.dart';
+import 'package:asoud_erp/features/form_builder/presets/hr_equipment.dart';
+import 'package:asoud_erp/features/form_builder/form_runtime/traffic_request_details.dart';
 
 class _FakeEmployeeClient extends Fake implements FrappeApiClient {
   @override
@@ -132,6 +141,38 @@ class _FakeManagerClient extends Fake implements FrappeApiClient {
       }
       return {'message': {'ok': true, 'data': found}};
     }
+    if (method.endsWith('submit_form')) {
+      return {'message': {'ok': true, 'data': {'name': 'ENTRY-1'}}};
+    }
+    if (method.endsWith('get_entry') && data?['name'] == 'ENTRY-1') {
+      final submitted = recordedData[recordedCalls.lastIndexWhere(
+        (call) => call.endsWith('submit_form'),
+      )]!;
+      final advance = submitted['name'] == 'ADVANCE-1';
+      final certificate = submitted['name'] == 'CERTIFICATE-1';
+      final shift = submitted['name'] == 'SHIFT-1';
+      final settlement = submitted['name'] == 'SETTLEMENT-1';
+      final training = submitted['name'] == 'TRAINING-1';
+      return {'message': {'ok': true, 'data': {
+        'name': 'ENTRY-1',
+        'builtin_key': training ? 'training' : settlement ? 'settlement' : shift ? 'shift_change' : certificate ? 'employment_certificate'
+            : advance ? 'salary_advance' : 'traffic_correction',
+        'schema': training ? hrTrainingPreset() : settlement ? hrSettlementPreset() : shift ? hrShiftChangePreset() : certificate ? employmentCertificatePreset()
+            : advance ? hrSalaryAdvancePreset() : hrTrafficCorrectionPreset(),
+        if (advance) 'currency': 'IRR',
+        'values': submitted['values'],
+        'applicant_name': 'پرسنل آزمایشی',
+        if (shift) 'shift_comparison': {
+          'viewer': 'applicant',
+          'applicant_current': [
+            {'shift_type': 'شیفت صبح', 'start_time': '8:00:00', 'end_time': '16:00:00'},
+          ],
+          'applicant_proposed': [
+            {'shift_type': 'شیفت عصر', 'start_time': '16:00:00', 'end_time': '23:00:00'},
+          ],
+        },
+      }}};
+    }
     if (method.endsWith('transition')) {
       return {
         'message': {
@@ -163,6 +204,384 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('overtime details retain the next-day flag and distinguish HR review', (tester) async {
+    const data = {
+      'values': {'work_date': '2026-12-05', 'start_time': '22:00', 'end_time': '01:00',
+        'end_time__next_day': true},
+      'period_result': 'needs_review',
+    };
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SingleChildScrollView(child: Column(
+      children: [
+        PeriodOverview(kind: 'overtime', data: data),
+        PeriodFacts(kind: 'overtime', data: data),
+      ],
+    )))));
+    expect(find.text('۰۱:۰۰ (روز بعد)'), findsOneWidget);
+    expect(find.text('درخواست نیازمند رسیدگی منابع انسانی است.'), findsOneWidget);
+    expect(find.text('ثبت یا تأیید درخواست به معنی محاسبه یا پرداخت اضافه‌کار نیست.'), findsOneWidget);
+  });
+
+  testWidgets('equipment switches between catalog items and returnable assets',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 920);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const company = 'شرکت داده‌پردازی آسود';
+    final client = _FakeManagerClient(forms: [{
+      'name': 'EQUIPMENT-1', 'builtin_key': 'equipment', 'kind': 'Request', 'schema': hrEquipmentPreset(),
+    }]);
+    await tester.pumpWidget(_wrap(const VersionedFormsPage(company: company), client));
+    await tester.pumpAndSettle();
+    final entry = find.text('درخواست تحویل یا عودت تجهیزات');
+    await tester.ensureVisible(entry);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.text('تجهیزات مورد درخواست *'), findsOneWidget);
+    expect(find.textContaining('تومان'), findsNothing);
+    await tester.tap(find.text('عودت تجهیزات'));
+    await tester.pumpAndSettle();
+    expect(find.text('تجهیزات قابل عودت *'), findsOneWidget);
+    expect(find.text('تجهیزات مورد درخواست *'), findsNothing);
+    await tester.ensureVisible(find.text('افزودن ردیف تجهیزات'));
+    await tester.tap(find.text('افزودن ردیف تجهیزات'));
+    await tester.pumpAndSettle();
+    expect(find.text('ردیف ۱'), findsOneWidget);
+    expect(find.textContaining('تجهیز در اختیار شما'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('equipment detail distinguishes a draft from confirmed movement', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: EquipmentFacts(data: {
+      'schema': hrEquipmentPreset(),
+      'values': {'equipment_request_type': 'return_equipment',
+        'returnable_equipment': [{'equipment_reference': 'ASSET-TEST', 'quantity': 2}]},
+      'equipment_movement': {'state': 'draft'},
+    }))));
+    expect(find.textContaining('ASSET-TEST'), findsOneWidget);
+    expect(find.text('عودت قطعی'), findsOneWidget);
+    expect(find.text('—'), findsNWidgets(2));
+  });
+
+  testWidgets('training proposal reviews then shows no invented budget or enrollment',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 920);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const company = 'شرکت داده‌پردازی آسود';
+    final client = _FakeManagerClient(forms: [{
+      'name': 'TRAINING-1', 'builtin_key': 'training', 'kind': 'Request', 'schema': hrTrainingPreset(),
+    }]);
+    await FormRepository(client, company).saveEntryDraft('TRAINING-1', {
+      'revision': 'REV-BUILTIN', 'subject': '', 'request_key': 'training-test',
+      'values': {'request_type': 'new_training', 'proposed_training_title': 'کارگاه عملی',
+        'training_goal': 'job_skill', 'delivery_method': 'online', 'cost_status': 'no_cost'},
+    });
+    await tester.pumpWidget(_wrap(const VersionedFormsPage(company: company), client));
+    await tester.pumpAndSettle();
+    final entry = find.text('درخواست آموزش کارکنان');
+    await tester.ensureVisible(entry);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.text('عنوان ثبت *'), findsNothing);
+    expect(find.text('عنوان آموزش پیشنهادی *'), findsOneWidget);
+    expect(find.text('دوره آموزشی *'), findsNothing);
+    await tester.tap(find.text('بررسی و ادامه'));
+    await tester.pumpAndSettle();
+    expect(find.text('بازبینی درخواست آموزش'), findsOneWidget);
+    expect(find.text('عنوان آموزش پیشنهادی: کارگاه عملی'), findsOneWidget);
+    await tester.tap(find.text('ثبت درخواست'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await FormRepository(client, company).entryDraft('TRAINING-1');
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('جزئیات درخواست آموزش'), findsOneWidget);
+    expect(find.text('ثبت‌نامی برای این درخواست گزارش نشده است.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('settlement opens the compact form with original persisted fields',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 920);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const company = 'شرکت داده‌پردازی آسود';
+    final schema = hrSettlementPreset();
+    final client = _FakeManagerClient(forms: [{
+      'name': 'SETTLEMENT-1', 'builtin_key': 'settlement', 'kind': 'Request', 'schema': schema,
+    }]);
+    await FormRepository(client, company).saveEntryDraft('SETTLEMENT-1', {
+      'revision': 'REV-BUILTIN', 'subject': '', 'request_key': 'settlement-test',
+      'values': {'settlement_reason': 'resignation', 'proposed_end_date': '2026-12-20',
+        'property_declaration': 'needs_review'},
+    });
+    await tester.pumpWidget(_wrap(const VersionedFormsPage(company: company), client));
+    await tester.pumpAndSettle();
+    final entry = find.text('درخواست تسویه‌حساب پرسنل');
+    await tester.ensureVisible(entry);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.text('عنوان ثبت *'), findsNothing);
+    expect(find.text('کد پرسنلی'), findsOneWidget);
+    expect(find.text('تاریخ شروع همکاری'), findsOneWidget);
+    await tester.tap(find.text('بررسی و ادامه'));
+    await tester.pumpAndSettle();
+    expect(find.text('بازبینی درخواست تسویه‌حساب'), findsOneWidget);
+    expect(find.text('علت درخواست: استعفا'), findsOneWidget);
+    expect(client.recordedCalls.any((call) => call.endsWith('submit_form')), isFalse);
+    await tester.tap(find.text('ثبت درخواست'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await FormRepository(client, company).entryDraft('SETTLEMENT-1');
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('جزئیات تسویه‌حساب'), findsOneWidget);
+    expect(find.text('سند نهایی برای این درخواست در دسترس نیست.'), findsOneWidget);
+    final submitted = client.recordedData[client.recordedCalls.indexWhere(
+      (call) => call.endsWith('submit_form'),
+    )]!;
+    expect(formMap(submitted['values'])['proposed_end_date'], '2026-12-20');
+    expect(formMap(submitted['values'])['property_declaration'], 'needs_review');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('settlement progress uses only returned clearance units', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(
+      body: SettlementUnitProgress(data: {'settlement_units': [
+        {'name': 'واحد آزمایشی', 'status': 'Open'},
+      ]}),
+    )));
+    expect(find.text('۰ از ۱ واحد ثبت‌شده بررسی شده‌اند.'), findsOneWidget);
+    expect(find.text('واحد آزمایشی'), findsOneWidget);
+    expect(find.text('انبار و اموال'), findsNothing);
+  });
+
+  testWidgets('shift one-day picker preserves saved table and opens role-aware detail',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 920);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const company = 'شرکت داده‌پردازی آسود';
+    const name = 'درخواست تغییر شیفت';
+    final schema = hrShiftChangePreset();
+    final applicant = (schema['sections'] as List).first as Map;
+    ((applicant['fields'] as List).first as Map)['default'] = 'EMP-TEST';
+    final client = _FakeManagerClient(forms: [{
+      'name': 'SHIFT-1', 'builtin_key': 'shift_change', 'kind': 'Request', 'schema': schema,
+    }]);
+    await FormRepository(client, company).saveEntryDraft('SHIFT-1', {
+      'revision': 'REV-BUILTIN', 'subject': '', 'request_key': 'shift-request-key',
+      'values': {
+        'change_date': '2026-10-23',
+        'reason': 'personal',
+        'requested_shifts': [{'date': '2026-10-23', 'shift_type': 'شیفت عصر'}],
+      },
+    });
+    await tester.pumpWidget(_wrap(const VersionedFormsPage(company: company), client));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(name));
+    await tester.tap(find.text(name));
+    await tester.pumpAndSettle();
+    expect(find.text('شیفت جایگزین درخواستی *'), findsOneWidget);
+    expect(find.byType(ChoiceChip), findsNWidgets(2));
+    expect(find.text('همکار طرف جابه‌جایی *'), findsNothing);
+    await tester.tap(find.text('بررسی و ادامه'));
+    await tester.pumpAndSettle();
+    expect(find.text('بازبینی $name'), findsOneWidget);
+    await tester.tap(find.text('ثبت درخواست'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await FormRepository(client, company).entryDraft('SHIFT-1');
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 350));
+    final index = client.recordedCalls.lastIndexWhere((m) => m.endsWith('submit_form'));
+    expect(index, greaterThanOrEqualTo(0));
+    expect(client.recordedData[index]!['values'], containsPair('requested_shifts', [
+      {'date': '2026-10-23', 'shift_type': 'شیفت عصر'},
+    ]));
+    expect(find.text('جزئیات درخواست تغییر شیفت'), findsOneWidget);
+    expect(find.text('مقایسه برنامه شیفت'), findsOneWidget);
+    expect(find.textContaining('۰۸:۰۰ تا ۱۶:۰۰'), findsOneWidget);
+    expect(find.text('برنامه پیشنهادی همکار'), findsNothing);
+    expect(find.text('در انتظار اقدام همکار'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('employment certificate reviews fields and does not invent an issued PDF',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const company = 'شرکت داده‌پردازی آسود';
+    const title = 'درخواست گواهی اشتغال به کار';
+    final client = _FakeManagerClient(forms: [{
+      'name': 'CERTIFICATE-1',
+      'builtin_key': 'employment_certificate',
+      'kind': 'Request',
+      'schema': employmentCertificatePreset(),
+    }]);
+    await FormRepository(client, company).saveEntryDraft('CERTIFICATE-1', {
+      'revision': 'REV-BUILTIN',
+      'subject': '',
+      'request_key': 'certificate-request-key',
+      'values': {'recipient': 'بانک نمونه', 'purpose': 'bank'},
+    });
+    await tester.pumpWidget(_wrap(const VersionedFormsPage(company: company), client));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(title));
+    await tester.tap(find.text(title));
+    await tester.pumpAndSettle();
+    expect(find.text('عنوان ثبت *'), findsNothing);
+    expect(find.byType(ChoiceChip), findsNWidgets(4));
+    final english = find.widgetWithText(ChoiceChip, 'انگلیسی');
+    await tester.ensureVisible(english);
+    await tester.tap(english);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بررسی و ادامه'));
+    await tester.pumpAndSettle();
+    expect(find.text('بازبینی $title'), findsOneWidget);
+    expect(find.textContaining('زبان گواهی: انگلیسی'), findsOneWidget);
+    expect(client.recordedCalls.any((m) => m.endsWith('submit_form')), isFalse);
+    await tester.tap(find.text('ثبت درخواست'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await FormRepository(client, company).entryDraft('CERTIFICATE-1');
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 350));
+    final index = client.recordedCalls.lastIndexWhere((m) => m.endsWith('submit_form'));
+    expect(index, greaterThanOrEqualTo(0));
+    expect(client.recordedData[index]!['values'], containsPair('certificate_language', 'english'));
+    expect(find.text('جزئیات درخواست گواهی اشتغال'), findsOneWidget);
+    expect(find.text('بانک نمونه'), findsOneWidget);
+    expect(find.text('پیش‌نمایش گواهی'), findsNothing);
+    expect(find.text('ثبت تصمیم'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('advance retains identifiers and currency from review into details',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const company = 'شرکت داده‌پردازی آسود';
+    final client = _FakeManagerClient(forms: [{
+      'name': 'ADVANCE-1',
+      'builtin_key': 'salary_advance',
+      'currency': 'IRR',
+      'kind': 'Request',
+      'schema': hrSalaryAdvancePreset(),
+    }]);
+    await FormRepository(client, company).saveEntryDraft('ADVANCE-1', {
+      'revision': 'REV-BUILTIN',
+      'subject': '',
+      'request_key': 'salary-advance-request',
+      'values': {
+        'requested_amount': '20000000',
+        'advance_reason': 'essential_personal_expenses',
+        'repayment_method': 'payroll_deduction',
+        'installment_count': 'installments_2',
+      },
+    });
+    await tester.pumpWidget(_wrap(const VersionedFormsPage(company: company), client));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('درخواست مساعده'));
+    await tester.tap(find.text('درخواست مساعده'));
+    await tester.pumpAndSettle();
+    expect(find.text('عنوان ثبت *'), findsNothing);
+    expect(find.text('مبلغ مساعده درخواستی (ریال) *'), findsOneWidget);
+    expect(find.byType(RadioListTile<String>), findsNothing);
+    await tester.tap(find.text('بررسی و ادامه'));
+    await tester.pumpAndSettle();
+    expect(find.text('بازبینی درخواست مساعده'), findsOneWidget);
+    expect(find.textContaining('۲۰٬۰۰۰٬۰۰۰ ریال'), findsOneWidget);
+    expect(client.recordedCalls.any((m) => m.endsWith('submit_form')), isFalse);
+    await tester.tap(find.text('ثبت درخواست'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await FormRepository(client, company).entryDraft('ADVANCE-1');
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 350));
+    final index = client.recordedCalls.lastIndexWhere((m) => m.endsWith('submit_form'));
+    expect(index, greaterThanOrEqualTo(0));
+    expect(client.recordedData[index]!['values'], containsPair('requested_amount', '20000000'));
+    expect(find.text('جزئیات درخواست مساعده'), findsOneWidget);
+    expect(find.text('۲۰٬۰۰۰٬۰۰۰ ریال'), findsOneWidget);
+    expect(find.text('مبلغ پرداخت‌شده'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('traffic correction reviews the existing payload before submitting',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const company = 'شرکت داده‌پردازی آسود';
+    final client = _FakeManagerClient(forms: [{
+      'name': 'TRAFFIC-1',
+      'builtin_key': 'traffic_correction',
+      'kind': 'Request',
+      'schema': hrTrafficCorrectionPreset(),
+    }]);
+    await FormRepository(client, company).saveEntryDraft('TRAFFIC-1', {
+      'revision': 'REV-BUILTIN',
+      'subject': '',
+      'request_key': 'existing-request-key',
+      'values': {
+        'correction_type': 'missing_check_in',
+        'attendance_date': '2026-12-01',
+        'proposed_check_in_time': '08:00',
+        'correction_reason': 'ثبت ورود فراموش شده است.',
+      },
+    });
+    await tester.pumpWidget(_wrap(
+      const VersionedFormsPage(company: company), client,
+    ));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('درخواست اصلاح تردد'));
+    await tester.tap(find.text('درخواست اصلاح تردد'));
+    await tester.pumpAndSettle();
+    expect(find.text('عنوان ثبت *'), findsNothing);
+    expect(find.text('ساعت صحیح مورد درخواست *'), findsOneWidget);
+    expect(find.text('08:00'), findsOneWidget);
+    await tester.tap(find.text('بررسی و ادامه'));
+    await tester.pumpAndSettle();
+    expect(find.text('بازبینی درخواست اصلاح تردد'), findsOneWidget);
+    expect(client.recordedCalls.any((m) => m.endsWith('submit_form')), isFalse);
+    await tester.tap(find.text('ثبت درخواست'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      // Flush the actual preferences-backed draft transaction.
+      await FormRepository(client, company).entryDraft('TRAFFIC-1');
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    final index = client.recordedCalls.lastIndexWhere((m) => m.endsWith('submit_form'));
+    expect(index, greaterThanOrEqualTo(0));
+    final payload = client.recordedData[index]!;
+    expect(payload['subject'], 'درخواست اصلاح تردد');
+    expect(payload['revision_name'], 'REV-BUILTIN');
+    expect(payload['values'], containsPair('proposed_check_in_time', '08:00'));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('جزئیات درخواست اصلاح تردد'), findsOneWidget);
+    expect(find.text('پرسنل آزمایشی'), findsOneWidget);
+    expect(find.text('ثبت شده'), findsOneWidget);
+    expect(find.text('در انتظار تأیید'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('builtin card opens entry rather than editor and pending menu is safe', (tester) async {
@@ -441,6 +860,8 @@ void main() {
 
     // Initial tab: Request
     expect(find.text('قالب درخواست ماموریت'), findsOneWidget);
+    expect(find.text('قالب قرارداد کار'), findsNothing);
+    expect(find.byTooltip('ویرایش قالب درخواست'), findsOneWidget);
     expect(find.text('قالب سند تحویل کالا'), findsNothing);
 
     // Switch tab to Document
@@ -450,6 +871,8 @@ void main() {
     expect(find.text('قالب سند تحویل کالا'), findsOneWidget);
     expect(find.text('قالب درخواست ماموریت'), findsNothing);
     expect(find.text('قالب فرم‌های سند'), findsOneWidget);
+    expect(find.text('قالب قرارداد کار'), findsOneWidget);
+    expect(find.byTooltip('ویرایش قالب'), findsWidgets);
   });
 
   testWidgets('آزمون ۹: ترکیب همزمان فیلتر جست‌وجو، فیلتر ماژول و نوع قالب و صحت لیست خروجی',

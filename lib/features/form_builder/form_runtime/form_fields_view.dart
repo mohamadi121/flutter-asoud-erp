@@ -16,6 +16,7 @@ import 'rules_engine.dart';
 import 'section_colors.dart';
 import 'schedule_field.dart';
 import 'table_field.dart';
+import 'traffic_entry_style.dart';
 
 export 'field_inputs/choice_inputs.dart';
 export 'field_inputs/date_time_inputs.dart';
@@ -117,6 +118,15 @@ class FormFieldsView extends StatelessWidget {
     this.enabled = true,
     this.snapshot = false,
     this.designerReview = false,
+    this.trafficEntry = false,
+    this.salaryAdvance = false,
+    this.employmentCertificate = false,
+    this.shiftChange = false,
+    this.settlement = false,
+    this.training = false,
+    this.equipment = false,
+    this.periodKind,
+    this.currency,
     super.key,
   });
 
@@ -127,6 +137,17 @@ class FormFieldsView extends StatelessWidget {
   final bool enabled;
   final bool snapshot;
   final bool designerReview;
+  final bool trafficEntry;
+  final bool salaryAdvance;
+  final bool employmentCertificate;
+  final bool shiftChange;
+  final bool settlement;
+  final bool training;
+  final bool equipment;
+  final String? periodKind;
+  final String? currency;
+  bool get _compactEntry => trafficEntry || salaryAdvance || employmentCertificate || shiftChange ||
+      settlement || training || equipment || periodKind != null;
 
   @override
   Widget build(BuildContext context) {
@@ -137,6 +158,10 @@ class FormFieldsView extends StatelessWidget {
     );
 
     Widget sectionView(FormMap section) {
+      if (equipment && section['id'] == 'reason' &&
+          !formMaps(section['fields']).any((f) => formFlag(f, schema, computed, 'visible'))) {
+        return const SizedBox.shrink();
+      }
       final title = '${section['title'] ?? ''}'.trim();
       final hasNewPresentation = ['icon', 'color', 'background_color', 'description', 'collapsible']
           .any((key) => section.containsKey(key));
@@ -158,14 +183,18 @@ class FormFieldsView extends StatelessWidget {
       final accent = colors.accent;
       final icon = sectionIconForName('${section['icon'] ?? ''}');
       return Padding(
-        padding: const EdgeInsets.only(bottom: 16),
+        padding: EdgeInsets.only(bottom: _compactEntry ? 8 : 16),
         child: StatefulBuilder(builder: (context, setSectionState) {
           var collapsed = section['collapsible'] == true && section['collapsed'] == true;
           return Material(
             type: MaterialType.transparency,
             child: Container(
               padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+              decoration: BoxDecoration(
+                color: _compactEntry ? Colors.white : bg,
+                borderRadius: BorderRadius.circular(_compactEntry ? 8 : 10),
+                border: _compactEntry ? Border.all(color: trafficPanelBorder) : null,
+              ),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (title.isNotEmpty) ...[
               InkWell(
@@ -174,15 +203,32 @@ class FormFieldsView extends StatelessWidget {
                   collapsed = !collapsed;
                 }) : null,
                 child: Row(children: [
-                  Icon(icon, color: accent, size: 20), const SizedBox(width: 8),
+                  if (_compactEntry)
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: bg, borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Icon(icon, color: accent, size: 16),
+                    )
+                  else Icon(icon, color: accent, size: 20),
+                  const SizedBox(width: 8),
                   Expanded(child: Text(title, style: TextStyle(color: accent, fontWeight: FontWeight.bold, fontSize: 13))),
                   if (section['collapsible'] == true) Icon(collapsed ? Icons.keyboard_arrow_down : Icons.keyboard_arrow_up, color: accent),
                 ]),
               ),
-              if (description.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(description, style: const TextStyle(fontSize: 12, color: Color(0xFF475569)))),
+              if (description.isNotEmpty && !(settlement && section['id'] == 'property_handover_status'))
+                Padding(padding: const EdgeInsets.only(top: 4), child: Text(description, style: const TextStyle(fontSize: 12, color: Color(0xFF475569)))),
               const SizedBox(height: 12),
             ],
-            if (!collapsed) _sectionFields(context, section, computed),
+            if (!collapsed)
+              if (_compactEntry)
+                Material(
+                  type: MaterialType.transparency,
+                  child: _sectionFields(context, section, computed),
+                )
+              else
+                _sectionFields(context, section, computed),
               ]),
             ),
           );
@@ -226,12 +272,60 @@ class FormFieldsView extends StatelessWidget {
   Widget _sectionFields(BuildContext context, FormMap section, FormMap computed) => LayoutBuilder(
     builder: (context, constraints) {
       final totalWidth = constraints.maxWidth;
-      const spacing = 12.0;
+      final spacing = _compactEntry ? 8.0 : 12.0;
       final halfWidth = (totalWidth - spacing) / 2;
-      final visibleFields = formMaps(section['fields']).where((field) => formFlag(field, schema, computed, 'visible')).toList();
-      return Wrap(spacing: spacing, runSpacing: 12, children: [
+      final visibleFields = formMaps(section['fields']).where((field) {
+        if (!formFlag(field, schema, computed, 'visible')) return false;
+        if (training && parseFetchFrom(field['fetch_from']) != null &&
+            isEmptyValue(computed[field['key']])) {
+          return false;
+        }
+        if ((employmentCertificate || shiftChange) && field['key'] == 'preview_notice' &&
+            field['type'] == 'Display') {
+          return false;
+        }
+        if (!salaryAdvance) return true;
+        final key = '${field['key']}';
+        return !(field['type'] == 'Formula' && key.startsWith('estimated_installment_')) &&
+            !(field['type'] == 'Display' && const {'installment_estimate_notice', 'final_notice'}.contains(key));
+      }).toList();
+      return Wrap(spacing: spacing, runSpacing: _compactEntry ? 9 : 12, children: [
         for (final field in visibleFields)
-          SizedBox(width: (field['span'] as num?)?.toInt() == 1 ? halfWidth : totalWidth, child: _withHelp(field, _input(context, field, computed))),
+          SizedBox(width: (field['span'] as num?)?.toInt() == 1 &&
+              !(salaryAdvance && field['key'] == 'installment_count') ? halfWidth : totalWidth,
+              child: _withHelp(field, _input(context, field, computed))),
+        if (settlement && section['id'] == 'property_handover_status')
+          SizedBox(width: totalWidth, child: _compactNote(
+            '${section['description'] ?? 'این انتخاب فقط اظهار متقاضی است؛ وضعیت نهایی را واحد مسئول بررسی می‌کند.'}',
+          )),
+        if (training && section['id'] == 'schedule')
+          SizedBox(width: totalWidth, child: _compactNote(
+            'زمان و شیوهٔ برگزاری دورهٔ موجود طبق برنامهٔ همان دوره است. '
+            'برای آموزش جدید، این اطلاعات فقط پیشنهاد هستند.',
+          )),
+        if (training && section['id'] == 'cost')
+          SizedBox(width: totalWidth, child: _compactNote(
+            'هزینهٔ اعلام‌شده صرفاً برآورد است و به معنی تأیید مالی، خرید دوره یا پرداخت نیست.',
+            caution: true,
+          )),
+        if (equipment && section['id'] == 'reason' && visibleFields.isNotEmpty)
+          SizedBox(width: totalWidth, child: _compactNote(
+            'انتخاب کالا به معنی موجود بودن آن در انبار یا تأیید تحویل نیست.',
+          )),
+        if (equipment && section['id'] == 'schedule')
+          SizedBox(width: totalWidth, child: _compactNote(
+            'تاریخ پیشنهادی به معنای رزرو موجودی یا تعهد تحویل و عودت نیست.',
+          )),
+        if (employmentCertificate && section['id'] == 'delivery')
+          Container(
+            width: totalWidth,
+            color: trafficPanelMuted,
+            padding: const EdgeInsets.all(8),
+            child: const Text(
+              'نسخهٔ الکترونیکی پس از صدور و در صورت دسترسی از همین درخواست قابل دریافت است.',
+              style: TextStyle(fontSize: 11, color: Color(0xFF475569)),
+            ),
+          ),
       ]);
     },
   );
@@ -240,13 +334,67 @@ class FormFieldsView extends StatelessWidget {
     final key = '${f['key']}';
     final v = computed[key];
     final required = formFlag(f, schema, computed, 'required');
-    final label = '${f['label']}${required ? ' *' : ''}';
+    final unit = (salaryAdvance && key == 'requested_amount') || (training && key == 'estimated_cost')
+        ? salaryAdvanceCurrencyLabel(currency) : '';
+    final title = settlement && key == 'applicant_joining_date'
+        ? 'تاریخ شروع همکاری'
+        : training && key == 'delivery_method' ? 'شیوهٔ برگزاری پیشنهادی'
+        : shiftChange && key == 'change_date'
+        ? 'تاریخ تغییر شیفت'
+        : shiftChange && key == 'additional_notes'
+            ? 'توضیحات تکمیلی (اختیاری)' : '${f['label']}';
+    final label = (((employmentCertificate || settlement || training) && key == 'additional_notes') ||
+        (equipment && key == 'general_notes') || (periodKind != null && key == 'notes')) && !required
+        ? '' : '$title${unit.isEmpty ? '' : ' ($unit)'}${required ? ' *' : ''}';
     final editable = enabled && !formFlag(f, schema, computed, 'readonly');
     void set(dynamic value) =>
         onChanged(applyFieldChange(schema, computed, key, value));
 
     if (parseFetchFrom(f['fetch_from']) != null) {
       return _withAutomaticPlaceholder(f, v, _fetchedInput(f, v, label));
+    }
+    if (_compactEntry && formFlag(f, schema, computed, 'readonly') &&
+        (const {'applicant_employee', 'applicant_department', 'applicant_position'}.contains(key) ||
+            (settlement && const {'applicant_code', 'applicant_joining_date'}.contains(key)))) {
+      return TrafficFieldLabel(label, child: Container(
+        decoration: BoxDecoration(
+          color: trafficPanelMuted, borderRadius: BorderRadius.circular(5),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Text(
+          key == 'applicant_employee'
+              ? 'دریافت خودکار از پرونده پرسنلی'
+              : isEmptyValue(v) ? 'دریافت خودکار'
+                  : f['type'] == 'Date' ? formatJalaliIso('$v')
+                  : settlement && key == 'applicant_code' ? toPersianDigits('$v') : '$v',
+          style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
+        ),
+      ));
+    }
+    if (_compactEntry && f['type'] == 'Display' &&
+        (key == 'approval_flow_notice' ||
+          (employmentCertificate && key == 'workflow_notice') ||
+          (settlement && key == 'review_steps_info') ||
+          (training && key == 'review_flow_info') ||
+          (equipment && key == 'review_flow_notice') ||
+          (shiftChange && key == 'workflow_note'))) {
+      const standard = 'مسیر بررسی از گردش کار تعریف‌شده تعیین می‌شود.';
+      return TrafficApprovalGuide(
+        salaryAdvance: salaryAdvance,
+        employmentCertificate: employmentCertificate,
+        shiftChange: shiftChange,
+        settlement: settlement,
+        training: training,
+        equipment: equipment,
+        periodKind: periodKind,
+        policy: isEmptyValue(v) || v == standard
+            ? (salaryAdvance
+                ? 'مراحل واقعی از گردش‌کار تعیین می‌شوند؛ ثبت درخواست به معنی پرداخت نیست.'
+                : (employmentCertificate || shiftChange)
+                    ? 'مراحل قطعی از گردش‌کار موجود آسود دریافت می‌شوند.'
+                    : null)
+            : '$v',
+      );
     }
     return _withNotEqual(f, computed, _typedInput(context, f, computed, v, required, label, editable, set));
   }
@@ -304,6 +452,7 @@ class FormFieldsView extends StatelessWidget {
         values: computed,
         repository: repository,
         formName: formName,
+        compact: shiftChange,
       );
     }
 
@@ -320,14 +469,60 @@ class FormFieldsView extends StatelessWidget {
 
     final choiceWidget = buildChoiceInput(
       context: context,
-      f: f,
+      f: (salaryAdvance && key == 'installment_count') || (training && key == 'training_goal')
+          ? {...f, 'style': 'dropdown'} : f,
       value: v,
       label: label,
       required: required,
       onChanged: set,
+      compact: _compactEntry,
+      segmented: (employmentCertificate &&
+          const {'certificate_language', 'include_compensation'}.contains(key)) ||
+          (shiftChange && key == 'duration_mode') || (training && key == 'delivery_method') ||
+          (equipment && key == 'equipment_request_type'),
     );
     if (choiceWidget != null) {
       return _withAutomaticPlaceholder(f, v, choiceWidget);
+    }
+
+    if (shiftChange && editable && key == 'requested_shifts' &&
+        f['type'] == 'Table' && computed['duration_mode'] == 'single_day') {
+      final columns = formMaps(f['columns']);
+      final shift = columns.where((column) =>
+        column['key'] == 'shift_type' && column['type'] == 'Link' &&
+        column['source'] == 'Shift Type').firstOrNull;
+      final rows = formMaps(v);
+      if (columns.length == 2 && shift != null &&
+          columns.any((column) => column['key'] == 'date' && column['type'] == 'Date') &&
+          rows.length <= 1 && ((f['min_rows'] as num?) ?? 0) <= 1) {
+        final day = '${computed['change_date'] ?? ''}';
+        final selected = rows.where((row) => row['date'] == day).firstOrNull?['shift_type'];
+        const label = 'شیفت جایگزین درخواستی *';
+        return FormField<dynamic>(
+          key: ValueKey('requested-shift-day:$day'),
+          validator: (_) =>
+              (required || ((f['min_rows'] as num?) ?? 0) > 0) && isEmptyValue(selected)
+                  ? 'شیفت جایگزین را انتخاب کنید.' : null,
+          builder: (state) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (day.isEmpty)
+              TrafficFieldLabel(label, child: InputDecorator(
+                decoration: trafficInputDecoration(),
+                child: const Text('ابتدا تاریخ تغییر شیفت را انتخاب کنید.'),
+              ))
+            else buildLinkInput(
+              context: context, f: shift, computed: computed, value: selected,
+              label: label, repository: repository, formName: formName,
+              compact: true, hint: 'انتخاب از شیفت‌های مجاز',
+              onChanged: (value) {
+                state.didChange(value);
+                set([{'date': day, 'shift_type': value}]);
+              },
+            )!,
+            if (state.hasError)
+              Text(state.errorText!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ]),
+        );
+      }
     }
 
     final tableWidget = buildTableField(
@@ -337,6 +532,15 @@ class FormFieldsView extends StatelessWidget {
       label: label,
       editable: editable,
       snapshot: snapshot,
+      inlineColumn: equipment && const {'requested_equipment', 'returnable_equipment'}.contains(key)
+          ? (column, row, change) {
+              final required = column['required'] == true;
+              return _withHelp(column, _typedInput(
+                context, column, row, row[column['key']], required,
+                '${column['label']}${required ? ' *' : ''}', column['readonly'] != true, change,
+              ));
+            }
+          : null,
       repository: repository,
       formName: formName,
       onChanged: set,
@@ -359,12 +563,26 @@ class FormFieldsView extends StatelessWidget {
       ));
     }
 
+    if (trafficEntry && editable && f['type'] == 'Time') {
+      return TrafficTimeInput(
+        key: ValueKey(key),
+        label: key.startsWith('proposed_') ? 'ساعت صحیح مورد درخواست${required ? ' *' : ''}' : label,
+        value: v,
+        required: required,
+        onChanged: set,
+        nextDay: computed['${f['key']}__next_day'] == true,
+        onNextDayChanged: f['next_day_allowed'] == true
+            ? (selected) => onChanged({...computed, '${f['key']}__next_day': selected})
+            : null,
+      );
+    }
     final dateTimeWidget = buildDateTimeInput(
       context: context,
       f: f,
       value: v,
       label: label,
       required: required,
+      compact: _compactEntry,
       values: computed,
       onChanged: set,
       nextDay: computed['${f['key']}__next_day'] == true,
@@ -384,6 +602,8 @@ class FormFieldsView extends StatelessWidget {
       label: label,
       repository: repository,
       formName: formName,
+      compact: shiftChange || (training && key == 'training_course') || equipment ||
+          (periodKind == 'mission' && key == 'shift'),
       onChanged: set,
       onPicked: (name, extra) =>
           onChanged(applyFieldChange(schema, computed, key, name, extra: extra)),
@@ -394,6 +614,7 @@ class FormFieldsView extends StatelessWidget {
 
     final fileWidget = buildFileInput(
       enabled: editable,
+      compact: _compactEntry,
       context: context,
       f: f,
       value: v,
@@ -407,10 +628,18 @@ class FormFieldsView extends StatelessWidget {
     }
 
     final input = buildTextNumberInput(
-      f: f,
+      f: ((salaryAdvance && const {'requested_amount', 'additional_notes'}.contains(key)) ||
+              ((employmentCertificate || shiftChange) && key == 'additional_notes'))
+          ? {
+              ...f,
+              'help': key == 'requested_amount'
+                  ? 'مبلغ را وارد کنید'
+                  : 'در صورت نیاز، توضیحات بیشتری بنویسید…',
+            } : f,
       value: v,
       label: label,
       required: required,
+      compact: _compactEntry,
       onChanged: set,
     )!;
     return _withAutomaticPlaceholder(f, v, input);
@@ -418,9 +647,30 @@ class FormFieldsView extends StatelessWidget {
 
   Widget _withHelp(FormMap field, Widget input) {
     final help = '${field['help'] ?? ''}'.trim();
+    if (settlement && field['key'] == 'proposed_end_date') {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        input, const SizedBox(height: 6),
+        _compactNote(help.isEmpty
+            ? 'این تاریخ پیشنهادی است و تا تأیید مرجع مجاز، تاریخ قطعی پایان همکاری نیست.'
+            : help, caution: true),
+      ]);
+    }
+    if (trafficEntry && field['type'] == 'Time') return input;
     if (help.isEmpty || ['Text', 'LongText', 'Integer', 'Decimal', 'Money', 'Rating'].contains(field['type'])) return input;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [input, const SizedBox(height: 4), Text(help, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)))]);
   }
+
+  Widget _compactNote(String text, {bool caution = false}) => Container(
+    padding: const EdgeInsets.all(8),
+    decoration: BoxDecoration(
+      color: caution ? const Color(0xFFFFF5E5) : trafficPanelMuted,
+      borderRadius: BorderRadius.circular(5),
+    ),
+    child: Text(text, style: TextStyle(
+      fontSize: 11,
+      color: caution ? const Color(0xFF784A12) : const Color(0xFF475569),
+    )),
+  );
 
   Widget _withAutomaticPlaceholder(FormMap field, dynamic value, Widget input) {
     if (value != null || '${field['default_source'] ?? ''}'.trim().isEmpty) return input;

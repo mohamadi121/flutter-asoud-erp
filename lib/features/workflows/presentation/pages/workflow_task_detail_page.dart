@@ -28,6 +28,8 @@ import '../widgets/user_action_reassignment_picker.dart';
 import '../../../directives/presentation/directive_pages.dart';
 import '../../../form_builder/form_repository.dart';
 import '../../../form_builder/form_runtime/form_fields_view.dart';
+import '../../../form_builder/form_runtime/traffic_entry_style.dart';
+import '../../../form_builder/form_runtime/traffic_request_details.dart';
 
 class WorkflowTaskDetailPage extends StatelessWidget {
   const WorkflowTaskDetailPage({required this.task, this.recoveryCompany, super.key});
@@ -283,7 +285,39 @@ class _TaskDetailView extends StatelessWidget {
                             const AsoudSectionTitle(title: 'درخواست یا سند ارسال‌شده'),
                             const Text('اطلاعات ثبت اصلی؛ فقط مشاهده',
                                 style: TextStyle(color: AsoudColors.muted, fontSize: 11)),
-                            FormFieldsView(
+                            if (detail.submittedForm['builtin_key'] == 'traffic_correction') ...[
+                              TrafficRequestOverview(data: detail.submittedForm),
+                              const SizedBox(height: 12),
+                              TrafficRequestFacts(data: detail.submittedForm),
+                            ] else if (detail.submittedForm['builtin_key'] == 'salary_advance') ...[
+                              SalaryAdvanceOverview(data: detail.submittedForm),
+                              const SizedBox(height: 12),
+                              SalaryAdvanceFacts(data: detail.submittedForm),
+                            ] else if (detail.submittedForm['builtin_key'] == 'employment_certificate') ...[
+                              EmploymentCertificateOverview(data: detail.submittedForm),
+                              const SizedBox(height: 12),
+                              EmploymentCertificateFacts(data: detail.submittedForm),
+                            ] else if (detail.submittedForm['builtin_key'] == 'shift_change') ...[
+                              ShiftChangeOverview(data: detail.submittedForm),
+                              const SizedBox(height: 12),
+                              ShiftChangeFacts(data: detail.submittedForm),
+                            ] else if (detail.submittedForm['builtin_key'] == 'settlement') ...[
+                              SettlementOverview(data: detail.submittedForm),
+                              const SizedBox(height: 12),
+                              SettlementFacts(data: detail.submittedForm),
+                            ] else if (detail.submittedForm['builtin_key'] == 'training') ...[
+                              TrainingOverview(data: detail.submittedForm),
+                              const SizedBox(height: 12),
+                              TrainingFacts(data: detail.submittedForm),
+                            ] else if (detail.submittedForm['builtin_key'] == 'equipment') ...[
+                              EquipmentOverview(data: detail.submittedForm),
+                              const SizedBox(height: 12),
+                              EquipmentFacts(data: detail.submittedForm),
+                            ] else if (const {'mission', 'overtime'}.contains(detail.submittedForm['builtin_key'])) ...[
+                              PeriodOverview(kind: '${detail.submittedForm['builtin_key']}', data: detail.submittedForm),
+                              const SizedBox(height: 12),
+                              PeriodFacts(kind: '${detail.submittedForm['builtin_key']}', data: detail.submittedForm),
+                            ] else FormFieldsView(
                               schema: formMap(detail.submittedForm['schema']),
                               values: formMap(detail.submittedForm['values']),
                               enabled: false, snapshot: true,
@@ -291,7 +325,9 @@ class _TaskDetailView extends StatelessWidget {
                               repository: FormRepository(context.read<FrappeApiClient>(),
                                   '${detail.submittedForm['company'] ?? ''}')),
                           ],
-                          if (detail.allowOriginalAccess && detail.requestName.isNotEmpty)
+                          if (detail.allowOriginalAccess && detail.requestName.isNotEmpty &&
+                              !(detail.submittedForm['builtin_key'] == 'shift_change' &&
+                                formMap(detail.submittedForm['shift_comparison'])['viewer'] == 'colleague'))
                             Align(
                               alignment: AlignmentDirectional.centerStart,
                               child: TextButton.icon(
@@ -319,17 +355,36 @@ class _TaskDetailView extends StatelessWidget {
                             _SupplementaryFormCard(detail: detail),
                           ],
                           if (detail.actionSchema.isNotEmpty) UserActionExecution(detail: detail),
-                          if (detail.actionSchema.isEmpty && detail.fields.isNotEmpty) ...[
+                          if (_advanceApprovalField(detail) case final amount?)
+                            _SalaryAdvanceDecisionCard(detail: detail, amountField: amount)
+                          else if (detail.actionSchema.isEmpty && detail.fields.isNotEmpty) ...[
                             const SizedBox(height: 4),
                             const AsoudSectionTitle(title: 'اطلاعات این مرحله'),
+                            for (final field in detail.fields) ...[
+                              _DynamicField(field: field, enabled: detail.task.status == 'Open'),
+                              const SizedBox(height: 12),
+                            ],
                           ],
-                          for (final field in detail.actionSchema.isEmpty ? detail.fields : <WorkflowFormFieldDefinition>[]) ...[
-                            _DynamicField(
-                              field: field,
-                              enabled: detail.task.status == 'Open',
+                          if (_certificateDecision(detail) || _shiftDecision(detail))
+                            Container(
+                              margin: const EdgeInsets.only(top: 12),
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(color: Colors.white,
+                                  border: Border.all(color: trafficPanelBorder),
+                                  borderRadius: BorderRadius.circular(8)),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  AsoudSectionTitle(
+                                    title: detail.task.title.trim().isEmpty
+                                        ? (_shiftDecision(detail) ? 'رسیدگی تغییر شیفت'
+                                            : 'رسیدگی درخواست گواهی اشتغال') : detail.task.title,
+                                  ),
+                                  _DecisionBar(detail: detail, inlineCertificate: _certificateDecision(detail),
+                                      inlineShift: _shiftDecision(detail)),
+                                ],
+                              ),
                             ),
-                            const SizedBox(height: 12),
-                          ],
                           if (!_isReceipt(detail) &&
                               _technicalValues(detail).isNotEmpty) ...[
                             const SizedBox(height: 4),
@@ -349,7 +404,9 @@ class _TaskDetailView extends StatelessWidget {
                       ),
                     ),
                   ]),
-            bottomNavigationBar: detail == null || detail.task.status != 'Open' || detail.actionSchema.isNotEmpty
+            bottomNavigationBar: detail == null || detail.task.status != 'Open' ||
+                detail.actionSchema.isNotEmpty || _advanceApprovalField(detail) != null ||
+                _certificateDecision(detail) || _shiftDecision(detail)
                 ? null
                 : _isReceipt(detail)
                     ? ReceiptConfirmationBar(task: detail.task.id)
@@ -408,9 +465,128 @@ void _openRequest(BuildContext context, WorkflowTaskDetail detail) {
 /// The sticky decision bar. Approve is the primary action; Reject and Return
 /// are always visible (never hidden behind a menu) and stay disabled until the
 /// user writes the reason they require.
-class _DecisionBar extends StatefulWidget {
-  const _DecisionBar({required this.detail});
+bool _certificateDecision(WorkflowTaskDetail detail) =>
+    detail.allowOriginalAccess && detail.task.status == 'Open' &&
+    detail.stageType == 'Approval' && !detail.requiresClaim &&
+    detail.actionSchema.isEmpty &&
+    detail.submittedForm['builtin_key'] == 'employment_certificate';
+
+bool _shiftDecision(WorkflowTaskDetail detail) {
+  final side = formMap(detail.submittedForm['shift_comparison'])['viewer'];
+  return detail.allowOriginalAccess && detail.task.status == 'Open' &&
+      detail.stageType == 'Approval' && !detail.requiresClaim &&
+      detail.actionSchema.isEmpty && detail.submittedForm['builtin_key'] == 'shift_change' &&
+      const {'reviewer', 'colleague'}.contains(side);
+}
+
+WorkflowFormFieldDefinition? _advanceApprovalField(WorkflowTaskDetail detail) {
+  if (!detail.allowOriginalAccess || detail.task.status != 'Open' ||
+      detail.stageType != 'Approval' || detail.requiresClaim ||
+      detail.actionSchema.isNotEmpty ||
+      detail.submittedForm['builtin_key'] != 'salary_advance') {
+    return null;
+  }
+  return detail.fields.where((field) =>
+    field.key == 'approved_amount' &&
+    field.maxFromRequest == 'requested_amount' &&
+    const {'Number', 'Currency'}.contains(field.type),
+  ).firstOrNull;
+}
+
+class _SalaryAdvanceDecisionCard extends StatelessWidget {
+  const _SalaryAdvanceDecisionCard({required this.detail, required this.amountField});
+
   final WorkflowTaskDetail detail;
+  final WorkflowFormFieldDefinition amountField;
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.read<WorkflowTaskDetailCubit>();
+    final state = context.watch<WorkflowTaskDetailCubit>().state;
+    final saved = state.values[amountField.key];
+    final requested = detail.requestValues['requested_amount'];
+    final currency = detail.submittedForm['currency'];
+    final unit = salaryAdvanceCurrencyLabel(currency);
+    final reasonKey = amountField.reasonField;
+    final existingReason = detail.fields.where((field) => field.key == reasonKey).firstOrNull;
+    final reduction = amountField.reasonRequiredIfLessThan == 'requested_amount' &&
+        (num.tryParse('${saved ?? ''}') ?? double.infinity) <
+            (num.tryParse('${requested ?? ''}') ?? double.negativeInfinity);
+    final enabled = state.status != WorkflowTaskDetailStatus.saving;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(color: Colors.white,
+          border: Border.all(color: trafficPanelBorder),
+          borderRadius: BorderRadius.circular(8)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        AsoudSectionTitle(
+          title: detail.task.title.trim().isEmpty ? 'اقدام مسئول بررسی' : detail.task.title,
+        ),
+        const SizedBox(height: 8),
+        TrafficFieldLabel(
+          '${amountField.label}${unit.isEmpty ? '' : ' ($unit)'}${amountField.required ? ' *' : ''}',
+          child: TextFormField(
+            key: ValueKey(amountField.key),
+            initialValue: '${saved ?? ''}',
+            enabled: enabled,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: trafficInputDecoration(hint: 'مبلغ را وارد کنید'),
+            onChanged: (value) => cubit.setValue(
+              amountField.key,
+              toLatinDigits(value).replaceAll('٬', '').replaceAll(',', '').replaceAll('٫', '.'),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (requested != null || saved != null)
+          Container(
+            color: const Color(0xFFE7F1FF),
+            padding: const EdgeInsets.all(8),
+            child: Text(
+              'درخواستی: ${salaryAdvanceAmount(requested, currency)} · '
+              'پیشنهاد این مرحله: ${salaryAdvanceAmount(saved, currency)}',
+              style: const TextStyle(fontSize: 11),
+            ),
+          ),
+        if (existingReason != null) ...[
+          const SizedBox(height: 8),
+          TrafficFieldLabel(
+            '${existingReason.label}${reduction || existingReason.required ? ' *' : ''}',
+            child: TextFormField(
+              key: ValueKey(existingReason.key),
+              initialValue: '${state.values[existingReason.key] ?? ''}',
+              enabled: enabled,
+              minLines: 2,
+              maxLines: 4,
+              decoration: trafficInputDecoration(hint: 'توضیحات تصمیم…', multiline: true),
+              onChanged: (value) => cubit.setValue(existingReason.key, value),
+            ),
+          ),
+        ],
+        for (final field in detail.fields)
+          if (field.key != amountField.key && field.key != existingReason?.key)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: _DynamicField(field: field, enabled: enabled),
+            ),
+        const SizedBox(height: 8),
+        _DecisionBar(detail: detail, inlineAdvance: true),
+      ]),
+    );
+  }
+}
+
+class _DecisionBar extends StatefulWidget {
+  const _DecisionBar({
+    required this.detail, this.inlineAdvance = false, this.inlineCertificate = false,
+    this.inlineShift = false,
+  });
+  final WorkflowTaskDetail detail;
+  final bool inlineAdvance;
+  final bool inlineCertificate;
+  final bool inlineShift;
+  bool get inline => inlineAdvance || inlineCertificate || inlineShift;
+  bool get inlineComment => inlineCertificate || inlineShift;
 
   @override
   State<_DecisionBar> createState() => _DecisionBarState();
@@ -452,7 +628,10 @@ class _DecisionBarState extends State<_DecisionBar> {
       );
       if (confirmed != true || !mounted) return;
     }
-    final comment = action == 'Approve' ? null : _reason.text.trim();
+    final trimmed = _reason.text.trim();
+    final comment = action == 'Approve'
+        ? (widget.inlineComment && trimmed.isNotEmpty ? trimmed : null)
+        : trimmed;
     final done = await context
         .read<WorkflowTaskDetailCubit>()
         .submit(action, comment: comment);
@@ -477,7 +656,7 @@ class _DecisionBarState extends State<_DecisionBar> {
         onPressed: saving || (detail.commentRequired && !_hasReason)
             ? null
             : () => _decide(approveAction),
-        child: Text(approveLabel),
+        child: Text(widget.inline ? 'ثبت تصمیم' : approveLabel),
       ),
       if (detail.allowReject)
         OutlinedButton(
@@ -495,16 +674,30 @@ class _DecisionBarState extends State<_DecisionBar> {
         ),
     ];
 
+    if (widget.inline) {
+      buttons.add(OutlinedButton(
+        onPressed: saving ? null : () => Navigator.maybePop(context),
+        child: const Text('انصراف'),
+      ));
+    }
+
     return SafeArea(
       minimum: const EdgeInsets.fromLTRB(12, 8, 12, 12),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(
+        if (!widget.inlineAdvance || widget.inlineShift || detail.allowReject ||
+            detail.allowReturn || detail.commentRequired) TextField(
           controller: _reason,
           enabled: !saving,
-          minLines: 1,
+          minLines: widget.inlineComment ? 2 : 1,
           maxLines: 3,
           onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
+          decoration: widget.inlineComment
+              ? trafficInputDecoration(hint: 'توضیحات تصمیم…', multiline: true).copyWith(
+                  labelText: detail.commentRequired ? 'توضیحات *' : 'توضیحات (اختیاری)',
+                  helperText: detail.allowReject || detail.allowReturn
+                      ? 'برای رد یا بازگشت، نوشتن دلیل الزامی است.' : null,
+                )
+              : const InputDecoration(
             isDense: true,
             hintText: 'دلیل / توضیح',
             helperText: 'برای رد یا بازگشت، نوشتن دلیل الزامی است.',
@@ -516,7 +709,7 @@ class _DecisionBarState extends State<_DecisionBar> {
           final sized = [
             for (final button in buttons) SizedBox(height: 56, child: button),
           ];
-          if (constraints.maxWidth < 360) {
+          if (constraints.maxWidth < 360 && (!widget.inline || sized.length > 2)) {
             return Column(mainAxisSize: MainAxisSize.min, children: [
               for (var i = 0; i < sized.length; i++) ...[
                 if (i > 0) const SizedBox(height: 8),

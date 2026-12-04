@@ -644,19 +644,23 @@ class InsertFieldDrawer extends StatefulWidget {
     required this.catalog,
     required this.onFieldSelected,
     this.resolveTag,
+    this.groupLabels,
+    this.fieldLabel,
     super.key,
   });
 
   final Map<String, List<String>> catalog;
   final void Function(String fieldTag) onFieldSelected;
   final String Function(String group, String label)? resolveTag;
+  final Map<String, String>? groupLabels;
+  final String Function(String field)? fieldLabel;
 
   @override
   State<InsertFieldDrawer> createState() => _InsertFieldDrawerState();
 }
 
 class _InsertFieldDrawerState extends State<InsertFieldDrawer> {
-  String selectedGroup = 'personnel';
+  late String selectedGroup = (widget.groupLabels ?? _groupLabels).keys.first;
   String searchQuery = '';
   bool showAll = false;
 
@@ -671,7 +675,7 @@ class _InsertFieldDrawerState extends State<InsertFieldDrawer> {
   Widget build(BuildContext context) {
     final fields = widget.catalog[selectedGroup] ?? const [];
     final filtered = fields
-        .where((f) => f.contains(searchQuery.trim()))
+        .where((f) => (widget.fieldLabel?.call(f) ?? f).contains(searchQuery.trim()))
         .toList();
     final displayed = showAll ? filtered : filtered.take(8).toList();
 
@@ -716,7 +720,7 @@ class _InsertFieldDrawerState extends State<InsertFieldDrawer> {
                     labelText: 'گروه فیلدها',
                     isDense: true,
                   ),
-                  items: _groupLabels.entries
+                  items: (widget.groupLabels ?? _groupLabels).entries
                       .map((e) => DropdownMenuItem(
                             value: e.key,
                             child: Text(e.value),
@@ -752,7 +756,8 @@ class _InsertFieldDrawerState extends State<InsertFieldDrawer> {
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.add_circle_outline,
                             size: 18, color: AsoudColors.primary),
-                        title: Text(field, style: const TextStyle(fontSize: 13)),
+                        title: Text(widget.fieldLabel?.call(field) ?? field,
+                            style: const TextStyle(fontSize: 13)),
                         trailing: Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 6, vertical: 2),

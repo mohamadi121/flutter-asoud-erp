@@ -48,6 +48,7 @@ void main() {
     await tester.ensureVisible(reasonInput);
     await tester.enterText(reasonInput, reason);
     await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tapVisible(tester, find.text('بررسی و ادامه'));
     await tapVisible(tester, find.text('ثبت درخواست'));
     await waitFor(tester, find.text('درخواست شما با موفقیت ثبت شد'));
     final submitted = tester.widget<RequestSubmittedPage>(find.byType(RequestSubmittedPage));

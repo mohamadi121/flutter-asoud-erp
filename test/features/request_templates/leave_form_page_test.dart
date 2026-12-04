@@ -27,7 +27,15 @@ Future<void> _preview(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Finder _submit() => find.widgetWithText(FilledButton, 'ثبت درخواست');
+Finder _submit() => find.widgetWithText(FilledButton, 'بررسی و ادامه');
+
+Future<void> _confirmReview(WidgetTester tester, FakeRequestRepository repository) async {
+  await tester.pumpAndSettle();
+  expect(find.text('بازبینی درخواست مرخصی'), findsOneWidget);
+  expect(repository.created, isEmpty);
+  await tester.tap(find.widgetWithText(FilledButton, 'ثبت درخواست'));
+  await tester.pumpAndSettle();
+}
 
 FilledButton _submitButton(WidgetTester tester) =>
     tester.widget<FilledButton>(_submit());
@@ -222,7 +230,7 @@ void main() {
       ..setValue('reason', 'سفر شخصی');
     await _preview(tester);
     await tester.tap(_submit());
-    await tester.pumpAndSettle();
+    await _confirmReview(tester, repository);
     expect(repository.created, hasLength(1));
     expect(repository.created.single.data, {
       'template_key': 'leave',
@@ -255,7 +263,7 @@ void main() {
       ..setValue('reason', 'معاینه پزشک');
     await _preview(tester);
     await tester.tap(_submit());
-    await tester.pumpAndSettle();
+    await _confirmReview(tester, repository);
     final values = repository.created.single.data['values'] as Map;
     expect(values, {
       'requester': 'ali@asoud.test',

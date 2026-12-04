@@ -11,6 +11,8 @@ import 'create_form_page.dart';
 import 'form_editor.dart';
 import 'form_repository.dart';
 import 'form_runtime.dart';
+import 'form_runtime/traffic_request_details.dart';
+import 'hr_document_designs.dart';
 import 'presets/hr_traffic_correction.dart';
 import 'presets/hr_salary_advance.dart';
 import 'presets/hr_employment_certificate.dart';
@@ -181,6 +183,14 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
               repository: repository,
               record: data,
               previewOnly: action == 'preview' && widget.manage,
+              trafficEntry: builtin == 'traffic_correction',
+              salaryAdvance: builtin == 'salary_advance',
+              employmentCertificate: builtin == 'employment_certificate',
+              shiftChange: builtin == 'shift_change',
+              settlement: builtin == 'settlement',
+              training: builtin == 'training',
+              equipment: builtin == 'equipment',
+              periodKind: const {'mission', 'overtime'}.contains(builtin) ? builtin : null,
             ),
           ),
         );
@@ -273,6 +283,25 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                     if (!sheet.mounted) {
                       return;
                     }
+                    if (const {'traffic_correction', 'salary_advance', 'employment_certificate', 'shift_change', 'settlement', 'training', 'equipment', 'mission', 'overtime'}
+                        .contains(data['builtin_key'])) {
+                      await Navigator.of(sheet).push<void>(MaterialPageRoute(
+                        builder: (_) => TrafficRequestDetailsPage(
+                          repository: repository,
+                          entry: '${entry['name']}',
+                          initialData: data,
+                          salaryAdvance: data['builtin_key'] == 'salary_advance',
+                          employmentCertificate: data['builtin_key'] == 'employment_certificate',
+                          shiftChange: data['builtin_key'] == 'shift_change',
+                          settlement: data['builtin_key'] == 'settlement',
+                          training: data['builtin_key'] == 'training',
+                          equipment: data['builtin_key'] == 'equipment',
+                          periodKind: const {'mission', 'overtime'}.contains(data['builtin_key'])
+                              ? '${data['builtin_key']}' : null,
+                        ),
+                      ));
+                      return;
+                    }
                     await formSheet<void>(
                       sheet,
                       '${data['subject']} — نسخه ${data['version']}',
@@ -331,12 +360,12 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
           return const AccessDeniedScaffold();
         }
         _systemManager = snapshot.data!.canManageRoles;
-        return _buildContent(context);
+        return _buildContent(context, caps: snapshot.data);
       },
     );
   }
 
-  Widget _buildContent(BuildContext context) => Directionality(
+  Widget _buildContent(BuildContext context, {Capabilities? caps}) => Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
           appBar: AsoudHeader(
@@ -513,7 +542,15 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
               FutureBuilder<List<FormMap>>(
                 future: rows,
                 builder: (context, snapshot) {
-                  if (snapshot.hasError) {
+                  final designs = kind == 'Document' &&
+                          caps != null &&
+                          status.isEmpty &&
+                          (module.isEmpty || module == 'HR')
+                      ? hrDocumentDesigns(
+                          effectiveCompany, caps, context.read<FrappeApiClient>())
+                          .where((design) => design.title.contains(query)).toList()
+                      : const <HrDocumentDesign>[];
+                  if (snapshot.hasError && designs.isEmpty) {
                     return Column(
                       children: [
                         Text(offlineFailureMessage(snapshot.error!)),
@@ -527,10 +564,10 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                       ],
                     );
                   }
-                  if (!snapshot.hasData) {
+                  if (!snapshot.hasData && designs.isEmpty) {
                     return const Center(child: CircularProgressIndicator());
                   }
-                  final filtered = snapshot.data!.where((r) {
+                  final filtered = (snapshot.data ?? const <FormMap>[]).where((r) {
                     final s = formMap(r['schema']);
                     final title = '${s['title'] ?? r['title'] ?? ''}';
                     return title.contains(query) &&
@@ -559,7 +596,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            '${toPersianDigits('${filtered.length}')} مورد',
+                            '${toPersianDigits('${filtered.length + designs.length}')} مورد',
                             style: TextStyle(
                               fontSize: 12,
                               color: Colors.grey[600],
@@ -568,11 +605,27 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                         ],
                       ),
                       const SizedBox(height: 12),
-                      if (filtered.isEmpty)
+                      if (filtered.isEmpty && designs.isEmpty)
                         const Padding(
                           padding: EdgeInsets.all(20),
                           child: Text('فرمی با این فیلتر پیدا نشد.'),
                         ),
+                      for (final design in designs) ...[
+                        _buildTemplateCard(
+                          {'title': design.title, 'module_key': 'HR'},
+                          openDesign: () => Navigator.push<void>(
+                            context, MaterialPageRoute<void>(builder: design.build),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      if (snapshot.hasError)
+                        TextButton(
+                          onPressed: reload,
+                          child: Text('${offlineFailureMessage(snapshot.error!)} — تلاش مجدد'),
+                        )
+                      else if (!snapshot.hasData)
+                        const Center(child: CircularProgressIndicator()),
                       for (final row in filtered) ...[
                         _buildTemplateCard(row),
                         const SizedBox(height: 10),
@@ -666,7 +719,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
     return null;
   }
 
-  Widget _buildTemplateCard(FormMap row) {
+  Widget _buildTemplateCard(FormMap row, {VoidCallback? openDesign}) {
     final s = formMap(row['schema']);
     final title = '${s['title'] ?? row['title'] ?? 'پیش‌نویس'}';
     final modKey = '${s['module'] ?? row['module_key'] ?? 'General'}';
@@ -711,7 +764,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
     }
 
     return InkWell(
-      onTap: _acting ? null : () => action(
+      onTap: _acting ? null : openDesign ?? () => action(
           row['builtin_key'] != null
               ? 'fill' : widget.manage ? 'edit' : 'preview', row),
       borderRadius: BorderRadius.circular(12),
@@ -763,7 +816,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Container(
+                      if (openDesign == null) Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 7, vertical: 2),
                         decoration: BoxDecoration(
@@ -784,7 +837,19 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                 ],
               ),
             ),
-            if (widget.manage)
+            if (widget.manage && kind == 'Request')
+              IconButton(
+                tooltip: 'ویرایش قالب درخواست',
+                onPressed: _acting ? null : () => action('edit', row),
+                icon: const Icon(Icons.edit_outlined, size: 20),
+              ),
+            if (openDesign != null)
+              IconButton(
+                tooltip: 'ویرایش قالب',
+                onPressed: _acting ? null : openDesign,
+                icon: const Icon(Icons.edit_outlined),
+              )
+            else if (widget.manage)
               PopupMenuButton<String>(
                 enabled: !_acting,
                 icon: const Icon(Icons.more_vert,
@@ -835,21 +900,50 @@ class FormEntryPage extends StatefulWidget {
     required this.repository,
     required this.record,
     this.previewOnly = false,
+    this.trafficEntry = false,
+    this.salaryAdvance = false,
+    this.employmentCertificate = false,
+    this.shiftChange = false,
+    this.settlement = false,
+    this.training = false,
+    this.equipment = false,
+    this.periodKind,
     super.key,
   });
   final FormRepository repository;
   final FormMap record;
   final bool previewOnly;
+  final bool trafficEntry;
+  final bool salaryAdvance;
+  final bool employmentCertificate;
+  final bool shiftChange;
+  final bool settlement;
+  final bool training;
+  final bool equipment;
+  final String? periodKind;
   @override
   State<FormEntryPage> createState() => _FormEntryPageState();
 }
 
 class _FormEntryPageState extends State<FormEntryPage> {
+  bool get _hrCompact => widget.trafficEntry || widget.salaryAdvance ||
+      widget.employmentCertificate || widget.shiftChange || widget.settlement || widget.training ||
+      widget.equipment || widget.periodKind != null;
+  String get _hrRequestTitle => widget.periodKind == 'mission' ? 'درخواست مأموریت'
+      : widget.periodKind == 'overtime' ? 'درخواست اضافه‌کار'
+      : widget.equipment ? 'درخواست تجهیزات'
+      : widget.training ? 'درخواست آموزش'
+      : widget.settlement ? 'درخواست تسویه‌حساب'
+      : widget.shiftChange ? 'درخواست تغییر شیفت'
+      : widget.employmentCertificate
+      ? 'درخواست گواهی اشتغال به کار'
+      : widget.salaryAdvance ? 'درخواست مساعده' : 'درخواست اصلاح تردد';
   final key = GlobalKey<FormState>();
   FormMap values = {};
   String subject = '', requestKey = newFormId();
   String? error;
   bool busy = false;
+  bool reviewing = false;
   bool restoring = true;
   final subjectController = TextEditingController();
   @override
@@ -887,6 +981,13 @@ class _FormEntryPageState extends State<FormEntryPage> {
       error = offlineFailureMessage(e);
     } finally {
       if (mounted) {
+        if (_hrCompact && subject.trim().length < 3) {
+          subject = ('${formMap(widget.record['schema'])['title'] ?? ''}').trim();
+          if (subject.length < 3) {
+            subject = _hrRequestTitle;
+          }
+          if (subject.length > 140) subject = subject.substring(0, 140);
+        }
         setState(() => restoring = false);
       }
     }
@@ -915,6 +1016,7 @@ class _FormEntryPageState extends State<FormEntryPage> {
   }
 
   Future<void> submit() async {
+    if (busy || reviewing) return;
     if (!(key.currentState?.validate() ?? false)) {
       return;
     }
@@ -923,6 +1025,13 @@ class _FormEntryPageState extends State<FormEntryPage> {
         () => error = 'بررسی محلی انجام شد؛ در پیش‌نمایش اطلاعات ثبت نمی‌شوند.',
       );
       return;
+    }
+    if (_hrCompact) {
+      setState(() => reviewing = true);
+      final confirmed = await _reviewEntry();
+      if (!mounted) return;
+      setState(() => reviewing = false);
+      if (!confirmed) return;
     }
     setState(() {
       busy = true;
@@ -946,6 +1055,23 @@ class _FormEntryPageState extends State<FormEntryPage> {
       );
       await widget.repository.discardEntryDraft('${widget.record['name']}');
       if (!mounted) {
+        return;
+      }
+      if (_hrCompact && '${result['name'] ?? ''}'.isNotEmpty) {
+        Navigator.of(context).pushReplacement<void, void>(MaterialPageRoute(
+          builder: (_) => TrafficRequestDetailsPage(
+            repository: widget.repository,
+            entry: '${result['name']}',
+            instanceHint: result['workflow_instance'] as String?,
+            salaryAdvance: widget.salaryAdvance,
+            employmentCertificate: widget.employmentCertificate,
+            shiftChange: widget.shiftChange,
+            settlement: widget.settlement,
+            training: widget.training,
+            equipment: widget.equipment,
+            periodKind: widget.periodKind,
+          ),
+        )).ignore();
         return;
       }
       await showDialog<void>(
@@ -977,6 +1103,109 @@ class _FormEntryPageState extends State<FormEntryPage> {
     }
   }
 
+  Future<bool> _reviewEntry() async {
+    final schema = formMap(widget.record['schema']);
+    final computed = evaluatedValues(schema, values);
+    final reviewed = widget.periodKind != null
+        ? const {'destination', 'purpose', 'from_date', 'to_date', 'half_day', 'half_day_date',
+            'shift', 'work_date', 'start_time', 'end_time', 'notes'}
+        : widget.equipment
+        ? const {'equipment_request_type', 'requested_equipment', 'returnable_equipment', 'receive_reason',
+            'other_receive_reason', 'needed_date', 'suggested_return_date', 'general_notes'}
+        : widget.training
+        ? const {'request_type', 'proposed_training_title', 'proposed_provider',
+            'course_title', 'training_goal', 'training_goal_details', 'delivery_method',
+            'proposed_start_date', 'proposed_end_date', 'cost_status', 'estimated_cost', 'additional_notes'}
+        : widget.settlement
+        ? const {'settlement_reason', 'reason_description', 'proposed_end_date',
+            'property_declaration', 'additional_notes'}
+        : widget.shiftChange
+        ? const {'change_type', 'duration_mode', 'change_date', 'start_date', 'end_date',
+            'exchange_colleague', 'requested_shifts', 'reason', 'reason_description', 'additional_notes'}
+        : widget.employmentCertificate
+        ? const {'recipient', 'purpose', 'purpose_details', 'certificate_language',
+            'include_compensation', 'delivery_method', 'additional_notes'}
+        : widget.salaryAdvance
+        ? const {'requested_amount', 'advance_reason', 'reason_detail', 'repayment_method',
+            'installment_count', 'additional_notes'}
+        : const {'correction_type', 'attendance_date', 'recorded_event',
+            'correction_reason', 'other_correction_description'};
+    String display(FormMap field) {
+      final value = computed[field['key']];
+      if (widget.periodKind != null && field['type'] == 'Time' && value != null) {
+        return toPersianDigits('$value');
+      }
+      if (widget.periodKind != null && field['type'] == 'Boolean' && value is bool) {
+        return value ? 'بله' : 'خیر';
+      }
+      if (widget.equipment && field['type'] == 'Table') {
+        return formMaps(value).map((row) =>
+            '${row['item'] ?? row['equipment_reference'] ?? '—'} × ${toPersianDigits('${row['quantity'] ?? ''}')}')
+            .join('، ');
+      }
+      if (widget.training && field['key'] == 'estimated_cost') {
+        return salaryAdvanceAmount(value, widget.record['currency']);
+      }
+      if (widget.salaryAdvance && field['key'] == 'requested_amount') {
+        return salaryAdvanceAmount(value, widget.record['currency']);
+      }
+      if (widget.shiftChange && field['key'] == 'requested_shifts') {
+        return formMaps(value)
+            .map((row) => '${formatJalaliIso('${row['date']}')} — ${row['shift_type'] ?? '—'}')
+            .join('، ');
+      }
+      if (widget.shiftChange && field['key'] == 'exchange_colleague') {
+        return 'همکار انتخاب شده است';
+      }
+      if (field['type'] == 'Date') return formatJalaliIso('$value');
+      if (field['type'] == 'Select') {
+        for (final option in formMaps(field['options'])) {
+          if (option['id'] == value) return '${option['label']}';
+        }
+      }
+      return '${value ?? ''}';
+    }
+
+    return await showDialog<bool>(
+      context: context,
+      builder: (dialog) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: Text('بازبینی $_hrRequestTitle'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final field in schemaFields(schema))
+                  if (formFlag(field, schema, computed, 'visible') &&
+                      !formFlag(field, schema, computed, 'readonly') &&
+                      !isEmptyValue(computed[field['key']]) &&
+                      (reviewed.contains(field['key']) ||
+                          (field['type'] == 'Time' && !isEmptyValue(computed[field['key']]))))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text('${field['label']}: ${display(field)}'
+                          '${computed["${field['key']}__next_day"] == true ? ' (روز بعد)' : ''}'),
+                    ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('بازگشت به فرم'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('ثبت درخواست'),
+            ),
+          ],
+        ),
+      ),
+    ) ?? false;
+  }
+
   @override
   Widget build(BuildContext context) => Directionality(
         textDirection: TextDirection.rtl,
@@ -985,17 +1214,26 @@ class _FormEntryPageState extends State<FormEntryPage> {
             title: '${formMap(widget.record['schema'])['title']}',
             subtitle: widget.previewOnly
                 ? 'پیش‌نمایش؛ بدون ثبت اطلاعات'
-                : 'نسخه ${widget.record['version']}',
+                : _hrCompact
+                    ? 'منابع انسانی · درخواست'
+                    : 'نسخه ${widget.record['version']}',
+            action: _hrCompact && !widget.previewOnly
+                ? IconButton(
+                    tooltip: 'ذخیره پیش‌نویس روی دستگاه',
+                    icon: const Icon(Icons.bookmark_border),
+                    onPressed: busy || restoring || reviewing ? null : saveLocal,
+                  )
+                : null,
           ),
           body: restoring
               ? const Center(child: CircularProgressIndicator())
               : Form(
                   key: key,
                   child: ListView(
-                    padding: const EdgeInsets.all(16),
+                    padding: EdgeInsets.all(_hrCompact ? 12 : 16),
                     children: [
                       if (error != null) Text(error!),
-                      TextFormField(
+                      if (!_hrCompact) TextFormField(
                         controller: subjectController,
                         decoration:
                             const InputDecoration(labelText: 'عنوان ثبت *'),
@@ -1013,9 +1251,18 @@ class _FormEntryPageState extends State<FormEntryPage> {
                             : '${widget.record['name']}',
                         enabled: !busy,
                         designerReview: widget.previewOnly,
+                        trafficEntry: widget.trafficEntry,
+                        salaryAdvance: widget.salaryAdvance,
+                        employmentCertificate: widget.employmentCertificate,
+                        shiftChange: widget.shiftChange,
+                        settlement: widget.settlement,
+                        training: widget.training,
+                        equipment: widget.equipment,
+                        periodKind: widget.periodKind,
+                        currency: widget.record['currency'] as String?,
                         onChanged: (v) => setState(() => values = v),
                       ),
-                      if (!widget.previewOnly)
+                      if (!widget.previewOnly && !_hrCompact)
                         TextButton(
                             onPressed: busy ? null : saveLocal,
                             child: const Text('ذخیره پیش‌نویس روی دستگاه')),
@@ -1027,7 +1274,7 @@ class _FormEntryPageState extends State<FormEntryPage> {
                 ? 'در حال ثبت…'
                 : widget.previewOnly
                     ? 'بررسی فرم'
-                    : 'ثبت فرم',
+                    : _hrCompact ? 'بررسی و ادامه' : 'ثبت فرم',
             onPrimary: busy || restoring ? null : submit,
           ),
         ),

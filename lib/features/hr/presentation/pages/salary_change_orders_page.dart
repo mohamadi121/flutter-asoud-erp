@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/network/frappe_client.dart';
 import '../../../../core/theme/asoud_colors.dart';
+import '../../../../core/utils/failure_message.dart';
 import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/widgets/asoud_jalali_picker.dart';
 import '../../../../core/widgets/asoud_ui.dart';
@@ -25,6 +26,7 @@ class SalaryChangeOrdersPage extends StatelessWidget {
     this.canDesign = false,
     this.canExecutePayroll = false,
     this.initialMode = SalaryChangeOrdersMode.list,
+    this.templateOnly = false,
     super.key,
   });
 
@@ -34,24 +36,28 @@ class SalaryChangeOrdersPage extends StatelessWidget {
   final bool canDesign;
   final bool canExecutePayroll;
   final SalaryChangeOrdersMode initialMode;
+  final bool templateOnly;
 
   @override
   Widget build(BuildContext context) {
     final repo = repository ??
         SalaryChangeOrderRepository(context.read<FrappeApiClient>());
     return BlocProvider(
-      create: (_) => SalaryChangeOrdersCubit(
-        repository: repo,
-        company: company,
-      )
-        ..load()
-        ..loadPeople(),
+      create: (_) {
+        final cubit = SalaryChangeOrdersCubit(repository: repo, company: company);
+        if (!templateOnly) {
+          cubit.load().ignore();
+          cubit.loadPeople().ignore();
+        }
+        return cubit;
+      },
       child: _SalaryChangeOrdersView(
         company: company,
         canIssue: canIssue,
         canDesign: canDesign,
         canExecutePayroll: canExecutePayroll,
         initialMode: initialMode,
+        templateOnly: templateOnly,
       ),
     );
   }
@@ -64,6 +70,7 @@ class _SalaryChangeOrdersView extends StatefulWidget {
     required this.canDesign,
     required this.canExecutePayroll,
     required this.initialMode,
+    required this.templateOnly,
   });
 
   final String company;
@@ -71,6 +78,7 @@ class _SalaryChangeOrdersView extends StatefulWidget {
   final bool canDesign;
   final bool canExecutePayroll;
   final SalaryChangeOrdersMode initialMode;
+  final bool templateOnly;
 
   @override
   State<_SalaryChangeOrdersView> createState() =>
@@ -78,6 +86,22 @@ class _SalaryChangeOrdersView extends StatefulWidget {
 }
 
 class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
+  late Future<void> _designReady = _loadDesign();
+
+  Future<void> _loadDesign() async {
+    final repo = context.read<SalaryChangeOrdersCubit>().repository;
+    final published = await repo.getTemplate(company: widget.company);
+    if (mounted) _syncTemplateFromState(published);
+  }
+
+  void _leaveTemplate() {
+    if (widget.templateOnly) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _mode = _SalaryChangeViewMode.list);
+    }
+  }
+
   late _SalaryChangeViewMode _mode;
 
   // Form state
@@ -533,7 +557,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
           appBar: AsoudHeader(
             title: title,
             subtitle: subtitle,
-            action: _mode != _SalaryChangeViewMode.list
+            action: !widget.templateOnly && _mode != _SalaryChangeViewMode.list
                 ? IconButton(
                     icon: const Icon(Icons.arrow_back),
                     onPressed: () {
@@ -545,7 +569,25 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
           body: HrTemplateStatus(
             error: state.templateError,
             onRetry: () => context.read<SalaryChangeOrdersCubit>().load(refresh: true),
-            child: _buildBody(context, state),
+            child: widget.templateOnly
+                ? FutureBuilder<void>(
+                    future: _designReady,
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return Center(child: TextButton(
+                          onPressed: () => setState(() {
+                            _designReady = _loadDesign();
+                          }),
+                          child: Text('${failureMessage(snapshot.error!)} — تلاش دوباره'),
+                        ));
+                      }
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      return _buildBody(context, state);
+                    },
+                  )
+                : _buildBody(context, state),
           ),
         );
       },
@@ -2588,15 +2630,14 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                             content: Text(
                                 'نسخه نهایی قالب با موفقیت ذخیره و منتشر شد.')),
                       );
-                      setState(() => _mode = _SalaryChangeViewMode.list);
+                      _leaveTemplate();
                     }
                   },
                   child: const Text('انتشار نسخه نهایی قالب'),
                 ),
                 const SizedBox(height: 8),
                 TextButton(
-                  onPressed: () =>
-                      setState(() => _mode = _SalaryChangeViewMode.list),
+                  onPressed: _leaveTemplate,
                   child: const Text('بازگشت به فهرست'),
                 ),
               ],

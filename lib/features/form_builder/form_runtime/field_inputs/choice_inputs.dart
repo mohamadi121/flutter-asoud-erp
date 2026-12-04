@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../form_repository.dart';
 import '../schema_migration.dart';
+import '../traffic_entry_style.dart';
 
 Widget? buildChoiceInput({
   required BuildContext context,
@@ -10,6 +11,8 @@ Widget? buildChoiceInput({
   required String label,
   required bool required,
   required ValueChanged<dynamic> onChanged,
+  bool compact = false,
+  bool segmented = false,
 }) {
   final type = '${f['type']}';
   final key = '${f['key']}';
@@ -36,6 +39,38 @@ Widget? buildChoiceInput({
     final options = choiceOptions(f);
     final selectedId = choiceOptionId(f, value) ?? '$value';
     final selectedExists = options.any((option) => option['id'] == selectedId);
+    if (segmented && (options.length == 2 || options.length == 3) &&
+        (value == null || selectedExists)) {
+      return FormField<String>(
+        validator: (_) =>
+            required && !selectedExists ? 'انتخاب الزامی است.' : null,
+        builder: (state) => TrafficFieldLabel(label, child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(children: [
+              for (final option in options)
+                Expanded(child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: ChoiceChip(
+                    label: Center(child: Text('${option['label']}')),
+                    showCheckmark: false,
+                    selected: option['id'] == selectedId,
+                    selectedColor: trafficPanelMuted,
+                    onSelected: (selected) {
+                      if (!selected) return;
+                      final id = '${option['id']}';
+                      state.didChange(id);
+                      onChanged(id);
+                    },
+                  ),
+                )),
+            ]),
+            if (state.hasError)
+              Text(state.errorText!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ],
+        )),
+      );
+    }
     if (f['style'] == 'radio') {
       return FormField<String>(
         initialValue: value is String ? selectedId : null,
@@ -55,6 +90,8 @@ Widget? buildChoiceInput({
                   Material(
                     type: MaterialType.transparency,
                     child: RadioListTile<String>(
+                      dense: compact,
+                      visualDensity: compact ? VisualDensity.compact : null,
                       contentPadding: EdgeInsets.zero,
                       title: Text('${option['label']}'),
                       value: '${option['id']}',
@@ -68,11 +105,13 @@ Widget? buildChoiceInput({
         ),
       );
     }
-    return DropdownButtonFormField<String>(
+    final dropdown = DropdownButtonFormField<String>(
       key: ValueKey('$key:$value'),
       initialValue: value is String ? selectedId : null,
       isExpanded: true,
-      decoration: InputDecoration(labelText: label),
+      decoration: compact
+          ? trafficInputDecoration(hint: 'انتخاب')
+          : InputDecoration(labelText: label),
       items: [
         if (value != null && !selectedExists)
           DropdownMenuItem(
@@ -89,6 +128,7 @@ Widget? buildChoiceInput({
       onChanged: onChanged,
       validator: (v) => required && v == null ? 'انتخاب الزامی است.' : null,
     );
+    return compact ? TrafficFieldLabel(label, child: dropdown) : dropdown;
   }
   if (type == 'MultiSelect') {
     final selected = (value as List? ?? [])

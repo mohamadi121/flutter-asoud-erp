@@ -1286,13 +1286,14 @@ class _Step extends StatelessWidget {
 /// Print preview of a request (print, share or save as PDF).
 class RequestPrintPage extends StatelessWidget {
   const RequestPrintPage(
-      {required this.title, required this.document, super.key});
+      {required this.title, required this.document, this.headerTitle = 'چاپ درخواست', super.key});
   final String title;
+  final String headerTitle;
   final Future<Uint8List> Function() document;
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: const AsoudHeader(title: 'چاپ درخواست'),
+        appBar: AsoudHeader(title: headerTitle),
         body: PdfPreview(
           build: (_) => document(),
           canChangeOrientation: false,
