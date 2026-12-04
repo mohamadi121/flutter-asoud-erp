@@ -14,6 +14,7 @@ import 'editor_field_sheet.dart';
 import 'editor_info_step.dart';
 import 'editor_preview_step.dart';
 import 'editor_widgets.dart';
+import 'request_review_editor.dart';
 
 export 'design/designer_header.dart';
 export 'design/editor_bottom_bar.dart';
@@ -277,6 +278,8 @@ class _FormEditorPageState extends State<FormEditorPage> {
                     change: change,
                     onEditField: editField,
                   ),
+                  if (schema['kind'] == 'Request')
+                    RequestReviewEditor(schema: schema, change: change),
                 ],
               ],
             ),

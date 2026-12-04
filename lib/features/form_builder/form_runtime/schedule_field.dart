@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/utils/failure_message.dart';
 import '../../../core/utils/jalali_date.dart';
 import '../form_repository.dart';
+import 'traffic_entry_style.dart';
 
 class ScheduleField extends StatefulWidget {
   const ScheduleField({
@@ -10,6 +11,7 @@ class ScheduleField extends StatefulWidget {
     required this.values,
     required this.repository,
     this.formName,
+    this.compact = false,
     super.key,
   });
 
@@ -17,6 +19,7 @@ class ScheduleField extends StatefulWidget {
   final FormMap values;
   final FormRepository repository;
   final String? formName;
+  final bool compact;
 
   @override
   State<ScheduleField> createState() => _ScheduleFieldState();
@@ -26,6 +29,7 @@ class _ScheduleFieldState extends State<ScheduleField> {
   List<FormMap>? rows;
   Object? error;
   String signature = '';
+  bool _ready = false;
 
   @override
   void initState() {
@@ -49,7 +53,9 @@ class _ScheduleFieldState extends State<ScheduleField> {
     signature = next;
     rows = null;
     error = null;
-    if (from.isEmpty || to.isEmpty || (employeeKey != 'self' && employee!.isEmpty)) {
+    _ready = from.isNotEmpty && to.isNotEmpty &&
+        (employeeKey == 'self' || employee!.isNotEmpty);
+    if (!_ready) {
       setState(() {});
       return;
     }
@@ -70,9 +76,12 @@ class _ScheduleFieldState extends State<ScheduleField> {
 
   @override
   Widget build(BuildContext context) {
-    final label = '${widget.field['label'] ?? 'برنامه شیفت'}';
-    if (signature.split('|').skip(1).any((part) => part.isEmpty)) {
-      return _card(label, const Text('برای نمایش برنامه، کارمند و تاریخ را انتخاب کنید.'));
+    final self = widget.field['schedule_of'] == 'self';
+    final label = self && widget.compact ? 'شیفت فعلی' : '${widget.field['label'] ?? 'برنامه شیفت'}';
+    if (!_ready) {
+      return _card(label, Text(self && widget.compact
+          ? 'پس از انتخاب تاریخ، برنامهٔ واقعی شیفت دریافت می‌شود.'
+          : 'برای نمایش برنامه، کارمند و تاریخ را انتخاب کنید.'));
     }
     if (error != null) {
       return _card(label, Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -90,7 +99,9 @@ class _ScheduleFieldState extends State<ScheduleField> {
             Expanded(child: Text('${row['date_label'] ?? formatJalaliIso('${row['date']}')}')),
             const SizedBox(width: 8),
             Expanded(flex: 2, child: Text('${row['shift_type'] ?? row['source_label'] ?? 'بدون برنامه'}')),
-            if (row['start_time'] != null) Flexible(child: Text('${toPersianDigits('${row['start_time']}').substring(0, 5)} تا ${toPersianDigits('${row['end_time']}').substring(0, 5)}', textDirection: TextDirection.rtl)),
+            if (shiftClockLabel(row['start_time']).isNotEmpty &&
+                shiftClockLabel(row['end_time']).isNotEmpty)
+              Flexible(child: Text('${shiftClockLabel(row['start_time'])} تا ${shiftClockLabel(row['end_time'])}', textDirection: TextDirection.rtl)),
           ]),
         ),
     ]));
@@ -99,7 +110,11 @@ class _ScheduleFieldState extends State<ScheduleField> {
   Widget _card(String label, Widget child) => Container(
     width: double.infinity,
     padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(border: Border.all(color: const Color(0xFFE2E8F2)), borderRadius: BorderRadius.circular(10)),
+    decoration: BoxDecoration(
+      color: widget.compact ? const Color(0xFFEAF2FD) : null,
+      border: Border.all(color: const Color(0xFFE2E8F2)),
+      borderRadius: BorderRadius.circular(widget.compact ? 6 : 10),
+    ),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
       const SizedBox(height: 8),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/utils/jalali_date.dart';
 import '../../form_repository.dart';
 import '../rules_engine.dart';
+import '../traffic_entry_style.dart';
 
 Widget? buildTextNumberInput({
   required FormMap f,
@@ -10,20 +11,24 @@ Widget? buildTextNumberInput({
   required String label,
   required bool required,
   required ValueChanged<dynamic> onChanged,
+  bool compact = false,
 }) {
   final type = '${f['type']}';
   final key = '${f['key']}';
   final numeric = ['Integer', 'Decimal', 'Money', 'Rating'].contains(type);
 
-  return ControlledFormText(
+  final control = ControlledFormText(
     key: ValueKey(key),
     value: '${value ?? ''}',
-    decoration: InputDecoration(
+    decoration: compact ? trafficInputDecoration(
+      hint: '${f['help'] ?? ''}',
+      multiline: type == 'LongText',
+    ) : InputDecoration(
       labelText: label,
       helperText: '${f['help'] ?? ''}',
     ),
     maxLines: type == 'LongText' ? 3 : 1,
-    keyboardType: numeric
+    keyboardType: type == 'LongText' && compact ? TextInputType.multiline : numeric
         ? const TextInputType.numberWithOptions(decimal: true, signed: true)
         : TextInputType.text,
     onChanged: (text) => onChanged(numeric ? toLatinDigits(text) : text),
@@ -69,6 +74,7 @@ Widget? buildTextNumberInput({
       return null;
     },
   );
+  return compact ? TrafficFieldLabel(label, child: control) : control;
 }
 
 class ControlledFormText extends StatefulWidget {

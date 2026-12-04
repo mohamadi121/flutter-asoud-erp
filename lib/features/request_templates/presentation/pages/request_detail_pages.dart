@@ -116,11 +116,13 @@ class _TemplateDetailPage extends StatelessWidget {
     required this.links,
     required this.rows,
     this.tasks,
+    this.accent,
   });
 
   final GenericRequestRepository repository;
   final String name, title, cardTitle;
   final WorkflowTaskRepository? tasks;
+  final Color? accent;
   final Map<String, String> links;
   final List<InfoRowData> Function(
       RequestDetailView view, Map<String, String> labels) rows;
@@ -136,6 +138,7 @@ class _TemplateDetailPage extends StatelessWidget {
           repository: repository,
           view: view,
           title: cardTitle,
+          accent: accent,
           fieldTypes: links,
           rows: (labels) => rows(view, labels),
         ),
@@ -197,6 +200,7 @@ class LeaveRequestDetailPage extends StatelessWidget {
       tasks: tasks,
       title: 'جزئیات درخواست مرخصی',
       cardTitle: 'اطلاعات درخواست',
+      accent: const Color(0xFF6946A4),
       links: _leaveLinks,
       rows: leaveInfoRows);
 }

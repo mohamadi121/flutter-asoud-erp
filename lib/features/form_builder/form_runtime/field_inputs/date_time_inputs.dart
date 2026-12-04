@@ -6,6 +6,7 @@ import '../../form_editor/field_sheet/live_clock_time_picker.dart';
 import '../../form_repository.dart';
 import '../rules_engine.dart';
 import '../record_links.dart' show defaultBeforeOrEqualMessage;
+import '../traffic_entry_style.dart';
 
 Widget? buildDateTimeInput({
   required BuildContext context,
@@ -17,6 +18,7 @@ Widget? buildDateTimeInput({
   required ValueChanged<dynamic> onChanged,
   bool nextDay = false,
   ValueChanged<bool>? onNextDayChanged,
+  bool compact = false,
 }) {
   final type = '${f['type']}';
   if (type != 'Date' && type != 'Time' && type != 'DateTime') {
@@ -51,13 +53,8 @@ Widget? buildDateTimeInput({
       }
       return null;
     },
-    builder: (state) => Material(
-      color: Colors.transparent,
-      child: Column(children: [ListTile(
-        title: Text(label),
-        subtitle: Text(state.errorText ?? display),
-        trailing: const Icon(Icons.calendar_month),
-        onTap: () async {
+    builder: (state) {
+      Future<void> pick() async {
         DateTime? picked;
         if (type != 'Time') {
           picked = await showAsoudJalaliPicker(context, initialDate: date);
@@ -108,7 +105,30 @@ Widget? buildDateTimeInput({
               ? picked!.toIso8601String().substring(0, 10)
               : picked!.toIso8601String(),
         );
-      },
+      }
+
+      if (compact && type == 'Date') {
+        return TrafficFieldLabel(label, child: InkWell(
+          borderRadius: BorderRadius.circular(24),
+          onTap: pick,
+          child: InputDecorator(
+            decoration: trafficInputDecoration().copyWith(errorText: state.errorText),
+            child: Row(children: [
+              const Icon(Icons.calendar_month_outlined, size: 17),
+              const SizedBox(width: 8),
+              Expanded(child: Text(display)),
+              const Icon(Icons.keyboard_arrow_down, size: 17),
+            ]),
+          ),
+        ));
+      }
+      return Material(
+      color: Colors.transparent,
+      child: Column(children: [ListTile(
+        title: Text(label),
+        subtitle: Text(state.errorText ?? display),
+        trailing: const Icon(Icons.calendar_month),
+        onTap: pick,
     ), if (type == 'Time' && onNextDayChanged != null)
       SwitchListTile(
         dense: true,
@@ -117,6 +137,7 @@ Widget? buildDateTimeInput({
         value: nextDay,
         onChanged: onNextDayChanged,
       ),]),
-  ),
+  );
+    },
 );
 }

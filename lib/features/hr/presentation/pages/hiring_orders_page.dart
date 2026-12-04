@@ -22,31 +22,40 @@ class HiringOrdersPage extends StatelessWidget {
     required this.company,
     this.repository,
     this.capabilities,
+    this.templateOnly = false,
     super.key,
   });
 
   final String company;
   final HiringOrderRepository? repository;
   final Capabilities? capabilities;
+  final bool templateOnly;
 
   @override
   Widget build(BuildContext context) {
     final repo = repository ?? HiringOrderRepository(context.read<FrappeApiClient>());
     return BlocProvider(
-      create: (_) => HiringOrdersCubit(
-        repository: repo,
-        company: company,
-      )..load()..loadPeople(),
-      child: _HiringOrdersView(company: company, capabilities: capabilities),
+      create: (_) {
+        final cubit = HiringOrdersCubit(repository: repo, company: company);
+        if (!templateOnly) {
+          cubit.load().ignore();
+          cubit.loadPeople().ignore();
+        }
+        return cubit;
+      },
+      child: _HiringOrdersView(company: company, capabilities: capabilities,
+          templateOnly: templateOnly),
     );
   }
 }
 
 class _HiringOrdersView extends StatefulWidget {
-  const _HiringOrdersView({required this.company, this.capabilities});
+  const _HiringOrdersView({required this.company, this.capabilities,
+      required this.templateOnly});
 
   final String company;
   final Capabilities? capabilities;
+  final bool templateOnly;
 
   @override
   State<_HiringOrdersView> createState() => _HiringOrdersViewState();
@@ -54,6 +63,20 @@ class _HiringOrdersView extends StatefulWidget {
 
 class _HiringOrdersViewState extends State<_HiringOrdersView> {
   _HiringViewMode _mode = _HiringViewMode.list;
+  late Future<void> _designReady = _loadDesign();
+
+  Future<void> _loadDesign() async {
+    final repo = context.read<HiringOrdersCubit>().repository;
+    final published = await repo.getTemplate(company: widget.company);
+    if (!mounted) return;
+    if (published != null) {
+      _builderArticles = (published['articles'] as List? ?? [])
+          .map((row) => Map<String, String>.from(row as Map)).toList();
+      _builderPayrollRows = (published['payroll_rows'] as List? ?? [])
+          .map((row) => Map<String, String>.from(row as Map)).toList();
+    }
+    await _openTemplateBuilder();
+  }
 
   // Form state
   String? _orderId;
@@ -364,6 +387,7 @@ class _HiringOrdersViewState extends State<_HiringOrdersView> {
   @override
   void initState() {
     super.initState();
+    if (widget.templateOnly) _mode = _HiringViewMode.templateBuilder;
     _initDefaultTemplate();
   }
 
@@ -505,7 +529,7 @@ class _HiringOrdersViewState extends State<_HiringOrdersView> {
                         : _mode == _HiringViewMode.preview
                             ? 'احکام استخدام / بازبینی و چاپ'
                             : 'تنظیمات قالب مصوب',
-                action: _mode != _HiringViewMode.list
+                action: !widget.templateOnly && _mode != _HiringViewMode.list
                     ? IconButton(
                         icon: const Icon(Icons.arrow_back),
                         onPressed: () {
@@ -520,7 +544,25 @@ class _HiringOrdersViewState extends State<_HiringOrdersView> {
                 child: HrTemplateStatus(
                   error: state.templateError,
                   onRetry: () => context.read<HiringOrdersCubit>().load(refresh: true),
-                  child: _buildBody(context, state),
+                  child: widget.templateOnly
+                      ? FutureBuilder<void>(
+                          future: _designReady,
+                          builder: (context, snapshot) {
+                            if (snapshot.hasError) {
+                              return Center(child: TextButton(
+                                onPressed: () => setState(() {
+                                  _designReady = _loadDesign();
+                                }),
+                                child: Text('${failureMessage(snapshot.error!)} — تلاش دوباره'),
+                              ));
+                            }
+                            if (snapshot.connectionState != ConnectionState.done) {
+                              return const Center(child: CircularProgressIndicator());
+                            }
+                            return _buildTemplateBuilderView(context, state);
+                          },
+                        )
+                      : _buildBody(context, state),
                 ),
               ),
             );
@@ -2031,13 +2073,17 @@ class _HiringOrdersViewState extends State<_HiringOrdersView> {
                     'payroll_rows': _builderPayrollRows,
                   });
                   if (ok && context.mounted) {
-                    setState(() => _mode = _HiringViewMode.list);
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text('قالب حکم استخدام با موفقیت ذخیره و منتشر شد.'),
                         backgroundColor: AsoudColors.success,
                       ),
                     );
+                    if (widget.templateOnly) {
+                      Navigator.of(context).pop();
+                    } else {
+                      setState(() => _mode = _HiringViewMode.list);
+                    }
                   }
                 },
                 icon: const Icon(Icons.check, size: 18),

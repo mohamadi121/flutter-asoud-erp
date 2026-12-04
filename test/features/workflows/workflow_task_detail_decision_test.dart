@@ -1,5 +1,6 @@
 import 'package:asoud_erp/core/theme/asoud_colors.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
+import 'package:asoud_erp/features/workflows/domain/entities/workflow_definition.dart';
 import 'package:asoud_erp/features/workflows/domain/entities/workflow_task.dart';
 import 'package:asoud_erp/features/workflows/domain/repositories/workflow_task_repository.dart';
 import 'package:asoud_erp/features/workflows/presentation/pages/workflow_task_detail_page.dart';
@@ -96,10 +97,11 @@ Widget _app(WorkflowTaskRepository repository) =>
       ),
     );
 
-Future<_CaptureRepository> _open(WidgetTester tester, double width) async {
+Future<_CaptureRepository> _open(WidgetTester tester, double width,
+    {WorkflowTaskDetail? detail}) async {
   await tester.binding.setSurfaceSize(Size(width, 900));
   addTearDown(() => tester.binding.setSurfaceSize(null));
-  final repository = _CaptureRepository(_detail());
+  final repository = _CaptureRepository(detail ?? _detail());
   await tester.pumpWidget(_app(repository));
   await tester.tap(find.text('open'));
   await tester.pumpAndSettle();
@@ -118,6 +120,78 @@ bool _enabled(WidgetTester tester, String label) =>
     tester.widget<ButtonStyleButton>(_button(label)).onPressed != null;
 
 void main() {
+  testWidgets('certificate HR action sends the optional decision comment',
+      (tester) async {
+    final repository = await _open(tester, 320, detail: const WorkflowTaskDetail(
+      task: WorkflowTask(
+        id: 'WFT-2026-00042', instance: 'WFI-2026-00042', stage: 'HR-REVIEW',
+        title: 'رسیدگی منابع انسانی', status: 'Open',
+      ),
+      stageType: 'Approval',
+      submittedForm: {
+        'builtin_key': 'employment_certificate',
+        'values': {'recipient': 'بانک نمونه'},
+      },
+    ));
+    final comment = find.byType(TextField);
+    await tester.scrollUntilVisible(comment, 180,
+        scrollable: find.byType(Scrollable).first);
+    await tester.enterText(comment, 'مدارک بررسی شد.');
+    await tester.pump();
+    final decision = _button('ثبت تصمیم');
+    await tester.scrollUntilVisible(decision, 160,
+        scrollable: find.byType(Scrollable).first);
+    await tester.tap(decision);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تأیید و ثبت'));
+    await tester.pumpAndSettle();
+    expect(repository.calls, hasLength(1));
+    expect(repository.calls.single.action, 'Approve');
+    expect(repository.calls.single.comment, 'مدارک بررسی شد.');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a configured advance approval shows the amount and reduction reason',
+      (tester) async {
+    final repository = await _open(tester, 320, detail: WorkflowTaskDetail(
+      task: _detail().task,
+      stageType: 'Approval',
+      submittedForm: const {
+        'builtin_key': 'salary_advance',
+        'currency': 'IRR',
+        'values': {'requested_amount': '20000000'},
+      },
+      requestValues: const {'requested_amount': '20000000'},
+      fields: const [
+        WorkflowFormFieldDefinition(
+          key: 'approved_amount', label: 'مبلغ مورد تأیید مدیر', type: 'Currency',
+          maxFromRequest: 'requested_amount', reasonRequiredIfLessThan: 'requested_amount',
+          reasonField: 'reduction_reason', required: true,
+        ),
+        WorkflowFormFieldDefinition(
+          key: 'reduction_reason', label: 'علت کاهش مبلغ', type: 'Long Text',
+        ),
+      ],
+    ));
+    final amount = find.byKey(const ValueKey('approved_amount'));
+    await tester.scrollUntilVisible(amount, 180,
+        scrollable: find.byType(Scrollable).first);
+    await tester.enterText(amount, '۱۵۰۰۰۰۰۰');
+    await tester.pump();
+    expect(find.text('مبلغ مورد تأیید مدیر (ریال) *'), findsOneWidget);
+    expect(find.text('علت کاهش مبلغ *'), findsOneWidget);
+    final decision = _button('ثبت تصمیم');
+    await tester.scrollUntilVisible(decision, 160,
+        scrollable: find.byType(Scrollable).first);
+    await tester.tap(decision);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تأیید و ثبت'));
+    await tester.pumpAndSettle();
+    expect(find.text('ثبت علت کاهش الزامی است.'), findsOneWidget);
+    expect(repository.calls, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('سه دکمهٔ تصمیم هم‌رده و دلیل اجباری برای رد/بازگشت',
       (tester) async {
     final repository = await _open(tester, 390);

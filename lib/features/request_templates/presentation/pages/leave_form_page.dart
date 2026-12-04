@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/asoud_colors.dart';
+import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/widgets/asoud_form.dart';
+import '../../../form_builder/form_runtime/traffic_entry_style.dart';
 import '../../../workflows/data/generic_request_repository.dart';
 import '../../../workflows/data/offline_preview_data.dart'
     show offlinePreviewLeave;
@@ -171,12 +173,63 @@ class _LeaveRequestFormPageState extends State<LeaveRequestFormPage> {
   }
 
   bool get canSubmit => !previewLoading && (preview == null || preview!.valid);
+  bool _reviewing = false;
 
   Future<void> _submit() async {
+    if (_reviewing || session.saving || !canSubmit) return;
+    if (!session.editing) {
+      if (!form.validate() || form.hasExternalErrors) {
+        session.setError('لطفاً خطاهای فرم را برطرف کنید.');
+        return;
+      }
+      _reviewing = true;
+      bool? confirmed;
+      try {
+        confirmed = await _review();
+      } finally {
+        _reviewing = false;
+      }
+      if (confirmed != true || !mounted || !canSubmit) return;
+    }
     final outcome = await session.submit();
     if (outcome != null && mounted) {
       finishTemplateSubmit(context, session, outcome);
     }
+  }
+
+  Future<bool?> _review() {
+    final hourly = form.value('request_kind') == 'Hourly';
+    String date(String key) => formatJalaliIso('${form.value(key) ?? ''}');
+    String time(String key) => toPersianDigits('${form.value(key) ?? ''}');
+    return showDialog<bool>(
+      context: context,
+      builder: (dialog) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('بازبینی درخواست مرخصی'),
+          content: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (form.labelFor('leave_type') case final String label) Text('نوع مرخصی: $label'),
+              Text(hourly ? 'نوع درخواست: ساعتی' : 'نوع درخواست: روزانه'),
+              if (hourly) ...[
+                Text('تاریخ: ${date('leave_date')}'),
+                Text('ساعت: ${time('start_time')} تا ${time('end_time')}'),
+              ] else
+                Text('بازه: ${date('start_date')} تا ${date('end_date')}'),
+              if (preview?.duration.isEmpty == false)
+                Text('مدت: ${preview!.duration.label}'),
+              Text('دلیل مرخصی: ${form.value('reason') ?? ''}'),
+            ],
+          )),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('بازگشت به فرم')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('ثبت درخواست')),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _durationRow() => Padding(
@@ -213,22 +266,31 @@ class _LeaveRequestFormPageState extends State<LeaveRequestFormPage> {
               !((form.value('org_unit') as String?)?.isNotEmpty ?? false);
           return AsoudFormPage(
             title: session.editing ? 'ویرایش درخواست مرخصی' : 'درخواست مرخصی',
-            subtitle: 'ثبت درخواست مرخصی سالانه، استعلاجی و ...',
+            subtitle: 'منابع انسانی · درخواست مرخصی',
             formKey: session.formKey,
             saving: session.saving,
             error: session.error,
             canSave: canSubmit,
             onSave: _submit,
-            saveLabel: session.editing ? 'ذخیره تغییرات' : 'ثبت درخواست',
+            saveLabel: session.editing ? 'ذخیره تغییرات' : 'بررسی و ادامه',
             children: [
               RequestFormCard(
+                title: 'مشخصات متقاضی',
+                icon: Icons.person_outline,
+                accent: const Color(0xFF1976CC),
+                children: [
+                  const Text('درخواست برای پرسنلِ همین حساب ثبت می‌شود.'),
+                  if (orgUnitMissing)
+                    templateField(session, 'org_unit', unified: true)
+                  else
+                    Text('واحد سازمانی: ${form.labelFor('org_unit') ?? form.value('org_unit')}'),
+                ],
+              ),
+              RequestFormCard(
                   title: 'اطلاعات اصلی',
-                  icon: Icons.description_outlined,
+                  icon: Icons.calendar_month_outlined,
+                  accent: const Color(0xFF6946A4),
                   children: [
-                    // The requester is the signed-in user; the unit is shown
-                    // only when the profile has none to fill in.
-                    if (orgUnitMissing)
-                      templateField(session, 'org_unit', unified: true),
                     templateField(session, 'leave_type', unified: true),
                     templateField(session, 'request_kind', unified: true),
                     templateField(session, 'start_date', unified: true),
@@ -238,6 +300,12 @@ class _LeaveRequestFormPageState extends State<LeaveRequestFormPage> {
                     templateField(session, 'end_time', unified: true),
                     _durationRow(),
                     templateField(session, 'location', unified: true),
+                  ]),
+              RequestFormCard(
+                  title: 'علت درخواست',
+                  icon: Icons.notes_outlined,
+                  accent: const Color(0xFF9A5A17),
+                  children: [
                     templateField(session, 'reason', unified: true),
                   ]),
               templateAttachmentsCard(session, title: 'پیوست‌ها (اختیاری)'),
@@ -246,6 +314,15 @@ class _LeaveRequestFormPageState extends State<LeaveRequestFormPage> {
                 loading: balanceLoading,
                 highlightCategory: category,
                 remainingAfter: preview?.balance?.remainingAfter,
+              ),
+              const RequestFormCard(
+                title: 'گردش تأیید',
+                icon: Icons.account_tree_outlined,
+                accent: Color(0xFF32745B),
+                children: [TrafficApprovalGuide(
+                  periodKind: 'leave',
+                  policy: 'ثبت درخواست به معنی تأیید مرخصی یا کسر قطعی از مانده نیست.',
+                )],
               ),
             ],
           );

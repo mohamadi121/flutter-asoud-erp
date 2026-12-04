@@ -6,6 +6,10 @@ import '../form_repository.dart';
 import 'rules_engine.dart';
 import 'table_row_page.dart';
 
+typedef TableInlineColumn = Widget Function(
+  FormMap column, FormMap row, ValueChanged<dynamic> onChanged,
+);
+
 Widget? buildTableField({
   required FormMap f,
   required dynamic value,
@@ -16,9 +20,17 @@ Widget? buildTableField({
   required String? formName,
   required ValueChanged<dynamic> onChanged,
   BuildContext? context,
+  TableInlineColumn? inlineColumn,
 }) {
   if (f['type'] != 'Table') {
     return null;
+  }
+  if (inlineColumn != null && editable) {
+    return _InlineEquipmentRows(
+      label: label, rows: formMaps(value), columns: formMaps(f['columns']),
+      maxRows: (f['max_rows'] as num?)?.toInt(),
+      onChanged: onChanged, buildColumn: inlineColumn,
+    );
   }
 
   return Builder(
@@ -291,6 +303,94 @@ Widget? buildTableField({
       );
     },
   );
+}
+
+class _InlineEquipmentRows extends StatefulWidget {
+  const _InlineEquipmentRows({
+    required this.label, required this.rows, required this.columns,
+    required this.maxRows, required this.onChanged, required this.buildColumn,
+  });
+  final String label;
+  final List<FormMap> rows, columns;
+  final int? maxRows;
+  final ValueChanged<dynamic> onChanged;
+  final TableInlineColumn buildColumn;
+
+  @override
+  State<_InlineEquipmentRows> createState() => _InlineEquipmentRowsState();
+}
+
+class _InlineEquipmentRowsState extends State<_InlineEquipmentRows> {
+  final _keys = <Key>[];
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = widget.rows;
+    while (_keys.length < rows.length) {
+      _keys.add(UniqueKey());
+    }
+    if (_keys.length > rows.length) {
+      _keys.removeRange(rows.length, _keys.length);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(widget.label, style: const TextStyle(fontWeight: FontWeight.w600)),
+      for (final (index, row) in rows.indexed)
+        Container(
+          key: _keys[index],
+          margin: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(color: AsoudColors.background,
+              borderRadius: BorderRadius.circular(8), border: Border.all(color: AsoudColors.border)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Expanded(child: Text('ردیف ${toPersianDigits(index + 1)}')),
+              IconButton(
+                tooltip: 'حذف ردیف ${toPersianDigits(index + 1)}',
+                icon: const Icon(Icons.delete_outline, size: 19, color: AsoudColors.danger),
+                onPressed: () async {
+                  final key = _keys[index];
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (dialog) => AlertDialog(
+                      title: const Text('حذف ردیف تجهیزات؟'),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('انصراف')),
+                        FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('حذف')),
+                      ],
+                    ),
+                  );
+                  if (confirmed != true || !mounted) return;
+                  final currentIndex = _keys.indexOf(key);
+                  if (currentIndex < 0 || currentIndex >= widget.rows.length) return;
+                  _keys.removeAt(currentIndex);
+                  widget.onChanged([...widget.rows]..removeAt(currentIndex));
+                },
+              ),
+            ]),
+            for (final col in widget.columns)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: widget.buildColumn(col, row, (value) {
+                  final latest = [...widget.rows];
+                  if (index >= latest.length) return;
+                  latest[index] = {...latest[index], '${col['key']}': value};
+                  widget.onChanged(latest);
+                }),
+              ),
+          ]),
+        ),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        onPressed: widget.maxRows != null && rows.length >= widget.maxRows!
+            ? null : () => widget.onChanged([...rows, {
+              for (final col in widget.columns)
+                if (col.containsKey('default')) '${col['key']}': col['default'],
+            }]),
+        icon: const Icon(Icons.add, size: 18),
+        label: const Text('افزودن ردیف تجهیزات'),
+      ),
+    ]);
+  }
 }
 
 Widget _buildRowCard({

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/offline/offline_failure.dart';
 import '../../../../core/utils/file_name_label.dart';
 import '../../form_repository.dart';
+import '../traffic_entry_style.dart';
 
 Widget? buildFileInput({
   required BuildContext context,
@@ -16,6 +17,7 @@ Widget? buildFileInput({
   required String? formName,
   required ValueChanged<dynamic> onChanged,
   bool enabled = true,
+  bool compact = false,
 }) {
   final type = '${f['type']}';
   if (!['File', 'Image', 'Signature'].contains(type)) {
@@ -28,7 +30,25 @@ Widget? buildFileInput({
 
   return Column(
     children: [
-      Material(
+      if (compact)
+        Container(
+          width: double.infinity,
+          color: trafficPanelMuted,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Row(children: [
+            Expanded(child: Text(
+              value == null ? 'در صورت نیاز، فایل مرتبط با اصلاح تردد را پیوست کنید.' : subtitle,
+              style: const TextStyle(fontSize: 11),
+            )),
+            if (value != null)
+              IconButton(
+                tooltip: 'برداشتن فایل',
+                onPressed: enabled ? () => onChanged(null) : null,
+                icon: const Icon(Icons.close, size: 16),
+              ),
+          ]),
+        )
+      else Material(
         color: Colors.transparent,
         child: ListTile(
           title: Text(label),

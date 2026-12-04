@@ -834,14 +834,21 @@ class _UnifiedTextFieldState extends State<_UnifiedTextField> {
 /// [title] with an optional [icon], then [children].
 class RequestFormCard extends StatelessWidget {
   const RequestFormCard(
-      {required this.title, required this.children, this.icon, super.key});
+      {required this.title, required this.children, this.icon, this.accent, super.key});
   final String title;
   final IconData? icon;
+  final Color? accent;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) => Card(
         margin: AsoudFormStyle.sectionMargin,
+        color: accent == null ? null : Colors.white,
+        elevation: accent == null ? null : 0,
+        shape: accent == null ? null : RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(9),
+          side: const BorderSide(color: Color(0xFFDCE6F2)),
+        ),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child:
@@ -850,7 +857,7 @@ class RequestFormCard extends StatelessWidget {
               Row(children: [
                 if (icon != null) ...[
                   AsoudIconBox(
-                      icon: icon!, color: AsoudColors.primary, size: 30),
+                      icon: icon!, color: accent ?? AsoudColors.primary, size: 30),
                   const SizedBox(width: 8),
                 ],
                 Expanded(

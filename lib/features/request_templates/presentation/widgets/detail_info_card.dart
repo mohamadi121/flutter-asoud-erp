@@ -22,21 +22,28 @@ class InfoRowData {
 /// the template-specific content the shared [RequestDetailScaffold] gets
 /// through its `infoBuilder` slot; rows without a value are skipped.
 class TemplateInfoCard extends StatelessWidget {
-  const TemplateInfoCard({required this.title, required this.rows, super.key});
+  const TemplateInfoCard({required this.title, required this.rows, this.accent, super.key});
   final String title;
   final List<InfoRowData> rows;
+  final Color? accent;
 
   @override
   Widget build(BuildContext context) => Card(
         margin: const EdgeInsets.only(bottom: 12),
+        elevation: accent == null ? null : 0,
+        color: accent == null ? null : Colors.white,
+        shape: accent == null ? null : RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(9),
+          side: const BorderSide(color: Color(0xFFDCE6F2)),
+        ),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              const AsoudIconBox(
-                  icon: Icons.attach_file_rounded,
-                  color: AsoudColors.primary,
+              AsoudIconBox(
+                  icon: accent == null ? Icons.attach_file_rounded : Icons.event_note_outlined,
+                  color: accent ?? AsoudColors.primary,
                   size: 28),
               const SizedBox(width: 8),
               Expanded(
@@ -163,12 +170,14 @@ class ResolvedInfoCard extends StatefulWidget {
     required this.title,
     required this.fieldTypes,
     required this.rows,
+    this.accent,
     super.key,
   });
 
   final GenericRequestRepository repository;
   final RequestDetailView view;
   final String title;
+  final Color? accent;
 
   /// Value key to `request_field_options` field type.
   final Map<String, String> fieldTypes;
@@ -188,6 +197,6 @@ class _ResolvedInfoCardState extends State<ResolvedInfoCard> {
   Widget build(BuildContext context) => FutureBuilder<Map<String, String>>(
         future: labels,
         builder: (context, snapshot) => TemplateInfoCard(
-            title: widget.title, rows: widget.rows(snapshot.data ?? const {})),
+            title: widget.title, rows: widget.rows(snapshot.data ?? const {}), accent: widget.accent),
       );
 }

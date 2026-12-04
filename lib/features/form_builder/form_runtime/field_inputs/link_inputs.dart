@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/offline/offline_failure.dart';
 import '../../form_repository.dart';
 import '../record_links.dart';
+import '../traffic_entry_style.dart';
 
 Widget? buildLinkInput({
   required BuildContext context,
@@ -14,6 +15,8 @@ Widget? buildLinkInput({
   required String? formName,
   required ValueChanged<dynamic> onChanged,
   void Function(String name, FormMap extra)? onPicked,
+  bool compact = false,
+  String? hint,
 }) {
   final isAsoudText = f['type'] == 'Text' && f['source_mode'] == 'asoud';
   if (f['type'] != 'Link' && !isAsoudText) {
@@ -26,6 +29,8 @@ Widget? buildLinkInput({
   return _LinkTile(
     label: label,
     value: value,
+    compact: compact,
+    hint: hint,
     onTap: () => showModalBottomSheet<FormMap>(
       context: context,
       isScrollControlled: true,
@@ -57,12 +62,16 @@ class _LinkTile extends StatefulWidget {
     required this.value,
     required this.onTap,
     required this.onPicked,
+    required this.compact,
+    this.hint,
   });
 
   final String label;
   final dynamic value;
   final Future<FormMap?> Function() onTap;
   final ValueChanged<FormMap> onPicked;
+  final bool compact;
+  final String? hint;
 
   @override
   State<_LinkTile> createState() => _LinkTileState();
@@ -76,21 +85,33 @@ class _LinkTileState extends State<_LinkTile> {
     final shown = pickedName == '${widget.value}' && pickedLabel != null
         ? pickedLabel
         : widget.value;
+    Future<void> pick() async {
+      final row = await widget.onTap();
+      if (row == null || !mounted) return;
+      setState(() {
+        pickedName = '${row['name']}';
+        pickedLabel = '${row['label'] ?? row['name']}';
+      });
+      widget.onPicked(row);
+    }
+
+    if (widget.compact) {
+      return TrafficFieldLabel(widget.label, child: InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: pick,
+        child: InputDecorator(decoration: trafficInputDecoration(), child: Row(children: [
+          Expanded(child: Text('${shown ?? widget.hint ?? 'انتخاب از اطلاعات مجاز'}')),
+          const Icon(Icons.keyboard_arrow_down, size: 17),
+        ])),
+      ));
+    }
     return Material(
       color: Colors.transparent,
       child: ListTile(
         title: Text(widget.label),
         subtitle: Text('${shown ?? 'انتخاب از اطلاعات مجاز'}'),
         trailing: const Icon(Icons.search),
-        onTap: () async {
-          final row = await widget.onTap();
-          if (row == null) return;
-          setState(() {
-            pickedName = '${row['name']}';
-            pickedLabel = '${row['label'] ?? row['name']}';
-          });
-          widget.onPicked(row);
-        },
+        onTap: pick,
       ),
     );
   }
