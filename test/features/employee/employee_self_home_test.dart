@@ -138,7 +138,13 @@ void main() {
         company: 'شرکت', files: HomeFiles(), selfService: SelfService())));
     await tester.pumpAndSettle();
     expect(find.byType(NavigationDestination), findsNWidgets(5));
-    for (final label in ['خانه', 'درخواست‌ها', 'ایجاد', 'کارتابل', 'بیشتر']) {
+    for (final label in [
+      'خانه',
+      'درخواست‌ها',
+      'کارهای من',
+      'کارتابل',
+      'بیشتر'
+    ]) {
       expect(find.widgetWithText(NavigationDestination, label), findsOneWidget);
     }
     await tester.tap(find.widgetWithText(NavigationDestination, 'بیشتر'));

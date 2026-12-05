@@ -16,7 +16,6 @@ import '../../../../core/widgets/states.dart';
 import '../../../accounting/presentation/pages/accounting_home_page.dart';
 import '../../../employee/domain/employee_mode.dart';
 import '../../../employee/presentation/pages/employee_home_page.dart';
-import '../../../calendar/calendar_navigation.dart';
 import '../../../employee/presentation/pages/employee_shell.dart';
 import '../../../base_setup/presentation/pages/base_accounting_setup_page.dart';
 import '../../../office_setup/domain/entities/office.dart';
@@ -331,8 +330,9 @@ class _DashboardPageState extends State<DashboardPage> {
               company: officeName, offlinePreview: offlinePreview)
           : hasOffice && !widget.operationsOnly
               ? EmployeeHomePage(
-                  key: ValueKey(officeName),
+                  key: ValueKey((officeName, selectedIndex == 2)),
                   company: officeName!,
+                  dailyWork: selectedIndex == 2,
                   demoPreview: offlinePreview,
                   now: widget.now,
                   statusBanner: Column(children: [
@@ -365,8 +365,8 @@ class _DashboardPageState extends State<DashboardPage> {
                           if (!hasOffice && !loadError)
                             FutureBuilder<Capabilities>(
                                 future: _capabilities,
-                                builder: (context, caps) => caps.data
-                                            ?.canCreateOffice ==
+                                builder: (context, caps) => caps
+                                            .data?.canCreateOffice ==
                                         false
                                     ? const Padding(
                                         padding: EdgeInsets.all(24),
@@ -498,7 +498,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 if (index == 1) {
                   _operations();
                 } else if (index == 2) {
-                  showAsoudCreateMenu(context, officeName!);
+                  setState(() => selectedIndex = 2);
                 } else if (index == 3) {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
@@ -519,13 +519,10 @@ class _DashboardPageState extends State<DashboardPage> {
                   label: 'عملیات',
                 ),
                 NavigationDestination(
-                  icon: DecoratedBox(
-                      decoration: BoxDecoration(
-                          color: AsoudColors.primary, shape: BoxShape.circle),
-                      child: Padding(
-                          padding: EdgeInsets.all(8),
-                          child: Icon(Icons.add, color: Colors.white))),
-                  label: 'ایجاد',
+                  icon: Icon(Icons.checklist_rounded),
+                  selectedIcon:
+                      Icon(Icons.checklist_rounded, color: AsoudColors.primary),
+                  label: 'کارهای من',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.assignment_ind_outlined),
@@ -813,7 +810,8 @@ class _SetupProgress extends StatelessWidget {
               ),
               const Divider(height: 18),
               if (done != null && !offline) ...[
-                LinearProgressIndicator(value: done / 3,
+                LinearProgressIndicator(
+                    value: done / 3,
                     color: const Color(0xFF22966B),
                     backgroundColor: const Color(0xFFE3F5EB)),
                 const SizedBox(height: 10),

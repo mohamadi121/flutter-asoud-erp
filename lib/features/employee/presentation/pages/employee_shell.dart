@@ -6,7 +6,6 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/widgets/asoud_ui.dart';
 import '../../../hr/data/personnel_file_repository.dart';
-import '../../../calendar/calendar_navigation.dart';
 import '../../../hr/presentation/pages/hr_home_page.dart';
 import '../../../auth/presentation/pages/account_security_page.dart';
 import 'my_info_page.dart';
@@ -65,6 +64,14 @@ class _EmployeeShellState extends State<EmployeeShell> {
             files: files,
             selfService: selfService,
             previewDemo: _previewFiles()),
+        5 => EmployeeHomePage(
+            key: ValueKey((widget.company, 'daily-work')),
+            company: widget.company,
+            files: files,
+            selfService: selfService,
+            demoPreview: _previewFiles(),
+            dailyWork: true,
+            onOpenTab: _open),
         _ => EmployeeHomePage(
             company: widget.company,
             files: files,
@@ -83,16 +90,13 @@ class _EmployeeShellState extends State<EmployeeShell> {
                 ? 3
                 : tab == 2
                     ? 1
-                    : tab == 0
-                        ? 0
-                        : 4,
-            onDestinationSelected: (index) {
-              if (index == 2) {
-                showAsoudCreateMenu(context, widget.company);
-              } else {
-                _open(const [0, 2, 0, 1, 4][index]);
-              }
-            },
+                    : tab == 5
+                        ? 2
+                        : tab == 0
+                            ? 0
+                            : 4,
+            onDestinationSelected: (index) =>
+                _open(const [0, 2, 5, 1, 4][index]),
             destinations: const [
               NavigationDestination(
                   icon: Icon(Icons.home_outlined),
@@ -101,13 +105,10 @@ class _EmployeeShellState extends State<EmployeeShell> {
               NavigationDestination(
                   icon: Icon(Icons.description_outlined), label: 'درخواست‌ها'),
               NavigationDestination(
-                  icon: DecoratedBox(
-                      decoration: BoxDecoration(
-                          color: AsoudColors.primary, shape: BoxShape.circle),
-                      child: Padding(
-                          padding: EdgeInsets.all(8),
-                          child: Icon(Icons.add, color: Colors.white))),
-                  label: 'ایجاد'),
+                  icon: Icon(Icons.checklist_rounded),
+                  selectedIcon:
+                      Icon(Icons.checklist_rounded, color: AsoudColors.primary),
+                  label: 'کارهای من'),
               NavigationDestination(
                   icon: Icon(Icons.assignment_ind_outlined), label: 'کارتابل'),
               NavigationDestination(
