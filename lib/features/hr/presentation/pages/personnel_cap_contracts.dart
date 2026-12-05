@@ -31,20 +31,10 @@ class PersonnelContractsSlot extends StatelessWidget {
     final repo = repository;
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      capSectionTitle('قرارداد فعلی'),
-      if (current == null)
-        const Text(capEmpty)
-      else
-        _CapContractCard(contract: current, repository: repo),
-      capSectionTitle('سوابق قراردادها'),
-      if (history.isEmpty)
-        const Text(capEmpty)
-      else
-        for (final contract in history)
-          _CapContractCard(contract: contract, repository: repo),
-      if (canEdit && repo != null) ...[
-        const SizedBox(height: 10),
-        FilledButton.icon(
+      Row(children: [
+        Expanded(child: capSectionTitle('قرارداد فعلی')),
+        if (canEdit && repo != null)
+          OutlinedButton.icon(
             onPressed: () async {
               final saved = await Navigator.push<bool>(
                   context,
@@ -57,8 +47,19 @@ class PersonnelContractsSlot extends StatelessWidget {
               if (saved == true && onRefresh != null) await onRefresh!();
             },
             icon: const Icon(Icons.add, size: 18),
-            label: const Text('افزودن قرارداد')),
-      ],
+            label: const Text('افزودن قرارداد'),
+          ),
+      ]),
+      if (current == null)
+        const Text(capEmpty)
+      else
+        _CapContractCard(contract: current, repository: repo),
+      capSectionTitle('سوابق قراردادها'),
+      if (history.isEmpty)
+        const Text(capEmpty)
+      else
+        for (final contract in history)
+          _CapContractCard(contract: contract, repository: repo),
       const SizedBox(height: 12),
     ]);
   }
@@ -163,6 +164,10 @@ class _ContractFormPageState extends State<ContractFormPage> {
 
   Future<void> save() async {
     if (saving) return;
+    if (widget.profile?['needs_employee_details'] == true) {
+      setState(() => error = 'ابتدا پرونده پرسنلی را تکمیل کنید؛ سپس قرارداد را ثبت کنید.');
+      return;
+    }
     if (!formKey.currentState!.validate()) {
       setState(() => error = 'فیلدهای مشخص‌شده در بخش‌های فرم را بررسی کنید.');
       return;
@@ -176,6 +181,22 @@ class _ContractFormPageState extends State<ContractFormPage> {
           return;
         }
       } catch (_) {}
+    }
+    if (submit) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('ثبت نهایی قرارداد؟'),
+          content: const Text('پس از ثبت نهایی، قرارداد از این فرم قابل ویرایش نیست.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('انصراف')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('ثبت نهایی')),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true || saving) return;
     }
     setState(() {
       saving = true;
@@ -231,7 +252,7 @@ class _ContractFormPageState extends State<ContractFormPage> {
                       clearable: true,
                       enabled: !saving),
                   const Text(
-                      'برای ثبت قرارداد موجود، شرح کوتاه و فایل امضاشده را در همین پرونده ثبت کنید. برای صدور قرارداد رسمی، از قالب سند قرارداد کار استفاده کنید.'),
+                      'اینجا قرارداد موجود را در پرونده ثبت می‌کنید. در شرح، موضوع یا شمارهٔ قرارداد را بنویسید و در صورت وجود، فایل را پیوست کنید. برای ساخت و چاپ متن رسمی از «صدور سند قرارداد کار» استفاده کنید.'),
                 if (_contractClient != null &&
                       (widget.profile?['company'] as String?)?.isNotEmpty ==
                           true &&
@@ -277,6 +298,7 @@ class _ContractFormPageState extends State<ContractFormPage> {
                   SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('امضا شده'),
+                      subtitle: const Text('فقط وضعیت امضای قرارداد موجود را ثبت می‌کند؛ امضای دیجیتال نیست.'),
                       value: signed,
                       onChanged: saving
                           ? null
@@ -284,6 +306,7 @@ class _ContractFormPageState extends State<ContractFormPage> {
                   SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('ثبت نهایی'),
+                      subtitle: const Text('خاموش: ذخیره به‌صورت پیش‌نویس. روشن: ثبت و قفل برای ویرایش.'),
                       value: submit,
                       onChanged: saving
                           ? null

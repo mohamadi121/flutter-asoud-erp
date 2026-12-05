@@ -209,9 +209,15 @@ class _ProfileDetailHero extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
               Align(
-                  alignment: Alignment.centerLeft,
-                  child:
-                      _EmploymentStatus(disabled: profile['disabled'] == true)),
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: _EmploymentStatus(status: PersonnelState.statusOf(profile)),
+                  )),
               const SizedBox(height: 10),
               Text(_valueOf(profile, 'display_name'),
                   maxLines: 1,
@@ -307,11 +313,13 @@ class _PersonnelCategoryPage extends StatefulWidget {
       required this.profile,
       required this.repository,
       required this.canEdit,
+      this.onCompleteProfile,
       this.fileRepository});
   final String category;
   final Map<String, dynamic> profile;
   final PersonnelRepository repository;
   final PersonnelFileRepository? fileRepository;
+  final Future<void> Function(Map<String, dynamic>)? onCompleteProfile;
   final bool canEdit;
   @override
   State<_PersonnelCategoryPage> createState() => _PersonnelCategoryPageState();
@@ -402,7 +410,7 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
       child: Scaffold(
           backgroundColor: _canvas,
           appBar: _personnelHeader(context, title),
-          bottomNavigationBar: _PersonnelNavigation(
+          bottomNavigationBar: widget.category == 'contracts' ? null : _PersonnelNavigation(
               company: '${widget.profile['company'] ?? ''}'),
           body: FutureBuilder<Map<String, dynamic>>(
               future: future,
@@ -451,6 +459,25 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                             }),
                       ],
                       if (widget.category == 'contracts') ...[
+                        if (profile['needs_employee_details'] == true &&
+                            data['can_edit'] == true) ...[
+                          const Text('برای افزودن قرارداد، ابتدا پرونده پرسنلی را تکمیل کنید.'),
+                          if (widget.onCompleteProfile != null)
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: OutlinedButton(
+                                onPressed: () async {
+                                  await widget.onCompleteProfile!(profile);
+                                  if (!mounted) return;
+                                  setState(() {
+                                    future = widget.repository.detail('${profile['id']}');
+                                  });
+                                  await _loadFile();
+                                },
+                                child: const Text('تکمیل پرونده پرسنلی'),
+                              ),
+                            ),
+                        ],
                         if (loadingFile) const LinearProgressIndicator(),
                         if (fileError != null) ...[
                           Text(fileError!),
@@ -464,7 +491,8 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                               profileId: '${widget.profile['id']}',
                               profile: profile,
                               personnel: widget.repository,
-                              canEdit: data['can_edit'] == true,
+                              canEdit: data['can_edit'] == true &&
+                                  profile['needs_employee_details'] != true,
                               repository: widget.fileRepository,
                               onRefresh: () async {
                                 await _loadFile();
@@ -520,7 +548,7 @@ class _EmploymentCategory extends StatelessWidget {
               'تاریخ شروع همکاری': _valueOf(profile, 'date_of_joining'),
               'سمت شغلی': _valueOf(profile, 'job_title'),
               'واحد سازمانی': _valueOf(profile, 'department'),
-              'کد پرسنلی': capEmployeeCode(profile['employee_code']),
+              'کد پرسنلی': _valueOf(profile, 'employee_code'),
             }),
         const SizedBox(height: 10),
         _CategoryCard(
@@ -528,7 +556,7 @@ class _EmploymentCategory extends StatelessWidget {
             icon: Icons.verified_outlined,
             color: const Color(0xFF087CFF),
             values: {
-              'وضعیت': profile['disabled'] == true ? 'غیرفعال' : 'فعال',
+              'وضعیت': _PersonnelList._statuses[PersonnelState.statusOf(profile)]!,
               'نوع استخدام': _valueOf(profile, 'employment_type'),
             }),
       ]);
@@ -801,7 +829,7 @@ class _ProfileMetricStrip extends StatelessWidget {
             subtitle: 'واحد سازمانی'),
         _ProfileMetric(
             icon: Icons.badge_outlined,
-            title: capEmployeeCode(profile['employee_code']),
+            title: _valueOf(profile, 'employee_code'),
             subtitle: 'کد پرسنلی'),
       ]));
 }
@@ -1106,7 +1134,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     }
     if (financialPersonnelFields.contains(key)) {
       return Padding(
-          padding: AsoudFormStyle.fieldPadding,
+          padding: const EdgeInsets.only(bottom: 2),
           child: AppTextField(
               controller: fields[key]!,
               label: label,
@@ -1156,7 +1184,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     }
     if (key == 'notice_number_of_days') {
       return Padding(
-          padding: AsoudFormStyle.fieldPadding,
+          padding: const EdgeInsets.only(bottom: 2),
           child: AppTextField(
               controller: fields[key]!,
               label: label,
@@ -1204,7 +1232,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
       _ => null,
     };
     return Padding(
-        padding: AsoudFormStyle.fieldPadding,
+        padding: const EdgeInsets.only(bottom: 2),
         child: AppTextField(
             controller: fields[key]!,
             label: label,
@@ -1275,7 +1303,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
   Widget _linkSelect(String key, String label, Map<String, String> options) {
     final current = fields[key]!.text;
     return Padding(
-        padding: AsoudFormStyle.fieldPadding,
+        padding: const EdgeInsets.only(bottom: 2),
         child: AppSelectField(
           label: label,
           labelOutside: true,
@@ -1319,7 +1347,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
             const Padding(
               padding: EdgeInsets.only(bottom: 12),
               child: Text(
-                  'برای ثبت فیلدهای تکمیلی، ابتدا اطلاعات استخدامی این پرونده را کامل کنید.'),
+                  'برای تکمیل پرونده استخدامی، از «تکمیل پرونده پرسنلی» جنسیت، تاریخ تولد و تاریخ شروع همکاری را ثبت کنید.'),
             ),
           if (wages)
             Padding(
@@ -1340,7 +1368,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
               AsoudFormSection(
                   title: group.key,
                   collapsible: false,
-                  fieldGap: 6,
+                  fieldGap: 4,
                   children: [
                     for (final key in group.value.where(_hasField))
                       if (key == 'display_name')

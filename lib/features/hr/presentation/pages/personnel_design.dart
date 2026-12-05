@@ -28,9 +28,14 @@ AppBar _personnelHeader(BuildContext context, String title, {Widget? action}) =>
 
 String _valueOf(Map profile, String key, [String fallback = '—']) {
   if (key == 'employee_code') {
-    return capEmployeeCode('${profile['employee_code'] ?? ''}');
+    return capEmployeeCode(profile['needs_employee_details'] == true
+        ? null
+        : profile['employee_code']?.toString());
   }
-  final value = '${profile[key] ?? ''}'.trim();
+  final departmentLabel = '${profile['department_label'] ?? ''}'.trim();
+  final value = key == 'department' && departmentLabel.isNotEmpty
+      ? departmentLabel
+      : '${profile[key] ?? ''}'.trim();
   if (value.isEmpty ||
       isLocalPersonnelId(value) ||
       value.contains('LOCAL-') ||
@@ -63,12 +68,22 @@ String _valueOf(Map profile, String key, [String fallback = '—']) {
 
 class _PersonnelList extends StatelessWidget {
   const _PersonnelList();
+  static const _statuses = {
+    'all': 'همه',
+    'active': 'فعال',
+    'inactive': 'غیرفعال',
+    'pending': 'نیازمند تکمیل',
+  };
+
+  Map<String, String> _departments(PersonnelState state) => {
+    for (final row in state.rows)
+      if ('${row['department'] ?? ''}'.isNotEmpty)
+        '${row['department']}': _valueOf(row, 'department'),
+  };
+
   Future<void> _department(BuildContext context, PersonnelState state) async {
     final cubit = context.read<PersonnelCubit>();
-    final values = state.rows
-        .map((r) => _valueOf(r, 'department', ''))
-        .where((s) => s.isNotEmpty)
-        .toSet();
+    final values = _departments(state);
     final value = await showModalBottomSheet<String>(
         context: context,
         builder: (ctx) => Directionality(
@@ -78,10 +93,28 @@ class _PersonnelList extends StatelessWidget {
               ListTile(
                   title: const Text('همه واحدها'),
                   onTap: () => Navigator.pop(ctx, '')),
-              for (final d in values)
-                ListTile(title: Text(d), onTap: () => Navigator.pop(ctx, d)),
+              for (final d in values.entries)
+                ListTile(title: Text(d.value), selected: state.department == d.key,
+                    onTap: () => Navigator.pop(ctx, d.key)),
             ]))));
     if (value != null && context.mounted) cubit.filter(department: value);
+  }
+
+  Future<void> _statusFilter(BuildContext context, PersonnelState state) async {
+    final cubit = context.read<PersonnelCubit>();
+    final value = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(child: ListView(shrinkWrap: true, children: [
+          const ListTile(title: Text('فیلتر وضعیت پرونده')),
+          for (final entry in _statuses.entries)
+            ListTile(title: Text(entry.value), selected: state.status == entry.key,
+                onTap: () => Navigator.pop(ctx, entry.key)),
+        ])),
+      ),
+    );
+    if (value != null && context.mounted) cubit.filter(status: value);
   }
 
   @override
@@ -129,12 +162,13 @@ class _PersonnelList extends StatelessWidget {
               onRefresh: cubit.load,
               child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                  padding: EdgeInsets.fromLTRB(
+                      16, 8, 16, 24 + MediaQuery.paddingOf(context).bottom),
                   children: [
                     Row(children: [
                       IconButton(
-                          tooltip: 'فیلتر واحد',
-                          onPressed: () => _department(context, state),
+                          tooltip: 'فیلتر وضعیت',
+                          onPressed: () => _statusFilter(context, state),
                           style: IconButton.styleFrom(
                               backgroundColor: Colors.white,
                               foregroundColor: _ink),
@@ -166,14 +200,12 @@ class _PersonnelList extends StatelessWidget {
                                           BorderRadius.circular(10))))),
                     ]),
                     const SizedBox(height: 9),
-                    SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(children: [
-                          for (final entry in {
-                            'all': 'همه',
-                            'active': 'فعال',
-                            'inactive': 'غیرفعال'
-                          }.entries)
+                    Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        runSpacing: -4,
+                        children: [
+                          for (final entry in _statuses.entries.where(
+                              (entry) => entry.key != 'pending' || state.status == 'pending'))
                             Padding(
                                 padding: const EdgeInsets.only(left: 6),
                                 child: ChoiceChip(
@@ -203,11 +235,11 @@ class _PersonnelList extends StatelessWidget {
                               label: Text(
                                   state.department.isEmpty
                                       ? 'واحد سازمانی'
-                                      : state.department,
+                                      : _departments(state)[state.department] ?? 'واحد سازمانی',
                                   style: const TextStyle(
                                       fontSize: 10, color: _ink)),
                               onPressed: () => _department(context, state)),
-                        ])),
+                        ]),
                     const SizedBox(height: 8),
                     if (state.offline || state.pendingSync || state.syncFailed)
                       _SyncNotice(
@@ -262,7 +294,7 @@ class _PersonnelRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(13),
             child: Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                 decoration: BoxDecoration(
                     border: Border.all(color: _line),
                     borderRadius: BorderRadius.circular(13)),
@@ -273,7 +305,7 @@ class _PersonnelRow extends StatelessWidget {
                       _PersonnelPhoto(
                           recordId: profile['photo_record'] as String?,
                           repository: repository,
-                          size: 66),
+                          size: 56),
                       const SizedBox(width: 12),
                       Expanded(
                           child: Column(
@@ -294,35 +326,34 @@ class _PersonnelRow extends StatelessWidget {
                                 style: const TextStyle(
                                     color: Color(0xFF7A8DBB), fontSize: 10)),
                             capValueText(
-                                capEmployeeCode(profile['needs_employee_details'] == true
-                                    ? null : profile['employee_code']),
+                                _valueOf(profile, 'employee_code'),
                                 maxLines: 1,
                                 style: const TextStyle(
                                     color: Color(0xFF7A8DBB), fontSize: 10)),
                           ])),
                       const SizedBox(width: 5),
-                      if (profile['needs_employee_details'] == true)
-                        const Text('نیازمند تکمیل',
-                            style: TextStyle(color: AsoudColors.warning, fontSize: 10))
-                      else
-                        _EmploymentStatus(disabled: profile['disabled'] == true),
+                      _EmploymentStatus(status: PersonnelState.statusOf(profile)),
                     ])),
           )));
 }
 
 class _EmploymentStatus extends StatelessWidget {
-  const _EmploymentStatus({required this.disabled});
-  final bool disabled;
+  const _EmploymentStatus({required this.status});
+  final String status;
   @override
   Widget build(BuildContext context) {
-    final color = disabled ? const Color(0xFFEE5370) : const Color(0xFF04B985);
+    final color = switch (status) {
+      'pending' => AsoudColors.warning,
+      'inactive' => const Color(0xFFEE5370),
+      _ => const Color(0xFF04B985),
+    };
     return Row(mainAxisSize: MainAxisSize.min, children: [
       Container(
           width: 6,
           height: 6,
           decoration: BoxDecoration(shape: BoxShape.circle, color: color)),
       const SizedBox(width: 5),
-      Text(disabled ? 'غیرفعال' : 'فعال',
+      Text(_PersonnelList._statuses[status]!,
           style: TextStyle(
               fontSize: 10, color: color, fontWeight: FontWeight.w800)),
     ]);
@@ -481,10 +512,7 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
               color: const Color(0xFFD6F3E8),
               borderRadius: BorderRadius.circular(20),
             ),
-            child: pending && profile['disabled'] != true
-                ? const Text('در انتظار تکمیل', style: TextStyle(color: _ink, fontSize: 10))
-                : _EmploymentStatus(disabled: profile['disabled'] == true ||
-                    (header != null && header.status.isNotEmpty && !header.isActive)),
+            child: _EmploymentStatus(status: PersonnelState.statusOf(profile)),
           ),
           const SizedBox(height: 5),
           Text(field(header?.name, 'display_name'),
@@ -492,7 +520,7 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
               style: const TextStyle(color: _ink, fontSize: 17, fontWeight: FontWeight.w800)),
           Text(field(header?.designation, 'job_title'),
               style: const TextStyle(color: _ink, fontSize: 12)),
-          Text(field(header?.departmentName, 'department'),
+          Text(_valueOf(profile, 'department', header?.departmentName ?? '—'),
               style: const TextStyle(color: Color(0xFF536B8D), fontSize: 11)),
           capValueText(capEmployeeCode(pending || isLocalPersonnelId(id)
               ? null

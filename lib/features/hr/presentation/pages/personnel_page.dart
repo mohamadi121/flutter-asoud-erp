@@ -464,6 +464,10 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                                       repository: widget.repository,
                                       fileRepository: _fileRepository,
                                       canEdit: canEdit,
+                                      onCompleteProfile: canEdit &&
+                                              widget.allowProfileCompletion
+                                          ? _completeProfile
+                                          : null,
                                     )),
                           );
                           if (mounted) reload();

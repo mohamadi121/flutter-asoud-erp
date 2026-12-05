@@ -426,7 +426,8 @@ void main() {
               'id': 'a',
               'display_name': 'علی',
               'job_title': 'کارشناس',
-              'department': 'فروش',
+              'department': 'Sales - TST',
+              'department_label': 'فروش',
               'disabled': false
             },
             {
@@ -442,6 +443,23 @@ void main() {
         MaterialApp(home: PersonnelPage(company: 'office', repository: repo)));
     await tester.pumpAndSettle();
     expect(find.text('پرسنل'), findsOneWidget);
+    await tester.tap(find.byTooltip('فیلتر وضعیت'));
+    await tester.pumpAndSettle();
+    expect(find.text('فیلتر وضعیت پرونده'), findsOneWidget);
+    expect(find.text('همه واحدها'), findsNothing);
+    await tester.tap(find.text('همه').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ActionChip, 'واحد سازمانی'));
+    await tester.pumpAndSettle();
+    expect(find.text('همه واحدها'), findsOneWidget);
+    expect(find.text('Sales - TST'), findsNothing);
+    await tester.tap(find.text('فروش').last);
+    await tester.pumpAndSettle();
+    expect(find.text('رضا'), findsNothing);
+    await tester.tap(find.widgetWithText(ActionChip, 'فروش'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('همه واحدها'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'غیرفعال (۱)'));
     await tester.pumpAndSettle();
     expect(find.text('علی'), findsNothing);
@@ -489,7 +507,7 @@ void main() {
       await tester.tap(find.text('سارا نمونه'));
       await tester.pumpAndSettle();
       expect(find.text('پرونده پرسنلی'), findsOneWidget);
-      expect(find.text('در انتظار تکمیل'), findsOneWidget);
+      expect(find.text('نیازمند تکمیل'), findsOneWidget);
       expect(find.text('party-1'), findsNothing);
       for (final tab in ['نمای کلی', 'اطلاعات پرسنلی', 'سوابق', 'مدارک']) {
         expect(find.text(tab), findsWidgets);

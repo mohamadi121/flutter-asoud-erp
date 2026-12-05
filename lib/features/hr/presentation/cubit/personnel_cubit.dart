@@ -22,13 +22,17 @@ class PersonnelState {
   /// empty-looking list.
   final Object? error;
   final String query, department, status;
+  static String statusOf(Map<String, dynamic> row) =>
+      row['needs_employee_details'] == true
+          ? 'pending'
+          : row['disabled'] == true
+              ? 'inactive'
+              : 'active';
   static bool matchesStatus(Map<String, dynamic> row, String status) =>
-      status == 'all' ||
-      (row['needs_employee_details'] != true &&
-          (row['disabled'] == true) == (status == 'inactive'));
+      status == 'all' || status == statusOf(row);
   List<Map<String, dynamic>> get visible => rows.where((r) {
         final haystack =
-            '${r['display_name']} ${r['id']} ${r['employee_code']} ${r['national_id']} ${r['job_title']} ${r['department']}'
+            '${r['display_name']} ${r['employee_code']} ${r['national_id']} ${r['job_title']} ${r['department']} ${r['department_label']}'
                 .toLowerCase();
         return haystack.contains(query.toLowerCase().trim()) &&
             (department.isEmpty || r['department'] == department) &&
