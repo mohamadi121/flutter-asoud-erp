@@ -124,7 +124,9 @@ class _PartyManagementViewState extends State<_PartyManagementView> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 90),
               children: [
-                TextButton.icon(
+                if (context.read<PartyRepository>() case LocalPersonnelSuggestions(
+                    supportsLocalSuggestions: true))
+                  TextButton.icon(
                     onPressed: state.status == PartiesStatus.loading ||
                             state.status == PartiesStatus.saving
                         ? null
@@ -212,6 +214,7 @@ class _PartyManagementViewState extends State<_PartyManagementView> {
         item.displayName,
         item.mobile ?? '',
         item.nationalId ?? '',
+        item.sharedPersonCode ?? '',
         ...item.floatingDetails.map((d) => d.code)
       ].any((value) => value.toLowerCase().contains(query));
 
@@ -251,6 +254,10 @@ class _PartyCard extends StatelessWidget {
               profile.roles.map(_roleTitle).join('، '),
             if (profile.mobile?.isNotEmpty == true)
               toPersianDigits(profile.mobile!),
+            if (profile.kind == PartyKind.individual)
+              'کد شخص: ${toPersianDigits(profile.sharedPersonCode ?? 'ثبت نشده')}',
+            if (profile.kind == PartyKind.individual)
+              'هویت: ${profile.identityStatus.label}',
           ].join(' • ')),
           trailing: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(profile.disabled ? 'غیرفعال' : 'فعال',

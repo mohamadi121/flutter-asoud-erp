@@ -711,11 +711,15 @@ class AccessPermissionMatrix extends StatelessWidget {
       this.enabled = true,
       this.layout,
       this.catalogAction,
+      this.compareGrants,
+      this.linkDetails = false,
       super.key});
   final List<AccessMap> catalog;
   final AccessMap? layout;
   final Widget? catalogAction;
   final Map<String, List<String>> grants;
+  final Map<String, List<String>>? compareGrants;
+  final bool linkDetails;
   final VoidCallback onChanged;
   final bool enabled;
   static const actions = {
@@ -747,6 +751,14 @@ class AccessPermissionMatrix extends StatelessWidget {
                       : Checkbox(
                           key: ValueKey('grant:$key:$action'),
                           value: grants[key]?.contains(action) == true,
+                          side: compareGrants != null &&
+                                  (compareGrants![key]?.contains(action) ==
+                                          true) !=
+                                      (grants[key]?.contains(action) == true)
+                              ? WidgetStateBorderSide.resolveWith((states) =>
+                                  const BorderSide(
+                                      color: Colors.orange, width: 2))
+                              : null,
                           activeColor: AsoudColors.primary,
                           materialTapTargetSize:
                               MaterialTapTargetSize.shrinkWrap,
@@ -764,14 +776,64 @@ class AccessPermissionMatrix extends StatelessWidget {
                                     selected.remove(action);
                                   }
                                   grants[key] = selected.toList();
+                                  if (linkDetails) {
+                                    if (key.contains('::') && value == true) {
+                                      final parent = key.split('::').first;
+                                      grants[parent] = <String>{
+                                        ...grants[parent] ?? [],
+                                        action,
+                                      }.toList();
+                                    } else if (!key.contains('::') &&
+                                        value != true) {
+                                      for (final detail in grants.keys
+                                          .where(
+                                              (id) => id.startsWith('$key::'))
+                                          .toList()) {
+                                        grants[detail] = grants[detail]!
+                                            .where((item) => item != action)
+                                            .toList();
+                                      }
+                                    }
+                                  }
                                   onChanged();
                                 })),
           ]));
 
+  Widget _documentRow(String key, String title, List<dynamic> allowed) {
+    const sensitive = {'submit': 'ثبت قطعی', 'cancel': 'ابطال سند'};
+    final cells = permissionRow(key, title, allowed);
+    if (!allowed.any(sensitive.containsKey)) return cells;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      cells,
+      Wrap(spacing: 8, runSpacing: 4, children: [
+        for (final entry in sensitive.entries)
+          if (allowed.contains(entry.key))
+            FilterChip(
+              key: ValueKey('grant:$key:${entry.key}'),
+              label: Text(entry.value),
+              selected: grants[key]?.contains(entry.key) == true,
+              onSelected: enabled && (grants[key]?.contains('read') == true ||
+                      grants[key]?.contains(entry.key) == true)
+                  ? (value) {
+                      final selected = <String>{...grants[key] ?? []};
+                      if (value) {
+                        selected.add(entry.key);
+                      } else {
+                        selected.remove(entry.key);
+                      }
+                      grants[key] = selected.toList();
+                      onChanged();
+                    }
+                  : null,
+            ),
+      ]),
+    ]);
+  }
+
   Widget _resource(AccessMap row) {
     final key = '${row['doctype']}';
     final details = accessRows(row['details']);
-    final cells = permissionRow(key, '${row['title']}', row['actions'] as List);
+    final cells = _documentRow(key, '${row['title']}', row['actions'] as List);
     if (details.isEmpty) return cells;
     return ExpansionTile(
       key: PageStorageKey('permission-details:$key'),
@@ -782,8 +844,13 @@ class AccessPermissionMatrix extends StatelessWidget {
       collapsedShape: const Border(),
       children: [
         for (final detail in details)
-          permissionRow('$key::${detail['level']}', '${detail['title']}',
-              detail['actions'] as List),
+          permissionRow(
+              '$key::${detail['level']}',
+              '${detail['title']}',
+              (detail['actions'] as List)
+                  .where((action) =>
+                      !linkDetails || (row['actions'] as List).contains(action))
+                  .toList()),
       ],
     );
   }
@@ -791,7 +858,7 @@ class AccessPermissionMatrix extends StatelessWidget {
   Widget _configuredDocument(AccessMap doc, Map<String, AccessMap> native) {
     final id = '${doc['id']}';
     final row = native[id];
-    final cells = permissionRow('${row?['doctype'] ?? id}', '${doc['title']}',
+    final cells = _documentRow('${row?['doctype'] ?? id}', '${doc['title']}',
         (row?['actions'] as List?) ?? const []);
     final details = accessRows(doc['children']);
     if (details.isEmpty) return cells;

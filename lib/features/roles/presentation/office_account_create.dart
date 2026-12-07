@@ -6,10 +6,14 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
   String? employee, error;
   bool busy = false;
   Future<AccessMap>? hrSnapshot;
+  late Future<dynamic> officeProfiles;
+  AccessMap? selectedProfile;
+  Map<String, List<String>> grants = {};
 
   @override
   void initState() {
     super.initState();
+    officeProfiles = _loadProfiles();
     _select(widget.initialEmployee);
   }
 
@@ -23,6 +27,8 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
     employee = name;
     error = null;
     channels.clear();
+    selectedProfile = null;
+    grants = {};
     hrSnapshot = name == null
         ? null
         : widget.repository.call('get_account', {
@@ -31,7 +37,10 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
           }).then((result) => Map<String, dynamic>.from(result as Map));
   }
 
-  Future<void> _review(AccessMap person) async {
+  Future<dynamic> _loadProfiles() =>
+      widget.repository.call('list_profiles', {'company': widget.company});
+
+  Future<void> _review(AccessMap person, {bool generate = false}) async {
     final chosen = employee;
     final alias = username.text.trim().toLowerCase();
     if (busy || chosen == null || channels.isEmpty) return;
@@ -51,7 +60,7 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
       final confirm = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
-          title: const Text('بررسی ایجاد حساب'),
+          title: Text(generate ? 'ایجاد حساب و تولید کد' : 'بررسی ایجاد حساب'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -60,6 +69,13 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
               Text(alias, textDirection: TextDirection.ltr),
               Text(selected.map((c) => _invitationLabels[c]!).join('، ')),
               const Text('دسترسی اولیه: پایهٔ شخصی در همین دفتر'),
+              if (selectedProfile case final profile?)
+                Text('پروفایل مجوزهای سند: ${profile['title']}'),
+              if (grants.values.any((row) => row.isNotEmpty))
+                Text(
+                    'مجوزهای سند انتخاب‌شده: ${toPersianDigits(grants.values.fold<int>(0, (n, row) => n + row.length))}'),
+              if (generate)
+                const Text('کد واقعی فقط پس از تأیید ایجاد حساب صادر می‌شود.'),
             ],
           ),
           actions: [
@@ -78,8 +94,17 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
         'employee': chosen,
         'channels': selected
       };
-      await widget.repository
-          .call('create_account', {...params, 'username': alias});
+      await widget.repository.call('create_account', {
+        ...params,
+        'username': alias,
+        if (selectedProfile case final profile?) ...{
+          'profile': profile['name'],
+          'profile_revision': profile['modified'],
+        },
+        if (selectedProfile != null ||
+            grants.values.any((row) => row.isNotEmpty))
+          'grants': grants,
+      });
       created = true;
       final activation = await widget.repository.call('invite_account', params);
       if (!mounted) return;
@@ -122,7 +147,31 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
                         children: [
                           _sectionTitle('اطلاعات پرسنل', Icons.badge_outlined),
                           const SizedBox(height: 8),
-                          if (widget.people.isEmpty)
+                          if (person != null) ...[
+                            _OfficePersonHeading(
+                              name: '${person['title'] ?? ''}',
+                              designation: '${person['designation'] ?? ''}',
+                              department: '${person['department'] ?? ''}',
+                              code: toPersianDigits(
+                                  '${person['personnel_code'] ?? ''}'),
+                              status: 'بدون حساب',
+                              color: AsoudColors.warning,
+                            ),
+                            if (widget.people
+                                    .where((row) =>
+                                        '${row['user_id'] ?? ''}'.isEmpty)
+                                    .length >
+                                1)
+                              Align(
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: TextButton(
+                                  onPressed: busy
+                                      ? null
+                                      : () => setState(() => _select(null)),
+                                  child: const Text('تغییر پرسنل'),
+                                ),
+                              ),
+                          ] else if (widget.people.isEmpty)
                             const Text('پرسنل بدون حساب در این دفتر یافت نشد.')
                           else
                             DropdownButtonFormField<String>(
@@ -151,20 +200,6 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
                                     : () => setState(() => _select(employee)),
                                 child: const Text(
                                     'دریافت پرونده ناموفق بود؛ تلاش دوباره')),
-                          if (person != null) ...[
-                            const SizedBox(height: 8),
-                            Text('${person['title'] ?? ''}',
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.w800)),
-                            Text([
-                              person['department'],
-                              person['designation'],
-                              person['personnel_code']
-                            ]
-                                .where((part) =>
-                                    part != null && '$part'.trim().isNotEmpty)
-                                .join(' · ')),
-                          ],
                         ])),
                 _OfficePanel(
                     borderColor: _createBorder,
@@ -173,26 +208,19 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
                         children: [
                           _sectionTitle('اطلاعات ورود', Icons.lock_outline),
                           const SizedBox(height: 8),
+                          const Text('نام کاربری', style: _createLabel),
+                          const SizedBox(height: 5),
                           TextField(
                             controller: username,
                             enabled: !busy,
                             autocorrect: false,
                             textDirection: TextDirection.ltr,
                             keyboardType: TextInputType.visiblePassword,
-                            decoration: _createInput('نام کاربری',
-                                hint: 'sara_mohammadi'),
+                            decoration: _createInput(null,
+                                hint: 'مثلاً sara_mohammadi'),
                           ),
                         ])),
-                _OfficePanel(
-                    borderColor: _createBorder,
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _sectionTitle('دسترسی حساب', Icons.shield_outlined),
-                          const SizedBox(height: 8),
-                          const _InviteNotice(
-                              'دسترسی پایهٔ شخصی در همین دفتر فعال است. مجوزهای تخصصی از تب دسترسی‌ها در مدیریت حساب تنظیم می‌شوند.'),
-                        ])),
+                _accessCard(person),
                 _OfficePanel(
                     borderColor: _createBorder,
                     child: Column(
@@ -205,8 +233,12 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
                               style: _createHelp),
                           for (final channel in _invitationLabels.keys)
                             _channelRow(channel, person),
-                          if (channels.contains('manual'))
-                            const _ManualCodeNotice(),
+                          if (channels.contains('manual') && person != null)
+                            _ManualCodeNotice(
+                              onGenerate: busy
+                                  ? null
+                                  : () => _review(person, generate: true),
+                            ),
                         ])),
                 if (error != null)
                   Text(error!,
@@ -253,6 +285,113 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
         ),
       );
 
+  Widget _accessCard(AccessMap? person) => _OfficePanel(
+        borderColor: _createBorder,
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _sectionTitle('دسترسی حساب', Icons.shield_outlined, iconAtEnd: true),
+          const SizedBox(height: 8),
+          const _InviteNotice('دسترسی پایهٔ شخصی در همین دفتر فعال است.'),
+          if (person != null)
+            FutureBuilder<dynamic>(
+              future: officeProfiles,
+              builder: (context, result) {
+                if (result.hasError) {
+                  return TextButton(
+                    onPressed: busy
+                        ? null
+                        : () =>
+                            setState(() => officeProfiles = _loadProfiles()),
+                    child:
+                        const Text('دریافت پروفایل‌ها ناموفق بود؛ تلاش دوباره'),
+                  );
+                }
+                if (result.data case final Map data) {
+                  final profiles = accessRows(data['profiles'])
+                      .where((row) =>
+                          row['readonly'] != true &&
+                          row['enabled'] != false &&
+                          row['company'] == widget.company &&
+                          row['name'] is String &&
+                          row['modified'] is String)
+                      .toList();
+                  final catalog = accessRows(person['catalog']);
+                  return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SizedBox(height: 8),
+                        const Text('پروفایل دسترسی', style: _createLabel),
+                        const SizedBox(height: 5),
+                        DropdownButtonFormField<String>(
+                          key: ValueKey(selectedProfile?['name']),
+                          initialValue:
+                              selectedProfile?['name'] as String? ?? '',
+                          isExpanded: true,
+                          decoration: _createInput(null),
+                          items: [
+                            const DropdownMenuItem(
+                                value: '', child: Text('بدون پروفایل')),
+                            for (final profile in profiles)
+                              DropdownMenuItem(
+                                  value: profile['name'] as String,
+                                  child: Text('${profile['title']}',
+                                      overflow: TextOverflow.ellipsis)),
+                          ],
+                          onChanged: busy
+                              ? null
+                              : (value) => setState(() {
+                                    selectedProfile = profiles
+                                        .where((row) => row['name'] == value)
+                                        .firstOrNull;
+                                    grants = accessGrants(
+                                        selectedProfile?['grants']);
+                                  }),
+                        ),
+                        if (catalog.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          const Text('مجوزهای سند و جزئیات',
+                              style: _createLabel),
+                          AccessPermissionMatrix(
+                            catalog: catalog,
+                            layout: accessRows([person['catalog_layout']])
+                                .firstOrNull,
+                            grants: grants,
+                            compareGrants:
+                                accessGrants(selectedProfile?['grants']),
+                            linkDetails: true,
+                            enabled: !busy,
+                            onChanged: () => setState(() {}),
+                          ),
+                          const Text(
+                              'کادر نارنجی: مجوزی که برای همین حساب تغییر داده‌اید.',
+                              style: _createHelp),
+                          OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              shape: _createButtonShape,
+                              side: const BorderSide(color: _createBorder),
+                            ),
+                            onPressed: busy
+                                ? null
+                                : () => setState(() {
+                                      grants = accessGrants(
+                                          selectedProfile?['grants']);
+                                    }),
+                            child: Text(selectedProfile == null
+                                ? 'پاک‌کردن تغییرات جدول'
+                                : 'بازگرداندن مجوزها به پروفایل انتخاب‌شده'),
+                          ),
+                        ],
+                        const Text(
+                            'فقط مجوزهای سندِ این جدول اعمال می‌شوند. مجوزهای اقدام تخصصی در مدیریت حساب تنظیم می‌شوند.',
+                            style: _createHelp),
+                      ]);
+                }
+                return const LinearProgressIndicator();
+              },
+            ),
+        ]),
+      );
+
   Widget _channelRow(String channel, AccessMap? person) {
     final manual = channel == 'manual';
     final contact = '${person?[channel] ?? ''}'.trim();
@@ -261,7 +400,7 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
     final status = person == null || !missing
         ? null
         : person.containsKey(channel)
-            ? 'در HR ثبت نشده یا نامعتبر است'
+            ? 'در پرونده ثبت نشده یا نامعتبر است'
             : 'از سرور دریافت نشد';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       CheckboxListTile(
@@ -294,10 +433,14 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
                 }),
       ),
       if (!manual) ...[
-        Text(channel == 'mobile' ? 'شماره همراه از HR' : 'ایمیل از HR',
+        Text(
+            channel == 'mobile'
+                ? 'شماره همراه از پروندهٔ پرسنلی'
+                : 'ایمیل از پروندهٔ پرسنلی',
             style: _createLabel),
         const SizedBox(height: 5),
-        _InviteReadout(missing ? '' : _maskedContact(channel, contact)),
+        _InviteReadout(missing ? '' : _maskedContact(channel, contact),
+            ltr: channel == 'email'),
         if (channel == 'mobile') ...[
           const SizedBox(height: 3),
           const Text(
@@ -318,7 +461,8 @@ const _invitationLabels = {
 
 String _maskedContact(String channel, String contact) {
   if (channel == 'mobile' && contact.length >= 7) {
-    return '${contact.substring(0, 3)} *** ${contact.substring(contact.length - 4)}';
+    return toPersianDigits(
+        '${contact.substring(0, 3)} *** ${contact.substring(contact.length - 4)}');
   }
   final at = contact.indexOf('@');
   if (channel == 'email' && at > 0) {
@@ -336,7 +480,7 @@ const _createHelp = TextStyle(color: Color(0xFF496483), fontSize: 12);
 const _createButtonShape =
     RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(7)));
 
-InputDecoration _createInput(String label, {String? hint}) {
+InputDecoration _createInput(String? label, {String? hint}) {
   const border = OutlineInputBorder(
     borderRadius: BorderRadius.all(Radius.circular(8)),
     borderSide: BorderSide(color: _createBorder),
@@ -393,21 +537,33 @@ class _InviteReadout extends StatelessWidget {
 }
 
 class _ManualCodeNotice extends StatelessWidget {
-  const _ManualCodeNotice();
+  const _ManualCodeNotice({required this.onGenerate});
+  final VoidCallback? onGenerate;
 
   @override
-  Widget build(BuildContext context) => const _InviteNotice(
+  Widget build(BuildContext context) => _InviteNotice(
         'کد فقط در مرحلهٔ دعوت معتبر است. پرسنل هنگام فعال‌سازی رمز خودش را تعیین می‌کند.',
         readout: 'کد پس از ایجاد حساب صادر می‌شود',
+        action: OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            backgroundColor: Colors.white,
+            shape: _createButtonShape,
+            side: const BorderSide(color: _createBorder),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+          ),
+          onPressed: onGenerate,
+          child: const Text('تولید'),
+        ),
         detail:
             'کد واقعی بعد از صدور فقط یک بار برای مشاهده و کپی نمایش داده می‌شود.',
       );
 }
 
 class _InviteNotice extends StatelessWidget {
-  const _InviteNotice(this.message, {this.readout, this.detail});
+  const _InviteNotice(this.message, {this.readout, this.detail, this.action});
   final String message;
   final String? readout, detail;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -424,7 +580,10 @@ class _InviteNotice extends StatelessWidget {
           Text(message, style: _createHelp),
           if (readout != null) ...[
             const SizedBox(height: 8),
-            _InviteReadout(readout!, ltr: false),
+            Row(children: [
+              Expanded(child: _InviteReadout(readout!, ltr: false)),
+              if (action != null) ...[const SizedBox(width: 6), action!],
+            ]),
           ],
           if (detail != null) ...[
             const SizedBox(height: 4),

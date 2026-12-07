@@ -1,6 +1,7 @@
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/asoud_api_response.dart';
 import '../../../core/network/frappe_client.dart';
+import '../../../core/utils/identity_request_id.dart';
 import '../domain/entities/login_state.dart';
 
 /// What `account_security.change_password` reports.
@@ -89,6 +90,7 @@ class FrappeAccountRepository implements AccountRepository {
   FrappeAccountRepository(this._client);
 
   final FrappeApiClient _client;
+  late final String _initialIdentityRequestId = newIdentityRequestId();
 
   static const _base = 'asoud_erp.api.v1';
 
@@ -130,6 +132,7 @@ class FrappeAccountRepository implements AccountRepository {
       'first_name': firstName.trim(),
       'last_name': lastName.trim(),
       'mobile': mobile,
+      'identity_request_id': _initialIdentityRequestId,
     };
     if (nationalId.trim().isNotEmpty) data['national_id'] = nationalId.trim();
     if (email.trim().isNotEmpty) data['email'] = email.trim();

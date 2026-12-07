@@ -115,6 +115,7 @@ void main() {
 
     expect(find.text('سارا کریمی'), findsWidgets);
     expect(find.text('ویرایش اطلاعات'), findsNothing);
+    expect(find.byTooltip('عملیات مدیریتی پرونده'), findsNothing);
     await tester.drag(find.byType(ListView).first, const Offset(0, -1200));
     await tester.pumpAndSettle();
     expect(find.text('انتقال سوابق پرسنل محلی'), findsNothing);
@@ -136,9 +137,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('ویرایش اطلاعات'), findsWidgets);
-    await tester.drag(find.byType(ListView).first, const Offset(0, -1200));
-    await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).first, const Offset(0, -1200));
+    final menu = find.byTooltip('عملیات مدیریتی پرونده');
+    expect(menu, findsOneWidget);
+    await tester.tap(menu);
     await tester.pumpAndSettle();
     expect(find.text('انتقال سوابق پرسنل محلی'), findsOneWidget);
   });

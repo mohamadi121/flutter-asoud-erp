@@ -134,7 +134,7 @@ void main() {
       await tester.tap(find.descendant(of: find.byType(BottomSheet),
           matching: find.widgetWithText(ListTile, 'پرسنل منتخب')));
       await tester.pumpAndSettle();
-      expect(find.text('اطلاعات موجود نیست'), findsWidgets);
+      expect(find.text('ثبت نشده'), findsWidgets);
       expect(find.textContaining('INTERNAL-EMPLOYEE'), findsNothing);
       expect(tester.takeException(), isNull);
     });

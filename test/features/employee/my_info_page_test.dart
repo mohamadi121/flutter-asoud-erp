@@ -18,6 +18,7 @@ class Files extends Fake implements PersonnelFileRepository {
           'header': {
             'name': 'امیر موفق',
             'employee_code': 'EMP-42',
+            'shared_person_code': 'ASOUD-PERSON-00000042',
             'designation': 'کارشناس',
             'department_name': 'فروش',
             'status': 'Active'
@@ -129,7 +130,8 @@ void main() {
       for (final label in ['اطلاعات کلی', 'سازمانی', 'استخدامی', 'تماس']) {
         expect(find.text(label), findsOneWidget);
       }
-      expect(find.text('EMP-42'), findsOneWidget);
+      expect(find.text('ASOUD-PERSON-00000042'), findsOneWidget);
+      expect(find.text('EMP-42'), findsNothing);
       await tester.tap(find.text('اطلاعات کلی'));
       await tester.pumpAndSettle();
       expect(find.text('وضعیت خدمت'), findsOneWidget);

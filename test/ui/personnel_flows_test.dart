@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/core/widgets/asoud_form.dart';
 import 'package:asoud_erp/core/widgets/app_fields.dart';
+import 'package:asoud_erp/features/hr/data/personnel_file_repository.dart';
 import 'package:asoud_erp/features/hr/data/personnel_repository.dart';
+import 'package:asoud_erp/features/hr/domain/personnel_file.dart';
 import 'package:asoud_erp/features/hr/presentation/pages/personnel_page.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -115,15 +117,25 @@ class _Files extends FilePicker {
   }
 }
 
+class _PersonnelFileRepository extends Fake implements PersonnelFileRepository {
+  @override
+  Future<PersonnelFile> file(String id) async => PersonnelFile.fromJson(const {
+        'salary': {'visible': true, 'current': {
+          'from_date': '2026-10-05', 'base': 12345, 'variable': 678, 'currency': 'IRR',
+        }},
+      });
+}
+
 Future<void> _start(WidgetTester tester, _Repository repo,
-    {double width = 390}) async {
+    {double width = 390, PersonnelFileRepository? fileRepository}) async {
   tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(MaterialApp(
       theme: AsoudTheme.light,
-      home: PersonnelDetailPage(id: 'LOCAL-person', repository: repo)));
+      home: PersonnelDetailPage(id: 'LOCAL-person', repository: repo,
+          fileRepository: fileRepository)));
   await tester.pumpAndSettle();
 }
 
@@ -152,27 +164,20 @@ Finder _field(String label) => find.descendant(
     matching: find.byType(TextFormField));
 
 void main() {
-  testWidgets('salary editor renders values and refreshes after save',
+  testWidgets('personnel file shows effective payroll amounts without an inline write',
       (tester) async {
     final repo = _Repository();
-    repo.profile['base_salary'] = '12345';
-    await _start(tester, repo);
+    repo.profile['base_salary'] = '99999';
+    await _start(tester, repo, fileRepository: _PersonnelFileRepository());
     await _tap(tester, 'اطلاعات پرسنلی');
     await _tap(tester, 'حقوق و مزایا');
-    await _tap(tester, 'ثبت و ویرایش حقوق و مزایا');
-    await _section(tester, 'حقوق و مزایا');
-    final fields = find.byType(TextFormField);
-    expect(fields, findsNWidgets(6));
-    expect(
-        tester.widget<TextFormField>(fields.first).controller!.text, '۱۲٬۳۴۵');
-    await tester.enterText(fields.first, '45678');
-    await tester.enterText(fields.at(4), '678');
-    expect(tester.widget<TextFormField>(fields.last).controller!.text, '۴۵٬۰۰۰');
-    await _tap(tester, 'اعداد انگلیسی');
-    expect(tester.widget<TextFormField>(fields.last).controller!.text, '45,000');
-    await _tap(tester, 'ذخیره');
-    expect(repo.profile['base_salary'].toString(), '45678');
-    expect(repo.profile['net_salary'].toString(), '45000');
+    expect(find.text('ساختار حقوق مؤثر'), findsOneWidget);
+    expect(find.text('۱۲٬۳۴۵'), findsOneWidget);
+    expect(find.text('۶۷۸'), findsOneWidget);
+    expect(find.text('۹۹٬۹۹۹'), findsNothing);
+    expect(find.byType(TextFormField), findsNothing);
+    expect(find.text('ذخیره'), findsNothing);
+    expect(repo.edits, 0);
   });
 
   setUpAll(() async {
@@ -257,7 +262,8 @@ void main() {
           await expectLater(find.byType(Scaffold).last,
               matchesGoldenFile('goldens/personnel_record_detail_390.png'));
         }
-        await _tap(tester, 'ویرایش سابقه');
+        await tester.tap(find.byTooltip('ویرایش سابقه'));
+        await tester.pumpAndSettle();
         await _section(tester, 'اطلاعات اصلی');
         expect(
             find.widgetWithText(TextFormField, 'سابقه نمونه'), findsOneWidget);
@@ -297,7 +303,8 @@ void main() {
         await expectLater(find.byType(Scaffold).last,
             matchesGoldenFile('goldens/personnel_personal_390.png'));
       }
-      await _tap(tester, 'ویرایش اطلاعات');
+      await tester.tap(find.byTooltip('ویرایش اطلاعات فردی'));
+      await tester.pumpAndSettle();
       await _section(tester, 'اطلاعات اصلی');
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.first, 'علی');
@@ -324,12 +331,14 @@ void main() {
     await _start(tester, repo);
     await _tap(tester, 'تغییر اطلاعات');
     expect(find.text('جزئیات سابقه'), findsOneWidget);
-    expect(find.text('ویرایش سابقه'), findsNothing);
+    expect(find.byTooltip('ویرایش سابقه'), findsNothing);
     await tester.tap(find.byTooltip('بازگشت').last);
     await tester.pumpAndSettle();
     await _tap(tester, 'سوابق');
-    await _tap(tester, 'مشاهده سوابق');
-    expect(find.text('سوابق و فعالیت‌ها'), findsNWidgets(2));
+    await _tap(tester, 'تاریخچه');
+    await _tap(tester, 'تغییر اطلاعات');
+    expect(find.text('جزئیات سابقه'), findsOneWidget);
+    expect(find.byTooltip('ویرایش سابقه'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

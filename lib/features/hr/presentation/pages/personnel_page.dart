@@ -27,7 +27,7 @@ import '../../../parties/domain/entities/party_profile.dart';
 import '../../../auth/domain/identity_validators.dart';
 import '../../../parties/presentation/pages/party_form_page.dart';
 import '../../../parties/domain/repositories/party_repository.dart';
-import 'hr_home_page.dart';
+import 'organization_page.dart';
 import 'contracts/hr_contract_issue_page.dart';
 part 'personnel_design.dart';
 part 'personnel_forms.dart';
@@ -83,28 +83,33 @@ const _personal = {
   'birth_certificate_issue_place': 'محل صدور',
   'marital_status': 'وضعیت تأهل',
   'blood_group': 'گروه خونی',
+  'nationality': 'تابعیت',
+  'birth_place': 'محل تولد',
   'company_email': 'ایمیل سازمانی',
-  'emergency_contact_name': 'نام تماس اضطراری',
-  'emergency_phone': 'تلفن اضطراری',
+  'emergency_contact_name': 'نام و نام خانوادگی تماس اضطراری',
+  'emergency_phone': 'شماره تماس اضطراری',
   'emergency_relation': 'نسبت تماس اضطراری',
   'mobile': 'موبایل',
   'phone': 'تلفن',
-  'email': 'ایمیل',
+  'email': 'ایمیل شخصی',
+  'residence_country': 'کشور',
   'province': 'استان',
   'city': 'شهر',
-  'address_line': 'نشانی',
+  'address_line': 'نشانی کامل',
   'postal_code': 'کد پستی'
 };
 const _organization = {
-  'job_title': 'سمت',
   'department': 'واحد سازمانی',
+  'job_title': 'جایگاه شغلی',
+  'reports_to': 'مدیر مستقیم',
+};
+const _employmentEdit = {
   'date_of_joining': 'تاریخ استخدام',
   'employment_type': 'نوع همکاری',
-  'reports_to': 'مدیر مستقیم',
   'final_confirmation_date': 'پایان دوره آزمایشی',
-  'contract_end_date': 'پایان قرارداد',
   'notice_number_of_days': 'مهلت اعلام (روز)',
 };
+const _legacyContractEdit = {'contract_end_date': 'پایان قرارداد ثبت‌شده در پرونده'};
 const _benefits = {
   'base_salary': 'حقوق پایه',
   'housing_allowance': 'حق مسکن',
@@ -173,9 +178,21 @@ class _PersonnelPhotoState extends State<_PersonnelPhoto> {
                           ? Colors.white
                           : const Color(0xFFE5F0FA),
                       borderRadius: BorderRadius.circular(12)),
-                  child: Icon(Icons.person_outline_rounded,
-                      color: widget.portrait ? _blue : const Color(0xFF8BAAC1),
-                      size: widget.size * (widget.portrait ? .34 : .65)));
+                  child: widget.portrait
+                      ? const Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.person_outline_rounded,
+                                size: 34, color: Color(0xFF789AAF)),
+                            SizedBox(height: 5),
+                            Text('عکس پرسنلی',
+                                style: TextStyle(
+                                    fontSize: 11, color: Color(0xFF536B8D))),
+                          ],
+                        )
+                      : Icon(Icons.person_outline_rounded,
+                          color: const Color(0xFF8BAAC1),
+                          size: widget.size * .65));
             }
             Uint8List bytes;
             try {
@@ -236,7 +253,6 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
   void _selectTab(int value) => setState(() => _selectedTab = value);
   bool _importing = false;
   bool _completingProfile = false;
-  String? _operationMessage;
   PersonnelFileRepository? _fileRepository;
   late Future<_PersonnelBundle> future;
   late Future<Capabilities> _capabilities;
@@ -320,16 +336,13 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
 
   Future<void> _import(Map<String, dynamic> target) async {
     if (_importing) return;
-    setState(() {
-      _importing = true;
-      _operationMessage = null;
-    });
+    final targetId = widget.id;
+    setState(() => _importing = true);
     try {
       final candidates = await widget.repository.localImportCandidates();
       if (!mounted) return;
       if (candidates.isEmpty) {
-        setState(() => _operationMessage =
-            'پرسنل محلی برای انتقال در این دفتر وجود ندارد.');
+        _notify('پرسنل محلی برای انتقال در این دفتر وجود ندارد.');
         return;
       }
       final selected = await showModalBottomSheet<Map<String, dynamic>>(
@@ -344,13 +357,24 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                           'کد ملی: ${person['national_id']} · ${person['id']}'),
                       onTap: () => Navigator.pop(ctx, person)),
               ])));
-      if (selected == null || !mounted) return;
+      if (selected == null || !mounted || widget.id != targetId) return;
+      final sourceId = '${selected['id']}';
+      final counts = await widget.repository.previewLocalImport(sourceId);
+      if (!mounted || widget.id != targetId) return;
+      if (counts.isEmpty) {
+        _notify('پروندهٔ مبدأ سابقه‌ای برای انتقال ندارد.');
+        return;
+      }
+      final preview = counts.entries
+          .map((entry) =>
+              '${personnelRecordKindLabel(entry.key)}: ${toPersianDigits(entry.value)}')
+          .join('\n');
       final confirmed = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
                 title: const Text('تأیید اتصال پرونده‌ها'),
                 content: Text(
-                    'سوابق «${selected['display_name']}» (${selected['id']}) به پرونده «${target['display_name']}» (${widget.id}) منتقل شود؟\nمشخصات پایه و مالی تغییر نمی‌کنند و نسخه محلی باقی می‌ماند.'),
+                    'سوابق «${selected['display_name']}» به پرونده «${target['display_name']}» منتقل شود؟\n\n$preview\n\nمشخصات پایه و مالی تغییر نمی‌کنند و نسخه محلی باقی می‌ماند.'),
                 actions: [
                   TextButton(
                       onPressed: () => Navigator.pop(ctx, false),
@@ -360,17 +384,15 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                       child: const Text('تأیید انتقال'))
                 ],
               ));
-      if (confirmed != true) return;
-      await widget.repository
-          .importLocalRecords('${selected['id']}', widget.id);
+      if (confirmed != true || !mounted || widget.id != targetId) return;
+      await widget.repository.importLocalRecords(sourceId, targetId);
       if (mounted) {
-        setState(() => _operationMessage =
-            'انتقال ثبت شد؛ وضعیت ارسال در پرونده نمایش داده می‌شود.');
+        _notify('انتقال ثبت شد؛ وضعیت ارسال در پرونده نمایش داده می‌شود.');
         reload();
       }
     } catch (error) {
       if (mounted) {
-        setState(() => _operationMessage =
+        _notify(
             'انتقال تکمیل نشد؛ ${error is StateError ? error.message : 'اتصال و دسترسی را بررسی کنید.'}');
       }
     } finally {
@@ -386,7 +408,7 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
       if (mounted) reload();
     } catch (_) {
       if (mounted) {
-        setState(() => _operationMessage =
+        _notify(
             'ارسال مجدد انجام نشد؛ اتصال، دسترسی یا تعارض ویرایش را بررسی کنید.');
       }
     } finally {
@@ -397,16 +419,62 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
   void reload() => setState(() {
         future = _load();
       });
+
+  void _notify(String message) => ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(message)));
+
+  @override
+  void didUpdateWidget(covariant PersonnelDetailPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.id != oldWidget.id ||
+        widget.repository != oldWidget.repository ||
+        widget.fileRepository != oldWidget.fileRepository) {
+      _selectedTab = 0;
+      _fileRepository = widget.fileRepository ?? _contextFileRepository();
+      _capabilities = capabilitiesOf(context);
+      future = _load();
+    }
+  }
+
+  Widget _managementMenu() => FutureBuilder<_PersonnelBundle>(
+        future: future,
+        builder: (context, snapshot) {
+          final bundle = snapshot.data;
+          if (snapshot.connectionState != ConnectionState.done ||
+              bundle == null ||
+              !bundle.allowedEdit ||
+              isLocalPersonnelId(widget.id)) {
+            return const SizedBox.shrink();
+          }
+          return PopupMenuButton<String>(
+            tooltip: 'عملیات مدیریتی پرونده',
+            enabled: !_importing,
+            onSelected: (_) async {
+              if (bundle.data['offline'] == true) {
+                _notify('برای انتقال سوابق، اتصال به سرور لازم است.');
+                return;
+              }
+              await _import(
+                Map<String, dynamic>.from(bundle.data['profile'] as Map),
+              );
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'import',
+                child: Text('انتقال سوابق پرسنل محلی'),
+              ),
+            ],
+          );
+        },
+      );
+
   @override
   Widget build(BuildContext context) => Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: _canvas,
         appBar: _personnelHeader(context, 'پرونده پرسنلی',
-            action: IconButton(
-                tooltip: 'مدارک پرسنلی',
-                onPressed: () => _selectTab(3),
-                icon: const Icon(Icons.description_outlined, size: 20))),
+            action: _managementMenu()),
         body: FutureBuilder<_PersonnelBundle>(
             future: future,
             builder: (context, snapshot) {
@@ -423,14 +491,18 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
               final bundle = snapshot.data!;
               final data = bundle.data;
               final profile = Map<String, dynamic>.from(data['profile'] as Map);
+              final manager = bundle.file?.organization.reportsTo;
+              if (!profile.containsKey('reports_to_label') && manager != null) {
+                profile['reports_to_label'] = manager.name;
+              }
               final records = (data['records'] as List).cast<Map>();
               final canEdit = bundle.allowedEdit;
               return ListView(
+                  key: PageStorageKey(('personnel', widget.id, _selectedTab)),
                   padding: EdgeInsets.fromLTRB(16, 16, 16,
-                      MediaQuery.viewPaddingOf(context).bottom + 88),
+                      MediaQuery.viewPaddingOf(context).bottom + 20),
                   children: [
                     if (_importing) const LinearProgressIndicator(),
-                    if (_operationMessage != null) Text(_operationMessage!),
                     if (data['offline'] == true ||
                         data['pending_sync'] == true ||
                         data['sync_failed'] == true)
@@ -489,7 +561,8 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                                           profile: profile,
                                           canEdit: canEdit,
                                           revision: '${data['revision']}',
-                                          repository: widget.repository)));
+                                          repository: widget.repository,
+                                          fileRepository: _fileRepository)));
                           if (mounted) reload();
                         },
                         onRecord: (record) async {
@@ -519,7 +592,8 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                                           .toList())));
                           if (mounted) reload();
                         }),
-                    if (widget.allowProfileCompletion &&
+                    if (_selectedTab == 0 &&
+                        widget.allowProfileCompletion &&
                         canEdit &&
                         profile['needs_employee_details'] == true &&
                         '${profile['company'] ?? ''}'.trim().isNotEmpty)
@@ -529,15 +603,6 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                               : () => _completeProfile(profile),
                           icon: const Icon(Icons.person_add_alt_1_outlined),
                           label: const Text('تکمیل پرونده پرسنلی')),
-                    if (canEdit && !widget.id.startsWith('LOCAL-'))
-                      Card(
-                          child: ListTile(
-                              leading: const Icon(Icons.cloud_upload_outlined),
-                              title: const Text('انتقال سوابق پرسنل محلی'),
-                              subtitle: const Text(
-                                  'انتخاب و تأیید پرونده مبدأ؛ بدون تغییر اطلاعات مالی'),
-                              onTap:
-                                  _importing ? null : () => _import(profile))),
                   ]);
             }),
       ));

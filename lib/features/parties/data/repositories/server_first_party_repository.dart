@@ -6,7 +6,7 @@ import '../../domain/repositories/party_repository.dart';
 import '../demo/party_demo_data.dart';
 
 class ServerFirstPartyRepository
-    implements PartyRepository, LocalPersonnelSuggestions {
+    implements PartyRepository, LocalPersonnelSuggestions, PartyIdentityReviewRepository {
   ServerFirstPartyRepository(this._remote,
       {LocalRecordStore? local, this.localPreview})
       : _local = local ?? LocalDatabaseStore.instance;
@@ -15,6 +15,22 @@ class ServerFirstPartyRepository
   final LocalRecordStore _local;
   final bool Function()? localPreview;
   bool get _isPreview => localPreview?.call() ?? false;
+  PartyIdentityReviewRepository? get _identityRemote {
+    final remote = _remote;
+    return !_isPreview && remote is PartyIdentityReviewRepository
+        ? remote as PartyIdentityReviewRepository : null;
+  }
+
+  @override
+  bool get supportsOnlineIdentityReview => _identityRemote?.supportsOnlineIdentityReview == true;
+
+  @override
+  Future<IdentityReviewOptions> identityReviewOptions(String company, String profile) =>
+      _identityRemote!.identityReviewOptions(company, profile);
+
+  @override
+  Future<void> reviewIdentity(String profile, {String? source}) =>
+      _identityRemote!.reviewIdentity(profile, source: source);
   @override
   bool get supportsLocalSuggestions => _isPreview;
 
@@ -441,6 +457,9 @@ class ServerFirstPartyRepository
         'company': value.company,
         'kind': value.kind.name,
         'display_name': value.displayName,
+        'shared_person_code': value.sharedPersonCode,
+        'identity_review_required': value.identityReviewRequired,
+        'identity_verification_status': value.identityVerificationStatus,
         'roles': value.roles.map((e) => e.name).toList(),
         'national_id': value.nationalId,
         'mobile': value.mobile,
@@ -492,6 +511,9 @@ class ServerFirstPartyRepository
         company: value['company']?.toString(),
         kind: PartyKind.values.byName(value['kind'] as String),
         displayName: value['display_name']?.toString() ?? '',
+        sharedPersonCode: value['shared_person_code']?.toString(),
+        identityReviewRequired: value['identity_review_required'] == true,
+        identityVerificationStatus: value['identity_verification_status']?.toString(),
         roles: (value['roles'] as List? ?? const [])
             .map((e) => PartyRole.values.byName(e.toString()))
             .toSet(),
@@ -557,6 +579,9 @@ class ServerFirstPartyRepository
       PartyProfile(
         id: id ?? value.id,
         pendingSync: pendingSync ?? value.pendingSync,
+        sharedPersonCode: value.sharedPersonCode,
+        identityReviewRequired: value.identityReviewRequired,
+        identityVerificationStatus: value.identityVerificationStatus,
         company: value.company,
         kind: value.kind,
         displayName: value.displayName,

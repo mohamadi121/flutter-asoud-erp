@@ -166,6 +166,8 @@ class _HrContractsPageState extends State<HrContractsPage> {
   }
 
   Future<void> _continueDraft(HrContractRecord contract) async {
+    final draft = contract.addendum == null ? contract : await _loadAddendumDraft(contract);
+    if (draft == null || !mounted) return;
     final result = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
@@ -173,12 +175,21 @@ class _HrContractsPageState extends State<HrContractsPage> {
           company: widget.company,
           repository: repository,
           templateRepository: templateRepository,
-          initialDraft: contract,
+          initialDraft: draft,
         ),
       ),
     );
     if (result == true && mounted) {
       _load();
+    }
+  }
+
+  Future<HrContractRecord?> _loadAddendumDraft(HrContractRecord contract) async {
+    try {
+      return await repository.getContract(company: widget.company, id: contract.id);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failureMessage(error))));
+      return null;
     }
   }
 
@@ -189,9 +200,33 @@ class _HrContractsPageState extends State<HrContractsPage> {
         builder: (_) => HrContractPrintPage(
           contract: contract,
           loadPayload: () => repository.getPrintPayload(company: widget.company, id: contract.id),
+          onRenew: contract.canRenew ? (context) => _openRenewal(context, contract) : null,
+          onAddendum: contract.canAddendum ? (context) async {
+            final parent = await _loadAddendumDraft(contract);
+            if (parent == null || !context.mounted) return;
+            final saved = await Navigator.push<bool>(context, MaterialPageRoute(
+              builder: (_) => HrContractIssuePage(company: widget.company, repository: repository,
+                templateRepository: templateRepository, addendumOf: parent),
+            ));
+            if (saved == true && mounted) await _load();
+          } : null,
         ),
       ),
     );
+  }
+
+  Future<void> _openRenewal(BuildContext context, HrContractRecord contract) async {
+    try {
+      final parent = await repository.getContract(company: widget.company, id: contract.id);
+      if (!context.mounted) return;
+      final saved = await Navigator.push<bool>(context, MaterialPageRoute(
+        builder: (_) => HrContractIssuePage(company: widget.company,
+          repository: repository, templateRepository: templateRepository, renewalOf: parent),
+      ));
+      if (saved == true && mounted) await _load();
+    } catch (error) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failureMessage(error))));
+    }
   }
 
   void _openTemplateBuilder() {
@@ -500,7 +535,7 @@ class _HrContractsPageState extends State<HrContractsPage> {
           ),
           const SizedBox(height: 4),
           Text(
-            '${c.displayNumber} · ${c.employeeCode}\n${c.kind} · شروع ${c.startDate}',
+            '${c.displayNumber} · ${c.employeeCode}\n${c.addendum == null ? c.kind : 'الحاقیه'} · ${c.addendum == null ? 'شروع' : 'تاریخ اثر'} ${c.startDate}',
             style: const TextStyle(
               fontSize: 11,
               height: 1.5,

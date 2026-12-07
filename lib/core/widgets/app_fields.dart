@@ -399,13 +399,16 @@ Future<String?> showAppOptionSheet(
   required String title,
   required List<AppOption> options,
   String? current,
+  bool searchable = false,
 }) {
+  var query = '';
   return showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: searchable,
     builder: (context) => SafeArea(
       top: false,
-      child: ListView(
+      child: StatefulBuilder(builder: (context, update) => ListView(
         shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
         children: [
@@ -416,7 +419,17 @@ Future<String?> showAppOptionSheet(
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
             ),
           ),
-          for (final option in options)
+          if (searchable)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: TextField(
+                decoration: const InputDecoration(labelText: 'جست‌وجو', prefixIcon: Icon(Icons.search)),
+                onChanged: (value) => update(() => query = value.trim().toLowerCase()),
+              ),
+            ),
+          for (final option in options.where((item) =>
+              query.isEmpty || item.label.toLowerCase().contains(query) ||
+              item.value.toLowerCase().contains(query)))
             ListTile(
               key: ValueKey('option-${option.value}'),
               leading: option.icon == null
@@ -440,7 +453,7 @@ Future<String?> showAppOptionSheet(
               onTap: () => Navigator.pop(context, option.value),
             ),
         ],
-      ),
+      )),
     ),
   );
 }

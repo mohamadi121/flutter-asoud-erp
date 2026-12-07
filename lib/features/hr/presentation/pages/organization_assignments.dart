@@ -31,7 +31,8 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
     people.ignore();
   }
 
-  Future<void> _change(OrgPosition original, List<String> occupants) async {
+  Future<void> _change(OrgPosition original, List<String> occupants,
+      {Map<String, dynamic>? reporting}) async {
     final c = context.read<OrganizationCubit>();
     if (saving || c.state.busy || !widget.canManage) return;
     final latest =
@@ -43,7 +44,9 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
     }
     final rows = [
       for (final r in c.state.snapshot.rows)
-        if (r.code == original.code) r.copyWith(occupants: occupants) else r
+        if (r.code == original.code)
+          r.copyWith(occupants: occupants, reportingChanges: [if (reporting != null) reporting])
+        else r
     ];
     try {
       validateOrganization(rows);
@@ -64,6 +67,24 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
                 ? 'تغییرات محلی است و هنوز با سرور همگام نشده.'
                 : 'تغییرات انتساب ثبت شد.')
             : (c.state.error ?? 'ثبت تغییرات تأیید نشد.'));
+  }
+
+  Future<void> _report(OrgPosition row, String id, List<OrganizationEmployee> employees,
+      {required bool adding}) async {
+    final snapshot = context.read<OrganizationCubit>().state.snapshot;
+    final parent = snapshot.rows.where((item) => item.code == row.parent).firstOrNull;
+    final managers = employees.where((person) =>
+        person.id != id && (parent?.activeEmployees.contains(person.id) ?? false)).toList();
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => _OrganizationReportingDialog(
+        employee: id, employees: employees, adding: adding,
+        suggestion: managers.length == 1 ? managers.single.displayName : 'مدیر معتبر یکتا وجود ندارد',
+      ),
+    );
+    if (result != null && mounted) {
+      await _change(row, [...row.activeEmployees, if (adding) id], reporting: result);
+    }
   }
 
   Future<void> _end(OrgPosition row, String employee) async {
@@ -276,6 +297,20 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
                                                           'شروع: ${_assignmentDate(h['started_at'])}'),
                                                       Text(
                                                           'پایان: ${h['ended_at'] == null ? 'فعال' : _assignmentDate(h['ended_at'])}'),
+                                                      if (h['reporting_history'] is List)
+                                                        for (final event in (h['reporting_history'] as List).whereType<Map>())
+                                                          ListTile(
+                                                            dense: true,
+                                                            contentPadding: EdgeInsets.zero,
+                                                            title: Text(event['status'] == 'planned'
+                                                                ? 'پیش‌نویس تغییر مدیر' : 'تغییر مدیر مستقیم'),
+                                                            subtitle: Text([
+                                                              _assignmentDate(event['effective_date']),
+                                                              '${event['reason'] ?? ''}',
+                                                              if (event['manager'] is String)
+                                                                'مدیر: ${name("employee:${event['manager']}")}',
+                                                            ].join(' · ')),
+                                                          ),
                                                     ])),
                                         if (!history) ...[
                                           for (final id in row.activeEmployees)
@@ -317,6 +352,20 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
                                                                   _orgAccents[
                                                                       2],
                                                               fontSize: 12)),
+                                                      for (final entry in row.history.where((entry) =>
+                                                          entry['employee'] == id && entry['ended_at'] == null))
+                                                        Text(switch ((entry['reporting_policy'] as Map?)?['mode']) {
+                                                          'automatic' => 'مدیر مستقیم: خودکار از چارت',
+                                                          'manual' => 'مدیر مستقیم: انتخاب دستی',
+                                                          _ => 'روش تعیین مدیر: ثبت نشده',
+                                                        }),
+                                                      if (widget.canManage)
+                                                        TextButton.icon(
+                                                          onPressed: blocked ? null
+                                                              : () => _report(row, id, employees, adding: false),
+                                                          icon: const Icon(Icons.manage_accounts_outlined),
+                                                          label: const Text('تنظیم مدیر مستقیم'),
+                                                        ),
                                                       if (widget.canManage)
                                                         OutlinedButton.icon(
                                                             onPressed: blocked
@@ -352,11 +401,7 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
                                                             id.isEmpty) {
                                                           return;
                                                         }
-                                                        await _change(row, [
-                                                          ...row
-                                                              .activeEmployees,
-                                                          id
-                                                        ]);
+                                                        await _report(row, id, employees, adding: true);
                                                       },
                                                 icon: const Icon(
                                                     Icons.person_add_alt_1,
@@ -383,4 +428,83 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
           appBar: const _OrganizationReferenceHeader(title: 'انتساب پرسنل', form: true),
           body: body)));
       });
+}
+
+class _OrganizationReportingDialog extends StatefulWidget {
+  const _OrganizationReportingDialog({required this.employee, required this.employees,
+      required this.adding, required this.suggestion});
+  final String employee, suggestion;
+  final bool adding;
+  final List<OrganizationEmployee> employees;
+
+  @override
+  State<_OrganizationReportingDialog> createState() => _OrganizationReportingDialogState();
+}
+
+class _OrganizationReportingDialogState extends State<_OrganizationReportingDialog> {
+  final form = GlobalKey<FormState>();
+  final reason = TextEditingController();
+  final date = TextEditingController(text: DateTime.now().toIso8601String().substring(0, 10));
+  String mode = 'automatic', manager = '';
+  String? error;
+
+  @override
+  void dispose() {
+    reason.dispose();
+    date.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('مدیر مستقیم'),
+    content: SingleChildScrollView(child: Form(key: form, child: Column(
+      mainAxisSize: MainAxisSize.min, children: [
+        Text('پیشنهاد چارت: ${widget.suggestion}'),
+        DropdownButtonFormField<String>(
+          initialValue: mode,
+          items: const [
+            DropdownMenuItem(value: 'automatic', child: Text('خودکار از چارت')),
+            DropdownMenuItem(value: 'manual', child: Text('انتخاب دستی')),
+          ],
+          onChanged: (value) => setState(() => mode = value ?? 'automatic'),
+        ),
+        if (mode == 'manual') ...[
+          AppSelectField(
+            label: 'مدیر مستقیم', value: manager,
+            displayValue: widget.employees.where((p) => p.id == manager).firstOrNull?.displayName,
+            onPick: () => showAppOptionSheet(context, title: 'مدیر مستقیم', current: manager,
+              searchable: true, options: [
+                for (final p in widget.employees.where((p) => p.id != widget.employee))
+                  AppOption(p.id, p.displayName),
+              ]),
+            onChanged: (value) => setState(() => manager = value),
+          ),
+          AppTextField(controller: reason, label: 'دلیل تغییر', maxLines: 2),
+        ],
+        AsoudFormDateField(controller: date, label: 'تاریخ مؤثر تغییر', required: true),
+        if (error != null) Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      ],
+    ))),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+      FilledButton(onPressed: () {
+        if (!form.currentState!.validate()) return;
+        if (widget.adding &&
+            date.text.compareTo(DateTime.now().toIso8601String().substring(0, 10)) > 0) {
+          setState(() => error = 'انتساب جدید با تاریخ آینده از این فرم قابل اعمال نیست.');
+          return;
+        }
+        if (mode == 'manual' && (manager.isEmpty || reason.text.trim().isEmpty)) {
+          setState(() => error = 'مدیر و دلیل تغییر را مشخص کنید.');
+          return;
+        }
+        Navigator.pop(context, <String, dynamic>{
+          'employee': widget.employee, 'mode': mode, 'effective_date': date.text,
+          if (mode == 'manual') 'manager': manager,
+          'reason': reason.text.trim(),
+        });
+      }, child: const Text('ثبت انتساب')),
+    ],
+  );
 }

@@ -43,6 +43,12 @@ class UserAccessClient extends Fake implements FrappeApiClient {
   Future<Map<String, dynamic>> callMethod(String method,
       {Map<String, dynamic>? data}) async {
     calls.add(method);
+    if (method == 'asoud_erp.api.v1.access_profiles.list_profiles') {
+      return _envelope({
+        'profiles': [], 'catalog': [], 'secretariat_permissions': [],
+        'catalog_layout': {'version': 0, 'modules': []}, 'examples': [],
+      });
+    }
     if (method == 'asoud_erp.api.v1.access_profiles.list_accounts') {
       return _envelope(officePeople ?? [
         {

@@ -350,7 +350,11 @@ class FormFieldsView extends StatelessWidget {
     void set(dynamic value) =>
         onChanged(applyFieldChange(schema, computed, key, value));
 
-    if (parseFetchFrom(f['fetch_from']) != null) {
+    final fetched = parseFetchFrom(f['fetch_from']);
+    if (fetched != null) {
+      if (fetched.attribute == 'employee_number' && isEmptyValue(v)) {
+        return _fetchedInput(f, 'ثبت نشده', label);
+      }
       return _withAutomaticPlaceholder(f, v, _fetchedInput(f, v, label));
     }
     if (_compactEntry && formFlag(f, schema, computed, 'readonly') &&
@@ -364,7 +368,8 @@ class FormFieldsView extends StatelessWidget {
         child: Text(
           key == 'applicant_employee'
               ? 'دریافت خودکار از پرونده پرسنلی'
-              : isEmptyValue(v) ? 'دریافت خودکار'
+              : isEmptyValue(v)
+                  ? f['default_source'] == 'employee_number' ? 'ثبت نشده' : 'دریافت خودکار'
                   : f['type'] == 'Date' ? formatJalaliIso('$v')
                   : settlement && key == 'applicant_code' ? toPersianDigits('$v') : '$v',
           style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
@@ -676,9 +681,10 @@ class FormFieldsView extends StatelessWidget {
     if (value != null || '${field['default_source'] ?? ''}'.trim().isEmpty) return input;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       input,
-      const Padding(
-        padding: EdgeInsets.only(top: 4),
-        child: Text('دریافت خودکار', style: TextStyle(fontSize: 10, color: Color(0xFF64748B))),
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text(field['default_source'] == 'employee_number' ? 'ثبت نشده' : 'دریافت خودکار',
+            style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
       ),
     ]);
   }

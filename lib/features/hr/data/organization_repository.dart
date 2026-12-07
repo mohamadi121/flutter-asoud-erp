@@ -36,6 +36,15 @@ class OrganizationRepository {
   final FrappeApiClient client;
   final LocalRecordStore local;
   void invalidateEmployeePhotos() => _photos.clear();
+  Future<Map<String, String>> designations(String company) async {
+    final (_, epoch) = await _scope(company);
+    final result = await _call('list_designations', {'company': company});
+    _check(epoch);
+    return {
+      for (final row in (result['designations'] as List? ?? const []).whereType<Map>())
+        '${row['name']}': '${row['designation_name']}',
+    };
+  }
   Future<Map<String, dynamic>> previewImport(
       String company, Map<String, dynamic> payload) async {
     final (_, epoch) = await _scope(company, write: true);
@@ -418,6 +427,15 @@ class OrganizationRepository {
       'rows': rows.map((e) => e.toJson()).toList(),
       'revision': revision
     };
+    if (rows.any((row) => row.reportingChanges.isNotEmpty)) {
+      final data = await _call('save_chart', {'payload': payload});
+      _check(epoch);
+      final snapshot = decode(data, false);
+      await local.save(id: key, entityType: 'organization_chart',
+          payload: data, status: LocalSyncStatus.synced);
+      _check(epoch);
+      return snapshot;
+    }
     await local.save(
         id: '$key:draft',
         entityType: 'organization_draft',

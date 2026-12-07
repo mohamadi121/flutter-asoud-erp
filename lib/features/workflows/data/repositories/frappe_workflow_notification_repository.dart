@@ -4,8 +4,9 @@ import '../../domain/repositories/workflow_notification_repository.dart';
 
 class FrappeWorkflowNotificationRepository
     implements WorkflowNotificationRepository {
-  const FrappeWorkflowNotificationRepository(this._client);
-  final FrappeClient _client;
+  const FrappeWorkflowNotificationRepository(this._client, {this.company});
+  final FrappeApiClient _client;
+  final String? company;
 
   @override
   bool get isOfflinePreview => false;
@@ -15,7 +16,10 @@ class FrappeWorkflowNotificationRepository
       {bool unreadOnly = false}) async {
     final data = await _client.callAsoudMethod(
       'asoud_erp.api.v1.workflow_runtime.list_my_workflow_notifications',
-      data: {'unread_only': unreadOnly ? 1 : 0},
+      data: {
+        'unread_only': unreadOnly ? 1 : 0,
+        if (company != null) 'company': company
+      },
     );
     if (data is! List) {
       throw StateError('Invalid workflow notification response');

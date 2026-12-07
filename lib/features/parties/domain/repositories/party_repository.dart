@@ -5,6 +5,18 @@ abstract interface class LocalPersonnelSuggestions {
   Future<void> suggestLocalPersonnel(String company);
 }
 
+typedef IdentityReviewSource = ({String id, String name, String office});
+typedef IdentityReviewOptions = ({
+  bool canConfirm,
+  List<IdentityReviewSource> sources,
+});
+
+abstract interface class PartyIdentityReviewRepository {
+  bool get supportsOnlineIdentityReview;
+  Future<IdentityReviewOptions> identityReviewOptions(String company, String profile);
+  Future<void> reviewIdentity(String profile, {String? source});
+}
+
 abstract interface class PartyRepository {
   Future<List<PartyProfile>> list(
       {String? company, PartyRole? role, String? search});

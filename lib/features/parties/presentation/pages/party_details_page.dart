@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/asoud_colors.dart';
+import '../../../../core/utils/failure_message.dart';
 import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/utils/persian_server_values.dart';
 import '../../../../core/widgets/asoud_ui.dart';
@@ -22,6 +23,8 @@ class PartyDetailsPage extends StatefulWidget {
 class _PartyDetailsPageState extends State<PartyDetailsPage> {
   late PartyProfile profile = widget.profile;
   bool loading = false;
+  bool reviewing = false;
+  bool checkingIdentity = false;
   String? error;
 
   Future<void> _edit() async {
@@ -66,12 +69,108 @@ class _PartyDetailsPageState extends State<PartyDetailsPage> {
     }
   }
 
+  Future<void> _inspectIdentity(PartyIdentityReviewRepository repository) async {
+    final id = profile.id;
+    final company = profile.company;
+    if (id == null || company == null || reviewing || !profile.canReviewIdentity) return;
+    setState(() {
+      reviewing = true;
+      checkingIdentity = true;
+      error = null;
+    });
+    try {
+      final options = await repository.identityReviewOptions(company, id);
+      if (!mounted) return;
+      setState(() => checkingIdentity = false);
+      final selected = await showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (context) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              ListTile(
+                leading: const AsoudIconBox(icon: Icons.verified_user_outlined, color: AsoudColors.primary),
+                title: Text('بررسی هویت ${profile.displayName}'),
+                subtitle: const Text('پس از بررسی مدارک، تصمیم را ثبت کنید. پروندهٔ هر دفتر جدا باقی می‌ماند.'),
+              ),
+              if (!options.canConfirm && options.sources.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('برای تأیید، کد ملی معتبر لازم است. در صورت وجود پروندهٔ مرتبط، هویت مرجع باید قبلاً تأیید شده باشد و به هر دو دفتر دسترسی داشته باشید.'),
+                ),
+              for (final source in options.sources)
+                Card(
+                  color: Colors.white,
+                  child: ListTile(
+                    leading: const AsoudIconBox(icon: Icons.link_rounded, color: AsoudColors.success),
+                    title: Text('پیوند به هویت ${source.name}'),
+                    subtitle: Text(source.office),
+                    onTap: () => Navigator.pop(context, source.id),
+                  ),
+                ),
+              if (options.canConfirm)
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, ''),
+                  child: const Text('تأیید هویت این شخص'),
+                ),
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+            ]),
+          ),
+        ),
+      );
+      if (selected == null || !mounted) return;
+      setState(() => checkingIdentity = true);
+      await repository.reviewIdentity(id, source: selected.isEmpty ? null : selected);
+      if (!mounted) return;
+      await _reload();
+    } catch (failure) {
+      if (mounted) setState(() => error = failureMessage(failure));
+    } finally {
+      if (mounted) {
+        setState(() {
+          reviewing = false;
+          checkingIdentity = false;
+        });
+      }
+    }
+  }
+
+  Widget? _identityAction(BuildContext context) {
+    final repository = profile.canReviewIdentity ? context.read<PartyRepository?>() : null;
+    if (repository is! PartyIdentityReviewRepository) return null;
+    final reviewer = repository as PartyIdentityReviewRepository;
+    if (!reviewer.supportsOnlineIdentityReview) return null;
+    return IconButton(
+      tooltip: 'بررسی هویت',
+      onPressed: loading || reviewing ? null : () => _inspectIdentity(reviewer),
+      icon: const Icon(Icons.fact_check_outlined, color: AsoudColors.primary),
+    );
+  }
+
+  Widget _identityCard() {
+    final code = profile.sharedPersonCode;
+    return Card(
+      color: Colors.white,
+      child: ListTile(
+        leading: AsoudIconBox(
+          icon: Icons.verified_user_outlined,
+          color: partyIdentityColor(profile.identityStatus),
+        ),
+        title: const Text('هویت مشترک شخص'),
+        subtitle: Text('وضعیت: ${profile.identityStatus.label}\nکد مشترک: ${toPersianDigits(code ?? 'ثبت نشده')}'),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
-          appBar: const AsoudHeader(
-              title: 'پرونده شخص و شرکت', subtitle: 'اطلاعات ثبت‌شده'),
+          appBar: AsoudHeader(
+              title: 'پرونده شخص و شرکت', subtitle: 'اطلاعات ثبت‌شده',
+              action: _identityAction(context)),
           body: SafeArea(
               child: ListView(padding: const EdgeInsets.all(16), children: [
             Card(
@@ -91,12 +190,17 @@ class _PartyDetailsPageState extends State<PartyDetailsPage> {
                       Text(profile.kind == PartyKind.organization
                           ? 'حقوقی'
                           : 'حقیقی'),
-                      Chip(label: Text(profile.disabled ? 'غیرفعال' : 'فعال')),
+                      Wrap(spacing: 8, alignment: WrapAlignment.center, children: [
+                        Chip(label: Text(profile.disabled ? 'غیرفعال' : 'فعال')),
+                        if (profile.kind == PartyKind.individual)
+                          Chip(label: Text(profile.identityStatus.label),
+                            side: BorderSide(color: partyIdentityColor(profile.identityStatus))),
+                      ]),
                       for (final detail in profile.floatingDetails)
                         Text(
                             '${detail.groupTitle ?? detail.groupId}: ${detail.code}'),
                     ]))),
-            if (loading) const LinearProgressIndicator(),
+            if (loading || checkingIdentity) const LinearProgressIndicator(),
             if (error != null)
               ErrorState(
                   failure: error!,
@@ -154,6 +258,7 @@ class _PartyDetailsPageState extends State<PartyDetailsPage> {
                 'تاریخ استخدام': profile.dateOfJoining,
                 'نقش‌های پرسنلی': profile.employeeRoles.join('، '),
               }),
+            if (profile.kind == PartyKind.individual) _identityCard(),
             _section('اطلاعات مالی و بانکی', Icons.account_balance_outlined, {
               'نام بانک': profile.bankName,
               'شماره شبا': profile.iban,
@@ -168,7 +273,7 @@ class _PartyDetailsPageState extends State<PartyDetailsPage> {
                 {'توضیحات': profile.description}),
             const SizedBox(height: 12),
             FilledButton.icon(
-                onPressed: loading ? null : _edit,
+                onPressed: loading || reviewing ? null : _edit,
                 icon: const Icon(Icons.edit_outlined),
                 label: const Text('ویرایش اطلاعات')),
           ])),
@@ -209,3 +314,10 @@ class _PartyDetailsPageState extends State<PartyDetailsPage> {
         ),
       );
 }
+
+Color partyIdentityColor(PersonIdentityStatus status) => switch (status) {
+  PersonIdentityStatus.verified => AsoudColors.success,
+  PersonIdentityStatus.pending => AsoudColors.primary,
+  PersonIdentityStatus.review => AsoudColors.warning,
+  PersonIdentityStatus.missing => AsoudColors.muted,
+};

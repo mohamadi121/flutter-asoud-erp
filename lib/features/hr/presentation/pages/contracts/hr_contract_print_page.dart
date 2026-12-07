@@ -14,17 +14,21 @@ class HrContractPrintPage extends StatelessWidget {
     required this.contract,
     this.template,
     this.loadPayload,
+    this.onRenew,
+    this.onAddendum,
     super.key,
   });
 
   final HrContractRecord contract;
   final HrContractTemplate? template;
   final Future<Map<String, dynamic>> Function()? loadPayload;
+  final Future<void> Function(BuildContext)? onRenew;
+  final Future<void> Function(BuildContext)? onAddendum;
 
   @override
   Widget build(BuildContext context) {
     if (loadPayload != null) {
-      return _ServerContractPrint(loadPayload: loadPayload!);
+      return _ServerContractPrint(loadPayload: loadPayload!, onRenew: onRenew, onAddendum: onAddendum);
     }
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -74,8 +78,10 @@ class HrContractPrintPage extends StatelessWidget {
 }
 
 class _ServerContractPrint extends StatefulWidget {
-  const _ServerContractPrint({required this.loadPayload});
+  const _ServerContractPrint({required this.loadPayload, this.onRenew, this.onAddendum});
   final Future<Map<String, dynamic>> Function() loadPayload;
+  final Future<void> Function(BuildContext)? onRenew;
+  final Future<void> Function(BuildContext)? onAddendum;
 
   @override
   State<_ServerContractPrint> createState() => _ServerContractPrintState();
@@ -83,6 +89,31 @@ class _ServerContractPrint extends StatefulWidget {
 
 class _ServerContractPrintState extends State<_ServerContractPrint> {
   late Future<Map<String, dynamic>> payload = widget.loadPayload();
+  bool openingRenewal = false;
+  bool openingAddendum = false;
+
+  Future<void> _renew() async {
+    setState(() => openingRenewal = true);
+    try {
+      await widget.onRenew!(context);
+    } finally {
+      if (mounted) setState(() => openingRenewal = false);
+    }
+  }
+
+  Future<void> _addendum() async {
+    setState(() => openingAddendum = true);
+    try {
+      await widget.onAddendum!(context);
+    } finally {
+      if (mounted) {
+        setState(() {
+          openingAddendum = false;
+          payload = widget.loadPayload();
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -98,8 +129,30 @@ class _ServerContractPrintState extends State<_ServerContractPrint> {
         }
         if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
         final data = snapshot.data!;
+        final related = (data['related_addenda'] as List? ?? const []).whereType<Map>();
+        final conditions = (data['addendum_fields'] as List? ?? const [])
+            .whereType<Map>().where((row) => row['value'] != null);
         return Column(children: [
           if (data['draft_banner'] != null) Text('${data['draft_banner']}'),
+          if (widget.onRenew != null)
+            OutlinedButton(onPressed: openingRenewal ? null : _renew, child: const Text('تمدید قرارداد')),
+          if (widget.onAddendum != null)
+            OutlinedButton(onPressed: openingAddendum ? null : _addendum, child: const Text('ثبت الحاقیه')),
+          if (related.isNotEmpty || conditions.isNotEmpty)
+            ExpansionTile(title: const Text('الحاقیه‌ها و شروط مؤثر'), children: [
+              ConstrainedBox(constraints: const BoxConstraints(maxHeight: 180), child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final row in related) ListTile(dense: true,
+                    title: Text('${row['number'] ?? 'شماره پس از صدور'} · ${row['status_label']}'),
+                    subtitle: Text('ثبت: ${formatJalaliIso('${row['registered_on']}')} · اثر: ${formatJalaliIso('${row['effective_date']}')}')),
+                  if (conditions.isNotEmpty) ListTile(dense: true,
+                    title: Text('شروط مؤثر تا ${formatJalaliIso('${data['effective_terms_on']}')}')),
+                  for (final row in conditions) ListTile(dense: true,
+                    title: Text('${row['label']}'), subtitle: Text(toPersianDigits('${row['value']}'))),
+                ],
+              )),
+            ]),
           Expanded(child: PdfPreview(
             initialPageFormat: PdfPageFormat.a4,
             canChangePageFormat: false,

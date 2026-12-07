@@ -54,7 +54,7 @@ Widget capSectionTitle(String title) => Padding(
 
 ContractSummary? currentContract(PersonnelFile file) {
   for (final contract in file.contracts) {
-    if (contract.state == 'active' || contract.state == 'upcoming') {
+    if (contract.state == 'active') {
       return contract;
     }
   }
@@ -148,6 +148,7 @@ String capDetails(String details) {
     'Branch': 'شعبه',
     'Reports To': 'مدیر مستقیم',
     'Salary Structure': 'ساختار حقوقی',
+    'Employment Type': 'نوع همکاری',
   }.entries) {
     result = result.replaceAll(entry.key, entry.value);
   }

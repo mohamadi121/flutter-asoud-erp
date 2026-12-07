@@ -20,6 +20,8 @@ import '../../helpers/fake_local_record_store.dart';
 class _CapturingPartyRepository implements PartyRepository {
   PartyProfile? saved;
   Object? failure;
+  List<PartyProfile> matches = const [];
+  String? searchedCompany, searchedText;
   @override
   Future<PartyProfile> save(PartyProfile profile,
       {PartyRole? primaryRole, Set<String> detailGroups = const {}}) async {
@@ -50,8 +52,11 @@ class _CapturingPartyRepository implements PartyRepository {
 
   @override
   Future<List<PartyProfile>> list(
-          {String? company, PartyRole? role, String? search}) async =>
-      const [];
+          {String? company, PartyRole? role, String? search}) async {
+    searchedCompany = company;
+    searchedText = search;
+    return matches;
+  }
 
   @override
   Future<List<FloatingDetail>> listDetails(
@@ -141,6 +146,40 @@ Future<void> _expand(WidgetTester tester, String title) async {
 }
 
 void main() {
+  testWidgets('personnel can choose an existing person without entering a national ID',
+      (tester) async {
+    final repository = _CapturingPartyRepository()
+      ..matches = const [
+        PartyProfile(id: 'P-1', company: 'شرکت نمونه', kind: PartyKind.individual,
+          displayName: 'علی اکبری', roles: {PartyRole.customer}),
+        PartyProfile(id: 'P-2', company: 'دفتر دیگر', kind: PartyKind.individual,
+          displayName: 'علی دفتر دیگر', roles: {PartyRole.customer}),
+        PartyProfile(id: 'P-3', company: 'شرکت نمونه', kind: PartyKind.organization,
+          displayName: 'شرکت علی', roles: {PartyRole.customer}),
+      ];
+    await _open(tester, PartyRole.employee, repository);
+    await _expand(tester, 'اطلاعات اصلی و هویتی');
+    final select = find.text('استفاده از شخص موجود در همین دفتر');
+    await tester.ensureVisible(select);
+    await tester.tap(select);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.widgetWithText(TextField, 'نام یا کد ملی'), 'علی');
+    await tester.tap(find.widgetWithText(FilledButton, 'جست‌وجو'));
+    await tester.pumpAndSettle();
+    expect(repository.searchedText, 'علی');
+    expect(repository.searchedCompany, 'شرکت نمونه');
+    expect(find.text('علی دفتر دیگر'), findsNothing);
+    expect(find.text('شرکت علی'), findsNothing);
+    await tester.tap(find.text('علی اکبری'));
+    await tester.pumpAndSettle();
+    final form = tester.widget<PartyFormPage>(find.byType(PartyFormPage));
+    expect(form.profile?.id, 'P-1');
+    expect(form.profile?.roles, contains(PartyRole.customer));
+    expect(form.initialRole, PartyRole.employee);
+    expect(repository.saved, isNull);
+  });
+
   testWidgets('personnel creation includes every reference field without opening-balance edits',
       (tester) async {
     await _open(tester, PartyRole.employee, _CapturingPartyRepository(), width: 320);
@@ -209,9 +248,16 @@ void main() {
     expect(input('شماره موبایل'), findsNothing);
     await tester.enterText(input('نام'), 'سارا');
     await tester.enterText(input('نام خانوادگی'), 'احمدی');
+    repository.failure = StateError('test retry');
+    await tester.tap(find.text('ذخیره'));
+    await tester.pumpAndSettle();
+    final requestId = repository.saved?.identityRequestId;
+    expect(requestId, matches(RegExp(r'^[0-9a-f]{32}$')));
+    repository.failure = null;
     await tester.tap(find.text('ذخیره'));
     await tester.pumpAndSettle();
     expect(repository.saved?.displayName, 'سارا احمدی');
+    expect(repository.saved?.identityRequestId, requestId);
     expect(repository.saved?.employeeGender, isNull);
     expect(repository.saved?.birthDate, isNull);
     expect(repository.saved?.dateOfJoining, isNull);

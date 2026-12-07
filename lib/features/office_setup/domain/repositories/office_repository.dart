@@ -4,6 +4,12 @@ abstract interface class LocalPreviewOfficeRepository {
   bool get isLocalPreview;
 }
 
+typedef OfficeOrganization = ({String id, String label});
+
+abstract interface class OfficeOrganizationOptions {
+  Future<List<OfficeOrganization>> officeOrganizations();
+}
+
 /// Implemented by repositories that can call
 /// `onboarding.create_first_office` (idempotent, administrator only).
 abstract interface class FirstOfficeRepository {

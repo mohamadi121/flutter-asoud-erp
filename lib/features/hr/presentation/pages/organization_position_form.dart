@@ -18,6 +18,8 @@ class _OrganizationPositionFormState extends State<_OrganizationPositionForm> {
   late final TextEditingController _capacity, _duties;
   late List<String> _occupants;
   late String _departmentId;
+  late String? _designationId = widget.item?.designationId;
+  Map<String, String> _designations = {};
   List<Map<String, dynamic>> _units = [];
   bool _unitsError = false;
   late String _employee;
@@ -35,6 +37,7 @@ class _OrganizationPositionFormState extends State<_OrganizationPositionForm> {
       _title.text != (widget.item?.displayTitle ?? '') ||
       _code.text != (widget.item?.code ?? '') ||
       _departmentId != (widget.item?.departmentId ?? widget.unitId) ||
+      _designationId != widget.item?.designationId ||
       _duties.text != (widget.item?.duties ?? '') ||
       _capacity.text != '${widget.item?.capacity ?? 1}' ||
       _parentCode != (widget.item?.parent ?? '') ||
@@ -69,6 +72,17 @@ class _OrganizationPositionFormState extends State<_OrganizationPositionForm> {
       });
     }
     _loadPeople();
+    _loadDesignations();
+  }
+
+  Future<void> _loadDesignations() async {
+    final cubit = context.read<OrganizationCubit>();
+    try {
+      final values = await cubit.repository.designations(cubit.company);
+      if (mounted) setState(() => _designations = values);
+    } catch (_) {
+      // Keep the existing link if basic data cannot be loaded.
+    }
   }
 
   Future<void> _loadPeople() async {
@@ -182,6 +196,18 @@ class _OrganizationPositionFormState extends State<_OrganizationPositionForm> {
                                     value == null || value.trim().isEmpty
                                         ? 'عنوان جایگاه را وارد کنید.'
                                         : null,
+                              ),
+                              AppSelectField(
+                                label: 'عنوان شغلی پایه',
+                                value: _designationId ?? '',
+                                displayValue: _designations[_designationId],
+                                enabled: !busy && _designations.isNotEmpty,
+                                onPick: () => showAppOptionSheet(context, title: 'عنوان شغلی پایه',
+                                  current: _designationId ?? '', searchable: true, options: [
+                                    const AppOption('', 'بدون عنوان پایه'),
+                                    for (final item in _designations.entries) AppOption(item.key, item.value),
+                                  ]),
+                                onChanged: (value) => setState(() => _designationId = value),
                               ),
                               const SizedBox(height: 16),
                               if (widget.item == null)
@@ -299,7 +325,7 @@ class _OrganizationPositionFormState extends State<_OrganizationPositionForm> {
                                         TextStyle(fontWeight: FontWeight.w900)),
                                 const SizedBox(height: 8),
                                 const Text(
-                                    'انتخاب از پرسنل ثبت‌شده منابع انسانی است. مدیر مستقیم در پرونده پرسنلی جداگانه تعیین می‌شود؛ ذخیره یا تغییر جایگاه، مدیر مستقیم و دسترسی‌ها را تغییر نمی‌دهد.',
+                                    'مدیر مستقیم انتساب‌های جدید از چارت پیشنهاد می‌شود. انتخاب دستی از مدیریت انتساب انجام می‌شود؛ مجوزها تغییر نمی‌کنند.',
                                     style: TextStyle(
                                         fontSize: 11,
                                         color: AsoudColors.muted)),
@@ -463,6 +489,7 @@ class _OrganizationPositionFormState extends State<_OrganizationPositionForm> {
           latest.parent == _parentCode &&
           latest.department == _department.text.trim() &&
           latest.departmentId == _departmentId &&
+          latest.designationId == _designationId &&
           latest.capacity == int.tryParse(_normalizedOrgCode(_capacity.text)) &&
           latest.duties == _duties.text.trim() &&
           jsonEncode(latest.activeEmployees) == jsonEncode(_occupants);
@@ -482,6 +509,7 @@ class _OrganizationPositionFormState extends State<_OrganizationPositionForm> {
         parent: _parentCode,
         department: _department.text.trim(),
         departmentId: _departmentId,
+        designationId: _designationId,
         occupants: List.of(_occupants),
         capacity: int.parse(_normalizedOrgCode(_capacity.text.trim())),
         duties: _duties.text.trim(),

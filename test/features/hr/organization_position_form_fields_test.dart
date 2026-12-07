@@ -594,11 +594,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('focus-unit-MARKETING')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byTooltip('عملیات مدیر بازاریابی'));
-    await tester.tap(find.byTooltip('عملیات مدیر بازاریابی'));
+    final edit = find.byTooltip('ویرایش مدیر بازاریابی');
+    await tester.ensureVisible(edit);
+    await tester.tap(edit);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('ویرایش جایگاه'));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('focus-editor-title')), findsOneWidget);
     await tester.drag(find.byKey(const PageStorageKey('organization-focused-scroll')), const Offset(0, 2400));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
@@ -1040,7 +1040,8 @@ void main() {
     expect(find.text('کد جایگاه *'), findsNothing);
     expect(find.widgetWithText(AppSelectField, 'واحد سازمانی'), findsOneWidget);
     expect(find.byType(AppTextField), findsNWidgets(3));
-    expect(find.byType(AppSelectField), findsNWidgets(2));
+    expect(find.byType(AppSelectField), findsNWidgets(3));
+    expect(find.text('عنوان شغلی پایه'), findsOneWidget);
     expect(find.text('ظرفیت *'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

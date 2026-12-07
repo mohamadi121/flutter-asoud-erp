@@ -104,6 +104,10 @@ class _FakeFileRepo extends Fake implements PersonnelFileRepository {
     String? department,
     String? branch,
     String? remarks,
+    String? positionCode,
+    String? managerMode,
+    String? manager,
+    String? employmentType,
   }) async {
     addedPromotionCalled = true;
     lastAddedPromotion = {
@@ -113,6 +117,7 @@ class _FakeFileRepo extends Fake implements PersonnelFileRepository {
       'department': department,
       'branch': branch,
       'remarks': remarks,
+      'employmentType': employmentType,
     };
   }
 }
@@ -133,6 +138,9 @@ class _FakePeopleRepo extends Fake implements PersonnelRepository {
 
   @override
   bool get localDemo => isLocalDemo;
+
+  @override
+  Future<List<Map<String, dynamic>>> localImportCandidates() async => [];
 
   @override
   Future<Map<String, dynamic>> detail(String id) async {
@@ -158,6 +166,7 @@ class _FakePeopleRepo extends Fake implements PersonnelRepository {
         'job_title': ['سرپرست فروش', 'مدیر فروش'],
         'department': ['فروش', 'بازاریابی'],
         'branch': ['مرکزی', 'غرب'],
+        'employment_type': [{'name': 'TEMP', 'label': 'همکاری موقت'}],
       };
 
   @override
@@ -564,8 +573,27 @@ void main() {
     expect(opened, ['doc']);
   });
 
+  testWidgets('local record transfer is only in the management menu', (tester) async {
+    const action = 'انتقال سوابق پرسنل محلی';
+    const empty = 'پرسنل محلی برای انتقال در این دفتر وجود ندارد.';
+    final people = _FakePeopleRepo();
+    await _pumpDetail(tester, people: people, fileRepo: _FakeFileRepo());
+    expect(find.text(action), findsNothing);
+    expect(find.text(empty), findsNothing);
+    await tester.tap(find.byTooltip('عملیات مدیریتی پرونده'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(action));
+    await tester.pumpAndSettle();
+    expect(find.text(empty), findsOneWidget);
+
+    people.canEdit = false;
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pumpDetail(tester, people: people, fileRepo: _FakeFileRepo());
+    expect(find.byTooltip('عملیات مدیریتی پرونده'), findsNothing);
+  });
+
   group('Capability 4: Direct Manager & Service Length', () {
-    testWidgets('full fixture shows manager name and service length',
+    testWidgets('tenure stays in overview and manager moves to organization',
         (tester) async {
       final people = _FakePeopleRepo();
       final fileRepo = _FakeFileRepo();
@@ -575,23 +603,18 @@ void main() {
           people: people, fileRepo: fileRepo, observer: observer);
 
       expect(find.text('سابقه همکاری'), findsOneWidget);
+      expect(find.text('مشاهده سوابق'), findsNothing);
       await _tapText(tester, 'اطلاعات پرسنلی');
+      expect(find.text('مدیر مستقیم'), findsNothing);
+      expect(find.text('سابقه خدمت'), findsNothing);
+      expect(find.text('ویرایش اطلاعات'), findsNothing);
+      await _tapText(tester, 'اطلاعات سازمانی');
       expect(find.text('مدیر مستقیم'), findsOneWidget);
       expect(find.text('سهراب سپهری'), findsOneWidget);
-
-      expect(find.text('سابقه خدمت'), findsOneWidget);
-      expect(find.text('۲ سال و ۱ ماه'), findsOneWidget);
-
-      // Direct manager is tappable and opens PersonnelDetailPage for HR-EMP-0007
-      observer.routes.clear();
-      await tester.tap(find.text('سهراب سپهری'));
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
       await tester.pumpAndSettle();
-
-      expect(observer.routes, hasLength(1));
-      final pushedDetail = find.byType(PersonnelDetailPage);
-      expect(pushedDetail, findsOneWidget);
-      expect(
-          tester.widget<PersonnelDetailPage>(pushedDetail).id, 'HR-EMP-0007');
+      expect(find.text('مدیر مستقیم'), findsNothing);
+      expect(find.text('اطلاعات سازمانی'), findsOneWidget);
     });
 
     testWidgets(
@@ -606,14 +629,10 @@ void main() {
           people: people, fileRepo: fileRepo, observer: observer);
 
       await _tapText(tester, 'اطلاعات پرسنلی');
+      await _tapText(tester, 'اطلاعات سازمانی');
       expect(find.text('مدیر مستقیم'), findsOneWidget);
-      expect(find.text('سابقه خدمت'), findsOneWidget);
-      // Both tiles show «ثبت نشده»
-      expect(find.text('ثبت نشده'), findsAtLeast(2));
-      expect(find.widgetWithText(PersonnelManagerAndTenureSlot, '—'),
-          findsNothing);
-      expect(find.widgetWithText(PersonnelManagerAndTenureSlot, '-'),
-          findsNothing);
+      expect(find.text('سابقه خدمت'), findsNothing);
+      expect(find.text('ثبت نشده'), findsWidgets);
 
       // Tapping manager tile when employee ID is empty does NOT push route
       observer.routes.clear();
@@ -642,12 +661,13 @@ void main() {
       await _pumpDetail(tester, people: people, fileRepo: fileRepo);
 
       await _tapText(tester, 'اطلاعات پرسنلی');
+      await _tapText(tester, 'اطلاعات سازمانی');
       expect(find.text('LOCAL-مدیر موقت'), findsNothing);
       expect(find.text('ثبت نشده'), findsAtLeast(1));
     });
 
     testWidgets(
-        'local person fixture never shows LOCAL- or personnel-import- anywhere and shows در انتظار ثبت for employee code',
+        'local person never uses the technical id as a shared personnel code',
         (tester) async {
       final localProfile = <String, dynamic>{
         'id': 'LOCAL-person',
@@ -689,12 +709,12 @@ void main() {
 
       // Overview page
       assertNoLocalText('overview');
-      expect(find.text('در انتظار ثبت'), findsWidgets);
+      expect(find.text('کد پرسنلی: ثبت نشده'), findsOneWidget);
 
       // Personal info page
       await _tapText(tester, 'اطلاعات پرسنلی');
       assertNoLocalText('personal info page');
-      expect(find.text('در انتظار ثبت'), findsWidgets);
+      expect(find.text('کد پرسنلی: ثبت نشده'), findsOneWidget);
 
       // Section: اطلاعات فردی
       await _tapText(tester, 'اطلاعات فردی');
@@ -711,7 +731,7 @@ void main() {
       // Section: اطلاعات استخدامی
       await _tapText(tester, 'اطلاعات استخدامی');
       assertNoLocalText('employment category');
-      expect(find.text('در انتظار ثبت'), findsWidgets);
+      expect(find.text('ثبت نشده'), findsWidgets);
       tester.state<NavigatorState>(find.byType(Navigator)).pop();
       await tester.pumpAndSettle();
 
@@ -743,20 +763,11 @@ void main() {
       };
       final fileRepo = _FakeFileRepo();
       final observer = _Observer();
-
       await _pumpDetail(tester,
           people: people, fileRepo: fileRepo, observer: observer);
-
       expect(find.text('آخرین فعالیت‌های مهم'), findsOneWidget);
-      expect(find.text('بارگذاری مدرک'), findsOneWidget);
-      expect(find.text('ارزیابی دوره'), findsOneWidget);
-      expect(find.text('تغییر سمت'), findsOneWidget);
-      expect(find.text('مدرک قدیمی'), findsNothing);
       expect(find.text('تردد روزانه'), findsNothing);
-      await _tapText(tester, 'بارگذاری مدرک');
-      expect(people.recordFetched, 'REC-05');
-      tester.state<NavigatorState>(find.byType(Navigator)).pop();
-      await tester.pumpAndSettle();
+      expect(find.text('۳ مورد اخیر'), findsOneWidget);
       await _tapText(tester, 'سوابق');
       observer.routes.clear();
       await _tapText(tester, 'مشاهده همه فعالیت‌ها');
@@ -887,6 +898,79 @@ void main() {
   });
 
   group('Capability 1: Contracts', () {
+    testWidgets('personnel overview renders a real open-request count and confirmed zero', (tester) async {
+      final fileRepo = _FakeFileRepo()..fileResult = PersonnelFile.fromJson({
+        ...fullFileJson, 'open_requests': {'state': 'ready', 'count': 7}, 'document_followup_count': 0,
+      });
+      await _pumpDetail(tester, people: _FakePeopleRepo(), fileRepo: fileRepo);
+      expect(find.text('درخواست‌های باز'), findsOneWidget);
+      expect(find.text('۷'), findsWidgets);
+      expect(find.text('۰'), findsWidgets);
+    });
+
+    testWidgets('employment change uses the existing dated form and sends a native key', (tester) async {
+      final people = _FakePeopleRepo()..canEdit = true;
+      final fileRepo = _FakeFileRepo();
+      await _pumpDetail(tester, people: people, fileRepo: fileRepo);
+      await _tapText(tester, 'اطلاعات پرسنلی');
+      await _tapText(tester, 'اطلاعات استخدامی');
+      await _tapText(tester, 'ثبت تغییر نوع همکاری');
+      final selector = find.descendant(
+          of: find.byWidgetPredicate((w) => w is AppSelectField && w.label == 'نوع همکاری جدید'),
+          matching: find.byType(InkWell));
+      await tester.ensureVisible(selector);
+      await tester.tap(selector);
+      await tester.pumpAndSettle();
+      await _tapText(tester, 'همکاری موقت');
+      final reason = find.descendant(
+          of: find.byWidgetPredicate((w) => w is AppTextField && w.label == 'دلیل تغییر'),
+          matching: find.byType(TextFormField));
+      await tester.ensureVisible(reason);
+      await tester.enterText(reason, 'آزمون تغییر');
+      await _tapText(tester, 'ذخیره');
+      expect(fileRepo.lastAddedPromotion?['employmentType'], 'TEMP');
+      expect(fileRepo.lastAddedPromotion?['remarks'], 'آزمون تغییر');
+    });
+
+    testWidgets('draft and future contracts do not replace the current contract',
+        (tester) async {
+      final fileRepo = _FakeFileRepo()
+        ..fileResult = PersonnelFile.fromJson({
+          ...fullFileJson,
+          'contracts': [
+            {'name': 'draft', 'docstatus': 0, 'state': 'draft'},
+            {'name': 'upcoming', 'docstatus': 1, 'state': 'upcoming'},
+          ],
+        });
+      expect(currentContract(fileRepo.fileResult!), isNull);
+      await _pumpDetail(tester, people: _FakePeopleRepo(), fileRepo: fileRepo);
+      await _tapText(tester, 'اطلاعات پرسنلی');
+      await _tapText(tester, 'قراردادها');
+      expect(find.text('پیش‌نویس قراردادها'), findsOneWidget);
+      expect(find.text('قراردادهای آینده'), findsOneWidget);
+    });
+
+    testWidgets('benefits show the effective HRMS assignment instead of legacy amounts',
+        (tester) async {
+      final fileRepo = _FakeFileRepo()
+        ..fileResult = PersonnelFile.fromJson({
+          ...fullFileJson,
+          'salary': {
+            'visible': true,
+            'current': {
+              'from_date': '2026-01-01', 'base': 1234567,
+              'variable': 22, 'currency': 'IRR',
+            },
+          },
+        });
+      await _pumpDetail(tester, people: _FakePeopleRepo(), fileRepo: fileRepo);
+      await _tapText(tester, 'اطلاعات پرسنلی');
+      await _tapText(tester, 'حقوق و مزایا');
+      expect(find.text('ساختار حقوق مؤثر'), findsOneWidget);
+      expect(find.text('تاریخ اثر'), findsOneWidget);
+      expect(find.text('جزئیات پرداخت'), findsNothing);
+    });
+
     testWidgets(
         'full fixture renders contracts with chips, dates and remaining days',
         (tester) async {
@@ -901,6 +985,10 @@ void main() {
 
       expect(find.text('قرارداد فعلی'), findsOneWidget);
       expect(find.text('سوابق قراردادها'), findsOneWidget);
+      expect(find.text('قراردادهای آینده'), findsOneWidget);
+      expect(find.text('نوع همکاری'), findsOneWidget);
+      expect(find.text('سابقه همکاری'), findsOneWidget);
+      expect(find.text('کد پرسنلی'), findsOneWidget);
 
       // State chips
       expect(find.text('در جریان'), findsOneWidget);
@@ -994,19 +1082,23 @@ void main() {
   });
 
   group('Capability 2: Promotion', () {
-    testWidgets('HR manager sees ثبت ارتقا یا تغییر سمت and can save promotion',
+    testWidgets('organizational change opens from organization and saves via promotion',
         (tester) async {
       final people = _FakePeopleRepo()..canEdit = true;
       final fileRepo = _FakeFileRepo();
 
       await _pumpDetail(tester, people: people, fileRepo: fileRepo);
 
-      // Navigate to 'اطلاعات پرسنلی' -> 'اطلاعات استخدامی'
       await _tapText(tester, 'اطلاعات پرسنلی');
       await _tapText(tester, 'اطلاعات استخدامی');
+      expect(find.text('ثبت تغییرات سازمانی'), findsNothing);
+      expect(find.text('سابقه همکاری'), findsNWidgets(2));
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+      await _tapText(tester, 'اطلاعات سازمانی');
 
-      await _tapText(tester, 'ثبت ارتقا یا تغییر سمت');
-      expect(find.text('اطلاعات تغییر سمت'), findsOneWidget);
+      await _tapText(tester, 'ثبت تغییرات سازمانی');
+      expect(find.text('اطلاعات تغییر'), findsOneWidget);
 
       expect(find.byType(ExpansionTile), findsNothing);
 
@@ -1019,7 +1111,7 @@ void main() {
 
       // Select job title dropdown
       final selector = find.descendant(
-          of: find.byWidgetPredicate((w) => w is AppSelectField && w.label == 'سمت جدید'),
+          of: find.byWidgetPredicate((w) => w is AppSelectField && w.label == 'جایگاه شغلی جدید'),
           matching: find.byType(InkWell));
       await tester.ensureVisible(selector);
       await tester.tap(selector);
@@ -1028,7 +1120,7 @@ void main() {
 
       // Enter remarks
       await tester.enterText(find.descendant(
-          of: find.byWidgetPredicate((w) => w is AppTextField && w.label == 'توضیحات'),
+          of: find.byWidgetPredicate((w) => w is AppTextField && w.label == 'دلیل تغییر'),
           matching: find.byType(TextFormField)),
           'ارتقا بر اساس ارزیابی عملکرد');
 
@@ -1042,7 +1134,7 @@ void main() {
           'ارتقا بر اساس ارزیابی عملکرد');
     });
 
-    testWidgets('non-HR manager does NOT see ثبت ارتقا یا تغییر سمت',
+    testWidgets('read-only personnel cannot open organizational change',
         (tester) async {
       final people = _FakePeopleRepo()..canEdit = false;
       final fileRepo = _FakeFileRepo();
@@ -1050,18 +1142,109 @@ void main() {
       await _pumpDetail(tester, people: people, fileRepo: fileRepo);
 
       await _tapText(tester, 'اطلاعات پرسنلی');
-      await _tapText(tester, 'اطلاعات استخدامی');
+      await _tapText(tester, 'اطلاعات سازمانی');
 
-      expect(find.text('ثبت ارتقا یا تغییر سمت'), findsNothing);
+      expect(find.text('ثبت تغییرات سازمانی'), findsNothing);
     });
   });
 
-  group('Responsive Layout (320px & 390px)', () {
-    for (final width in [320.0, 390.0]) {
+  testWidgets('personal view and edit share the existing header and RTL metric strip',
+      (tester) async {
+    final people = _FakePeopleRepo();
+    await _pumpDetail(tester, people: people, fileRepo: _FakeFileRepo(), width: 320);
+    await _tapText(tester, 'اطلاعات پرسنلی');
+    await _tapText(tester, 'اطلاعات فردی');
+    expect(find.byTooltip('ویرایش اطلاعات فردی'), findsOneWidget);
+    expect(find.text('ویرایش اطلاعات فردی'), findsNothing);
+    expect(tester.getCenter(find.text('نوع همکاری')).dx,
+        greaterThan(tester.getCenter(find.text('سابقه همکاری')).dx));
+    expect(tester.getCenter(find.text('سابقه همکاری')).dx,
+        greaterThan(tester.getCenter(find.text('کد پرسنلی')).dx));
+    expect(find.text('موقعیت مکانی'), findsOneWidget);
+    expect(find.byType(VerticalDivider), findsWidgets);
+    expect(find.byType(NavigationBar), findsNothing);
+    await tester.tap(find.byTooltip('ویرایش اطلاعات فردی'));
+    await tester.pumpAndSettle();
+    expect(find.text('نوع همکاری'), findsOneWidget);
+    expect(find.text('سابقه همکاری'), findsOneWidget);
+    expect(find.text('کد پرسنلی'), findsOneWidget);
+    final alias = find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) => widget is AppTextField && widget.label == 'نام مستعار'),
+      matching: find.byType(TextField),
+    );
+    await tester.ensureVisible(alias);
+    await tester.enterText(alias, 'نام تازه');
+    await tester.tap(find.text('انصراف'));
+    await tester.pumpAndSettle();
+    expect(find.text('خروج بدون ذخیره؟'), findsOneWidget);
+    await tester.tap(find.text('ادامه ویرایش'));
+    await tester.pumpAndSettle();
+    expect(find.text('نام تازه'), findsOneWidget);
+    await tester.tap(find.text('انصراف'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('خروج بدون ذخیره'));
+    await tester.pumpAndSettle();
+    expect(find.text('موقعیت مکانی'), findsOneWidget);
+    expect(find.text('نام تازه'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('organization shows only allocation fields and opens the existing editor',
+      (tester) async {
+    final people = _FakePeopleRepo();
+    final detail = await people.detail('PARTY-42');
+    people.customDetail = {
+      ...detail,
+      'profile': {
+        ...detail['profile'] as Map,
+        'company': 'OFFICE',
+        'office_label': 'دفتر فروش',
+        'organization_label': 'سازمان نمونه',
+        'department_label': 'واحد نمونه',
+        'job_title_label': 'متصدی چارت',
+        'chart_managed': true,
+        'assignment_date': '2025-03-24',
+      },
+    };
+    await _pumpDetail(tester, people: people, fileRepo: _FakeFileRepo(), width: 320);
+    await _tapText(tester, 'اطلاعات پرسنلی');
+    await _tapText(tester, 'اطلاعات سازمانی');
+    expect(find.text('دفتر فروش'), findsOneWidget);
+    expect(find.text('متصدی چارت'), findsNWidgets(2));
+    expect(find.text('تاریخ استخدام'), findsNothing);
+    expect(find.text('پایان قرارداد'), findsNothing);
+    await tester.tap(find.byTooltip('ویرایش اطلاعات سازمانی'));
+    await tester.pumpAndSettle();
+    expect(find.text('مدیریت انتساب در ساختار سازمانی'), findsOneWidget);
+    expect(find.text('ذخیره'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  group('Responsive Layout', () {
+    testWidgets('a file without salary access does not show the salary card',
+        (tester) async {
+      await _pumpDetail(tester,
+          people: _FakePeopleRepo(),
+          fileRepo: _FakeFileRepo()
+            ..fileResult = PersonnelFile.fromJson({
+              ...fullFileJson,
+              'salary': {'visible': false},
+            }));
+      await _tapText(tester, 'اطلاعات پرسنلی');
+      expect(find.text('حقوق و مزایا'), findsNothing);
+      expect(find.text('حضور و غیاب'), findsOneWidget);
+    });
+
+    for (final width in [320.0, 390.0, 430.0]) {
       testWidgets('renders all overview and subpages cleanly at width $width',
           (tester) async {
         final people = _FakePeopleRepo();
-        final fileRepo = _FakeFileRepo();
+        final fileRepo = _FakeFileRepo()
+          ..fileResult = PersonnelFile.fromJson({
+            ...fullFileJson,
+            'salary': {'visible': true},
+          });
 
         await _pumpDetail(tester,
             people: people, fileRepo: fileRepo, width: width);
@@ -1083,6 +1266,25 @@ void main() {
         // Switch to personal info page
         await _tapText(tester, 'اطلاعات پرسنلی');
         expect(tester.takeException(), isNull);
+        const cards = [
+          'اطلاعات فردی', 'اطلاعات سازمانی', 'اطلاعات استخدامی',
+          'قراردادها', 'حقوق و مزایا', 'حضور و غیاب',
+        ];
+        var previousTop = 0.0;
+        for (final title in cards) {
+          final card = find.text(title);
+          expect(card, findsOneWidget);
+          expect(Directionality.of(tester.element(card)), TextDirection.rtl);
+          expect(find.ancestor(
+            of: card,
+            matching: find.byWidgetPredicate(
+              (widget) => widget is Material && widget.color == Colors.white,
+            ),
+          ), findsWidgets);
+          final top = tester.getTopLeft(card).dy;
+          expect(top, greaterThan(previousTop));
+          previousTop = top;
+        }
 
         // Open contracts
         await _tapText(tester, 'قراردادها');
@@ -1094,7 +1296,8 @@ void main() {
         // Open employment
         await _tapText(tester, 'اطلاعات استخدامی');
         expect(tester.takeException(), isNull);
-        expect(find.text('ثبت ارتقا یا تغییر سمت'), findsOneWidget);
+        expect(find.text('ثبت تغییرات سازمانی'), findsNothing);
+        expect(find.text('آخرین تغییر وضعیت'), findsOneWidget);
       });
     }
   });

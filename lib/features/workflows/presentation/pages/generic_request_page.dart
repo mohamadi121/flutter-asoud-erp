@@ -26,11 +26,13 @@ class GenericRequestsPage extends StatefulWidget {
     required this.company,
     this.repository,
     this.createOnOpen = false,
+    this.initialStatusGroup = 'all',
     super.key,
   });
   final String company;
   final GenericRequestRepository? repository;
   final bool createOnOpen;
+  final String initialStatusGroup;
   @override
   State<GenericRequestsPage> createState() => _GenericRequestsPageState();
 }
@@ -123,6 +125,7 @@ class _GenericRequestsPageState extends State<GenericRequestsPage> {
   Widget build(BuildContext context) => RequestListView(
         key: listKey,
         repository: repository,
+        initialStatusGroup: widget.initialStatusGroup,
         templateKey: templateKey,
         title: 'درخواست‌های من',
         subtitle: 'ثبت و پیگیری درخواست‌ها',

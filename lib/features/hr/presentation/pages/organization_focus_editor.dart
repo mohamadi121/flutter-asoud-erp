@@ -50,6 +50,8 @@ class _OrganizationInlineEditorState extends State<_OrganizationInlineEditor> {
       : '${sourceUnit['parent_department'] ?? ''}';
   late String destination =
       widget.position?.departmentId ?? (widget.root ? widget.rootPosition?.departmentId ?? '' : '${sourceUnit['name']}');
+  late String? designationId = widget.position?.designationId;
+  Map<String, String> designations = {};
   late bool group = sourceUnit['is_group'] == 1;
   late final String initial = fingerprint;
   late final int revision = cubit.state.snapshot.revision;
@@ -72,7 +74,7 @@ class _OrganizationInlineEditorState extends State<_OrganizationInlineEditor> {
       widget.action == _OrgEdit.addPosition;
   String get sourceTitle => widget.root ? widget.rootPosition?.displayTitle ?? 'ریشه ساختار سازمانی' : organizationUnitLabel(sourceUnit);
   String get fingerprint => jsonEncode(
-      [title.text, capacity.text, duties.text, description.text, parent, destination, group]);
+      [title.text, capacity.text, duties.text, description.text, parent, destination, designationId, group]);
   bool get dirty => !deleting && fingerprint != initial;
   OrganizationCubit get cubit => context.read<OrganizationCubit>();
   OrganizationUnitNavigation get nav =>
@@ -94,6 +96,16 @@ class _OrganizationInlineEditorState extends State<_OrganizationInlineEditor> {
     revision;
     code;
     if (deleting) review = _review();
+    if (isPosition && !deleting && !moving) _loadDesignations();
+  }
+
+  Future<void> _loadDesignations() async {
+    try {
+      final values = await cubit.repository.designations(cubit.company);
+      if (mounted) setState(() => designations = values);
+    } catch (_) {
+      // An unavailable master list never removes an existing link.
+    }
   }
 
   Future<Map<String, dynamic>> _review() => isPosition
@@ -183,6 +195,7 @@ class _OrganizationInlineEditorState extends State<_OrganizationInlineEditor> {
           capacity: int.parse(toLatinDigits(capacity.text.trim())),
           duties: duties.text.trim(),
           departmentId: moving || widget.root ? destination : base.departmentId,
+          designationId: designationId,
           department: moving || widget.root
               ? '${nav.byId(destination)?['department_name'] ?? ''}'
               : base.department,
@@ -323,6 +336,19 @@ class _OrganizationInlineEditorState extends State<_OrganizationInlineEditor> {
                       const SizedBox(height: 14),
                     ],
                     if (isPosition) ...[
+                      if (!moving && designations.isNotEmpty)
+                        AppSelectField(
+                          label: 'عنوان شغلی پایه',
+                          value: designationId ?? '',
+                          displayValue: designations[designationId],
+                          enabled: !saving,
+                          onPick: () => showAppOptionSheet(context, title: 'عنوان شغلی پایه',
+                            current: designationId ?? '', searchable: true, options: [
+                              const AppOption('', 'بدون عنوان پایه'),
+                              for (final item in designations.entries) AppOption(item.key, item.value),
+                            ]),
+                          onChanged: (value) => setState(() => designationId = value),
+                        ),
                       if (moving) ...[
                         _fixed('واحد مبدأ', organizationUnitLabel(sourceUnit)),
                         const SizedBox(height: 14),

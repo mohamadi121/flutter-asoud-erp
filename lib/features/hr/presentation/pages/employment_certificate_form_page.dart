@@ -128,7 +128,9 @@ class _EmploymentCertificateFormPageState extends State<EmploymentCertificateFor
     resolved = resolved.replaceAll('{{certificate.purpose}}', _purpose);
     resolved = resolved.replaceAll('{{company.company_name}}', widget.company);
     resolved = resolved.replaceAll('{{employee.employee_name}}', emp?['employee_name']?.toString() ?? '[نام پرسنل]');
-    resolved = resolved.replaceAll('{{employee.employee_number}}', emp?['name']?.toString() ?? '[کد پرسنلی]');
+    resolved = resolved.replaceAll(
+        '{{employee.employee_number}}',
+        emp?['employee_number']?.toString() ?? 'ثبت نشده');
     resolved = resolved.replaceAll('{{employee.national_id}}', '[کد ملی]');
     resolved = resolved.replaceAll('{{employee.designation}}', emp?['designation']?.toString() ?? '[عنوان شغلی]');
     resolved = resolved.replaceAll('{{employee.date_of_joining}}', emp?['date_of_joining']?.toString() ?? '[تاریخ شروع]');

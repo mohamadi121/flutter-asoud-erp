@@ -7,10 +7,13 @@ class OrgPosition {
       parent: row['parent']?.toString().trim() ?? '',
       department: row['department']?.toString().trim() ?? '',
       departmentId: row['department_id']?.toString() ?? '',
+      designationId: row['designation_id']?.toString(),
       occupants:
           row['occupants'] is List ? List<String>.from(row['occupants']) : null,
       capacity: (row['capacity'] as num?)?.toInt() ?? 1,
       duties: row['duties']?.toString() ?? '',
+      reportingChanges: (row['reporting_changes'] as List? ?? const [])
+          .whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList(),
       history: (row['assignment_history'] as List? ?? [])
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList(),
@@ -21,15 +24,19 @@ class OrgPosition {
       this.parent = '',
       this.department = '',
       this.departmentId = '',
+      this.designationId,
       this.occupants,
       this.capacity = 1,
       this.duties = '',
       this.history = const [],
+      this.reportingChanges = const [],
       this.employee = ''});
   final String code, title, parent, department, employee;
   String get displayTitle => organizationLabel(title);
   String get displayDepartment => organizationLabel(department);
   final String departmentId, duties;
+  final String? designationId;
+  final List<Map<String, dynamic>> reportingChanges;
   final List<String>? occupants;
   final int capacity;
   final List<Map<String, dynamic>> history;
@@ -40,6 +47,8 @@ class OrgPosition {
           String? parent,
           String? department,
           String? departmentId,
+          String? designationId,
+          List<Map<String, dynamic>>? reportingChanges,
           List<String>? occupants,
           int? capacity,
           String? duties}) =>
@@ -49,6 +58,8 @@ class OrgPosition {
           parent: parent ?? this.parent,
           department: department ?? this.department,
           departmentId: departmentId ?? this.departmentId,
+          designationId: designationId ?? this.designationId,
+          reportingChanges: reportingChanges ?? this.reportingChanges,
           employee: employee,
           occupants: occupants ?? this.occupants,
           capacity: capacity ?? this.capacity,
@@ -60,6 +71,8 @@ class OrgPosition {
         'parent': parent,
         'department': department,
         if (departmentId.isNotEmpty || parent.isEmpty) 'department_id': departmentId,
+        if (designationId != null) 'designation_id': designationId,
+        if (reportingChanges.isNotEmpty) 'reporting_changes': reportingChanges,
         if (occupants != null) ...{
           'occupants': occupants,
           'capacity': capacity,

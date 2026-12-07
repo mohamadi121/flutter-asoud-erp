@@ -67,25 +67,7 @@ class PartiesCubit extends Cubit<PartiesState> {
         }
         return;
       }
-      final existing =
-          await repository.list(company: company, role: PartyRole.employee);
-      const titles = ['حسابدار', 'کارشناس منابع انسانی', 'کارشناس فروش'];
-      for (var index = 0; index < titles.length; index++) {
-        final marker =
-            'پرسنل پیشنهادی نمونه ${index + 1}؛ اطلاعات غیرواقعی و قابل ویرایش.';
-        if (existing.any((item) => item.description == marker)) continue;
-        await repository.save(
-            PartyProfile(
-              company: company,
-              kind: PartyKind.individual,
-              displayName: 'پرسنل نمونه ${index + 1}',
-              roles: const {PartyRole.employee},
-              jobTitle: titles[index],
-              description: marker,
-            ),
-            primaryRole: PartyRole.employee);
-      }
-      if (!isClosed) await load(role: role);
+      throw StateError('پرسنل نمونه فقط در محیط نمایشی دستگاه ایجاد می‌شوند.');
     } catch (error) {
       if (!isClosed) {
         emit(PartiesState(

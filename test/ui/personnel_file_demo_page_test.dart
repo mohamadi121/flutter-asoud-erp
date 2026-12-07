@@ -83,7 +83,7 @@ void main() {
                 .widget<PersonnelDetailPage>(find.byType(PersonnelDetailPage))
                 .id,
             code);
-        expect(find.text(code), findsOneWidget);
+        expect(find.text('کد پرسنلی: $code'), findsOneWidget);
         expect(find.text(profile['display_name'] as String), findsOneWidget);
         expect(find.text(profile['department'] as String), findsOneWidget);
         expect(find.byType(Image), findsOneWidget);
@@ -101,18 +101,19 @@ void main() {
         expect(find.text(profile['company_email'] as String), findsOneWidget);
         expect(find.text(profile['emergency_contact_name'] as String),
             findsOneWidget);
+        expect(find.text('موقعیت مکانی'), findsOneWidget);
         _filled(tester, '$code personal');
         await _pop(tester);
         await _tap(tester, 'اطلاعات سازمانی');
         expect(find.text(profile['job_title'] as String), findsNWidgets(2));
-        expect(find.text(profile['department'] as String), findsNWidgets(3));
-        _filled(tester, '$code organization');
+        expect(find.text(profile['department'] as String), findsNWidgets(2));
+        _filled(tester, '$code organization', allowUnknown: true);
         await _pop(tester);
         await _tap(tester, 'اطلاعات استخدامی');
-        expect(find.text(code), findsNWidgets(2));
+        expect(find.text('کد پرسنلی: $code'), findsOneWidget);
         expect(find.text(formatJalaliIso(profile['date_of_joining'] as String)),
             findsOneWidget);
-        _filled(tester, '$code employment');
+        _filled(tester, '$code employment', allowUnknown: true);
         await _pop(tester);
         await _tap(tester, 'قراردادها');
         final documents =
@@ -127,7 +128,7 @@ void main() {
           await _tap(tester, document['title'] as String);
           expect(find.text('جزئیات سابقه'), findsOneWidget);
           expect(find.text(document['title'] as String), findsOneWidget);
-          expect(find.text('ویرایش سابقه'), findsNothing);
+          expect(find.byTooltip('ویرایش سابقه'), findsNothing);
           final attachment = await personnel.record(document['name'] as String);
           expect(attachment['file'], isNotEmpty);
           expect(find.text(formatJalaliIso(attachment['date'] as String)),

@@ -147,6 +147,10 @@ void main() {
         (tester) async {
       await tester.binding.setSurfaceSize(Size(width, 640));
       addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.view.viewPadding = const FakeViewPadding(bottom: 24);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetViewPadding);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final repository = _PersonnelRepository();
       when(() => repository.detail('person-0')).thenAnswer((_) async => {
             'can_edit': true,
@@ -183,8 +187,9 @@ void main() {
       )));
       await tester.pumpAndSettle();
 
-      final list = _paddedList();
+      final list = _paddedList(min: 44);
       expect(list, findsOneWidget);
+      expect(find.byType(AsoudBottomBar), findsNothing);
       await tester.drag(list, const Offset(0, -3000));
       await tester.pumpAndSettle();
       expect(_scrollState(tester, list).position.pixels,

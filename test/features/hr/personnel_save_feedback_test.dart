@@ -55,7 +55,10 @@ Future<void> _open(
   await tester.pumpAndSettle();
   await _tap(tester, 'اطلاعات پرسنلی');
   await _tap(tester, 'اطلاعات فردی');
-  await _tap(tester, 'ویرایش اطلاعات');
+  final edit = find.byTooltip('ویرایش اطلاعات فردی');
+  expect(edit, findsOneWidget);
+  await tester.tap(edit);
+  await tester.pumpAndSettle();
 }
 
 void main() {

@@ -6,6 +6,7 @@ import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/network/frappe_client.dart';
 import '../../../../core/utils/persian_server_values.dart';
 import '../../../../core/utils/failure_message.dart';
+import '../../../../core/utils/identity_request_id.dart';
 import '../../../../core/offline/queued_offline_exception.dart';
 import '../../../../core/utils/persian_format.dart';
 import '../../../../core/utils/organization_labels.dart';
@@ -37,6 +38,7 @@ class PartyFormPage extends StatefulWidget {
 }
 
 class _PartyFormPageState extends State<PartyFormPage> {
+  late final String _identityRequestId = newIdentityRequestId();
   final formKey = GlobalKey<FormState>();
   final fields = <String, TextEditingController>{};
   late PartyKind kind;
@@ -46,6 +48,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
   List<DetailGroup> groups = const [];
   String? previewCode, error;
   bool saving = false, loadingGroups = true;
+  bool searchingExisting = false;
   bool dirty = false, allowLeave = false, confirmingLeave = false;
   Map<String, dynamic> options = {};
   String? optionsError, birthError;
@@ -147,18 +150,49 @@ class _PartyFormPageState extends State<PartyFormPage> {
   }
 
   Future<void> _existingPerson() async {
-    if (saving) return;
-    final query = fields['national']!.text.trim();
-    if (query.isEmpty) {
-      setState(() => error =
-          'برای جست‌وجوی پرونده موجود، کد ملی یا شناسه ملی را وارد کنید.');
+    if (saving || searchingExisting) return;
+    final company = (widget.company ?? widget.profile?.company)?.trim() ?? '';
+    final forPersonnel = roles.contains(PartyRole.employee);
+    if (company.isEmpty) {
+      setState(() => error = 'ابتدا دفتر کار را مشخص کنید.');
       return;
     }
+    setState(() {
+      searchingExisting = true;
+      error = null;
+    });
     try {
-      final rows = await context.read<PartyRepository>().list(
-          company: widget.company ?? widget.profile?.company,
-          search: toLatinDigits(query));
+      final personnel = context.read<PartyRepository>();
+      var query = fields['national']!.text.trim();
+      if (query.isEmpty) {
+        final input = await showDialog<String>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('جست‌وجوی شخص در همین دفتر'),
+            content: TextField(
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'نام یا کد ملی'),
+              textInputAction: TextInputAction.search,
+              onChanged: (value) => query = value,
+              onSubmitted: (value) => Navigator.pop(context, value.trim()),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+              FilledButton(onPressed: () => Navigator.pop(context, query.trim()),
+                  child: const Text('جست‌وجو')),
+            ],
+          ),
+        );
+        if (!mounted || input == null || input.isEmpty) return;
+        query = input;
+      }
+      final matches = await personnel.list(company: company, search: toLatinDigits(query));
       if (!mounted) return;
+      final rows = matches.where((person) =>
+          person.company == company &&
+          !person.disabled &&
+          (person.id?.isNotEmpty ?? false) &&
+          (!forPersonnel || person.kind == PartyKind.individual)).toList();
       if (rows.isEmpty) {
         setState(
             () => error = 'پرونده‌ای با این مشخصات در دفتر فعال پیدا نشد.');
@@ -166,22 +200,30 @@ class _PartyFormPageState extends State<PartyFormPage> {
       }
       final id = await showAppOptionSheet(context,
           title: 'استفاده از شخص موجود',
+          searchable: true,
           options: [
             for (final person in rows)
-              if (person.id != null) AppOption(person.id!, person.displayName)
+              AppOption(person.id!, [
+                person.displayName,
+                if (person.roles.contains(PartyRole.employee)) 'دارای پرونده پرسنلی',
+                if ((person.nationalId?.length ?? 0) >= 4)
+                  'کد ملی …${person.nationalId!.substring(person.nationalId!.length - 4)}',
+              ].join(' · '))
           ]);
       if (!mounted || id == null) return;
       final person = rows.where((p) => p.id == id).first;
       final saved = await Navigator.of(context).push<bool>(
           MaterialPageRoute<bool>(
               builder: (_) => PartyFormPage(
-                  initialRole: widget.initialRole,
+                  initialRole: forPersonnel ? PartyRole.employee : widget.initialRole,
                   company: person.company,
                   profile: person,
                   pageTitle: 'افزودن ارتباط به پرونده موجود')));
       if (mounted && saved == true) _leave(true);
     } catch (failure) {
       if (mounted) setState(() => error = failureMessage(failure));
+    } finally {
+      if (mounted) setState(() => searchingExisting = false);
     }
   }
 
@@ -293,6 +335,11 @@ class _PartyFormPageState extends State<PartyFormPage> {
       final saved = await context.read<PartyRepository>().save(
           PartyProfile(
             id: widget.profile?.id,
+            identityRequestId: widget.profile == null &&
+                    widget.company?.isNotEmpty == true &&
+                    kind == PartyKind.individual
+                ? _identityRequestId
+                : null,
             company: widget.company,
             kind: kind,
             displayName: displayName,
@@ -343,6 +390,21 @@ class _PartyFormPageState extends State<PartyFormPage> {
           detailGroups: selectedGroups);
       if (mounted) {
         if (saved.pendingSync) await _queuedNotice();
+        if (mounted && saved.identityReviewRequired) {
+          await showDialog<void>(
+            context: context,
+            builder: (context) => AlertDialog(
+              content: const Text(
+                  'پرونده ذخیره شد؛ تخصیص کد مشترک به بررسی هویت نیاز دارد.'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('باشه'),
+                ),
+              ],
+            ),
+          );
+        }
         if (mounted) _leave(true);
       }
     } on QueuedOfflineException {
@@ -496,16 +558,12 @@ class _PartyFormPageState extends State<PartyFormPage> {
                     kind == PartyKind.individual ? 'کد ملی' : 'شناسه ملی'),
                   _input('mobile', 'شماره موبایل')),
                 if (widget.profile == null)
-                  ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: fields['national']!,
-                    builder: (_, entry, child) => employee && entry.text.trim().isEmpty
-                      ? const SizedBox.shrink()
-                      : TextButton.icon(
-                          onPressed: saving ? null : _existingPerson,
-                          icon: const Icon(Icons.person_search_outlined),
-                          label: Text(employee
-                              ? 'جست‌وجوی پروندهٔ ثبت‌شده با کد ملی'
-                              : 'استفاده از شخص موجود در همین دفتر')),
+                  TextButton.icon(
+                    onPressed: saving || searchingExisting ? null : _existingPerson,
+                    icon: const Icon(Icons.person_search_outlined),
+                    label: Text(searchingExisting
+                        ? 'در حال جست‌وجو...'
+                        : 'استفاده از شخص موجود در همین دفتر'),
                   ),
                 if (kind == PartyKind.organization)
                   _pair(_input('registration', 'شماره ثبت'),

@@ -25,10 +25,37 @@ class PersonnelContractsSlot extends StatelessWidget {
   Widget build(BuildContext context) {
     final file = this.file;
     if (file == null) return const SizedBox.shrink();
+    if (!file.contractsVisible) return const Text('مجوز مشاهدهٔ قرارداد در این دفتر وجود ندارد.');
 
     final current = currentContract(file);
-    final history = file.contracts.where((c) => c != current).toList();
+    final drafts = file.contracts.where((c) => c.state == 'draft').toList();
+    final upcoming = file.contracts.where((c) => c.state == 'upcoming').toList();
+    final history = file.contracts.where((c) =>
+        c != current && c.state != 'draft' && c.state != 'upcoming' && c.state != 'addendum').toList();
     final repo = repository;
+    final company = profile?['company']?.toString();
+    Widget card(ContractSummary contract) => _CapContractCard(
+        contract: contract, repository: repo,
+        renewals: file.contracts.where((row) => row.renewedFrom == contract.name).toList(),
+        addenda: file.contracts.where((row) => row.addendumOf == contract.name).toList(),
+        parentNumber: file.contracts.where((row) => row.name == contract.renewedFrom).firstOrNull?.number,
+        onRenew: !canEdit || !contract.canRenew || personnel == null || company == null
+            ? null : () async {
+                final client = personnel!.client;
+                if (!client.isAuthenticated) return;
+                final contracts = ServerHrContractsRepository(client);
+                try {
+                  final parent = await contracts.getContract(company: company, id: contract.name);
+                  if (!context.mounted) return;
+                  final saved = await Navigator.push<bool>(context, MaterialPageRoute(
+                    builder: (_) => HrContractIssuePage(company: company, repository: contracts,
+                        templateRepository: ServerHrContractTemplateRepository(client), renewalOf: parent),
+                  ));
+                  if (saved == true && context.mounted && onRefresh != null) await onRefresh!();
+                } catch (error) {
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(capError(error))));
+                }
+              });
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
@@ -53,22 +80,37 @@ class PersonnelContractsSlot extends StatelessWidget {
       if (current == null)
         const Text(capEmpty)
       else
-        _CapContractCard(contract: current, repository: repo),
+        card(current),
+      if (drafts.isNotEmpty) ...[
+        capSectionTitle('پیش‌نویس قراردادها'),
+        for (final contract in drafts)
+          card(contract),
+      ],
+      if (upcoming.isNotEmpty) ...[
+        capSectionTitle('قراردادهای آینده'),
+        for (final contract in upcoming)
+          card(contract),
+      ],
       capSectionTitle('سوابق قراردادها'),
       if (history.isEmpty)
         const Text(capEmpty)
       else
         for (final contract in history)
-          _CapContractCard(contract: contract, repository: repo),
+          card(contract),
       const SizedBox(height: 12),
     ]);
   }
 }
 
 class _CapContractCard extends StatelessWidget {
-  const _CapContractCard({required this.contract, this.repository});
+  const _CapContractCard({required this.contract, this.repository,
+    required this.renewals, required this.addenda, this.parentNumber, this.onRenew});
   final ContractSummary contract;
   final PersonnelFileRepository? repository;
+  final List<ContractSummary> renewals;
+  final List<ContractSummary> addenda;
+  final String? parentNumber;
+  final VoidCallback? onRenew;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -80,10 +122,35 @@ class _CapContractCard extends StatelessWidget {
                 color: contractStateColor(contract))),
         const SizedBox(height: 6),
         CapRows(values: {
+          if (contract.number.isNotEmpty) 'شماره قرارداد': contract.number,
+          if (contract.renewedFrom.isNotEmpty) 'تمدید قرارداد': capText(parentNumber),
           'تاریخ شروع': capDate(contract.startDate),
           'تاریخ پایان': capDate(contract.endDate),
           'زمان باقی‌مانده': daysRemainingLabel(contract),
         }),
+        if (renewals.isNotEmpty) ...[
+          capSectionTitle('تمدیدهای مرتبط'),
+          for (final renewal in renewals)
+            CapRows(values: {
+              'شماره سند': capText(renewal.number),
+              'تاریخ ثبت': capDate(renewal.registeredOn),
+              'وضعیت': capText(renewal.renewalStatus, fallback: contractStateLabel(renewal)),
+              'تاریخ اثر': capDate(renewal.startDate),
+            }),
+        ],
+        if (addenda.isNotEmpty) ...[
+          capSectionTitle('الحاقیه‌های مرتبط'),
+          for (final item in addenda)
+            CapRows(values: {
+              'شماره سند': capText(item.number),
+              'تاریخ ثبت': capDate(item.registeredOn),
+              'وضعیت': capText(item.renewalStatus,
+                fallback: item.docstatus == 1 ? 'نهایی' : 'پیش‌نویس'),
+              'تاریخ اثر': capDate(item.startDate),
+            }),
+        ],
+        if (onRenew != null)
+          OutlinedButton(onPressed: onRenew, child: const Text('تمدید قرارداد')),
         if (contract.file != null && repository != null)
           OutlinedButton.icon(
               onPressed: () => savePersonnelFileAttachment(
@@ -263,7 +330,7 @@ class _ContractFormPageState extends State<ContractFormPage> {
                           : () async {
                             final client = _contractClient;
                             if (client == null) return;
-                              await Navigator.push<void>(
+                              final issued = await Navigator.push<bool>(
                                   context,
                                   MaterialPageRoute(
                                       builder: (_) => HrContractIssuePage(
@@ -279,6 +346,9 @@ class _ContractFormPageState extends State<ContractFormPage> {
                                                 ServerHrContractTemplateRepository(
                                                     client),
                                           )));
+                              if (issued == true && context.mounted) {
+                                Navigator.pop(context, true);
+                              }
                             },
                       icon: const Icon(Icons.description_outlined),
                       label: const Text('صدور سند قرارداد کار'),
@@ -335,6 +405,7 @@ class PersonnelPromotionSlot extends StatelessWidget {
     this.repository,
     this.onPromoted,
     this.profile,
+    this.employmentOnly = false,
     super.key,
   });
 
@@ -344,6 +415,7 @@ class PersonnelPromotionSlot extends StatelessWidget {
   final PersonnelFileRepository? repository;
   final VoidCallback? onPromoted;
   final Map<String, dynamic>? profile;
+  final bool employmentOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -352,8 +424,23 @@ class PersonnelPromotionSlot extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.only(top: 10),
-      child: FilledButton.icon(
-          onPressed: () async {
+      child: Card(
+        color: Colors.white,
+        child: ListTile(
+          leading: const Icon(Icons.trending_up, color: Color(0xFF087B5A)),
+          title: Text(employmentOnly ? 'ثبت تغییر نوع همکاری' : 'ثبت تغییرات سازمانی'),
+          subtitle: Text(employmentOnly ? 'با تاریخ اثر و سابقه؛ برای اصلاح اشتباه از ویرایش بالای صفحه استفاده کنید.' : profile?['chart_managed'] == true
+              ? 'تغییر انتساب از ساختار سازمانی'
+              : 'ارتقا، تغییر جایگاه یا انتقال در همین دفتر'),
+          trailing: const Icon(Icons.chevron_left_rounded),
+          onTap: () async {
+            if (!employmentOnly && profile?['chart_managed'] == true) {
+              await Navigator.push<void>(context, MaterialPageRoute(
+                builder: (_) => OrganizationPage(company: '${profile!['company']}'),
+              ));
+              if (context.mounted) onPromoted?.call();
+              return;
+            }
             final saved = await Navigator.push<bool>(
                 context,
                 MaterialPageRoute(
@@ -361,11 +448,12 @@ class PersonnelPromotionSlot extends StatelessWidget {
                         profileId: profileId,
                         repository: repo,
                         profile: profile,
+                        employmentOnly: employmentOnly,
                         personnel: personnel)));
-            if (saved == true && onPromoted != null) onPromoted!();
+            if (saved == true && context.mounted) onPromoted?.call();
           },
-          icon: const Icon(Icons.trending_up, size: 18),
-          label: const Text('ثبت ارتقا یا تغییر سمت')),
+        ),
+      ),
     );
   }
 }
@@ -376,11 +464,13 @@ class PromotionFormPage extends StatefulWidget {
       required this.repository,
       required this.personnel,
       this.profile,
+      this.employmentOnly = false,
       super.key});
   final String profileId;
   final PersonnelFileRepository repository;
   final PersonnelRepository personnel;
   final Map<String, dynamic>? profile;
+  final bool employmentOnly;
   @override
   State<PromotionFormPage> createState() => _PromotionFormPageState();
 }
@@ -391,10 +481,17 @@ class _PromotionFormPageState extends State<PromotionFormPage> {
       designation = TextEditingController(),
       department = TextEditingController(),
       branch = TextEditingController(),
+      employmentType = TextEditingController(),
+      position = TextEditingController(),
+      manager = TextEditingController(),
       remarks = TextEditingController();
+  String managerMode = '';
   Map<String, dynamic> options = {};
   bool loading = true, saving = false, loaded = false;
   String? error;
+  String initialDate = '';
+  bool _confirming = false;
+  Map<String, dynamic> get profile => widget.profile ?? const {};
 
   @override
   void initState() {
@@ -404,7 +501,7 @@ class _PromotionFormPageState extends State<PromotionFormPage> {
 
   @override
   void dispose() {
-    for (final c in [date, designation, department, branch, remarks]) {
+    for (final c in [date, designation, department, branch, employmentType, position, manager, remarks]) {
       c.dispose();
     }
     super.dispose();
@@ -420,6 +517,13 @@ class _PromotionFormPageState extends State<PromotionFormPage> {
       if (mounted) {
         setState(() {
           options = value;
+          if (date.text.isEmpty) {
+            final now = DateTime.now();
+            final today = '${value['office_today'] ?? now.toIso8601String().substring(0, 10)}';
+            final joined = '${profile['date_of_joining'] ?? ''}';
+            initialDate = joined.compareTo(today) > 0 ? joined : today;
+            date.text = initialDate;
+          }
           loaded = true;
         });
       }
@@ -436,13 +540,24 @@ class _PromotionFormPageState extends State<PromotionFormPage> {
       setState(() => error = 'فیلدهای مشخص‌شده در بخش‌های فرم را بررسی کنید.');
       return;
     }
-    if ([designation, department, branch].every((c) => c.text.isEmpty)) {
-      setState(
-          () => error = 'حداقل یکی از سمت، واحد یا شعبه جدید را انتخاب کنید.');
+    final effective = DateTime.tryParse(date.text);
+    final joined = DateTime.tryParse('${profile['date_of_joining'] ?? ''}');
+    if (effective == null || (joined != null && effective.isBefore(joined))) {
+      setState(() => error = 'تاریخ مؤثر معتبر نیست یا پیش از شروع همکاری است.');
       return;
     }
-    String? optional(TextEditingController c) =>
-        c.text.trim().isEmpty ? null : c.text.trim();
+    if (_changes.isEmpty && position.text.isEmpty && managerMode.isEmpty) {
+      setState(
+          () => error = widget.employmentOnly ? 'نوع همکاری جدید را انتخاب کنید.' : 'حداقل یک تغییر سازمانی انتخاب کنید.');
+      return;
+    }
+    if (remarks.text.trim().isEmpty ||
+        managerMode == 'manual' && manager.text.isEmpty) {
+      setState(() => error = 'دلیل تغییر را بنویسید و برای حالت دستی یک مدیر انتخاب کنید.');
+      return;
+    }
+    String? selected(TextEditingController c, String key) =>
+        c.text.trim().isEmpty || c.text == '${profile[key] ?? ''}' ? null : c.text.trim();
     setState(() {
       saving = true;
       error = null;
@@ -451,10 +566,14 @@ class _PromotionFormPageState extends State<PromotionFormPage> {
       await widget.repository.addPromotion(
           profileId: widget.profileId,
           promotionDate: date.text.trim(),
-          designation: optional(designation),
-          department: optional(department),
-          branch: optional(branch),
-          remarks: optional(remarks));
+          designation: selected(designation, 'job_title'),
+          department: selected(department, 'department'),
+          branch: selected(branch, 'branch'),
+          positionCode: position.text.isEmpty ? null : position.text,
+          managerMode: managerMode.isEmpty ? null : managerMode,
+          manager: managerMode == 'manual' ? manager.text : null,
+          employmentType: selected(employmentType, 'employment_type'),
+          remarks: remarks.text.trim().isEmpty ? null : remarks.text.trim());
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) setState(() => error = capError(e));
@@ -463,54 +582,148 @@ class _PromotionFormPageState extends State<PromotionFormPage> {
     }
   }
 
+  List<(String, String, String)> get _changes => [
+    for (final (controller, key, label) in [
+      (department, 'department', 'واحد سازمانی'),
+      (designation, 'job_title', 'جایگاه شغلی'),
+      (branch, 'branch', 'شعبه'),
+      (employmentType, 'employment_type', 'نوع همکاری'),
+    ])
+      if (controller.text.isNotEmpty && controller.text != '${profile[key] ?? ''}')
+        (label, _valueOf(profile, key, capEmpty),
+          _personnelLinkOptions(options, key)[controller.text] ?? controller.text),
+  ];
+
+  Future<void> _cancel() async {
+    if (_confirming || saving) return;
+    if (_changes.isNotEmpty || position.text.isNotEmpty || managerMode.isNotEmpty ||
+        remarks.text.isNotEmpty || date.text != initialDate) {
+      _confirming = true;
+      final result = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('خروج بدون ذخیره؟'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('ادامه ویرایش')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('خروج بدون ذخیره')),
+          ],
+        ),
+      );
+      _confirming = false;
+      if (result != true) return;
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
   @override
-  Widget build(BuildContext context) => AsoudFormPage(
-          title: 'ثبت ارتقا یا تغییر سمت',
-          header: _personnelHeader(context, 'ثبت ارتقا یا تغییر سمت'),
+  Widget build(BuildContext context) => PopScope<bool>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _cancel();
+      },
+      child: AsoudFormPage(
+          title: widget.employmentOnly ? 'ثبت تغییر نوع همکاری' : 'ثبت تغییرات سازمانی',
+          header: _personnelHeader(context, widget.employmentOnly ? 'ثبت تغییر نوع همکاری' : 'ثبت تغییرات سازمانی'),
           keepSectionsMounted: true,
           subtitle: 'پرونده پرسنلی',
           formKey: formKey,
           saving: saving,
+          canSave: loaded && !loading,
           error: error,
           onSave: save,
+          onCancel: _cancel,
           children: [
             if (widget.profile != null)
-              _PersonnelEditorHeading(widget.profile!, widget.personnel),
+              _PersonnelEditorHeading(widget.profile!, widget.personnel, personalOnly: true),
+            if (widget.employmentOnly)
+              _HrInfoCard(title: 'اطلاعات استخدامی فعلی', personal: true,
+                  values: {'نوع همکاری': _valueOf(profile, 'employment_type', capEmpty)})
+            else _HrInfoCard(title: 'اطلاعات سازمانی فعلی', personal: true, values: {
+              'سازمان': capText(profile['organization_label']?.toString()),
+              'دفتر کار': capText(profile['office_label']?.toString()),
+              'واحد سازمانی': _valueOf(profile, 'department', capEmpty),
+              'جایگاه شغلی': _valueOf(profile, 'job_title', capEmpty),
+              'مدیر مستقیم': capText(profile['reports_to_label']?.toString(), fallback: 'تخصیص نیافته'),
+            }),
             if (loading) const LinearProgressIndicator(),
             if (!loaded && !loading)
               TextButton(onPressed: load, child: const Text('تلاش دوباره')),
             AsoudFormSection(
-                title: 'اطلاعات تغییر سمت',
+                title: 'اطلاعات تغییر',
                 collapsible: false,
-                fieldGap: 6,
+                fieldGap: 12,
                 children: [
                   AsoudFormDateField(
                       controller: date,
-                      label: 'تاریخ',
+                      label: 'تاریخ مؤثر تغییر',
                       labelOutside: true,
                       required: true,
                       enabled: !saving),
-                  for (final field in [
-                    (designation, 'job_title', 'سمت جدید'),
+                  if (widget.employmentOnly)
+                    _promotionSelect(employmentType, 'employment_type', 'نوع همکاری جدید')
+                  else if (profile['position_id'] != null) ...[
+                    _promotionSelect(position, 'organization_positions', 'جایگاه سازمانی مقصد'),
+                    if (managerMode.isEmpty && position.text.isEmpty)
+                      _promotionSelect(branch, 'branch', 'شعبه جدید'),
+                    DropdownButtonFormField<String>(
+                      initialValue: managerMode,
+                      decoration: const InputDecoration(labelText: 'حالت تعیین مدیر'),
+                      items: const [
+                        DropdownMenuItem(value: '', child: Text('بدون تغییر مدیر')),
+                        DropdownMenuItem(value: 'automatic', child: Text('خودکار از چارت')),
+                        DropdownMenuItem(value: 'manual', child: Text('انتخاب دستی')),
+                      ],
+                      onChanged: saving ? null : (value) => setState(() {
+                        managerMode = value ?? '';
+                        if (managerMode.isNotEmpty) branch.clear();
+                      }),
+                    ),
+                    Text('مدیر پیشنهادی چارت: $_suggestedManager'),
+                    if (managerMode == 'manual')
+                      _promotionSelect(manager, 'reports_to', 'مدیر مستقیم جدید'),
+                  ] else for (final field in [
                     (department, 'department', 'واحد جدید'),
+                    (designation, 'job_title', 'جایگاه شغلی جدید'),
                     (branch, 'branch', 'شعبه جدید')
                   ])
                     _promotionSelect(field.$1, field.$2, field.$3),
                   AppTextField(
                       controller: remarks,
-                      label: 'توضیحات',
+                      label: 'دلیل تغییر',
                       maxLines: 4,
                       labelOutside: true,
                       keyboardType: TextInputType.multiline,
                       enabled: !saving),
                 ]),
-          ]);
+            if (_changes.isNotEmpty)
+              _HrInfoCard(title: 'خلاصه تغییرات', personal: true, values: {
+                for (final (label, before, after) in _changes) label: '$before ← $after',
+              }),
+            const Text('تغییر با تاریخ آینده پیش‌نویس می‌ماند و خودکار اعمال نمی‌شود. انتقال بین دفاتر از این فرم انجام نمی‌شود.'),
+          ]));
+
+  String get _suggestedManager {
+    final selected = position.text.isEmpty ? profile['position_id'] : position.text;
+    final raw = options['organization_positions'];
+    final row = raw is List ? raw.whereType<Map>().where((entry) => entry['name'] == selected).firstOrNull : null;
+    return _personnelLinkOptions(options, 'reports_to')[row?['manager']] ?? 'تخصیص نیافته';
+  }
 
   Widget _promotionSelect(
       TextEditingController controller, String key, String label) {
     final choices = _personnelLinkOptions(options, key);
+    if (key == 'reports_to') choices.remove(profile['employee_code']?.toString());
+    if (key == 'job_title' && options['job_departments'] is Map) {
+      final units = options['job_departments'] as Map;
+      final destination = department.text.isNotEmpty ? department.text : profile['department'];
+      choices.removeWhere((id, _) =>
+          units[id] is List && (units[id] as List).isNotEmpty &&
+          !(units[id] as List).contains(destination));
+    }
     final current = controller.text;
-    final value = choices[current] ?? current;
+    final value = choices[current] ?? (current.isEmpty
+        ? key == 'organization_positions' ? profile['position_label']?.toString() : _valueOf(profile, key, '')
+        : current);
     final enabled = !saving && !loading && loaded && choices.isNotEmpty;
     return AppSelectField(
       label: label,
@@ -523,14 +736,18 @@ class _PromotionFormPageState extends State<PromotionFormPage> {
       onPick: enabled
           ? () => showAppOptionSheet(context,
                   title: label,
-                  current: value,
+                  current: current,
+                  searchable: true,
                   options: [
                     if (current.isNotEmpty) const AppOption('', 'بدون تغییر'),
                     for (final option in choices.entries)
                       AppOption(option.key, option.value),
                   ])
           : null,
-      onChanged: (selection) => setState(() => controller.text = selection),
+      onChanged: (selection) => setState(() {
+        controller.text = selection;
+        if (key == 'organization_positions' && selection.isNotEmpty) branch.clear();
+      }),
     );
   }
 }

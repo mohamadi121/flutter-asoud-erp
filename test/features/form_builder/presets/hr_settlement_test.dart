@@ -104,7 +104,8 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      expect(find.text('دریافت خودکار'), findsNWidgets(5));
+      expect(find.text('دریافت خودکار'), findsNWidgets(4));
+      expect(find.text('ثبت نشده'), findsOneWidget);
       expect(find.text('این تاریخ پیشنهادی است و تا زمان تأیید مراجع دارای اختیار، تاریخ قطعی پایان همکاری محسوب نمی‌شود.'), findsOneWidget);
       expect(find.text('این انتخاب صرفاً اعلام متقاضی است. تأیید نهایی وضعیت اموال و تجهیزات توسط واحد مسئول انجام می‌شود.'), findsOneWidget);
       expect(tester.takeException(), isNull);

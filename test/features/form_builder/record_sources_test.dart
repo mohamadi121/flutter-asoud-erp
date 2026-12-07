@@ -222,7 +222,7 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
-      testWidgets('new default sources show the automatic placeholder', (tester) async {
+      testWidgets('missing personnel code differs from other automatic sources', (tester) async {
         await tester.pumpWidget(_app(
           _Host(_schema([
             {'key': 'sh', 'label': 'شیفت', 'type': 'Link', 'source': 'Shift Type', 'default_source': 'default_shift'},
@@ -230,7 +230,8 @@ void main() {
           ]), _Repository(), {}, GlobalKey<FormState>(), []),
           width,
         ));
-        expect(find.text('دریافت خودکار'), findsNWidgets(2));
+        expect(find.text('دریافت خودکار'), findsOneWidget);
+        expect(find.text('ثبت نشده'), findsOneWidget);
       });
 
       testWidgets('exclude_self is sent to the server', (tester) async {
