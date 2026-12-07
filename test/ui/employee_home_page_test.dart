@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/features/auth/data/account_repository.dart';
@@ -20,6 +22,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/fake_account_repository.dart';
 
 class _Client extends Mock implements FrappeApiClient {}
+
+class _OfficeFiles extends _Files {
+  final pending = <String, Completer<EmployeeHome>>{};
+
+  @override
+  Future<EmployeeHome> myDailyWork(String company) =>
+      pending.putIfAbsent(company, Completer<EmployeeHome>.new).future;
+
+  void finish(String company) => pending[company]!.complete(
+        EmployeeHome.fromJson({'name': 'Staff $company'}),
+      );
+}
 
 class _Files extends Fake implements PersonnelFileRepository {
   @override
@@ -157,6 +171,36 @@ Widget _app(Widget page, {AccountRepository? accounts}) {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets('daily work clears previous data on an office switch',
+      (tester) async {
+    final files = _OfficeFiles();
+    final office = ValueNotifier('A');
+    addTearDown(office.dispose);
+    await tester.pumpWidget(_app(Scaffold(
+      body: ValueListenableBuilder<String>(
+        valueListenable: office,
+        builder: (_, company, __) => EmployeeHomePage(
+          company: company,
+          dailyWork: true,
+          files: files,
+          selfService: _SelfService(),
+        ),
+      ),
+    )));
+    files.finish('A');
+    await tester.pumpAndSettle();
+    expect(find.text('Staff A'), findsOneWidget);
+
+    office.value = 'B';
+    await tester.pump();
+    expect(find.text('Staff A'), findsNothing);
+    expect(files.pending.keys, ['A', 'B']);
+    files.finish('B');
+    await tester.pumpAndSettle();
+    expect(find.text('Staff B'), findsOneWidget);
+    expect(find.text('Staff A'), findsNothing);
+  });
+
   testWidgets('administrator opens their own personnel editor from daily work',
       (tester) async {
     final accounts = FakeAccountRepository(

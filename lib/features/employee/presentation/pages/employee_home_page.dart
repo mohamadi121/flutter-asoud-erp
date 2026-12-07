@@ -88,6 +88,18 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
       notifications?.getNotifications() ?? Future.value([]);
   int refreshVersion = 0;
 
+  @override
+  void didUpdateWidget(covariant EmployeeHomePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.dailyWork &&
+        (widget.company != oldWidget.company ||
+            widget.dailyWork != oldWidget.dailyWork ||
+            widget.demoPreview != oldWidget.demoPreview)) {
+      future = _loadHome();
+      homeData = null;
+    }
+  }
+
   Future<void> _reload() async {
     final next = _loadHome();
     setState(() {
