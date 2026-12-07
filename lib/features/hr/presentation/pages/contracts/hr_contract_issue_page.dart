@@ -18,6 +18,8 @@ class HrContractIssuePage extends StatefulWidget {
     required this.templateRepository,
     this.initialDraft,
     this.initialEmployeeId,
+    this.renewalOf,
+    this.addendumOf,
     super.key,
   });
 
@@ -26,6 +28,8 @@ class HrContractIssuePage extends StatefulWidget {
   final HrContractTemplateRepository templateRepository;
   final HrContractRecord? initialDraft;
   final String? initialEmployeeId;
+  final HrContractRecord? renewalOf;
+  final HrContractRecord? addendumOf;
 
   @override
   State<HrContractIssuePage> createState() => _HrContractIssuePageState();
@@ -36,6 +40,10 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
   late final String _clientId = widget.initialDraft?.clientId ??
       List.generate(24, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join();
   late String? _savedContractId = widget.initialDraft?.id;
+  bool get _renewal => widget.renewalOf != null || widget.initialDraft?.renewedFrom != null;
+  bool get _addendum => widget.addendumOf != null || widget.initialDraft?.addendum != null;
+  HrContractRecord? _addendumBase;
+  final _changedTerms = <String, String>{};
 
   bool loading = true;
   bool saving = false;
@@ -89,6 +97,17 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
     try {
       final t = await widget.templateRepository.getTemplate(company: widget.company);
       final staff = await widget.repository.getStaffList(company: widget.company);
+      final initial = widget.initialDraft;
+      final parentId = initial?.addendum?['parent']?.toString();
+      if (_addendum) {
+        _addendumBase = widget.addendumOf ?? await widget.repository.getContract(company: widget.company, id: parentId!);
+        if (!mounted) return;
+        notesController.text = initial?.addendum?['reason']?.toString() ?? '';
+        final previousChanges = initial?.addendum?['changes'] as Map? ?? const {};
+        for (final entry in previousChanges.entries) {
+          if (entry.value is Map) _changedTerms['${entry.key}'] = '${entry.value['new'] ?? ''}';
+        }
+      }
 
       if (mounted) {
         setState(() {
@@ -97,7 +116,11 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
           loading = false;
         });
 
-        if (widget.initialDraft != null) {
+        if (_addendum) {
+          if (initial != null) startDateController.text = initial.startDate;
+          final match = staff.where((s) => s.id == _addendumBase!.staffId).firstOrNull;
+          if (match != null) setState(() => selectedEmployee = match);
+        } else if (widget.initialDraft != null) {
           final draft = widget.initialDraft!;
           contractKind = draft.kind;
           startDateController.text = draft.startDate;
@@ -110,6 +133,15 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
           if (match != null) {
             _onEmployeeSelected(match, initialSalaries: draft.salaries);
           }
+        } else if (widget.renewalOf case final parent?) {
+          final end = parseJalaliDate(parent.endDate ?? '');
+          if (end != null) {
+            startDateController.text = formatJalaliIso(
+              DateTime(end.year, end.month, end.day + 1).toIso8601String());
+          }
+          workplaceController.text = parent.workplace;
+          final match = staff.where((s) => s.id == parent.staffId).firstOrNull;
+          if (match != null) _onEmployeeSelected(match);
         } else if (widget.initialEmployeeId != null) {
           final match = staff.where((s) => s.id == widget.initialEmployeeId).firstOrNull;
           if (match != null) _onEmployeeSelected(match);
@@ -127,18 +159,21 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
 
   Future<void> _onEmployeeSelected(EmployeeOption employee,
       {Map<String, int?>? initialSalaries}) async {
+    final request = ++_salaryRequest;
+    final startDate = startDateController.text.trim();
     setState(() {
       selectedEmployee = employee;
       currentSalaries = initialSalaries ?? {};
     });
 
-    if (initialSalaries == null) {
+    if (initialSalaries == null && _startDateError(startDate) == null) {
       try {
         final salaries = await widget.repository.getStaffSalaries(
           company: widget.company,
           staffId: employee.id,
+          startDate: startDate,
         );
-        if (mounted && selectedEmployee?.id == employee.id) {
+        if (mounted && request == _salaryRequest) {
           setState(() {
             currentSalaries = salaries;
           });
@@ -146,6 +181,8 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
       } catch (_) {}
     }
   }
+
+  int _salaryRequest = 0;
 
   String _formatMoney(int? amount) {
     if (amount == null) return 'اطلاعات موجود نیست';
@@ -161,6 +198,7 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
   }
 
   bool _isSalaryValid() {
+    if (_addendum) return true;
     if (selectedEmployee == null) return false;
     final monthlyRows =
         template.payrollRows.where((r) => r.period == 'monthly').toList();
@@ -182,6 +220,12 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
     final employee = selectedEmployee!;
     return HrContractRecord(
       clientId: _clientId,
+      renewedFrom: widget.renewalOf?.id ?? widget.initialDraft?.renewedFrom,
+      addendum: _addendum ? {
+        'parent': _addendumBase!.id,
+        'reason': notesController.text.trim(),
+        'changes': Map<String, String>.of(_changedTerms),
+      } : null,
       id: _savedContractId ?? 'شماره پس از صدور',
       staffId: employee.id,
       employeeName: employee.name,
@@ -191,7 +235,7 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
       kind: contractKind,
       status: status,
       startDate: startDateController.text.trim(),
-      endDate: contractKind == 'مدت‌معین' ? endDateController.text.trim() : null,
+      endDate: !_addendum && (_renewal || contractKind == 'مدت‌معین') ? endDateController.text.trim() : null,
       workplace: workplaceController.text.trim(),
       subject: contractKind == 'کار معین' ? subjectController.text.trim() : null,
       notes: notesController.text.trim().isEmpty ? null : notesController.text.trim(),
@@ -204,7 +248,18 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
 
   String? _startDateError(String? value) {
     if (value == null || value.trim().isEmpty) return 'تاریخ شروع الزامی است.';
-    return parseJalaliDate(value) == null ? 'تاریخ شروع معتبر نیست.' : null;
+    final start = parseJalaliDate(value);
+    if (start == null) return 'تاریخ شروع معتبر نیست.';
+    if (_addendum && _addendumBase != null) {
+      final baseStart = parseJalaliDate(_addendumBase!.startDate);
+      final baseEnd = parseJalaliDate(_addendumBase!.endDate ?? '');
+      if ((baseStart != null && start.isBefore(baseStart)) || (baseEnd != null && start.isAfter(baseEnd))) {
+        return 'تاریخ اثر الحاقیه باید در دورهٔ قرارداد مبنا باشد.';
+      }
+    }
+    final parentEnd = parseJalaliDate(widget.renewalOf?.endDate ?? '');
+    return parentEnd != null && !start.isAfter(parentEnd)
+        ? 'شروع تمدید باید پس از پایان دورهٔ قرارداد مبنا باشد.' : null;
   }
 
   String? _endDateError(String? value) {
@@ -218,7 +273,10 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
 
   bool _validateDates() {
     final message = _startDateError(startDateController.text) ??
-        (contractKind == 'مدت‌معین' ? _endDateError(endDateController.text) : null);
+        (!_addendum && (_renewal || contractKind == 'مدت‌معین') ? _endDateError(endDateController.text) : null) ??
+        (_addendum && (notesController.text.trim().isEmpty || _changedTerms.isEmpty ||
+            _changedTerms.values.any((value) => value.trim().isEmpty))
+            ? 'دلیل و مقدار جدید دست‌کم یک شرط را وارد کنید.' : null);
     if (message == null) return true;
     setState(() => errorMessage = message);
     return false;
@@ -256,6 +314,7 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
 
   Future<void> _submitFinal() async {
     if (saving) return;
+    if (_addendum && !_validateDates()) return;
     if (!_formKey.currentState!.validate()) {
       setState(() => errorMessage = 'لطفاً فیلدهای الزامی را تکمیل کنید.');
       return;
@@ -324,13 +383,58 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
     }
   }
 
+  Widget _buildAddendumSection() {
+    final options = _addendumBase?.addendumFields ?? const <Map<String, dynamic>>[];
+    final available = options.where((field) => !_changedTerms.containsKey(field['key'])).toList();
+    return _buildSectionCard(
+      icon: Icons.edit_note_outlined,
+      title: 'شروط منتخب برای تغییر',
+      subtitle: 'فقط شروط درج‌شده تغییر می‌کنند. مدت قرارداد و انتساب سازمانی در این فرم تغییر نمی‌کنند.',
+      children: [
+        TextFormField(controller: startDateController, validator: _startDateError,
+          decoration: const InputDecoration(labelText: 'تاریخ اثر (شمسی) *', border: OutlineInputBorder())),
+        const SizedBox(height: 8),
+        TextFormField(controller: notesController, maxLines: 2, maxLength: 2000,
+          decoration: const InputDecoration(labelText: 'دلیل تغییر *', border: OutlineInputBorder())),
+        DropdownButtonFormField<String>(
+          key: ValueKey(_changedTerms.length),
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'افزودن شرط', border: OutlineInputBorder()),
+          items: [for (final field in available)
+            DropdownMenuItem(value: '${field['key']}', child: Text('${field['label']}', overflow: TextOverflow.ellipsis))],
+          onChanged: saving || available.isEmpty ? null : (key) {
+            if (key != null) setState(() => _changedTerms[key] = '');
+          },
+        ),
+        for (final field in options.where((f) => _changedTerms.containsKey(f['key']))) ...[
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: TextFormField(
+              key: ValueKey(field['key']),
+              initialValue: _changedTerms[field['key']],
+              enabled: !saving,
+              maxLines: field['type'] == 'Text' ? 3 : 1,
+              keyboardType: field['type'] == 'Text' ? TextInputType.text :
+                TextInputType.numberWithOptions(decimal: field['type'] == 'Hours'),
+              decoration: InputDecoration(labelText: '${field['label']} — مقدار جدید', border: const OutlineInputBorder()),
+              onChanged: (value) => _changedTerms['${field['key']}'] = value,
+            )),
+            IconButton(tooltip: 'حذف شرط', icon: const Icon(Icons.close),
+              onPressed: saving ? null : () => setState(() => _changedTerms.remove(field['key']))),
+          ]),
+          Text('مقدار مؤثر در اطلاعات فعلی: ${field['value'] ?? 'ثبت نشده'}'),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AsoudHeader(
-          title: 'ایجاد قرارداد کار',
+          title: _addendum ? 'الحاقیه قرارداد کار' : _renewal ? 'تمدید قرارداد کار' : 'ایجاد قرارداد کار',
           subtitle: widget.company,
         ),
         body: loading
@@ -378,6 +482,10 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
                       icon: Icons.person_outline,
                       title: '۱. مشخصات طرفین',
                       children: [
+                        if (widget.renewalOf case final parent?)
+                          Text('قرارداد مبنا: ${parent.displayNumber}'),
+                        if (_addendumBase case final parent?)
+                          Text('قرارداد مبنا: ${parent.displayNumber}'),
                         DropdownButtonFormField<String>(
                           initialValue: selectedEmployee?.id,
                           isExpanded: true,
@@ -396,7 +504,7 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
                                     ),
                                   ))
                               .toList(),
-                          onChanged: (id) {
+                          onChanged: _renewal || _addendum ? null : (id) {
                             if (id != null) {
                               final staff =
                                   staffList.firstWhere((s) => s.id == id);
@@ -443,6 +551,7 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
                     ),
                     const SizedBox(height: 14),
 
+                    if (_addendum) _buildAddendumSection() else ...[
                     // ۲. شرایط قرارداد
                     _buildSectionCard(
                       icon: Icons.grid_view,
@@ -478,11 +587,15 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
                                   isDense: true,
                                 ),
                                 validator: _startDateError,
+                                onChanged: (_) {
+                                  final employee = selectedEmployee;
+                                  if (employee != null) _onEmployeeSelected(employee);
+                                },
                               ),
                             ),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: contractKind == 'مدت‌معین'
+                              child: _renewal || contractKind == 'مدت‌معین'
                                   ? TextFormField(
                                       controller: endDateController,
                                       decoration: const InputDecoration(
@@ -714,6 +827,7 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
                       ],
                     ),
 
+                    ],
                     if (errorMessage != null) ...[
                       const SizedBox(height: 14),
                       Container(

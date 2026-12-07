@@ -163,6 +163,22 @@ class PersonnelRepository {
         .toList();
   }
 
+  Future<Map<String, int>> previewLocalImport(String localId) async {
+    final candidates = await localImportCandidates();
+    if (!candidates.any((person) => person['id'] == localId)) {
+      throw StateError('پروندهٔ مبدأ در دفتر جاری در دسترس نیست.');
+    }
+    final counts = <String, int>{};
+    for (final record in await local.list(entityType: 'personnel_demo_record')) {
+      if (record.payload['party'] != localId) continue;
+      final content = Map<String, dynamic>.from(record.payload['content'] as Map);
+      validatePersonnelRecord(content);
+      counts.update('${content['kind']}', (count) => count + 1,
+          ifAbsent: () => 1);
+    }
+    return counts;
+  }
+
   /// Explicitly binds one local person to a server profile. Never matches names.
   /// Only records are imported; personal/financial master data is not overwritten.
   Future<void> importLocalRecords(String localId, String remoteId) async {

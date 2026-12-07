@@ -39,13 +39,14 @@ class OfficeFormPage extends StatelessWidget {
           allowOfflinePreview: allowOfflinePreview,
           firstOffice: firstOffice,
         ),
-        child: _OfficeFormView(editing: office != null, onCreated: onCreated),
+        child: _OfficeFormView(editing: office != null, firstOffice: firstOffice, onCreated: onCreated),
       );
 }
 
 class _OfficeFormView extends StatefulWidget {
-  const _OfficeFormView({required this.editing, this.onCreated});
+  const _OfficeFormView({required this.editing, required this.firstOffice, this.onCreated});
   final bool editing;
+  final bool firstOffice;
   final void Function(BuildContext context, Office office)? onCreated;
   @override
   State<_OfficeFormView> createState() => _OfficeFormViewState();
@@ -56,11 +57,16 @@ class _OfficeFormViewState extends State<_OfficeFormView> {
   bool _allowClose = false;
   bool _confirmingClose = false;
   late final OfficeFormState _initialState;
+  Future<List<OfficeOrganization>>? _organizations;
 
   @override
   void initState() {
     super.initState();
     _initialState = context.read<OfficeFormBloc>().state;
+    final repository = context.read<OfficeRepository>();
+    if (!widget.editing && !widget.firstOffice && repository is OfficeOrganizationOptions) {
+      _organizations = (repository as OfficeOrganizationOptions).officeOrganizations();
+    }
   }
 
   bool _dirty(OfficeFormState state) {
@@ -162,7 +168,11 @@ class _OfficeFormViewState extends State<_OfficeFormView> {
                             label: const Text('پیشنهاد اطلاعات نمونه'))),
                   _TypeSelector(value: state.officeType),
                   const SizedBox(height: 10),
-                  _BaseSection(state: state),
+                  _BaseSection(state: state, organizations: _organizations,
+                    onRetryOrganizations: () {
+                      final repository = context.read<OfficeRepository>() as OfficeOrganizationOptions;
+                      setState(() => _organizations = repository.officeOrganizations());
+                    }),
                   const SizedBox(height: 10),
                   _ContactSection(state: state, locations: _locations),
                   const SizedBox(height: 10),
@@ -299,8 +309,10 @@ class _TypeSelector extends StatelessWidget {
 }
 
 class _BaseSection extends StatelessWidget {
-  const _BaseSection({required this.state});
+  const _BaseSection({required this.state, this.organizations, required this.onRetryOrganizations});
   final OfficeFormState state;
+  final Future<List<OfficeOrganization>>? organizations;
+  final VoidCallback onRetryOrganizations;
   @override
   Widget build(BuildContext context) {
     final legal = state.officeType == OfficeType.legal;
@@ -354,13 +366,32 @@ class _BaseSection extends StatelessWidget {
               subtitle: const Text(
                   'در صورت استقلال، اطلاعات مالی دفتر جداگانه نگهداری می‌شود.',
                   style: TextStyle(fontSize: 9))),
-          _select(
+          if (organizations == null)
+            _select(
               context,
               'parentOffice',
               legal ? 'شرکت بالادستی' : 'دفتر بالادستی',
               state.parentOffice,
               const ['ندارد'],
               required: false),
+          if (organizations != null)
+            FutureBuilder<List<OfficeOrganization>>(
+              future: organizations,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return TextButton.icon(
+                    onPressed: onRetryOrganizations,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('دریافت سازمان‌های بالادستی؛ تلاش دوباره'),
+                  );
+                }
+                if (!snapshot.hasData) return const LinearProgressIndicator();
+                final options = snapshot.data!.map((entry) => entry.id).toList();
+                return _select(context, 'parentOffice', 'سازمان بالادستی',
+                    state.parentOffice, ['ندارد', ...options], required: false,
+                    labels: {for (final entry in snapshot.data!) entry.id: entry.label});
+              },
+            ),
         ]);
   }
 }
@@ -573,13 +604,13 @@ Widget _field(BuildContext context, String key, String label, String value,
 
 Widget _select(BuildContext context, String key, String label, String value,
         List<String> items,
-        {bool required = true, bool enabled = true}) {
+        {bool required = true, bool enabled = true, Map<String, String> labels = const {}}) {
   final current = items.contains(value) ? value : '';
   return AppSelectField(
     key: ValueKey('office-$key-$value'),
     label: label,
     value: current,
-    displayValue: current.isEmpty ? null : current,
+    displayValue: current.isEmpty ? null : labels[current] ?? current,
     hint: 'انتخاب کنید',
     required: required,
     enabled: enabled,
@@ -588,7 +619,7 @@ Widget _select(BuildContext context, String key, String label, String value,
         ? () => showAppOptionSheet(context,
             title: label,
             current: current,
-            options: [for (final v in items) AppOption(v, v)])
+            options: [for (final v in items) AppOption(v, labels[v] ?? v)])
         : null,
     onChanged: (v) =>
         context.read<OfficeFormBloc>().add(OfficeFieldChanged(key, v)),

@@ -529,7 +529,7 @@ class _OrganizationMenu extends StatelessWidget {
                 const Padding(
                     padding: EdgeInsets.all(16),
                     child: Text(
-                        'بالادست جدید را انتخاب کنید. مدیر مستقیم پرسنل تغییر نمی‌کند.')),
+                        'بالادست جدید را انتخاب کنید. فقط مدیران در حالت خودکار با چارت هماهنگ می‌شوند.')),
                 SimpleDialogOption(
                     onPressed: () => Navigator.pop(context, ''),
                     child: const Text('جایگاه اصلی؛ بدون بالادست')),

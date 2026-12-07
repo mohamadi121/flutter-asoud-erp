@@ -331,6 +331,11 @@ class HrContractRecord {
   const HrContractRecord({
     this.clientId,
     this.contractNumber,
+    this.renewedFrom,
+    this.canRenew = false,
+    this.canAddendum = false,
+    this.addendum,
+    this.addendumFields = const [],
     required this.id,
     required this.staffId,
     required this.employeeName,
@@ -354,12 +359,18 @@ class HrContractRecord {
       HrContractRecord(
         clientId: json['client_id'] as String?,
         contractNumber: (json['contract_number'] ?? json['name']) as String?,
+        renewedFrom: json['renewed_from'] as String?,
+        canRenew: json['can_renew'] == true,
+        canAddendum: json['can_addendum'] == true,
+        addendum: (json['addendum'] as Map?)?.cast<String, dynamic>(),
+        addendumFields: (json['addendum_fields'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>().toList(),
         id: '${json['contract_id'] ?? json['id'] ?? json['name'] ?? ''}',
         staffId: '${json['employee'] ?? json['staffId'] ?? json['staff_id'] ?? ''}',
         employeeName:
             '${json['employeeName'] ?? json['employee_name'] ?? json['employee'] ?? ''}',
         employeeCode:
-            '${json['employeeCode'] ?? json['employee_code'] ?? json['code'] ?? ''}',
+            '${json['employee_code'] ?? json['employeeCode'] ?? 'ثبت نشده'}',
         unit: '${json['department'] ?? json['unit'] ?? ''}',
         jobTitle: '${json['jobTitle'] ?? json['job_title'] ?? json['job'] ?? ''}',
         kind: '${json['contract_type'] ?? json['kind'] ?? 'مدت‌معین'}',
@@ -398,6 +409,11 @@ class HrContractRecord {
   final String staffId;
   final String? clientId;
   final String? contractNumber;
+  final String? renewedFrom;
+  final bool canRenew;
+  final bool canAddendum;
+  final Map<String, dynamic>? addendum;
+  final List<Map<String, dynamic>> addendumFields;
   String get displayNumber => isDraft ? 'شماره پس از صدور' :
       (contractNumber ?? (id.startsWith('CNT-') || id.startsWith('CRT-') ? id : 'اطلاعات موجود نیست'));
   final String employeeName;
@@ -473,6 +489,11 @@ class HrContractRecord {
       HrContractRecord(
         clientId: clientId ?? this.clientId,
         contractNumber: contractNumber ?? this.contractNumber,
+        renewedFrom: renewedFrom,
+        canRenew: canRenew,
+        canAddendum: canAddendum,
+        addendum: addendum,
+        addendumFields: addendumFields,
         id: id ?? this.id,
         staffId: staffId ?? this.staffId,
         employeeName: employeeName ?? this.employeeName,
@@ -495,6 +516,8 @@ class HrContractRecord {
   Map<String, dynamic> toJson() => {
         if (clientId != null) 'client_id': clientId,
         if (contractNumber != null) 'contract_number': contractNumber,
+        if (renewedFrom != null) 'renewed_from': renewedFrom,
+        if (addendum != null) 'addendum': addendum,
         'id': id,
         'staffId': staffId,
         'employeeName': employeeName,

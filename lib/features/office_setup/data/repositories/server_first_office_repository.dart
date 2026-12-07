@@ -14,6 +14,7 @@ class ServerFirstOfficeRepository
     implements
         OfficeRepository,
         LocalPreviewOfficeRepository,
+        OfficeOrganizationOptions,
         FirstOfficeRepository {
   ServerFirstOfficeRepository(
     this._remote, {
@@ -33,6 +34,13 @@ class ServerFirstOfficeRepository
   final List<String> Function()? cacheIdentity;
   @override
   bool get isLocalPreview => localPreview?.call() ?? false;
+  @override
+  Future<List<OfficeOrganization>> officeOrganizations() {
+    final remote = _remote;
+    return !isLocalPreview && remote is OfficeOrganizationOptions
+        ? (remote as OfficeOrganizationOptions).officeOrganizations()
+        : Future.value(const <OfficeOrganization>[]);
+  }
   String get _preferenceId =>
       !isLocalPreview && cacheIdentity != null ? '${_namespace}default' :
       '${isLocalPreview ? 'preview:' : ''}$_defaultOfficeId';

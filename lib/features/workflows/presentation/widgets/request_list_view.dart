@@ -37,6 +37,7 @@ class RequestListView extends StatefulWidget {
     required this.repository,
     required this.title,
     this.templateKey,
+    this.initialStatusGroup = 'all',
     this.subtitle,
     this.cardBuilder,
     this.emptyText = 'هنوز درخواستی ثبت نشده است.',
@@ -57,6 +58,7 @@ class RequestListView extends StatefulWidget {
 
   /// Limits the list to one template (`template_key`); null lists everything.
   final String? templateKey;
+  final String initialStatusGroup;
 
   /// Builds a card; the default is [RequestListCard]. Wrap the card in an
   /// `InkWell`/`Card` with `onTap` yourself, or use the default.
@@ -86,7 +88,8 @@ class RequestListViewState extends State<RequestListView> {
   final _scroll = ScrollController();
   final _searchBox = TextEditingController();
   Timer? _debounce, _retryTimer;
-  String _tab = 'all', _search = '';
+  late String _tab = widget.initialStatusGroup;
+  String _search = '';
   String? _priority, _dateFrom, _dateTo;
   List<RequestSummary> _items = const [];
   int _total = 0, _local = 0;

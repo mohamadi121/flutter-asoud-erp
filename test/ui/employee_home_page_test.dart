@@ -23,6 +23,27 @@ class _Client extends Mock implements FrappeApiClient {}
 
 class _Files extends Fake implements PersonnelFileRepository {
   @override
+  Future<EmployeeHome> myDailyWork(String company) async =>
+      EmployeeHome.fromJson({
+        'name': 'امیر موفق',
+        'date': '2026-09-25',
+        'employment_link': 'linked',
+        'attendance_today': {
+          'status': 'checked_in',
+          'in': '2026-09-25T08:02:00+03:30'
+        },
+        'work_report_today': 'Under Review',
+        'pending_requests': 2,
+        'daily_links': {'profile': true, 'attendance': true, 'report': true},
+        'notifications': {
+          'unread': 1,
+          'items': [
+            {'title': 'اعلان نمونه', 'read': false}
+          ]
+        },
+      });
+
+  @override
   Future<EmployeeHome> myHome() async => EmployeeHome.fromJson({
         'profile_id': 'PARTY-1',
         'employee': 'HR-EMP-00042',
@@ -88,6 +109,15 @@ class _AdminFiles extends _Files {
       : "${accounts.lastSave['first']} ${accounts.lastSave['last']}";
 
   @override
+  Future<EmployeeHome> myDailyWork(String company) async =>
+      EmployeeHome.fromJson({
+        'name': _name,
+        'admin_identity': true,
+        'employment_link': 'unlinked',
+        'daily_links': {'profile': true},
+      });
+
+  @override
   Future<EmployeeHome> myHome() async => EmployeeHome.fromJson({
         'profile_id': 'PERSON-ADMIN',
         'admin_identity': true,
@@ -150,7 +180,7 @@ void main() {
     expect(
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
         2);
-    await tester.tap(find.text('مریم احمدی'));
+    await tester.tap(find.text('پرونده من'));
     await tester.pumpAndSettle();
     expect(find.byType(MyInfoPage), findsOneWidget);
     expect(find.text('کد پرسنلی'), findsNothing);
@@ -231,6 +261,8 @@ void main() {
 
   testWidgets('shell shows the five destinations and the more tab',
       (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(_app(EmployeeShell(
         company: 'Tabaan', files: _Files(), selfService: _SelfService())));
     await tester.pumpAndSettle();
@@ -256,14 +288,18 @@ void main() {
       'حضور و غیاب',
       'گزارش کار',
       'مکاتبات',
-      'اطلاعات من',
+      'پرونده من',
       'مدارک'
     ]) {
       expect(find.descendant(of: tiles, matching: find.text(label)),
           findsOneWidget,
           reason: label);
     }
-    expect(find.text('جلسه عمومی'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('اعلان نمونه'), 180,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.text('اعلان نمونه'), findsOneWidget);
+    expect(find.text('وضعیت کاری امروز'), findsOneWidget);
+    expect(find.text('ورود ثبت شده · ۰۸:۰۲'), findsOneWidget);
     expect(find.widgetWithText(NavigationDestination, 'ایجاد'), findsNothing);
     await tester.tap(find.widgetWithText(NavigationDestination, 'بیشتر'));
     await tester.pumpAndSettle();

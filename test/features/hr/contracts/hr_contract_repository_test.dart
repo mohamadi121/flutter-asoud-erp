@@ -81,7 +81,17 @@ void main() {
         {'fieldRef': 'payroll.housing', 'amount': null, 'has_value': false, 'formatted_amount': 'اطلاعات موجود نیست'},
       ],
     });
-    expect(await repository.getStaffSalaries(company: 'شرکت', staffId: 'HR-EMP-00001'), {'payroll.base_salary': 200000000, 'payroll.housing': null});
+    expect(await repository.getStaffSalaries(company: 'شرکت', staffId: 'HR-EMP-00001', startDate: '2026-10-23'),
+        {'payroll.base_salary': 200000000, 'payroll.housing': null});
+    verify(() => client.callAsoudMethod('${prefix}prepare_contract', data: {
+      'company': 'شرکت', 'employee': 'HR-EMP-00001', 'start_date': '2026-10-23',
+    })).called(1);
+  });
+  test('contract staff keeps the technical link separate from the shared code', () {
+    final employee = {'employee_code': 'HR-EMP-00001', 'display_name': 'پرسنل آزمایشی'};
+    expect(EmployeeOption.fromJson(employee).id, 'HR-EMP-00001');
+    expect(EmployeeOption.fromJson(employee).code, 'ثبت نشده');
+    expect(EmployeeOption.fromJson({...employee, 'shared_person_code': '000128'}).code, '000128');
   });
   test('draft dates are ISO and finalization saves before using returned id', () async {
     final draft = HrContractRecord.fromJson(detail).copyWith(id: '', status: 'پیش‌نویس', startDate: '۱۴۰۵/۰۸/۰۱');

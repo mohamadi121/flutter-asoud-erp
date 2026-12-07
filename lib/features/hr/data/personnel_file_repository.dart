@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/network/api_exception.dart';
+import '../../../core/network/asoud_api_response.dart';
 import '../../../core/network/frappe_client.dart';
 import '../../../core/offline/local_database_store.dart';
 import '../../../core/offline/offline_failure.dart';
@@ -95,6 +97,22 @@ class PersonnelFileRepository {
         Map<String, dynamic>.from(await _read('get_my_home', {}) as Map));
   }
 
+  Future<EmployeeHome> myDailyWork(String company) async {
+    var sessionChanged = false;
+    final server = _server;
+    final subscription =
+        client.authenticationChanges.listen((_) => sessionChanged = true);
+    try {
+      final result = await _remote('get_my_home', {'company': company});
+      if (sessionChanged || !client.isAuthenticated || server != _server) {
+        throw StateError('نشست کاربر تغییر کرده است.');
+      }
+      return EmployeeHome.fromJson(Map<String, dynamic>.from(result as Map));
+    } finally {
+      await subscription.cancel();
+    }
+  }
+
   Future<List<Announcement>> announcements() async {
     if (_preview) {
       return (demoData.announcements() as List)
@@ -153,15 +171,36 @@ class PersonnelFileRepository {
     String? department,
     String? branch,
     String? remarks,
+    String? positionCode,
+    String? managerMode,
+    String? manager,
+    String? employmentType,
   }) async {
-    await _remote('add_promotion', {
+    final payload = <String, dynamic>{
       'name': profileId,
       'promotion_date': promotionDate,
       if (designation != null) 'designation': designation,
       if (department != null) 'department': department,
       if (branch != null) 'branch': branch,
       if (remarks != null) 'remarks': remarks,
-    });
+      if (positionCode != null) 'position_code': positionCode,
+      if (managerMode != null) 'manager_mode': managerMode,
+      if (manager != null) 'manager': manager,
+      if (employmentType != null) 'employment_type': employmentType,
+    };
+    if (positionCode != null || managerMode != null || employmentType != null) {
+      final current = client;
+      final scope = current is FrappeClient ? current.queueContext : null;
+      final body = await client.callMethod('asoud_erp.api.v1.personnel_file.add_promotion', data: payload);
+      if (current is FrappeClient && current.queueContext != scope) {
+        throw FrappeClient.queueContextChanged;
+      }
+      final response = body['message'];
+      if (response is! Map) throw const ApiException.protocol();
+      AsoudApiResponse<dynamic>.parse(Map<String, dynamic>.from(response), (value) => value);
+    } else {
+      await _remote('add_promotion', payload);
+    }
   }
 
   Future<void> createAnnouncement({

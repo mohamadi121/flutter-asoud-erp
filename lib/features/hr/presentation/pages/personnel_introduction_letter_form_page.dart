@@ -425,7 +425,7 @@ class _PersonnelIntroductionLetterFormPageState
                 children: [
                   _buildInfoRow('نام و نام خانوادگی', name),
                   _buildInfoRow('کد ملی', nationalId),
-                  _buildInfoRow('کد پرسنلی', code.isEmpty ? 'اطلاعات موجود نیست' : toPersianDigits(code)),
+                  _buildInfoRow('کد پرسنلی', code.isEmpty ? 'ثبت نشده' : toPersianDigits(code)),
                   _buildInfoRow('واحد سازمانی', dept),
                   _buildInfoRow('عنوان شغلی', job),
                   _buildInfoRow('محل خدمت', location),

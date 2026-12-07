@@ -172,15 +172,18 @@ void main() {
           mobile: '09123456789',
           nationalId: '',
           email: 'o@acme.ir');
-      verify(() => client.callMethod(
-              'asoud_erp.api.v1.onboarding.save_admin_profile',
-              data: {
-                'first_name': 'علی',
-                'last_name': 'رضایی',
-                'mobile': '09123456789',
-                'email': 'o@acme.ir',
-              }))
-          .called(1);
+      final submitted = verify(() => client.callMethod(
+        'asoud_erp.api.v1.onboarding.save_admin_profile',
+        data: captureAny(named: 'data'),
+      )).captured.single as Map;
+      final fields = Map<String, dynamic>.from(submitted);
+      expect(fields.remove('identity_request_id'), matches(RegExp(r'^[0-9a-f]{32}$')));
+      expect(fields, {
+        'first_name': 'علی',
+        'last_name': 'رضایی',
+        'mobile': '09123456789',
+        'email': 'o@acme.ir',
+      });
     });
 
     test('change_password sends all three fields and parses the result',

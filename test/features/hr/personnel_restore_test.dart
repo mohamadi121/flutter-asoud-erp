@@ -28,6 +28,7 @@ class _People extends Fake implements PersonnelRepository {
   @override
   void dispose() {}
   bool failed = true;
+  bool offline = true;
   int retries = 0;
   String? imported;
   final profile = <String, dynamic>{
@@ -37,6 +38,7 @@ class _People extends Fake implements PersonnelRepository {
     'department': 'فروش',
     'employment_type': 'تمام وقت',
     'employee_code': 'EMP-42',
+    'shared_person_code': 'ASOUD-PERSON-00000042',
     'date_of_joining': '1403/01/01',
   };
   @override
@@ -50,7 +52,7 @@ class _People extends Fake implements PersonnelRepository {
         'records': <Map<String, dynamic>>[],
         'revision': 'revision-7',
         'can_edit': true,
-        'offline': true,
+        'offline': offline,
         'pending_sync': true,
         'sync_failed': failed,
       };
@@ -69,6 +71,11 @@ class _People extends Fake implements PersonnelRepository {
           'national_id': '123'
         }
       ];
+  @override
+  Future<Map<String, int>> previewLocalImport(String localId) async {
+    expect(localId, 'LOCAL-source');
+    return {'history': 2};
+  }
   @override
   Future<void> importLocalRecords(String source, String target) async {
     imported = '$source->$target';
@@ -190,7 +197,8 @@ void main() {
               .id,
           'PARTY-1');
       expect(find.text('پرونده پرسنلی'), findsOneWidget);
-      expect(find.text('EMP-42'), findsOneWidget);
+      expect(find.textContaining('ASOUD-PERSON-00000042'), findsOneWidget);
+      expect(find.textContaining('EMP-42'), findsNothing);
       expect(tester.takeException(), isNull);
       for (final label in ['سوابق', 'مدارک', 'نمای کلی']) {
         await _tap(tester, label);
@@ -220,17 +228,24 @@ void main() {
     expect(find.text('همگام‌سازی نیازمند بررسی است'), findsOneWidget);
     await _tap(tester, 'تلاش مجدد برای همگام‌سازی');
     expect(people.retries, 1);
+    final list = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    list.position.jumpTo(list.position.minScrollExtent);
+    await tester.pumpAndSettle();
     expect(find.text('ذخیره روی گوشی؛ در انتظار همگام‌سازی'), findsOneWidget);
     expect(find.text('تلاش مجدد برای همگام‌سازی'), findsNothing);
   });
 
   testWidgets('local records import requires source and confirmation',
       (tester) async {
-    final people = _People();
+    final people = _People()..offline = false;
     await tester.pumpWidget(MaterialApp(
         home: PersonnelDetailPage(id: 'PARTY-1', repository: people)));
     await tester.pumpAndSettle();
-    await _tap(tester, 'انتقال سوابق پرسنل محلی', settle: false);
+    await tester.tap(find.byTooltip('عملیات مدیریتی پرونده'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('انتقال سوابق پرسنل محلی'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(people.imported, isNull);
     await tester.tap(find.text('پرونده محلی'));
     await tester.pump();

@@ -24,7 +24,9 @@ const _profileGroups = {
     'birth_certificate_number',
     'birth_certificate_issue_place',
     'marital_status',
-    'blood_group'
+    'blood_group',
+    'nationality',
+    'birth_place',
   ],
   'حقوق و مزایا': [
     'base_salary',
@@ -40,7 +42,7 @@ const _profileGroups = {
     'emergency_phone',
     'emergency_relation'
   ],
-  'آدرس و موقعیت': ['province', 'city', 'address_line', 'postal_code'],
+  'آدرس و موقعیت': ['province', 'residence_country', 'city', 'postal_code', 'address_line'],
   'اطلاعات سازمانی': [
     'job_title',
     'department',
@@ -124,17 +126,22 @@ class _HrSummary extends StatelessWidget {
 }
 
 class _HrInfoCard extends StatelessWidget {
-  const _HrInfoCard({required this.title, required this.values});
+  const _HrInfoCard({required this.title, required this.values, this.personal = false});
   final String title;
   final Map<String, String> values;
+  final bool personal;
   IconData get icon => switch (title) {
         'اطلاعات اصلی' || 'اطلاعات فردی' => Icons.person_outline_rounded,
         'راه‌های ارتباطی' => Icons.call_outlined,
         'آدرس و موقعیت' => Icons.location_on_outlined,
-        'اطلاعات سازمانی' || 'جایگاه سازمانی' => Icons.apartment_outlined,
+        'تماس اضطراری' => Icons.contact_phone_outlined,
+        'اطلاعات سازمانی' || 'جایگاه سازمانی' || 'اطلاعات سازمانی فعلی' => Icons.apartment_outlined,
+        'اطلاعات استخدامی' => Icons.work_outline_rounded,
+        'وضعیت همکاری' => Icons.check_circle_outline_rounded,
         'اطلاعات تکمیلی' => Icons.info_outline_rounded,
         _ => Icons.description_outlined,
       };
+  Color get accent => personal ? _personalAccent(title) : _blue;
   @override
   Widget build(BuildContext context) => Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -145,14 +152,42 @@ class _HrInfoCard extends StatelessWidget {
           border: Border.all(color: _line)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          Icon(icon, color: _blue, size: 21),
+          Icon(icon, color: accent, size: 21),
           const SizedBox(width: 8),
           Text(title,
               style: const TextStyle(
                   color: _ink, fontWeight: FontWeight.w900, fontSize: 12)),
         ]),
         const SizedBox(height: 8),
-        for (final entry in values.entries.indexed)
+        if (personal)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+                color: _canvas, borderRadius: BorderRadius.circular(8)),
+            child: Column(children: [
+              for (final (index, entry) in values.entries.indexed) ...[
+                if (index > 0) const Divider(height: 1, color: _line),
+                IntrinsicHeight(
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Expanded(child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      child: Text(entry.key, style: const TextStyle(
+                        color: Color(0xFF536B8D), fontSize: 12)),
+                    )),
+                    const VerticalDivider(width: 14, color: _line, indent: 8, endIndent: 8),
+                    Expanded(child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      child: SelectableText(entry.value,
+                        textDirection: capIsLtr(entry.value) ? TextDirection.ltr : TextDirection.rtl,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: _ink, fontSize: 12, fontWeight: FontWeight.w700)),
+                    )),
+                  ]),
+                ),
+              ],
+            ]),
+          )
+        else for (final entry in values.entries.indexed)
           Column(children: [
             Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
@@ -180,13 +215,23 @@ class _HrInfoCard extends StatelessWidget {
       ]));
 }
 
+Color _personalAccent(String title) => switch (title) {
+      'اطلاعات استخدامی' => const Color(0xFF087B5A),
+      'راه‌های ارتباطی' => const Color(0xFF087B5A),
+      'تماس اضطراری' => const Color(0xFFA65D17),
+      'آدرس و موقعیت' => const Color(0xFF7855C2),
+      _ => _blue,
+    };
+
 class _ProfileDetailHero extends StatelessWidget {
-  const _ProfileDetailHero({required this.profile, required this.repository});
+  const _ProfileDetailHero({required this.profile, required this.repository, this.showCode = false});
   final Map<String, dynamic> profile;
   final PersonnelRepository repository;
+  final bool showCode;
   @override
   Widget build(BuildContext context) => Container(
-      height: 156,
+      height: showCode ? null : 156,
+      constraints: showCode ? const BoxConstraints(minHeight: 156) : null,
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
           gradient: const LinearGradient(
@@ -220,7 +265,7 @@ class _ProfileDetailHero extends StatelessWidget {
                   )),
               const SizedBox(height: 10),
               Text(_valueOf(profile, 'display_name'),
-                  maxLines: 1,
+                  maxLines: showCode ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                       color: Colors.white,
@@ -231,8 +276,13 @@ class _ProfileDetailHero extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white, fontSize: 11)),
               Text(_valueOf(profile, 'department'),
+                  maxLines: showCode ? 2 : null,
+                  overflow: showCode ? TextOverflow.ellipsis : null,
                   style:
                       const TextStyle(color: Color(0xFFDDEBFF), fontSize: 10)),
+              if (showCode)
+                Text('کد پرسنلی: ${_valueOf(profile, 'employee_code')}',
+                    style: const TextStyle(color: Color(0xFFDDEBFF), fontSize: 10)),
             ])),
       ]));
 }
@@ -404,14 +454,51 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
     }
   }
 
+  Map<String, String> _categoryEditLabels(Map<String, dynamic>? data) => switch (widget.category) {
+    'employment' => _employmentEdit,
+    'contracts' when file?.contracts.isEmpty == true &&
+        '${(data?['profile'] as Map?)?['contract_end_date'] ?? ''}'.isNotEmpty =>
+      _legacyContractEdit,
+    _ => const {},
+  };
+
+  Future<void> _editCategory(Map<String, dynamic> data, Map<String, String> labels) async {
+    final saved = await Navigator.push<bool>(context, MaterialPageRoute(
+      builder: (_) => _ProfileEditor(
+        title: title, labels: labels,
+        profile: Map<String, dynamic>.from(data['profile'] as Map),
+        revision: '${data['revision']}', repository: widget.repository,
+      ),
+    ));
+    if (mounted && saved == true) {
+      setState(() => future = widget.repository.detail('${widget.profile['id']}'));
+      if (widget.category == 'contracts' || widget.category == 'employment') {
+        await _loadFile();
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
           backgroundColor: _canvas,
-          appBar: _personnelHeader(context, title),
-          bottomNavigationBar: widget.category == 'contracts' ? null : _PersonnelNavigation(
-              company: '${widget.profile['company'] ?? ''}'),
+          appBar: PreferredSize(
+            preferredSize: const Size.fromHeight(54),
+            child: FutureBuilder<Map<String, dynamic>>(
+              future: future,
+              builder: (context, snapshot) {
+                final data = snapshot.data;
+                final labels = _categoryEditLabels(data);
+                return _personnelHeader(context, title,
+                    onEdit: labels.isNotEmpty && widget.canEdit &&
+                            snapshot.connectionState == ConnectionState.done &&
+                            data?['can_edit'] == true
+                        ? () => _editCategory(data!, labels)
+                        : null);
+              },
+            ),
+          ),
           body: FutureBuilder<Map<String, dynamic>>(
               future: future,
               builder: (context, snapshot) {
@@ -439,26 +526,32 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
                     children: [
                       _ProfileDetailHero(
-                          profile: profile, repository: widget.repository),
+                          profile: profile, repository: widget.repository, showCode: true),
                       const SizedBox(height: 10),
-                      _ProfileMetricStrip(profile: profile),
+                      _ProfileMetricStrip(profile: profile, file: file),
                       const SizedBox(height: 12),
                       if (widget.category == 'employment') ...[
-                        _EmploymentCategory(profile: profile),
+                        if (loadingFile) const LinearProgressIndicator(),
+                        if (fileError != null)
+                          TextButton(onPressed: _loadFile,
+                              child: const Text('دریافت جزئیات استخدامی ناموفق؛ تلاش دوباره')),
+                        _EmploymentCategory(profile: profile, file: file),
                         PersonnelPromotionSlot(
-                            profileId: '${widget.profile['id']}',
-                            profile: profile,
-                            canEdit: data['can_edit'] == true,
-                            personnel: widget.repository,
-                            repository: widget.fileRepository,
-                            onPromoted: () {
-                              setState(() {
-                                future = widget.repository
-                                    .detail('${widget.profile['id']}');
-                              });
-                            }),
+                          profileId: '${profile['id']}',
+                          canEdit: widget.canEdit && data['can_edit'] == true && profile['needs_employee_details'] != true,
+                          personnel: widget.repository, profile: profile,
+                          repository: widget.fileRepository, employmentOnly: true,
+                          onPromoted: () {
+                            final refreshed = widget.repository.detail('${profile['id']}');
+                            setState(() { future = refreshed; });
+                            _loadFile();
+                          },
+                        ),
                       ],
                       if (widget.category == 'contracts') ...[
+                        if ('${profile['contract_end_date'] ?? ''}'.isNotEmpty &&
+                            file != null && file!.contracts.isEmpty)
+                          Text('پایان قرارداد ثبت‌شده در پرونده: ${_valueOf(profile, 'contract_end_date')}'),
                         if (profile['needs_employee_details'] == true &&
                             data['can_edit'] == true) ...[
                           const Text('برای افزودن قرارداد، ابتدا پرونده پرسنلی را تکمیل کنید.'),
@@ -509,57 +602,75 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                               canEdit: data['can_edit'] == true,
                               onRecords: openRecords),
                       ],
-                      if (widget.category == 'benefits')
-                        _BenefitsCategory(
-                            profile: profile,
-                            canEdit: data['can_edit'] == true,
-                            onEdit: () async {
-                              await Navigator.push<bool>(
-                                  context,
-                                  MaterialPageRoute(
-                                      builder: (_) => _ProfileEditor(
-                                          title: 'حقوق و مزایا',
-                                          labels: _benefits,
-                                          profile: profile,
-                                          revision: '${data['revision']}',
-                                          repository: widget.repository)));
-                              if (mounted) {
-                                setState(() {
-                                  future = widget.repository
-                                      .detail('${widget.profile['id']}');
-                                });
-                              }
-                            }),
+                      if (widget.category == 'benefits') ...[
+                        if (loadingFile) const LinearProgressIndicator(),
+                        if (fileError != null)
+                          TextButton(onPressed: _loadFile,
+                              child: const Text('دریافت اطلاعات حقوق ناموفق؛ تلاش دوباره')),
+                        if (widget.fileRepository == null || file != null)
+                          _BenefitsCategory(profile: profile, salary: file?.salary),
+                      ],
                     ]);
               })));
 }
 
 class _EmploymentCategory extends StatelessWidget {
-  const _EmploymentCategory({required this.profile});
+  const _EmploymentCategory({required this.profile, this.file});
   final Map<String, dynamic> profile;
+  final PersonnelFile? file;
   @override
-  Widget build(BuildContext context) => Column(children: [
-        _CategoryCard(
+  Widget build(BuildContext context) {
+    final employment = file?.employment;
+    final ended = const {'Left', 'Retired'}.contains(
+        employment?.status.isNotEmpty == true ? employment!.status : profile['employee_status']);
+    final scheduled = employment?.scheduledConfirmationDate ?? '';
+    final confirmed = employment?.finalConfirmationDate ?? '';
+    final notice = '${profile['notice_number_of_days'] ?? ''}'.trim();
+    return Column(children: [
+        _HrInfoCard(
             title: 'اطلاعات استخدامی',
-            icon: Icons.work_outline_rounded,
-            color: const Color(0xFF04B985),
+            personal: true,
             values: {
-              'نوع همکاری': _valueOf(profile, 'employment_type'),
-              'تاریخ شروع همکاری': _valueOf(profile, 'date_of_joining'),
-              'سمت شغلی': _valueOf(profile, 'job_title'),
-              'واحد سازمانی': _valueOf(profile, 'department'),
-              'کد پرسنلی': _valueOf(profile, 'employee_code'),
+              'نوع همکاری': _valueOf(profile, 'employment_type', capEmpty),
+              'تاریخ شروع همکاری': _valueOf(profile, 'date_of_joining', capEmpty),
+              'سابقه همکاری': file == null ? capEmpty : serviceLengthLabel(file!),
+              'وضعیت دوره آزمایشی': confirmed.isNotEmpty
+                  ? 'تاریخ تأیید ثبت شده' : scheduled.isNotEmpty ? 'تاریخ برنامه‌ریزی‌شده' : capEmpty,
+              'پایان دوره آزمایشی': confirmed.isNotEmpty
+                  ? capDate(confirmed)
+                  : scheduled.isNotEmpty ? capDate(scheduled)
+                  : _valueOf(profile, 'final_confirmation_date', capEmpty),
+              'مهلت اعلام قطع همکاری': notice.isEmpty ? capEmpty : '${toPersianDigits(notice)} روز',
             }),
-        const SizedBox(height: 10),
-        _CategoryCard(
+        _HrInfoCard(
             title: 'وضعیت همکاری',
-            icon: Icons.verified_outlined,
-            color: const Color(0xFF087CFF),
+            personal: true,
             values: {
-              'وضعیت': _PersonnelList._statuses[PersonnelState.statusOf(profile)]!,
-              'نوع استخدام': _valueOf(profile, 'employment_type'),
+              'وضعیت': switch (employment?.status) {
+                'Left' => 'پایان همکاری',
+                'Retired' => 'بازنشسته',
+                'Suspended' => 'تعلیق',
+                _ => _PersonnelList._statuses[PersonnelState.statusOf(profile)]!,
+              },
+              'آخرین تغییر وضعیت': capDate(employment?.statusChangedAt ?? ''),
+              if (ended || employment?.relievingDate.isNotEmpty == true)
+                (ended ? 'تاریخ پایان همکاری' : 'تاریخ برنامه‌ریزی‌شدهٔ پایان'): capDate(employment?.relievingDate ?? ''),
+              if (ended)
+                'علت پایان همکاری': capText(employment?.relievingReason),
+              if (ended || employment?.settlementState.isNotEmpty == true)
+                'وضعیت تسویه‌حساب': switch (employment?.settlementState) {
+                  'draft' => 'پیش‌نویس؛ نهایی نشده',
+                  'submitted' => 'ثبت نهایی سند؛ پرداخت‌نشده',
+                  'paid' => 'پرداخت‌شده',
+                  _ => switch (employment?.settlementStatus) {
+                    'Pending' => 'در انتظار بررسی',
+                    'Unpaid' => 'پرداخت‌نشده',
+                    _ => capEmpty,
+                  },
+                },
             }),
       ]);
+  }
 }
 
 class _ContractsCategory extends StatelessWidget {
@@ -601,20 +712,34 @@ class _ContractsCategory extends StatelessWidget {
 }
 
 class _BenefitsCategory extends StatelessWidget {
-  const _BenefitsCategory(
-      {required this.profile, required this.canEdit, required this.onEdit});
+  const _BenefitsCategory({required this.profile, this.salary});
   final Map<String, dynamic> profile;
-  final bool canEdit;
-  final VoidCallback onEdit;
+  final SalarySummary? salary;
   @override
-  Widget build(BuildContext context) => Column(children: [
+  Widget build(BuildContext context) {
+    if (salary?.visible == false) return const Text('اطلاعات حقوق در دسترس نیست.');
+    final current = salary?.current;
+    if (current != null) {
+      String amount(double value) => formatNumber(value);
+      return _CategoryCard(
+        title: 'ساختار حقوق مؤثر',
+        icon: Icons.account_balance_wallet_outlined,
+        color: const Color(0xFFF2485B),
+        values: {
+          'تاریخ اثر': capDate(current.fromDate),
+          'حقوق پایه': amount(current.base),
+          'حقوق متغیر': amount(current.variable),
+          'واحد پول': capText(current.currency),
+        },
+      );
+    }
+    return Column(children: [
         _CategoryCard(
             title: 'حقوق و مزایا',
             icon: Icons.account_balance_wallet_outlined,
             color: const Color(0xFFF2485B),
             values: const {
-              'وضعیت': 'ثبت موقت اطلاعات مالی',
-              'سطح دسترسی': 'فقط مدیر منابع انسانی',
+              'وضعیت': 'ساختار حقوق مؤثر ثبت نشده؛ مقادیر قبلی پرونده فقط خواندنی‌اند.',
             }),
         const SizedBox(height: 10),
         _CategoryCard(
@@ -625,14 +750,8 @@ class _BenefitsCategory extends StatelessWidget {
               for (final entry in _benefits.entries)
                 entry.value: _valueOf(profile, entry.key),
             }),
-        if (canEdit) ...[
-          const SizedBox(height: 10),
-          FilledButton.icon(
-              onPressed: onEdit,
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              label: const Text('ثبت و ویرایش حقوق و مزایا')),
-        ],
       ]);
+  }
 }
 
 class _CategoryCard extends StatelessWidget {
@@ -720,12 +839,14 @@ class _ProfileFields extends StatefulWidget {
       required this.profile,
       required this.canEdit,
       required this.revision,
-      required this.repository});
+      required this.repository,
+      this.fileRepository});
   final String title, revision;
   final Map<String, String> labels;
   final Map<String, dynamic> profile;
   final bool canEdit;
   final PersonnelRepository repository;
+  final PersonnelFileRepository? fileRepository;
   @override
   State<_ProfileFields> createState() => _ProfileFieldsState();
 }
@@ -736,9 +857,13 @@ class _ProfileFieldsState extends State<_ProfileFields> {
   late bool canEdit = widget.canEdit;
   bool loading = false;
   String? error;
+  bool get personal => widget.labels.containsKey('display_name');
+  bool get organization => widget.labels.containsKey('department') && !personal;
   bool visibleField(String key) =>
       widget.labels.containsKey(key) &&
-      (!_extendedProfileFields.contains(key) || profile.containsKey(key));
+      (key == 'reports_to' ||
+          !_extendedProfileFields.contains(key) ||
+          profile.containsKey(key));
   Future<void> edit() async {
     final saved = await Navigator.push<bool>(
         context,
@@ -749,7 +874,10 @@ class _ProfileFieldsState extends State<_ProfileFields> {
                 profile: profile,
                 revision: revision,
                 repository: widget.repository)));
-    if (saved != true || !mounted) return;
+    if (saved == true && mounted) await reloadProfile();
+  }
+
+  Future<void> reloadProfile() async {
     setState(() {
       loading = true;
       error = null;
@@ -761,7 +889,7 @@ class _ProfileFieldsState extends State<_ProfileFields> {
       setState(() {
         profile = Map<String, dynamic>.from(data['profile'] as Map);
         revision = '${data['revision']}';
-        canEdit = data['can_edit'] == true;
+        canEdit = widget.canEdit && data['can_edit'] == true;
       });
     } catch (_) {
       if (mounted) {
@@ -778,72 +906,102 @@ class _ProfileFieldsState extends State<_ProfileFields> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
           backgroundColor: _canvas,
-          appBar: _personnelHeader(context, widget.title),
-          bottomNavigationBar:
-              Column(mainAxisSize: MainAxisSize.min, children: [
-            if (canEdit)
-              _HrActionBar(
-                  label: 'ویرایش اطلاعات',
-                  icon: Icons.edit_outlined,
-                  onPressed: loading ? null : edit),
-            _PersonnelNavigation(company: '${profile['company'] ?? ''}'),
-          ]),
+          appBar: _personnelHeader(context, widget.title,
+              onEdit: canEdit && !loading ? edit : null),
           body: ListView(padding: const EdgeInsets.all(16), children: [
-            _ProfileDetailHero(profile: profile, repository: widget.repository),
+            _ProfileDetailHero(profile: profile, repository: widget.repository,
+                showCode: personal || organization),
             const SizedBox(height: 10),
             _ProfileMetricStrip(profile: profile),
             const SizedBox(height: 12),
             if (loading) const LinearProgressIndicator(),
             if (error != null)
               Text(error!, style: const TextStyle(color: Colors.red)),
-            for (final group in _profileGroups.entries)
+            if (organization)
+              _HrInfoCard(title: 'اطلاعات سازمانی', personal: true, values: {
+                'سازمان': capText(profile['organization_label']?.toString()),
+                'دفتر کار': capText(profile['office_label']?.toString()),
+                'واحد سازمانی': _valueOf(profile, 'department', capEmpty),
+                'عنوان شغلی': _valueOf(profile, 'job_title', capEmpty),
+                'جایگاه سازمانی': capText(profile['position_label']?.toString()),
+                'مدیر مستقیم': capText(profile['reports_to_label']?.toString(),
+                    fallback: 'تخصیص نیافته'),
+                'روش تعیین مدیر': switch (profile['manager_mode']) {
+                  'automatic' => 'خودکار از چارت',
+                  'manual' => 'انتخاب دستی',
+                  _ => 'ثبت نشده',
+                },
+                'تاریخ تخصیص': capDate('${profile['assignment_date'] ?? ''}'),
+              })
+            else for (final group in _profileGroups.entries)
               if (group.value.any(visibleField))
-                _HrInfoCard(title: group.key, values: {
+                _HrInfoCard(title: group.key, personal: personal, values: {
                   for (final key in group.value.where(visibleField))
                     widget.labels[key]!: key == 'employee_gender'
                         ? (_genderOptions[profile[key]] ??
                             _valueOf(profile, key))
-                        : _valueOf(profile, key),
+                        : _valueOf(profile, key, personal ? capEmpty : '—'),
+                  if (personal && group.key == 'آدرس و موقعیت')
+                    'موقعیت مکانی': profile['latitude'] != null && profile['longitude'] != null
+                        ? '${profile['latitude']}, ${profile['longitude']}'
+                        : capEmpty,
                 }),
+            if (organization)
+              PersonnelPromotionSlot(
+                profileId: '${profile['id']}',
+                profile: profile,
+                canEdit: canEdit && !loading && profile['needs_employee_details'] != true,
+                personnel: widget.repository,
+                repository: widget.fileRepository,
+                onPromoted: reloadProfile,
+              ),
           ])));
 }
 
 class _ProfileMetricStrip extends StatelessWidget {
-  const _ProfileMetricStrip({required this.profile});
+  const _ProfileMetricStrip({required this.profile, this.file});
   final Map<String, dynamic> profile;
+  final PersonnelFile? file;
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    final service = profile['service_length'];
+    final tenure = service is Map
+        ? ServiceLength.fromJson(Map<String, dynamic>.from(service)).label
+        : file == null ? capEmpty : serviceLengthLabel(file!);
+    return Container(
       padding: const EdgeInsets.symmetric(vertical: 11),
       decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(13),
           border: Border.all(color: _line)),
-      child: Row(children: [
+      child: Row(textDirection: TextDirection.rtl, children: [
         _ProfileMetric(
             icon: Icons.verified_outlined,
-            title: _valueOf(profile, 'employment_type'),
+            title: _valueOf(profile, 'employment_type', capEmpty),
             subtitle: 'نوع همکاری'),
         _ProfileMetric(
-            icon: Icons.apartment_rounded,
-            title: _valueOf(profile, 'department'),
-            subtitle: 'واحد سازمانی'),
+            icon: Icons.calendar_month_outlined,
+            title: tenure,
+            subtitle: 'سابقه همکاری'),
         _ProfileMetric(
             icon: Icons.badge_outlined,
             title: _valueOf(profile, 'employee_code'),
             subtitle: 'کد پرسنلی'),
       ]));
+  }
 }
 
 class _PersonnelEditorHeading extends StatelessWidget {
-  const _PersonnelEditorHeading(this.profile, this.repository);
+  const _PersonnelEditorHeading(this.profile, this.repository, {this.personalOnly = false});
   final Map<String, dynamic> profile;
   final PersonnelRepository repository;
+  final bool personalOnly;
 
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 14),
         child: Column(children: [
-          _ProfileDetailHero(profile: profile, repository: repository),
+          _ProfileDetailHero(profile: profile, repository: repository, showCode: personalOnly),
           const SizedBox(height: 10),
           _ProfileMetricStrip(profile: profile),
         ]),
@@ -915,11 +1073,19 @@ class _ProfileEditorState extends State<_ProfileEditor> {
   final formKey = GlobalKey<FormState>();
   bool get personal => widget.labels.containsKey('display_name');
   bool get wages => widget.labels.containsKey('net_salary');
+  bool get personalOnly => personal && !widget.labels.containsKey('department');
+  bool get organizationOnly => !personal && widget.labels.containsKey('department');
+  bool get employmentOnly => !personal && !organizationOnly && widget.labels.containsKey('employment_type');
+  bool get chartManaged => organizationOnly && widget.profile['chart_managed'] == true;
+  bool get confirmDiscard => personalOnly || organizationOnly || employmentOnly;
   bool get needsEmployee =>
       widget.profile['needs_employee_details'] == true &&
       !widget.repository.localDemo;
   bool _hasField(String key) =>
       widget.labels.containsKey(key) &&
+      (!chartManaged || (key != 'department' && key != 'job_title')) &&
+      (!const {'nationality', 'birth_place', 'residence_country'}.contains(key) ||
+          widget.profile.containsKey(key)) &&
       (!needsEmployee || !_extendedProfileFields.contains(key));
   bool persianDigits = true;
   late final nameParts = _valueOf(widget.profile, 'display_name')
@@ -964,7 +1130,8 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     }
     if (wages) _refreshNet();
     if (!widget.repository.localDemo &&
-        ['department', 'job_title', 'employment_type', 'reports_to']
+        ['department', 'job_title', 'employment_type', 'reports_to',
+          'employee_gender', 'marital_status', 'blood_group', 'nationality', 'residence_country']
             .any(widget.labels.containsKey)) {
       loadOptions();
     }
@@ -979,7 +1146,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     } catch (_) {
       if (mounted) {
         setState(() => error =
-            'دریافت فهرست اطلاعات سازمانی ممکن نشد؛ دوباره فرم را باز کنید.');
+            'دریافت فهرست اطلاعات پایه ممکن نشد؛ دوباره فرم را باز کنید.');
       }
     } finally {
       if (mounted) setState(() => loadingOptions = false);
@@ -1027,6 +1194,15 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     if (saving) return;
     if (!formKey.currentState!.validate()) {
       setState(() => error = 'فیلدهای مشخص‌شده در بخش‌های فرم را بررسی کنید.');
+      return;
+    }
+    const emergency = ['emergency_contact_name', 'emergency_phone', 'emergency_relation'];
+    String contactValue(String key) => fields[key]?.text.trim() ?? '';
+    if (personalOnly &&
+        emergency.any((key) => contactValue(key) != (initial[key]?.trim() ?? '')) &&
+        emergency.any((key) => contactValue(key).isNotEmpty) &&
+        emergency.take(2).any((key) => contactValue(key).isEmpty)) {
+      setState(() => error = 'برای تماس اضطراری، نام شخص و شماره تماس را با هم وارد کنید.');
       return;
     }
     if (wages && _net < 0) {
@@ -1114,6 +1290,53 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     }
   }
 
+  bool _confirmingCancel = false;
+  Future<void> _cancelPersonalEdit() async {
+    if (saving || _confirmingCancel) return;
+    if (fields.entries.any((item) => item.value.text != initial[item.key])) {
+      _confirmingCancel = true;
+      final discard = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('خروج بدون ذخیره؟'),
+          content: const Text('تغییرات ثبت‌نشده از بین می‌روند.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false),
+                child: const Text('ادامه ویرایش')),
+            FilledButton(onPressed: () => Navigator.pop(context, true),
+                child: const Text('خروج بدون ذخیره')),
+          ],
+        ),
+      );
+      _confirmingCancel = false;
+      if (discard != true) return;
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
+  List<Widget> _personalFields(Iterable<String> keys, bool compact) {
+    final visible = keys.toSet();
+    final groups = switch (keys.first) {
+      'display_name' => const [
+        ['first_name', 'last_name'], ['alias_name'], ['national_id', 'birth_date'],
+        ['employee_gender', 'marital_status'], ['father_name', 'birth_certificate_number'],
+        ['nationality', 'blood_group'], ['birth_place', 'birth_certificate_issue_place'],
+      ],
+      'mobile' => const [['mobile', 'phone'], ['email'], ['company_email']],
+      'province' => const [['residence_country', 'province'], ['city', 'postal_code'], ['address_line']],
+      _ => [for (final key in keys) [key]],
+    };
+    return [
+      for (final group in groups)
+        if (group.where((key) => visible.contains(key) ||
+            (visible.contains('display_name') && (key == 'first_name' || key == 'last_name'))).toList()
+            case final shown when shown.isNotEmpty)
+          if (compact || shown.length == 1) ...shown.map(field)
+          else Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12,
+            children: [for (final key in shown) Expanded(child: field(key))]),
+    ];
+  }
+
   Widget field(String key) {
     final label = key == 'first_name'
         ? 'نام'
@@ -1124,12 +1347,21 @@ class _ProfileEditorState extends State<_ProfileEditor> {
         ['department', 'job_title', 'employment_type', 'reports_to']
             .contains(key)) {
       final current = fields[key]!.text;
+      final options = _personnelLinkOptions(linkOptions, key,
+          exclude: key == 'reports_to' ? '${widget.profile['employee_code']}' : null);
+      if (organizationOnly && key == 'job_title') {
+        final units = linkOptions['job_departments'];
+        if (units is Map) {
+          options.removeWhere((name, _) {
+            final departments = units[name];
+            return departments is List && departments.isNotEmpty &&
+                !departments.contains(fields['department']?.text);
+          });
+        }
+      }
       return _linkSelect(key, label, {
-        if (current.isNotEmpty) current: current,
-        ..._personnelLinkOptions(linkOptions, key,
-            exclude: key == 'reports_to'
-                ? '${widget.profile['employee_code']}'
-                : null),
+        if (current.isNotEmpty && !organizationOnly) current: current,
+        ...options,
       });
     }
     if (financialPersonnelFields.contains(key)) {
@@ -1157,9 +1389,22 @@ class _ProfileEditorState extends State<_ProfileEditor> {
               }));
     }
     if (key == 'employee_gender') {
+      if (linkOptions[key] is List) {
+        return _linkSelect(key, label, {
+          for (final option in (linkOptions[key] as List).whereType<Map>())
+            '${option['name']}': '${option['gender'] ?? option['name']}',
+        });
+      }
       return _linkSelect(key, label, _genderOptions);
     }
     if (key == 'marital_status' || key == 'blood_group') {
+      if (linkOptions[key] is List) {
+        return _linkSelect(key, label, {
+          for (final option in (linkOptions[key] as List).whereType<String>())
+            if (option.trim().isNotEmpty) option: key == 'marital_status'
+                ? _maritalOptions[option] ?? option : option,
+        });
+      }
       return _linkSelect(
           key,
           label,
@@ -1178,6 +1423,12 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                   ])
                     group: group,
                 });
+    }
+    if (key == 'nationality' || key == 'residence_country') {
+      return _linkSelect(key, label, {
+        for (final option in (linkOptions['countries'] as List? ?? const []).whereType<Map>())
+          '${option['name']}': '${option['country_name'] ?? option['name']}',
+      });
     }
     if (key == 'reports_to') {
       return _linkSelect(key, label, _personnelLinkOptions(linkOptions, key));
@@ -1204,12 +1455,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
               }));
     }
     if (key == 'employment_type') {
-      return _linkSelect(key, label, const {
-        'تمام وقت': 'تمام وقت',
-        'پاره وقت': 'پاره وقت',
-        'قراردادی': 'قراردادی',
-        'کارآموز': 'کارآموز'
-      });
+      return _linkSelect(key, label, _personnelLinkOptions(linkOptions, key));
     }
     if (key.endsWith('_date') || key == 'date_of_joining') {
       return AsoudFormDateField(
@@ -1225,9 +1471,13 @@ class _ProfileEditorState extends State<_ProfileEditor> {
               ? 'تاریخ تولد نمی‌تواند در آینده باشد.'
               : null);
     }
+    final country = fields['residence_country']?.text.trim() ?? '';
+    final iranianAddress = country.isEmpty || country == 'Iran';
+    final isPhone = const {'mobile', 'phone', 'emergency_phone'}.contains(key);
     final digitLimit = switch (key) {
-      'mobile' || 'phone' || 'emergency_phone' => 11,
-      'national_id' || 'postal_code' => 10,
+      'mobile' || 'phone' || 'emergency_phone' => iranianAddress ? 11 : 16,
+      'national_id' => 10,
+      'postal_code' when iranianAddress => 10,
       'birth_certificate_number' => 20,
       _ => null,
     };
@@ -1243,7 +1493,9 @@ class _ProfileEditorState extends State<_ProfileEditor> {
             inputFormatters: digitLimit == null
                 ? null
                 : [
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9۰-۹٠-٩]')),
+                    FilteringTextInputFormatter.allow(
+                      RegExp(isPhone && !iranianAddress ? r'[+0-9۰-۹٠-٩]' : r'[0-9۰-۹٠-٩]'),
+                    ),
                     LengthLimitingTextInputFormatter(digitLimit),
                   ],
             maxLines: key == 'address_line' ? 3 : 1,
@@ -1271,6 +1523,10 @@ class _ProfileEditorState extends State<_ProfileEditor> {
               }
               if (value.isEmpty || value == initial[key]?.trim()) return null;
               final digits = toLatinDigits(value);
+              if (isPhone && !iranianAddress &&
+                  RegExp(r'^\+[1-9][0-9]{6,14}$').hasMatch(digits)) {
+                return null;
+              }
               return switch (key) {
                 'national_id' => IdentityValidators.nationalId(value),
                 'mobile' => RegExp(r'^09[0-9]{9}$').hasMatch(digits)
@@ -1283,7 +1539,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                   RegExp(r'^0[1-9][0-9]{9}$').hasMatch(digits)
                       ? null
                       : 'شمارهٔ تماس اضطراری باید ۱۱ رقم و با ۰ شروع شود.',
-                'postal_code' => RegExp(r'^[0-9]{10}$').hasMatch(digits)
+                'postal_code' when iranianAddress => RegExp(r'^[0-9]{10}$').hasMatch(digits)
                     ? null
                     : 'کد پستی باید ۱۰ رقم باشد.',
                 'email' || 'company_email' => IdentityValidators.email(value),
@@ -1302,27 +1558,45 @@ class _ProfileEditorState extends State<_ProfileEditor> {
   /// saved payloads do not change.
   Widget _linkSelect(String key, String label, Map<String, String> options) {
     final current = fields[key]!.text;
+    final savedLabel = widget.profile['${key}_label']?.toString().trim() ?? '';
+    final displayValue = options[current] ??
+        (current.isNotEmpty &&
+                current == widget.profile[key]?.toString() &&
+                savedLabel.isNotEmpty
+            ? savedLabel
+            : current);
     return Padding(
         padding: const EdgeInsets.only(bottom: 2),
         child: AppSelectField(
           label: label,
           labelOutside: true,
           value: current,
-          displayValue: options[current] ?? current,
+          displayValue: displayValue,
           hint: 'انتخاب کنید',
           enabled: !saving && !loadingOptions,
           onPick: saving || loadingOptions
               ? null
               : () => showAppOptionSheet(context,
                       title: label,
-                      current: options[current] ?? current,
+                      current: current,
+                      searchable: organizationOnly,
                       options: [
                         if (current.isNotEmpty)
                           const AppOption('', 'بدون مقدار'),
                         for (final entry in options.entries)
                           AppOption(entry.key, entry.value)
                       ]),
-          onChanged: (value) => setState(() => fields[key]!.text = value),
+          onChanged: (value) => setState(() {
+            fields[key]!.text = value;
+            if (organizationOnly && key == 'department') {
+              final units = linkOptions['job_departments'];
+              final selection = fields['job_title']?.text;
+              final departments = units is Map ? units[selection] : null;
+              if (departments is List && departments.isNotEmpty && !departments.contains(value)) {
+                error = 'جایگاه فعلی برای واحد جدید تعریف نشده است؛ جایگاه را بازبینی کنید.';
+              }
+            }
+          }),
         ));
   }
 
@@ -1331,7 +1605,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     final title = widget.title.startsWith('ویرایش')
         ? widget.title
         : 'ویرایش ${widget.title}';
-    return AsoudFormPage(
+    final form = AsoudFormPage(
         title: title,
         header: _personnelHeader(context, title),
       keepSectionsMounted: true,
@@ -1340,8 +1614,35 @@ class _ProfileEditorState extends State<_ProfileEditor> {
         saving: saving,
         error: error,
         onSave: save,
+        onCancel: confirmDiscard ? _cancelPersonalEdit : null,
         children: [
-          _PersonnelEditorHeading(widget.profile, widget.repository),
+          _PersonnelEditorHeading(widget.profile, widget.repository,
+              personalOnly: confirmDiscard),
+          if (organizationOnly)
+            _HrInfoCard(title: 'اطلاعات سازمانی', personal: true, values: {
+              'سازمان': capText(widget.profile['organization_label']?.toString()),
+              'دفتر کار': capText(widget.profile['office_label']?.toString()),
+              if (chartManaged) ...{
+                'واحد سازمانی': _valueOf(widget.profile, 'department', capEmpty),
+                'جایگاه شغلی': _valueOf(widget.profile, 'job_title', capEmpty),
+                'تاریخ تخصیص': capDate('${widget.profile['assignment_date'] ?? ''}'),
+              },
+            }),
+          if (chartManaged)
+            TextButton(
+              onPressed: saving ? null : () async {
+                if (fields.entries.any((item) => item.value.text != initial[item.key])) {
+                  setState(() => error =
+                      'پیش از ورود به ساختار سازمانی، تغییرات این فرم را ذخیره یا لغو کنید.');
+                  return;
+                }
+                await Navigator.push<void>(context, MaterialPageRoute(
+                  builder: (_) => OrganizationPage(company: '${widget.profile['company']}'),
+                ));
+                if (context.mounted) Navigator.pop(context, true);
+              },
+              child: const Text('مدیریت انتساب در ساختار سازمانی'),
+            ),
           if (needsEmployee &&
               widget.labels.keys.any(_extendedProfileFields.contains))
             const Padding(
@@ -1368,8 +1669,16 @@ class _ProfileEditorState extends State<_ProfileEditor> {
               AsoudFormSection(
                   title: group.key,
                   collapsible: false,
-                  fieldGap: 4,
-                  children: [
+                  leading: !personalOnly ? null : Icon(
+                    _HrInfoCard(title: group.key, values: const {}, personal: true).icon,
+                    color: _personalAccent(group.key), size: 20,
+                  ),
+                  fieldGap: confirmDiscard ? 12 : 4,
+                  children: personalOnly
+                      ? _personalFields(group.value.where(_hasField),
+                          MediaQuery.sizeOf(context).width < 380 ||
+                          MediaQuery.textScalerOf(context).scale(12) > 15)
+                      : [
                     for (final key in group.value.where(_hasField))
                       if (key == 'display_name')
                         Row(
@@ -1383,6 +1692,13 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                         field(key),
                   ]),
         ]);
+    return !confirmDiscard ? form : PopScope<bool>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _cancelPersonalEdit();
+      },
+      child: form,
+    );
   }
 }
 
@@ -1617,16 +1933,14 @@ class _RecordDetailPageState extends State<_RecordDetailPage> {
                     snapshot.connectionState != ConnectionState.waiting;
                 return Scaffold(
                     backgroundColor: _canvas,
-                    appBar: _personnelHeader(context, 'جزئیات سابقه'),
-                    bottomNavigationBar: ready &&
+                    appBar: _personnelHeader(context, 'جزئیات سابقه',
+                      editLabel: 'ویرایش سابقه',
+                      onEdit: ready &&
                             widget.canEdit &&
                             value['_can_edit'] == true &&
                             value['pending_sync'] != true
-                        ? _HrActionBar(
-                            label: 'ویرایش سابقه',
-                            icon: Icons.edit_outlined,
-                            onPressed: () => edit(value))
-                        : null,
+                        ? () => edit(value)
+                        : null),
                     body: !ready
                         ? Center(
                             child: snapshot.hasError
@@ -2218,7 +2532,8 @@ Map<String, String> _personnelLinkOptions(
         if (exclude == null || row is! Map || row['name'] != exclude)
           if (row is Map)
             '${row['name']}': key == 'reports_to'
-                ? [row['employee_name'], row['designation']]
+                ? [row['employee_name'], row['designation'],
+                    row['department_label'], row['shared_person_code']]
                     .where((v) => v != null && '$v'.isNotEmpty)
                     .join(' — ')
                 : '${row['label'] ?? row['department_name'] ?? row['name']}'

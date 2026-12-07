@@ -408,14 +408,22 @@ void main() {
     await tester.enterText(find.byType(TextField), 'sara_ahmadi');
     await tester.pumpAndSettle();
     final manual = find.text('تحویل دستی کد یک‌بارمصرف');
-    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.scrollUntilVisible(manual, 260,
+        scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     expect(manual.hitTestable(), findsOneWidget);
     await tester.tap(manual);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'بررسی و ایجاد حساب'));
+    final generate = find.widgetWithText(OutlinedButton, 'تولید');
+    await tester.scrollUntilVisible(generate, 220,
+        scrollable: find.byType(Scrollable).first);
+    await Scrollable.ensureVisible(tester.element(generate), alignment: .5);
+    await tester.pumpAndSettle();
+    expect(generate.hitTestable(), findsOneWidget);
+    await tester.tap(generate.hitTestable());
     await tester.pumpAndSettle();
     expect(repo.writes, isEmpty);
+    expect(find.text('ایجاد حساب و تولید کد'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'ایجاد حساب'));
     await tester.pumpAndSettle();
     expect(repo.writes.first, {
@@ -457,6 +465,29 @@ void main() {
     expect(find.text('صدور مجدد کد دعوت دستی'), findsNothing);
     expect(find.text('تحویل دعوت‌نامه و فعال‌سازی'), findsNothing);
   });
+  testWidgets('native HR submission is an independent matrix control', (tester) async {
+    final grants = <String, List<String>>{'Attendance': ['read']};
+    await tester.pumpWidget(app(StatefulBuilder(
+        builder: (_, update) => Scaffold(body: ListView(children: [
+          AccessPermissionMatrix(
+            catalog: const [{
+              'module': 'منابع انسانی', 'doctype': 'Attendance', 'title': 'حضور و غیاب',
+              'actions': ['read', 'create', 'write', 'submit', 'cancel'], 'details': [],
+            }], grants: grants, onChanged: () => update(() {})),
+        ])))));
+    await tester.tap(find.text('منابع انسانی'));
+    await tester.pumpAndSettle();
+    const create = ValueKey('grant:Attendance:create');
+    const submit = ValueKey('grant:Attendance:submit');
+    await tester.tap(find.byKey(create));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilterChip>(find.byKey(submit)).selected, isFalse);
+    await tester.tap(find.byKey(submit));
+    await tester.pumpAndSettle();
+    expect(grants['Attendance'], unorderedEquals(['read', 'create', 'submit']));
+    expect(find.byKey(const ValueKey('grant:Attendance:delete')), findsNothing);
+  });
+
   for (final width in [320.0, 390.0, 430.0]) {
     testWidgets(
         'matrix supported unchecked differs from dash and collapse preserves grants $width',
@@ -518,7 +549,20 @@ void main() {
       await tester.tap(find.text('سارا احمدی').last);
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'sara_ahmadi');
-      expect(find.text('091 *** 0000'), findsOneWidget);
+      if (width == 390) {
+        final profile = find.byType(DropdownButtonFormField<String>);
+        await tester.ensureVisible(profile);
+        await tester.tap(profile);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('حسابدار').last);
+        await tester.pumpAndSettle();
+        expect(find.text('بازگرداندن مجوزها به پروفایل انتخاب‌شده'),
+            findsOneWidget);
+        expect(repo.writes, isEmpty);
+      }
+      await tester.scrollUntilVisible(find.text('۰۹۱ *** ۰۰۰۰'), 220,
+          scrollable: find.byType(Scrollable).first);
+      expect(find.text('۰۹۱ *** ۰۰۰۰'), findsOneWidget);
       expect(find.text('s***@example.com'), findsOneWidget);
       for (final label in [
         'ارسال پیامک',
@@ -526,8 +570,10 @@ void main() {
         'تحویل دستی کد یک‌بارمصرف'
       ]) {
         final tile = find.widgetWithText(CheckboxListTile, label);
-        await tester.ensureVisible(tile);
-        await tester.tap(tile);
+        await Scrollable.ensureVisible(tester.element(tile), alignment: .5);
+        await tester.pumpAndSettle();
+        expect(tile.hitTestable(), findsOneWidget);
+        await tester.tap(tile.hitTestable());
         await tester.pumpAndSettle();
       }
       await tester.tap(find.widgetWithText(FilledButton, 'بررسی و ایجاد حساب'));
@@ -540,6 +586,13 @@ void main() {
         'channels': ['mobile', 'email', 'manual'],
         'employee': 'EMP',
         'company': 'دفتر الف',
+        if (width == 390) ...{
+          'profile': 'PROFILE',
+          'profile_revision': 'stamp',
+          'grants': {
+            'Journal Entry': ['read', 'create']
+          },
+        },
       });
       expect(repo.writes.last['channels'], ['mobile', 'email', 'manual']);
       expect(find.textContaining('ارسال ناموفق'), findsNWidgets(2));

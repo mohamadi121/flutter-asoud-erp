@@ -4,11 +4,15 @@ class PersonnelActivityFeedSlot extends StatelessWidget {
   const PersonnelActivityFeedSlot({
     required this.records,
     required this.onRecord,
+    this.activity,
+    this.onActivity,
     super.key,
   });
 
   final List<Map> records;
   final ValueChanged<Map> onRecord;
+  final List<ActivityItem>? activity;
+  final VoidCallback? onActivity;
 
   @override
   Widget build(BuildContext context) {
@@ -19,7 +23,15 @@ class PersonnelActivityFeedSlot extends StatelessWidget {
         '${row['title'] ?? ''}'.trim().isNotEmpty &&
         DateTime.tryParse('${row['record_date'] ?? ''}') != null).toList()
       ..sort((a, b) => '${b['record_date']}'.compareTo('${a['record_date']}'));
-    final shown = recent.take(3);
+    final events = (activity ?? const <ActivityItem>[]).where((row) =>
+        DateTime.tryParse(row.date) != null &&
+        row.kind != 'attendance' &&
+        row.title.trim().isNotEmpty);
+    final shown = events.isEmpty ? recent.take(3) : events.take(3).map((row) => {
+          'title': row.title,
+          'record_date': row.date,
+          'kind': row.kind,
+        });
     return Card(
       margin: EdgeInsets.zero,
       elevation: 0,
@@ -46,7 +58,10 @@ class PersonnelActivityFeedSlot extends StatelessWidget {
               child: Text('فعالیتی ثبت نشده است', style: TextStyle(fontSize: 11)),
             ),
           for (final record in shown)
-            _ActivityRow(record: record, onTap: () => onRecord(record)),
+            _ActivityRow(
+              record: record,
+              onTap: events.isEmpty ? () => onRecord(record) : onActivity,
+            ),
         ]),
       ),
     );

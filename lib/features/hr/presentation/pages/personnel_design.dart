@@ -5,7 +5,8 @@ const _blue = Color(0xFF087CFF);
 const _canvas = Color(0xFFF8FBFF);
 const _line = Color(0xFFE9EEFA);
 
-AppBar _personnelHeader(BuildContext context, String title, {Widget? action}) =>
+AppBar _personnelHeader(BuildContext context, String title,
+        {Widget? action, VoidCallback? onEdit, String? editLabel}) =>
     AppBar(
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
@@ -13,7 +14,19 @@ AppBar _personnelHeader(BuildContext context, String title, {Widget? action}) =>
       centerTitle: true,
       toolbarHeight: 54,
       automaticallyImplyLeading: false,
-      leading: action,
+      leading: onEdit == null
+          ? action
+          : IconButton(
+              tooltip: editLabel ?? 'ویرایش $title',
+              onPressed: onEdit,
+              style: IconButton.styleFrom(
+                backgroundColor: const Color(0xFFE8F2FD),
+                foregroundColor: _blue,
+                minimumSize: const Size.square(48),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+              ),
+              icon: const Icon(Icons.edit_outlined, size: 20),
+            ),
       title: Text(title,
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
       actions: [
@@ -28,14 +41,13 @@ AppBar _personnelHeader(BuildContext context, String title, {Widget? action}) =>
 
 String _valueOf(Map profile, String key, [String fallback = '—']) {
   if (key == 'employee_code') {
-    return capEmployeeCode(profile['needs_employee_details'] == true
-        ? null
-        : profile['employee_code']?.toString());
+    final code = profile['shared_person_code']?.toString();
+    return code == null || code.trim().isEmpty ? 'ثبت نشده' : capEmployeeCode(code);
   }
-  final departmentLabel = '${profile['department_label'] ?? ''}'.trim();
-  final value = key == 'department' && departmentLabel.isNotEmpty
-      ? departmentLabel
-      : '${profile[key] ?? ''}'.trim();
+  if (key == 'reports_to') {
+    return capText(profile['reports_to_label']?.toString());
+  }
+  final value = '${profile.containsKey('${key}_label') ? profile['${key}_label'] ?? '' : profile[key] ?? ''}'.trim();
   if (value.isEmpty ||
       isLocalPersonnelId(value) ||
       value.contains('LOCAL-') ||
@@ -50,15 +62,6 @@ String _valueOf(Map profile, String key, [String fallback = '—']) {
       key == 'contract_end_date' ||
       key.endsWith('_date')) {
     return formatJalaliIso(value);
-  }
-  if (key == 'employment_type') {
-    return const {
-          'Full-time': 'تمام وقت',
-          'Part-time': 'پاره وقت',
-          'Contract': 'قراردادی',
-          'Intern': 'کارآموز',
-        }[value] ??
-        value;
   }
   if (key == 'marital_status') {
     return const {'Married': 'متأهل', 'Single': 'مجرد'}[value] ?? value;
@@ -330,6 +333,10 @@ class _PersonnelRow extends StatelessWidget {
                                 maxLines: 1,
                                 style: const TextStyle(
                                     color: Color(0xFF7A8DBB), fontSize: 10)),
+                            if (profile['identity_review_required'] == true)
+                              const Text('هویت نیازمند بررسی',
+                                  style: TextStyle(
+                                      color: AsoudColors.warning, fontSize: 10)),
                           ])),
                       const SizedBox(width: 5),
                       _EmploymentStatus(status: PersonnelState.statusOf(profile)),
@@ -358,45 +365,6 @@ class _EmploymentStatus extends StatelessWidget {
               fontSize: 10, color: color, fontWeight: FontWeight.w800)),
     ]);
   }
-}
-
-class _PersonnelNavigation extends StatelessWidget {
-  const _PersonnelNavigation({required this.company});
-  final String company;
-  @override
-  Widget build(BuildContext context) => NavigationBar(
-          height: 66,
-          backgroundColor: Colors.white,
-          indicatorColor: const Color(0xFFEAF3FF),
-          selectedIndex: 1,
-          labelTextStyle: const WidgetStatePropertyAll(
-              TextStyle(fontSize: 10, color: _ink)),
-          onDestinationSelected: (index) {
-            if (index == 1) return;
-            final page = switch (index) {
-              0 => HrHomePage(company: company),
-              2 => WorkReportsPage(company: company),
-              _ => HrCommunicationsPage(company: company),
-            };
-            Navigator.push(
-                context, MaterialPageRoute<void>(builder: (_) => page));
-          },
-          destinations: const [
-            NavigationDestination(
-                icon: Icon(Icons.home_outlined, size: 22, color: _ink),
-                label: 'خانه'),
-            NavigationDestination(
-                icon:
-                    Icon(Icons.people_outline_rounded, size: 22, color: _blue),
-                label: 'پرسنل'),
-            NavigationDestination(
-                icon: Icon(Icons.assignment_outlined, size: 22, color: _ink),
-                label: 'گزارش‌ها'),
-            NavigationDestination(
-                icon: Icon(Icons.chat_bubble_outline_rounded,
-                    size: 22, color: _ink),
-                label: 'پیام‌ها'),
-          ]);
 }
 
 class _PersonnelOverview extends StatefulWidget {
@@ -478,7 +446,6 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
   Widget _header(Map<String, dynamic> profile) {
     final header = widget.file?.header;
     final photo = header?.photoRecord ?? profile['photo_record'] as String?;
-    final pending = profile['needs_employee_details'] == true;
     final id = '${profile['id']}';
     String field(String? value, String key) =>
         value == null || value.trim().isEmpty ? _valueOf(profile, key) : capText(value);
@@ -518,14 +485,15 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
           Text(field(header?.name, 'display_name'),
               maxLines: 2, overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: _ink, fontSize: 17, fontWeight: FontWeight.w800)),
-          Text(field(header?.designation, 'job_title'),
+          Text(field(profile['chart_managed'] == true ? null : header?.designationLabel, 'job_title'),
               style: const TextStyle(color: _ink, fontSize: 12)),
           Text(_valueOf(profile, 'department', header?.departmentName ?? '—'),
               style: const TextStyle(color: Color(0xFF536B8D), fontSize: 11)),
-          capValueText(capEmployeeCode(pending || isLocalPersonnelId(id)
-              ? null
-              : (header?.employeeCode ?? profile['employee_code']?.toString())),
-              maxLines: 1,
+          capValueText('کد پرسنلی: ${_valueOf({
+            ...profile,
+            'shared_person_code': header?.sharedPersonCode ?? profile['shared_person_code'],
+          }, 'employee_code')}',
+              maxLines: 2,
               style: const TextStyle(color: Color(0xFF536B8D), fontSize: 10)),
           if (widget.canEditPhoto)
             Row(children: [
@@ -555,26 +523,43 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
     final valid = (file?.contracts ?? const <ContractSummary>[])
         .where((row) => row.state == 'active' || row.state == 'expired')
         .toList()..sort((a, b) => b.startDate.compareTo(a.startDate));
-    final contract = valid.firstOrNull;
+    final contract =
+        valid.where((row) => row.state == 'active').firstOrNull ?? valid.firstOrNull;
     final leave = file?.leave;
     final attendance = file?.attendance;
     final hasAttendance = attendance != null &&
         (attendance.present + attendance.absent + attendance.onLeave +
             attendance.halfDay + attendance.lateEntries + attendance.earlyExits > 0);
     final documents = file?.documents;
-    final followUp = documents?.where((row) =>
-        ['pending', 'expired', 'expiring'].contains(row.status)).length;
+    final followUp = file?.documentFollowupCount ?? ((documents?.isEmpty ?? true)
+        ? null
+        : documents!.where((row) =>
+            ['pending', 'expired', 'expiring'].contains(row.status)).length);
+    final requests = file?.openRequests;
+    final requestCount = switch (requests?['state']) {
+      'ready' => toPersianDigits('${requests!['count']}'),
+      'forbidden' => 'دسترسی ندارید',
+      'error' => 'دریافت ناموفق',
+      _ => capEmpty,
+    };
     final urgentDocuments = documents?.any((row) =>
         row.status == 'expired' || row.status == 'expiring') ?? false;
-    final leaveValue = leave == null || leave.isEmpty ? '—' :
-        '${toPersianDigits(leave.fold<double>(0, (total, balance) => total + balance.remainingLeaves).toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), ''))} روز';
+    final leaveValue = leave == null || leave.isEmpty
+        ? '—'
+        : leave.map((row) {
+            final days = row.remainingLeaves.toStringAsFixed(2)
+                .replaceFirst(RegExp(r'\.?0+$'), '');
+            return '${row.leaveType}: ${toPersianDigits(days)} روز';
+          }).join('\n');
     final items = <(String, String, IconData, Color, VoidCallback?)>[
       ('سابقه همکاری', file == null ? '—' : serviceLengthLabel(file),
         Icons.calendar_month_outlined, const Color(0xFF176CC4),
         () => setState(() => showTenure = !showTenure)),
       ('پایان قرارداد', contract?.state == 'expired'
             ? '${capDate(contract!.endDate)} · منقضی'
-            : capDate(contract?.endDate ?? ''),
+            : contract?.state == 'active' && contract!.endDate.isEmpty
+                ? 'بدون تاریخ پایان'
+                : capDate(contract?.endDate ?? ''),
         contract?.state == 'expired' ? Icons.warning_amber_rounded : Icons.description_outlined,
         const Color(0xFF7752BC),
         () => widget.onCategory('contracts')),
@@ -583,7 +568,7 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
       ('غیبت و تأخیر', !hasAttendance ? '—' :
         '${toPersianDigits(attendance.absent)} غیبت · ${toPersianDigits(attendance.lateEntries)} تأخیر',
         Icons.schedule, const Color(0xFFA45910), () => widget.onRecords('attendance')),
-      ('درخواست‌های باز', '—', Icons.assignment_outlined, const Color(0xFF197C8E), null),
+      ('درخواست‌های باز', requestCount, Icons.assignment_outlined, const Color(0xFF197C8E), null),
       ('مدارک نیازمند پیگیری', followUp == null ? '—' : toPersianDigits(followUp),
         urgentDocuments ? Icons.warning_amber_rounded : Icons.folder_open_outlined,
         const Color(0xFFAA4168), () => selectTab(3)),
@@ -626,23 +611,23 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _header(p),
       const SizedBox(height: 10),
-      Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-              color: const Color(0xFFEDF4FF),
-              borderRadius: BorderRadius.circular(11)),
-          child: Row(children: [
+      Row(spacing: 5, children: [
             for (final (i, label)
                 in ['نمای کلی', 'اطلاعات پرسنلی', 'سوابق', 'مدارک'].indexed)
               Expanded(
-                  child: InkWell(
+                  child: Semantics(
+                    selected: tab == i,
+                    button: true,
+                    child: InkWell(
                       onTap: () => selectTab(i),
                       borderRadius: BorderRadius.circular(8),
                       child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          constraints: const BoxConstraints(minHeight: 44),
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
                           decoration: BoxDecoration(
-                              color: tab == i ? _blue : Colors.transparent,
-                              borderRadius: BorderRadius.circular(8)),
+                              color: tab == i ? _blue : const Color(0xFFEDF4FF),
+                              borderRadius: BorderRadius.circular(10)),
                           child: Text(label,
                               textAlign: TextAlign.center,
                               style: TextStyle(
@@ -650,15 +635,21 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
                                   fontWeight: FontWeight.w700,
                                   color: tab == i
                                       ? Colors.white
-                                      : const Color(0xFF7E90BA))))))
-          ])),
+                                      : const Color(0xFF536B8D))))))),
+          ]),
       const SizedBox(height: 10),
       if (tab == 0) ...[
         _summary(),
         const SizedBox(height: 10),
         PersonnelActivityFeedSlot(
             records: widget.records,
-            onRecord: widget.onRecord),
+            onRecord: widget.onRecord,
+            activity: widget.file?.activity,
+            onActivity: widget.file == null
+                ? null
+                : () => Navigator.push<void>(context, MaterialPageRoute(
+                      builder: (_) => _ActivityFeedPage(file: widget.file!),
+                    ))),
       ],
       if (tab == 1) ...[
         for (final item in [
@@ -669,7 +660,8 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
           ('حقوق و مزایا', Icons.account_balance_wallet_outlined, const Color(0xFF217D93)),
           ('حضور و غیاب', Icons.event_available_outlined, const Color(0xFF7855C2)),
         ])
-          _PersonnelInfoSection(
+          if (item.$1 != 'حقوق و مزایا' || widget.file?.salary.visible == true)
+            _PersonnelInfoSection(
             title: item.$1,
             icon: item.$2,
             color: item.$3,
@@ -682,11 +674,6 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
               _ => widget.onRecords('attendance'),
             },
           ),
-        PersonnelManagerAndTenureSlot(
-          file: widget.file,
-          repository: widget.repository,
-          fileRepository: widget.fileRepository,
-        ),
       ],
       if (tab == 2 || tab == 3)
         for (final kind in (tab == 2
@@ -712,11 +699,9 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
           )),
           child: const Text('مشاهده همه فعالیت‌ها'),
         ),
-      const SizedBox(height: 10),
-      Row(children: [
-        if (widget.canEdit)
-          Expanded(
-              child: FilledButton.icon(
+      if (tab == 0 && widget.canEdit) ...[
+        const SizedBox(height: 10),
+        FilledButton.icon(
                   style: FilledButton.styleFrom(
                       backgroundColor: _blue,
                       padding: const EdgeInsets.symmetric(vertical: 13),
@@ -726,20 +711,8 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
                       'ویرایش اطلاعات', {..._personal, ..._organization}),
                   icon: const Icon(Icons.edit_outlined, size: 17),
                   label: const Text('ویرایش اطلاعات',
-                      style: TextStyle(fontSize: 11)))),
-        const SizedBox(width: 10),
-        Expanded(
-            child: OutlinedButton.icon(
-                onPressed: () => widget.onRecords('all'),
-                icon: const Icon(Icons.history, size: 17),
-                label:
-                    const Text('مشاهده سوابق', style: TextStyle(fontSize: 11)),
-                style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    side: const BorderSide(color: _line),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10))))),
-      ]),
+                      style: TextStyle(fontSize: 11))),
+      ],
     ]);
   }
 }
@@ -871,7 +844,7 @@ class _SummaryTile extends StatelessWidget {
 class _ActivityRow extends StatelessWidget {
   const _ActivityRow({required this.record, required this.onTap});
   final Map record;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) => InkWell(
       onTap: onTap,

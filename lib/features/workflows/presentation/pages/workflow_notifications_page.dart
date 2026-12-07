@@ -12,12 +12,13 @@ import '../cubit/workflow_notifications_cubit.dart';
 import 'workflow_instance_detail_page.dart';
 
 class WorkflowNotificationsPage extends StatelessWidget {
-  const WorkflowNotificationsPage({super.key});
+  const WorkflowNotificationsPage({super.key, this.repository});
+  final WorkflowNotificationRepository? repository;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
         create: (_) => WorkflowNotificationsCubit(
-          context.read<WorkflowNotificationRepository>(),
+          repository ?? context.read<WorkflowNotificationRepository>(),
         )..load(),
         child: const _View(),
       );

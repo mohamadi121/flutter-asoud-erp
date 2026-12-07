@@ -1,3 +1,4 @@
+import '../../../../core/utils/persian_format.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../data/personnel_repository.dart';
 
@@ -32,9 +33,9 @@ class PersonnelState {
       status == 'all' || status == statusOf(row);
   List<Map<String, dynamic>> get visible => rows.where((r) {
         final haystack =
-            '${r['display_name']} ${r['employee_code']} ${r['national_id']} ${r['job_title']} ${r['department']} ${r['department_label']}'
+            '${r['display_name']} ${r['shared_person_code'] ?? ''} ${r['national_id']} ${r['job_title']} ${r['department']} ${r['department_label']}'
                 .toLowerCase();
-        return haystack.contains(query.toLowerCase().trim()) &&
+        return toLatinDigits(haystack).contains(toLatinDigits(query.toLowerCase().trim())) &&
             (department.isEmpty || r['department'] == department) &&
             matchesStatus(r, status);
       }).toList();

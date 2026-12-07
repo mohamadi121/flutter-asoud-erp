@@ -14,9 +14,10 @@ class EmployeeOption {
   factory EmployeeOption.fromJson(Map<String, dynamic> json) => EmployeeOption(
         id: '${json['employee_code'] ?? json['id'] ?? ''}',
         name: '${json['display_name'] ?? json['full_name'] ?? json['name'] ?? ''}',
-        code: '${json['employee_code'] ?? json['code'] ?? ''}',
-        unit: '${json['department'] ?? json['unit'] ?? ''}',
-        jobTitle: '${json['designation'] ?? json['jobTitle'] ?? json['job_title'] ?? ''}',
+        code: '${json['shared_person_code'] ?? ''}'.trim().isEmpty
+            ? 'ثبت نشده' : '${json['shared_person_code']}',
+        unit: '${json['department_label'] ?? json['unit'] ?? ''}',
+        jobTitle: '${json['job_title_label'] ?? json['jobTitle'] ?? ''}',
       );
 
   final String id;
@@ -58,6 +59,7 @@ abstract class HrContractsRepository {
   Future<Map<String, int?>> getStaffSalaries({
     required String company,
     required String staffId,
+    String? startDate,
   });
 }
 
@@ -250,6 +252,7 @@ class FakeHrContractsRepository implements HrContractsRepository {
   Future<Map<String, int?>> getStaffSalaries({
     required String company,
     required String staffId,
+    String? startDate,
   }) async {
     return _mockSalaries[staffId] ?? const {};
   }
@@ -335,6 +338,8 @@ class ServerHrContractsRepository implements HrContractsRepository {
       data: {
         'company': company,
         'employee': draft.staffId,
+        if (draft.renewedFrom != null) 'renewed_from': draft.renewedFrom,
+        if (draft.addendum != null) 'addendum': draft.addendum,
         if (draft.clientId != null) 'client_id': draft.clientId,
         'start_date': _isoDate(draft.startDate),
         if (draft.endDate != null && draft.endDate!.isNotEmpty) 'end_date': _isoDate(draft.endDate!),
@@ -381,6 +386,7 @@ class ServerHrContractsRepository implements HrContractsRepository {
       if (res is Map && res['rows'] is List) {
         return (res['rows'] as List)
             .whereType<Map<String, dynamic>>()
+            .where((row) => row['needs_employee_details'] != true)
             .map(EmployeeOption.fromJson)
             .toList();
       }
@@ -391,10 +397,12 @@ class ServerHrContractsRepository implements HrContractsRepository {
   Future<Map<String, int?>> getStaffSalaries({
     required String company,
     required String staffId,
+    String? startDate,
   }) async {
       final res = await client.callAsoudMethod(
         'asoud_erp.api.v1.employment_contracts.prepare_contract',
-        data: {'company': company, 'employee': staffId},
+        data: {'company': company, 'employee': staffId,
+          if (startDate != null) 'start_date': _isoDate(startDate)},
       );
       if (res is Map<String, dynamic>) {
         final data = res['data'] is Map<String, dynamic>

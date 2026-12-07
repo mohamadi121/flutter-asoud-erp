@@ -1,12 +1,50 @@
 import 'dart:convert';
 
 import '../../../../core/network/frappe_client.dart';
+import '../../../../core/network/api_exception.dart';
+import '../../../../core/utils/identity_request_id.dart';
 import '../../domain/entities/party_profile.dart';
 import '../../domain/repositories/party_repository.dart';
 
-class FrappePartyRepository implements PartyRepository {
+class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepository {
   const FrappePartyRepository(this._client);
   final FrappeApiClient _client;
+  static final _creationKeys = Expando<String>();
+
+  @override
+  bool get supportsOnlineIdentityReview => _client.isAuthenticated;
+
+  @override
+  Future<IdentityReviewOptions> identityReviewOptions(String company, String profile) async {
+    final data = await _client.callAsoudMethod(
+      'asoud_erp.api.v1.party.get_identity_review_options',
+      data: {'company': company, 'profile': profile},
+    );
+    if (data is! Map || data['sources'] is! List) throw const ApiException.protocol();
+    return (
+      canConfirm: data['can_confirm'] == true,
+      sources: (data['sources'] as List).whereType<Map>()
+          .where((row) => row['profile'] is String && row['name'] is String && row['office'] is String)
+          .map((row) => (id: row['profile'] as String, name: row['name'] as String,
+              office: row['office'] as String)).toList(),
+    );
+  }
+
+  @override
+  Future<void> reviewIdentity(String profile, {String? source}) async {
+    final client = _client;
+    final scope = client is FrappeClient ? client.queueContext : null;
+    final raw = await _client.callMethod('asoud_erp.api.v1.party.review_person_identity',
+      data: {'profile': profile, if (source != null) 'source_profile': source},
+    );
+    if (client is FrappeClient && scope != client.queueContext) {
+      throw FrappeClient.queueContextChanged;
+    }
+    final envelope = raw['message'];
+    if (envelope is! Map || envelope['ok'] != true || envelope['data'] is! Map) {
+      throw const ApiException.protocol();
+    }
+  }
 
   @override
   Future<List<PartyProfile>> list(
@@ -31,6 +69,10 @@ class FrappePartyRepository implements PartyRepository {
       data: {
         'name': value.id,
         'company': value.company,
+        if (value.id == null && value.kind == PartyKind.individual &&
+            value.company?.trim().isNotEmpty == true)
+          'identity_request_id': value.identityRequestId ??
+              (_creationKeys[value] ??= newIdentityRequestId()),
         'party_type':
             value.kind == PartyKind.individual ? 'Individual' : 'Organization',
         'display_name': value.displayName,
@@ -143,6 +185,10 @@ class FrappePartyRepository implements PartyRepository {
     return PartyProfile(
       id: item['name']?.toString(),
       company: item['company']?.toString(),
+      sharedPersonCode: item['shared_person_code']?.toString(),
+      identityReviewRequired: item['identity_review_required'] == true,
+      identityVerificationStatus: item['identity_verification_status']?.toString(),
+      canReviewIdentity: item['can_review_identity'] == true,
       kind: item['party_type'] == 'Organization'
           ? PartyKind.organization
           : PartyKind.individual,

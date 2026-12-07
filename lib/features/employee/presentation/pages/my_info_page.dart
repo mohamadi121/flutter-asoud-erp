@@ -311,7 +311,7 @@ class _MyInfoPageState extends State<MyInfoPage> {
               )));
   Widget _body(PersonnelFile f) {
     final h = f.header;
-    final code = h.employeeCode;
+    final code = h.sharedPersonCode;
     final identityOnly = f.adminIdentity && !h.linked;
     return Column(children: [
       Padding(

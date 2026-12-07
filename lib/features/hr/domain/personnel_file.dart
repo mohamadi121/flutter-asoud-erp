@@ -27,7 +27,10 @@ class PersonnelFile {
         personal = PersonalInfo.fromJson(_object(json['personal'])),
         organization = OrganizationInfo.fromJson(_object(json['organization'])),
         employment = EmploymentInfo.fromJson(_object(json['employment'])),
+        openRequests = _object(json['open_requests']),
+        documentFollowupCount = json['document_followup_count'] == null ? null : _int(json['document_followup_count']),
         contracts = _list(json['contracts'], ContractSummary.fromJson),
+        contractsVisible = json['contracts_visible'] != false,
         salary = SalarySummary.fromJson(_object(json['salary'])),
         documents = _list(json['documents'], PersonnelDocument.fromJson),
         history = _list(json['history'], HistoryEvent.fromJson),
@@ -45,7 +48,10 @@ class PersonnelFile {
   final PersonalInfo personal;
   final OrganizationInfo organization;
   final EmploymentInfo employment;
+  final Map<String, dynamic> openRequests;
+  final int? documentFollowupCount;
   final List<ContractSummary> contracts;
+  final bool contractsVisible;
   final SalarySummary salary;
   final List<PersonnelDocument> documents;
   final List<HistoryEvent> history;
@@ -58,7 +64,9 @@ class PersonnelHeader {
   PersonnelHeader._(Map<String, dynamic> json)
       : name = _string(json['name']),
         employeeCode = json['employee_code']?.toString(),
+        sharedPersonCode = json['shared_person_code']?.toString(),
         designation = _string(json['designation']),
+        designationLabel = json['designation_label']?.toString(),
         department = _string(json['department']),
         departmentName = _string(json['department_name']),
         company = _string(json['company']),
@@ -81,7 +89,7 @@ class PersonnelHeader {
       status,
       employmentType,
       dateOfJoining;
-  final String? employeeCode, photoRecord;
+  final String? employeeCode, sharedPersonCode, photoRecord, designationLabel;
   final ServiceLength? serviceLength;
   final bool linked;
 
@@ -254,6 +262,10 @@ class EmploymentInfo {
         contractEndDate = _string(json['contract_end_date']),
         noticeDays = _int(json['notice_number_of_days']),
         relievingDate = _string(json['relieving_date']),
+        relievingReason = _string(json['relieving_reason']),
+        statusChangedAt = _string(json['status_changed_at']),
+        settlementStatus = _string(_object(json['settlement'])['status']),
+        settlementState = _string(_object(json['settlement'])['state']),
         holidayList = _string(json['holiday_list']),
         defaultShift = _string(json['default_shift']);
 
@@ -267,6 +279,10 @@ class EmploymentInfo {
       finalConfirmationDate,
       contractEndDate,
       relievingDate,
+      relievingReason,
+      statusChangedAt,
+      settlementStatus,
+      settlementState,
       holidayList,
       defaultShift;
   final ServiceLength? serviceLength;
@@ -276,6 +292,12 @@ class EmploymentInfo {
 class ContractSummary {
   ContractSummary._(Map<String, dynamic> json)
       : name = _string(json['name']),
+        number = _string(json['number']),
+        registeredOn = _string(json['registered_on']),
+        renewedFrom = _string(json['renewed_from']),
+        addendumOf = _string(json['addendum_of']),
+        renewalStatus = _string(json['renewal_status']),
+        canRenew = _bool(json['can_renew']),
         startDate = _string(json['start_date']),
         endDate = _string(json['end_date']),
         status = _string(json['status']),
@@ -293,6 +315,8 @@ class ContractSummary {
       ContractSummary._(json);
 
   final String name, startDate, endDate, status, signedOn, state, terms;
+  final String number, registeredOn, renewedFrom, renewalStatus, addendumOf;
+  final bool canRenew;
   final bool isSigned;
   final int docstatus;
   final int? daysRemaining;
@@ -554,6 +578,15 @@ class EmployeeHome {
         company = _string(json['company']),
         photoRecord = json['photo_record']?.toString(),
         date = _string(json['date']),
+        employmentLink = json['employment_link']?.toString(),
+        pendingRequests = (json['pending_requests'] as num?)?.toInt(),
+        attendanceToday = _object(json['attendance_today']),
+        workReportToday = json['work_report_today']?.toString(),
+        notificationSummary = _object(json['notifications']),
+        dailyLinks = _object(json['daily_links']),
+        sectionErrors = (json['section_errors'] as List? ?? const [])
+            .whereType<String>()
+            .toSet(),
         counts = HomeCounts.fromJson(_object(json['counts'])),
         lastCheckin = _optional(json['last_checkin'], CheckinSummary.fromJson),
         announcements = _list(json['announcements'], Announcement.fromJson);
@@ -564,6 +597,10 @@ class EmployeeHome {
   final String? profileId, photoRecord;
   final String employee, name, designation, departmentName, company, date;
   final bool adminIdentity;
+  final String? employmentLink, workReportToday;
+  final int? pendingRequests;
+  final Map<String, dynamic> attendanceToday, notificationSummary, dailyLinks;
+  final Set<String> sectionErrors;
   final HomeCounts counts;
   final CheckinSummary? lastCheckin;
   final List<Announcement> announcements;

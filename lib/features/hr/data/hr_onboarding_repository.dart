@@ -1,5 +1,6 @@
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/frappe_client.dart';
+import '../../../core/utils/identity_request_id.dart';
 
 /// `data.activation` of `hr_onboarding.register_personnel` /
 /// `issue_temporary_password`.
@@ -58,6 +59,8 @@ class PersonnelRegistration {
     this.roles = const [],
     this.activation,
     this.hrLead = false,
+    this.sharedPersonCode,
+    this.identityReviewRequired = false,
   });
 
   factory PersonnelRegistration.fromJson(Map<String, dynamic> json) {
@@ -81,6 +84,8 @@ class PersonnelRegistration {
           ? PersonnelActivation.fromJson(Map<String, dynamic>.from(activation))
           : null,
       hrLead: json['hr_lead'] == true,
+      sharedPersonCode: text(json['shared_person_code']),
+      identityReviewRequired: json['identity_review_required'] == true,
     );
   }
 
@@ -93,6 +98,8 @@ class PersonnelRegistration {
   final List<String> roles;
   final PersonnelActivation? activation;
   final bool hrLead;
+  final String? sharedPersonCode;
+  final bool identityReviewRequired;
 }
 
 /// Calls of `asoud_erp.api.v1.hr_onboarding`. Online only (`callMethod`): a
@@ -100,6 +107,7 @@ class PersonnelRegistration {
 class HrOnboardingRepository {
   HrOnboardingRepository(this.client);
   final FrappeApiClient client;
+  final _identityKeys = <(String, String, String?), String>{};
 
   static const _base = 'asoud_erp.api.v1.hr_onboarding';
 
@@ -132,6 +140,7 @@ class HrOnboardingRepository {
     List<String> roles = const [],
     String activation = 'invite',
     String? requestId,
+    String? identityRequestId,
   }) async =>
       PersonnelRegistration.fromJson(await _call('register_personnel', {
         'company': company,
@@ -147,6 +156,8 @@ class HrOnboardingRepository {
         if (department != null) 'department': department,
         if (roles.isNotEmpty) 'roles': roles,
         'activation': activation,
+        'identity_request_id': identityRequestId ?? _identityKeys.putIfAbsent(
+            (company, email.trim().toLowerCase(), requestId), newIdentityRequestId),
         if (requestId != null) 'request_id': requestId,
       }));
 

@@ -35,11 +35,13 @@ class AsoudFormSection extends StatelessWidget {
       required this.children,
       this.fieldGap = 0,
       this.collapsible = true,
+      this.leading,
       super.key});
   final String title;
   final List<Widget> children;
   final double fieldGap;
   final bool collapsible;
+  final Widget? leading;
   @override
   Widget build(BuildContext context) => Card(
         margin: AsoudFormStyle.sectionMargin,
@@ -49,7 +51,13 @@ class AsoudFormSection extends StatelessWidget {
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(title, style: AsoudFormStyle.sectionTitle),
+                      if (leading == null)
+                        Text(title, style: AsoudFormStyle.sectionTitle)
+                      else
+                        Row(spacing: 8, children: [
+                          leading!,
+                          Expanded(child: Text(title, style: AsoudFormStyle.sectionTitle)),
+                        ]),
                       const SizedBox(height: 12),
                       for (var index = 0; index < children.length; index++) ...[
                         if (index > 0 && fieldGap > 0)
@@ -496,6 +504,7 @@ class AsoudFormPage extends StatelessWidget {
       required this.formKey,
       required this.children,
       required this.onSave,
+      this.onCancel,
       this.saving = false,
       this.canSave = true,
       this.error,
@@ -513,6 +522,7 @@ class AsoudFormPage extends StatelessWidget {
   final GlobalKey<FormState> formKey;
   final List<Widget> children;
   final VoidCallback onSave;
+  final VoidCallback? onCancel;
   final bool saving;
   final String? error;
   @override
@@ -553,7 +563,7 @@ class AsoudFormPage extends StatelessWidget {
               primaryLabel: saving ? 'در حال ذخیره...' : saveLabel,
               onPrimary: saving || !canSave ? null : onSave,
               secondaryLabel: 'انصراف',
-              onSecondary: saving ? null : () => Navigator.pop(context),
+              onSecondary: saving ? null : onCancel ?? () => Navigator.pop(context),
               ),
             ]),
           )));

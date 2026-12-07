@@ -23,9 +23,13 @@ import '../widgets/employee_photo.dart';
 import '../../../workflows/domain/entities/workflow_notification.dart';
 import '../../../workflows/domain/repositories/workflow_notification_repository.dart';
 import '../../../workflows/presentation/pages/workflow_notifications_page.dart';
+import '../../../workflows/presentation/pages/workflow_instance_detail_page.dart';
+import '../../../workflows/data/repositories/frappe_workflow_notification_repository.dart';
 import '../../data/demo/employee_demo_data.dart';
 import '../../data/self_service_repository.dart';
 import 'my_attendance_page.dart';
+
+part 'daily_work_view.dart';
 
 String _errorText(Object error) =>
     error is ApiException ? error.message : 'دریافت اطلاعات ممکن نشد.';
@@ -69,8 +73,11 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
   late final PersonnelFileRepository files = widget.files ??
       context.read<PersonnelFileRepository?>() ??
       PersonnelFileRepository(context.read<FrappeApiClient>());
-  Future<EmployeeHome> _loadHome() async =>
-      widget.demoPreview ? demoEmployeeHome() : await files.myHome();
+  Future<EmployeeHome> _loadHome() async => widget.demoPreview
+      ? demoEmployeeHome()
+      : widget.dailyWork
+          ? await files.myDailyWork(widget.company)
+          : await files.myHome();
   late Future<EmployeeHome> future = _loadHome();
   EmployeeHome? homeData;
   late Future<Capabilities> capabilities =
@@ -86,7 +93,9 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
     setState(() {
       future = next;
       homeData = null;
-      notices = notifications?.getNotifications() ?? Future.value([]);
+      if (!widget.dailyWork) {
+        notices = notifications?.getNotifications() ?? Future.value([]);
+      }
       capabilities =
           capabilitiesOf(context, offlinePreview: widget.demoPreview);
       refreshVersion++;
@@ -355,225 +364,15 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
               ]))),
         );
 
-  Widget _dailyWork() => Directionality(
-        textDirection: TextDirection.rtl,
-        child: ColoredBox(
-          color: const Color(0xFFF6F8FC),
-          child: SafeArea(
-            bottom: false,
-            child: RefreshIndicator(
-              onRefresh: _reload,
-              child: FutureBuilder<EmployeeHome>(
-                future: future,
-                builder: (context, profile) =>
-                    FutureBuilder<List<WorkflowNotification>>(
-                  future: notices,
-                  builder: (context, alertSnapshot) {
-                    final home = profile.data;
-                    final alerts =
-                        alertSnapshot.data ?? const <WorkflowNotification>[];
-                    final unread = notifications == null
-                        ? home?.counts.unreadNotifications ?? 0
-                        : alerts.where((notice) => !notice.isRead).length;
-                    void openAlerts() =>
-                        _push(const WorkflowNotificationsPage());
-                    void openAnnouncements() => _push(AnnouncementsPage(
-                          repository: files,
-                          demoItems:
-                              widget.demoPreview ? demoAnnouncements() : null,
-                        ));
-                    return ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(14, 8, 14, 16),
-                      children: [
-                        Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: IconButton(
-                            tooltip: 'اعلان‌های من',
-                            onPressed: openAlerts,
-                            icon: Badge(
-                              isLabelVisible: unread > 0,
-                              label: Text(toPersianDigits(unread)),
-                              child: const Icon(
-                                  Icons.notifications_none_rounded,
-                                  color: AsoudColors.primary),
-                            ),
-                          ),
-                        ),
-                        if (home != null) ...[
-                          Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                Expanded(
-                                    child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                        home.firstName.isEmpty
-                                            ? 'سلام'
-                                            : '👋 سلام ${home.firstName}',
-                                        style: const TextStyle(
-                                            fontSize: 17,
-                                            fontWeight: FontWeight.w900)),
-                                    const Text('روز خوبی داشته باشید',
-                                        style: TextStyle(
-                                            fontSize: 11,
-                                            color: AsoudColors.muted)),
-                                  ],
-                                )),
-                                Flexible(
-                                    child: InkWell(
-                                  key: const ValueKey('daily-work-my-profile'),
-                                  borderRadius: BorderRadius.circular(12),
-                                  onTap: _profile,
-                                  child: Row(children: [
-                                    Expanded(
-                                        child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(home.name,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w800)),
-                                        if (home.designation.isNotEmpty)
-                                          Text(home.designation,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                  fontSize: 10,
-                                                  color: AsoudColors.muted)),
-                                        if (home.departmentName.isNotEmpty)
-                                          Text(home.departmentName,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                  fontSize: 10,
-                                                  color: AsoudColors.muted)),
-                                        const Text('پروندهٔ من',
-                                            style: TextStyle(
-                                                fontSize: 10,
-                                                color: AsoudColors.primary)),
-                                      ],
-                                    )),
-                                    EmployeePhoto(
-                                        name: home.name,
-                                        recordId: home.photoRecord),
-                                  ]),
-                                )),
-                              ]),
-                          const SizedBox(height: 10),
-                          _DateCard(
-                              home: home,
-                              now: widget.now ?? DateTime.now(),
-                              compact: true),
-                        ] else if (profile.hasError)
-                          TextButton.icon(
-                            onPressed: _reload,
-                            icon: const Icon(Icons.refresh),
-                            label: Text(_errorText(profile.error!)),
-                          )
-                        else
-                          const LinearProgressIndicator(),
-                        if (widget.demoPreview)
-                          const Text(
-                              'پیش‌نمایش آفلاین · اطلاعات شخصی نمونه است'),
-                        const SizedBox(height: 12),
-                        _QuickActions(compact: true, actions: [
-                          _Action('درخواست‌ها', Icons.calendar_month_outlined,
-                              AsoudColors.purple,
-                              badge: home?.counts.openRequests ?? 0, onTap: () {
-                            if (widget.onOpenTab case final open?) {
-                              open(2);
-                            } else {
-                              _push(
-                                  GenericRequestsPage(company: widget.company));
-                            }
-                          }),
-                          _Action('حضور و غیاب', Icons.schedule_rounded,
-                              AsoudColors.primary,
-                              onTap: () => _push(
-                                  MyAttendancePage(repository: _selfService))),
-                          _Action('گزارش کار', Icons.description_outlined,
-                              AsoudColors.success,
-                              onTap: () => _push(
-                                  WorkReportsPage(company: widget.company))),
-                          _Action('مکاتبات', Icons.mail_outline_rounded,
-                              AsoudColors.success,
-                              onTap: () => _push(HrCommunicationsPage(
-                                  company: widget.company))),
-                          _Action('اطلاعات من', Icons.person_outline,
-                              AsoudColors.danger,
-                              onTap: _profile),
-                          _Action('مدارک', Icons.folder_outlined,
-                              AsoudColors.warning,
-                              onTap: () => _push(MyInfoPage(
-                                  repository: files, showDocuments: true))),
-                        ]),
-                        const SizedBox(height: 12),
-                        Row(children: [
-                          const Expanded(
-                              child: Text('اعلان‌ها',
-                                  style:
-                                      TextStyle(fontWeight: FontWeight.w900))),
-                          TextButton(
-                              onPressed:
-                                  alerts.isNotEmpty || notifications != null
-                                      ? openAlerts
-                                      : openAnnouncements,
-                              child: const Text('مشاهدهٔ همه')),
-                        ]),
-                        if (alerts.isNotEmpty)
-                          for (final notice in alerts.take(3))
-                            Card(
-                                color: Colors.white,
-                                elevation: 0,
-                                child: ListTile(
-                                  dense: true,
-                                  onTap: openAlerts,
-                                  leading: AsoudIconBox(
-                                    icon: notice.isRead
-                                        ? Icons.notifications_none
-                                        : Icons.notifications_active_outlined,
-                                    color: AsoudColors.primary,
-                                    size: 32,
-                                  ),
-                                  trailing: Icon(Icons.circle,
-                                      size: 7,
-                                      color: notice.isRead
-                                          ? AsoudColors.muted
-                                          : AsoudColors.primary),
-                                  title: Text(notice.title,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis),
-                                  subtitle: notice.message.isEmpty
-                                      ? null
-                                      : Text(notice.message,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis),
-                                ))
-                        else if (home != null && home.announcements.isNotEmpty)
-                          for (final announcement in home.announcements.take(3))
-                            InkWell(
-                                onTap: openAnnouncements,
-                                child: AnnouncementCard(
-                                    announcement: announcement))
-                        else if (alertSnapshot.hasError)
-                          const Text('دریافت اعلان‌ها ممکن نشد.')
-                        else if (alertSnapshot.connectionState ==
-                                ConnectionState.done &&
-                            home != null)
-                          const Text('اعلانی برای نمایش نیست.'),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ),
-          ),
-        ),
+  Widget _dailyWork() => _DailyWorkView(
+        company: widget.company,
+        data: future,
+        refresh: _reload,
+        files: files,
+        attendance: () => MyAttendancePage(repository: _selfService),
+        open: _push,
+        preview: widget.demoPreview,
+        now: widget.now,
       );
 }
 
@@ -667,11 +466,9 @@ class _Greeting extends StatelessWidget {
 }
 
 class _DateCard extends StatelessWidget {
-  const _DateCard(
-      {required this.home, required this.now, this.compact = false});
+  const _DateCard({required this.home, required this.now});
   final EmployeeHome home;
   final DateTime now;
-  final bool compact;
 
   String get status {
     if (home.adminIdentity && home.employee.isEmpty) {
@@ -692,19 +489,11 @@ class _DateCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-      padding: EdgeInsets.symmetric(
-          horizontal: compact ? 12 : 16, vertical: compact ? 8 : 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
           color: AsoudColors.primary.withValues(alpha: .07),
           borderRadius: BorderRadius.circular(16)),
       child: Row(children: [
-        if (compact) ...[
-          const AsoudIconBox(
-              icon: Icons.calendar_month_outlined,
-              color: AsoudColors.primary,
-              size: 34),
-          const SizedBox(width: 8),
-        ],
         Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -714,11 +503,10 @@ class _DateCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(status, style: const TextStyle(fontSize: 12)),
         ])),
-        if (!compact)
-          const AsoudIconBox(
-              icon: Icons.calendar_month_outlined,
-              color: AsoudColors.primary,
-              size: 40)
+        const AsoudIconBox(
+            icon: Icons.calendar_month_outlined,
+            color: AsoudColors.primary,
+            size: 40)
       ]));
 }
 
@@ -728,7 +516,7 @@ class _Action {
   final String label;
   final IconData icon;
   final Color color;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final int badge;
   String get subtitle => const {
         'درخواست‌ها': 'ثبت و پیگیری درخواست',
@@ -785,7 +573,9 @@ class _QuickActions extends StatelessWidget {
                                     const EdgeInsets.symmetric(horizontal: 3),
                                 child: FittedBox(
                                     fit: BoxFit.scaleDown,
-                                    child: Text(action.subtitle,
+                                    child: Text(action.onTap == null
+                                        ? 'در دسترس نیست'
+                                        : action.subtitle,
                                         maxLines: 1,
                                         style: const TextStyle(fontSize: 10)))),
                           ]))),

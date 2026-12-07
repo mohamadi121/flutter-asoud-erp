@@ -832,6 +832,7 @@ class HrDemoData {
       'photo_record': photoRecordId(profileId),
       'display_name': person['name'],
       'employee_code': person['code'],
+      'shared_person_code': person['code'],
       'national_id': _nationalId('${person['national']}'),
       'birth_date': person['birth'],
       'employee_gender': person['gender'],
@@ -916,6 +917,7 @@ class HrDemoData {
     return {
       'profile': {
         ...profile,
+        'service_length': employment['service_length'],
         for (final key in ['marital_status', 'blood_group', 'company_email'])
           key: personal[key],
         'emergency_contact_name': emergency['name'],

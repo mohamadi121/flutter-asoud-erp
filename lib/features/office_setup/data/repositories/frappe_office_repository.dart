@@ -4,10 +4,22 @@ import '../../domain/entities/office.dart';
 import '../../domain/repositories/office_repository.dart';
 import '../models/office_model.dart';
 
-class FrappeOfficeRepository implements OfficeRepository, FirstOfficeRepository {
+class FrappeOfficeRepository
+    implements OfficeRepository, FirstOfficeRepository, OfficeOrganizationOptions {
   const FrappeOfficeRepository(this._client);
 
   final FrappeApiClient _client;
+
+  @override
+  Future<List<OfficeOrganization>> officeOrganizations() async {
+    final data = await _client.callAsoudMethod(
+        'asoud_erp.api.v1.setup.get_office_organization_options');
+    if (data is! List) throw const ApiException.protocol();
+    return data.whereType<Map>()
+        .where((row) => row['id'] is String && row['label'] is String)
+        .map((row) => (id: row['id'] as String, label: row['label'] as String))
+        .toList();
+  }
 
   @override
   Future<Office> createOffice(Office office) async {
@@ -20,6 +32,9 @@ class FrappeOfficeRepository implements OfficeRepository, FirstOfficeRepository 
         'economic_code': office.economicCode,
         'auto_generate_detail_code': office.generateDetailCode ? 1 : 0,
         ..._details(office),
+        'parent_office': '',
+        if (office.parentOffice?.isNotEmpty == true && office.parentOffice != 'ندارد')
+          'parent_company': office.parentOffice,
       },
     );
     if (data is! Map) throw const ApiException.protocol();

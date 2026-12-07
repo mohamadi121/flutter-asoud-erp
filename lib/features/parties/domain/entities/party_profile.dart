@@ -4,6 +4,16 @@ enum PartyKind { individual, organization }
 
 enum PartyRole { customer, supplier, employee, shareholder, other }
 
+enum PersonIdentityStatus {
+  verified('تأییدشده'),
+  pending('در انتظار تأیید'),
+  review('نیازمند بررسی'),
+  missing('ثبت نشده');
+
+  const PersonIdentityStatus(this.label);
+  final String label;
+}
+
 class PartyProfile extends Equatable {
   const PartyProfile({
     this.id,
@@ -55,10 +65,30 @@ class PartyProfile extends Equatable {
     this.floatingDetails = const [],
     this.disabled = false,
     this.pendingSync = false,
+    this.identityRequestId,
+    this.sharedPersonCode,
+    this.identityReviewRequired = false,
+    this.identityVerificationStatus,
+    this.canReviewIdentity = false,
   });
 
   /// Local save result metadata; never sent to the server.
   final bool pendingSync;
+  final String? identityRequestId, sharedPersonCode;
+  final bool identityReviewRequired;
+  final String? identityVerificationStatus;
+  final bool canReviewIdentity;
+  PersonIdentityStatus get identityStatus {
+    if (identityReviewRequired) return PersonIdentityStatus.review;
+    if (sharedPersonCode?.trim().isNotEmpty != true) {
+      return PersonIdentityStatus.missing;
+    }
+    return switch (identityVerificationStatus) {
+      'Verified' => PersonIdentityStatus.verified,
+      'Pending' => PersonIdentityStatus.pending,
+      _ => PersonIdentityStatus.missing,
+    };
+  }
   final String? id, company;
   final PartyKind kind;
   final String displayName;
@@ -84,6 +114,11 @@ class PartyProfile extends Equatable {
   List<Object?> get props => [
         id,
         pendingSync,
+        identityRequestId,
+        sharedPersonCode,
+        identityReviewRequired,
+        identityVerificationStatus,
+        canReviewIdentity,
         company,
         kind,
         displayName,
