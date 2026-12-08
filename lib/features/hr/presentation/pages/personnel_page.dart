@@ -277,7 +277,8 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
   /// simply skip the file-only capabilities.
   PersonnelFileRepository? _contextFileRepository() {
     try {
-      return PersonnelFileRepository(context.read<FrappeApiClient>());
+      return context.read<PersonnelFileRepository?>() ??
+          PersonnelFileRepository(context.read<FrappeApiClient>());
     } catch (_) {
       return null;
     }

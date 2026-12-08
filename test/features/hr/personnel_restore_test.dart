@@ -7,12 +7,22 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mocktail/mocktail.dart';
 
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
+import 'package:asoud_erp/features/hr/data/personnel_file_repository.dart';
 import 'package:asoud_erp/features/hr/data/personnel_repository.dart';
+import 'package:asoud_erp/features/hr/domain/personnel_file.dart';
 import 'package:asoud_erp/features/hr/presentation/pages/personnel_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Client extends Mock implements FrappeClient {}
+
+class _Files extends Fake implements PersonnelFileRepository {
+  @override
+  Future<PersonnelFile> file(String id) async => PersonnelFile.fromJson({
+        'profile_id': id,
+        'detail': await _People().detail(id),
+      });
+}
 
 class _Hr extends Fake implements HrRepository {
   @override
@@ -124,6 +134,7 @@ void main() {
         providers: [
           RepositoryProvider<HrRepository>.value(value: _Hr()),
           RepositoryProvider<FrappeApiClient>.value(value: client),
+          RepositoryProvider<PersonnelFileRepository>.value(value: _Files()),
         ],
         child: MaterialApp(
             navigatorObservers: [observer],
