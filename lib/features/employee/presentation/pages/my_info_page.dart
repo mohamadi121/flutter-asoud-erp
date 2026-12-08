@@ -66,6 +66,21 @@ class _MyInfoPageState extends State<MyInfoPage> {
   late bool documents = widget.showDocuments;
   int tab = 0;
   bool _openingAdminEditor = false;
+  PersonnelRepository? _ownedPeople;
+
+  PersonnelRepository _people() =>
+      context.read<PersonnelRepository?>() ??
+      (_ownedPeople ??= PersonnelRepository(context.read<FrappeApiClient>()));
+
+  @override
+  void dispose() {
+    _ownedPeople?.dispose();
+    super.dispose();
+  }
+
+  void _reload() => setState(() {
+        future = widget.repository.myFile();
+      });
 
   Future<void> _editAdmin(PersonnelFile file) async {
     if (_openingAdminEditor) return;
@@ -290,7 +305,23 @@ class _MyInfoPageState extends State<MyInfoPage> {
       textDirection: TextDirection.rtl,
       child: FutureBuilder<PersonnelFile>(
           future: future,
-          builder: (context, snapshot) => Scaffold(
+          builder: (context, snapshot) {
+            final file = snapshot.data;
+            if (!snapshot.hasError && file != null && file.detail.isNotEmpty) {
+              return PersonnelDetailPage(
+                key: ValueKey(file.profileId),
+                id: file.profileId,
+                repository: _people(),
+                fileRepository: widget.repository,
+                selfFile: file,
+                showDocuments: widget.showDocuments,
+                onRefreshSelf: _reload,
+                onEditSelf: file.adminIdentity && file.header.linked || _openingAdminEditor
+                    ? null
+                    : () => _edit(file),
+              );
+            }
+            return Scaffold(
                 appBar: AppBar(title: const Text('پرونده من'), actions: [
                   TextButton(
                       onPressed:
@@ -308,7 +339,8 @@ class _MyInfoPageState extends State<MyInfoPage> {
                     : !snapshot.hasData
                         ? const Center(child: CircularProgressIndicator())
                         : _body(snapshot.data!),
-              )));
+              );
+          }));
   Widget _body(PersonnelFile f) {
     final h = f.header;
     final code = h.sharedPersonCode;

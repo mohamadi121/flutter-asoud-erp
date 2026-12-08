@@ -238,21 +238,17 @@ Future<PersonnelFile?> loadPersonnelFile({
   PersonnelFileRepository? fileRepository,
   Map<String, dynamic>? detail,
 }) async {
-  final data = detail ?? await repository.detail(id);
-  if (fileRepository != null) {
+  if (fileRepository == null) return null;
+  if (!isLocalPersonnelId(id)) {
     try {
       return await fileRepository.file(id);
     } catch (error) {
-      if (canUseLegacyPersonnelFile(error) ||
-          isLocalPersonnelId(id) ||
-          data['offline'] == true ||
-          _isLocalDemo(repository)) {
-        return personnelFileFromLegacy(data);
+      if (!canUseLegacyPersonnelFile(error) && !_isLocalDemo(repository)) {
+        rethrow;
       }
-      return null;
     }
   }
-  return null;
+  return personnelFileFromLegacy(detail ?? await repository.detail(id));
 }
 
 bool _isLocalDemo(PersonnelRepository repository) {

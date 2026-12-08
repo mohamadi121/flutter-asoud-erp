@@ -364,66 +364,42 @@ class _PersonnelCategoryPage extends StatefulWidget {
       required this.repository,
       required this.canEdit,
       this.onCompleteProfile,
+      this.snapshotFile,
       this.fileRepository});
   final String category;
   final Map<String, dynamic> profile;
   final PersonnelRepository repository;
   final PersonnelFileRepository? fileRepository;
-  final Future<void> Function(Map<String, dynamic>)? onCompleteProfile;
+  final PersonnelFile? snapshotFile;
+  final Future<bool> Function(Map<String, dynamic>)? onCompleteProfile;
   final bool canEdit;
   @override
   State<_PersonnelCategoryPage> createState() => _PersonnelCategoryPageState();
 }
 
+typedef _CategorySnapshot = ({Map<String, dynamic> detail, PersonnelFile? file});
+
 class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
-  late Future<Map<String, dynamic>> future =
-      widget.repository.detail('${widget.profile['id']}');
-  PersonnelFile? file;
-  bool loadingFile = false;
-  String? fileError;
+  late Future<_CategorySnapshot> future = _loadData();
 
-  @override
-  void initState() {
-    super.initState();
-    if (widget.fileRepository != null) _loadFile();
+  Future<_CategorySnapshot> _loadData() async {
+    final id = '${widget.profile['id']}';
+    final file = widget.snapshotFile ?? await loadPersonnelFile(
+      id: id,
+      repository: widget.repository,
+      fileRepository: widget.fileRepository,
+    );
+    final detail = file != null && file.detail.isNotEmpty
+        ? file.detail
+        : await widget.repository.detail(id);
+    return (detail: detail, file: file);
   }
 
-  Future<void> _loadFile() async {
-    final repository = widget.fileRepository;
-    if (repository == null) return;
+  void _reload() {
+    final next = _loadData();
     setState(() {
-      loadingFile = true;
-      fileError = null;
+      future = next;
     });
-    try {
-      PersonnelFile value;
-      try {
-        value = await repository.file('${widget.profile['id']}');
-      } catch (error) {
-        final detail =
-            await widget.repository.detail('${widget.profile['id']}');
-        if (!canUseLegacyPersonnelFile(error) &&
-            !isLocalPersonnelId('${widget.profile['id']}') &&
-            detail['offline'] != true &&
-            !_localDemo) {
-          rethrow;
-        }
-        value = personnelFileFromLegacy(detail);
-      }
-      if (mounted) setState(() => file = value);
-    } catch (error) {
-      if (mounted) setState(() => fileError = capError(error));
-    } finally {
-      if (mounted) setState(() => loadingFile = false);
-    }
-  }
-
-  bool get _localDemo {
-    try {
-      return widget.repository.localDemo;
-    } catch (_) {
-      return false;
-    }
   }
 
   String get title => switch (widget.category) {
@@ -433,7 +409,7 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
       };
 
   Future<void> openRecords() async {
-    final data = await future;
+    final data = (await future).detail;
     if (!mounted) return;
     await Navigator.push<void>(
         context,
@@ -441,20 +417,17 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
             builder: (_) => _RecordsPage(
                 personId: '${widget.profile['id']}',
                 kind: 'document',
-                canEdit: data['can_edit'] == true,
+                canEdit: widget.canEdit && data['can_edit'] == true,
                 repository: widget.repository,
                 records: (data['records'] as List)
                     .where((record) => record['kind'] == 'document')
                     .cast<Map>()
                     .toList())));
-    if (mounted) {
-      setState(() {
-        future = widget.repository.detail('${widget.profile['id']}');
-      });
-    }
+    if (mounted) _reload();
   }
 
-  Map<String, String> _categoryEditLabels(Map<String, dynamic>? data) => switch (widget.category) {
+  Map<String, String> _categoryEditLabels(
+      Map<String, dynamic>? data, PersonnelFile? file) => switch (widget.category) {
     'employment' => _employmentEdit,
     'contracts' when file?.contracts.isEmpty == true &&
         '${(data?['profile'] as Map?)?['contract_end_date'] ?? ''}'.isNotEmpty =>
@@ -470,12 +443,7 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
         revision: '${data['revision']}', repository: widget.repository,
       ),
     ));
-    if (mounted && saved == true) {
-      setState(() => future = widget.repository.detail('${widget.profile['id']}'));
-      if (widget.category == 'contracts' || widget.category == 'employment') {
-        await _loadFile();
-      }
-    }
+    if (mounted && saved == true) _reload();
   }
 
   @override
@@ -485,11 +453,11 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
           backgroundColor: _canvas,
           appBar: PreferredSize(
             preferredSize: const Size.fromHeight(54),
-            child: FutureBuilder<Map<String, dynamic>>(
+            child: FutureBuilder<_CategorySnapshot>(
               future: future,
               builder: (context, snapshot) {
-                final data = snapshot.data;
-                final labels = _categoryEditLabels(data);
+                final data = snapshot.data?.detail;
+                final labels = _categoryEditLabels(data, snapshot.data?.file);
                 return _personnelHeader(context, title,
                     onEdit: labels.isNotEmpty && widget.canEdit &&
                             snapshot.connectionState == ConnectionState.done &&
@@ -499,25 +467,25 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
               },
             ),
           ),
-          body: FutureBuilder<Map<String, dynamic>>(
+          body: FutureBuilder<_CategorySnapshot>(
               future: future,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
                   return Center(
                       child: TextButton(
-                          onPressed: () => setState(() {
-                                future = widget.repository
-                                    .detail('${widget.profile['id']}');
-                              }),
+                          onPressed: _reload,
                           child: const Text(
                               'دریافت اطلاعات ناموفق؛ تلاش دوباره')));
                 }
-                if (!snapshot.hasData) {
+                if (snapshot.connectionState == ConnectionState.waiting ||
+                    !snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final data = snapshot.data!;
+                final data = snapshot.data!.detail;
+                final file = snapshot.data!.file;
                 final profile =
                     Map<String, dynamic>.from(data['profile'] as Map);
+                final linked = profile['needs_employee_details'] != true;
                 final records = (data['records'] as List)
                     .cast<Map>()
                     .where((record) => record['kind'] == 'document')
@@ -531,83 +499,58 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                       _ProfileMetricStrip(profile: profile, file: file),
                       const SizedBox(height: 12),
                       if (widget.category == 'employment') ...[
-                        if (loadingFile) const LinearProgressIndicator(),
-                        if (fileError != null)
-                          TextButton(onPressed: _loadFile,
-                              child: const Text('دریافت جزئیات استخدامی ناموفق؛ تلاش دوباره')),
                         _EmploymentCategory(profile: profile, file: file),
                         PersonnelPromotionSlot(
                           profileId: '${profile['id']}',
                           canEdit: widget.canEdit && data['can_edit'] == true && profile['needs_employee_details'] != true,
                           personnel: widget.repository, profile: profile,
                           repository: widget.fileRepository, employmentOnly: true,
-                          onPromoted: () {
-                            final refreshed = widget.repository.detail('${profile['id']}');
-                            setState(() { future = refreshed; });
-                            _loadFile();
-                          },
+                          onPromoted: _reload,
                         ),
                       ],
                       if (widget.category == 'contracts') ...[
                         if ('${profile['contract_end_date'] ?? ''}'.isNotEmpty &&
-                            file != null && file!.contracts.isEmpty)
+                            file != null && file.contracts.isEmpty)
                           Text('پایان قرارداد ثبت‌شده در پرونده: ${_valueOf(profile, 'contract_end_date')}'),
-                        if (profile['needs_employee_details'] == true &&
-                            data['can_edit'] == true) ...[
-                          const Text('برای افزودن قرارداد، ابتدا پرونده پرسنلی را تکمیل کنید.'),
+                        if (!linked) ...[
+                          const Text('قراردادی ثبت نشده است. برای ثبت قرارداد، ابتدا اطلاعات استخدامی را تکمیل کنید.'),
                           if (widget.onCompleteProfile != null)
                             Align(
                               alignment: AlignmentDirectional.centerStart,
                               child: OutlinedButton(
                                 onPressed: () async {
-                                  await widget.onCompleteProfile!(profile);
-                                  if (!mounted) return;
-                                  setState(() {
-                                    future = widget.repository.detail('${profile['id']}');
-                                  });
-                                  await _loadFile();
+                                  final saved = await widget.onCompleteProfile!(profile);
+                                  if (!context.mounted || !saved) return;
+                                  if (widget.snapshotFile != null) {
+                                    Navigator.of(context).pop();
+                                  } else {
+                                    _reload();
+                                  }
                                 },
                                 child: const Text('تکمیل پرونده پرسنلی'),
                               ),
                             ),
                         ],
-                        if (loadingFile) const LinearProgressIndicator(),
-                        if (fileError != null) ...[
-                          Text(fileError!),
-                          TextButton(
-                              onPressed: _loadFile,
-                              child: const Text('تلاش دوباره')),
-                        ],
-                        if (widget.fileRepository != null && file != null)
+                        if (linked && widget.fileRepository != null && file != null)
                           PersonnelContractsSlot(
                               file: file,
                               profileId: '${widget.profile['id']}',
                               profile: profile,
                               personnel: widget.repository,
-                              canEdit: data['can_edit'] == true &&
+                              canEdit: widget.canEdit && data['can_edit'] == true &&
                                   profile['needs_employee_details'] != true,
                               repository: widget.fileRepository,
-                              onRefresh: () async {
-                                await _loadFile();
-                                if (mounted) {
-                                  setState(() {
-                                    future = widget.repository
-                                        .detail('${widget.profile['id']}');
-                                  });
-                                }
-                              })
-                        else
+                              onRefresh: () async => _reload())
+                        else if (linked)
                           _ContractsCategory(
                               records: records,
-                              canEdit: data['can_edit'] == true,
+                              canEdit: widget.canEdit && data['can_edit'] == true,
                               onRecords: openRecords),
                       ],
                       if (widget.category == 'benefits') ...[
-                        if (loadingFile) const LinearProgressIndicator(),
-                        if (fileError != null)
-                          TextButton(onPressed: _loadFile,
-                              child: const Text('دریافت اطلاعات حقوق ناموفق؛ تلاش دوباره')),
-                        if (widget.fileRepository == null || file != null)
+                        if (!linked)
+                          const Text('برای ثبت حقوق و مزایا، ابتدا اطلاعات استخدامی را تکمیل کنید.')
+                        else if (widget.fileRepository == null || file != null)
                           _BenefitsCategory(profile: profile, salary: file?.salary),
                       ],
                     ]);
@@ -1708,10 +1651,12 @@ class _RecordsPage extends StatefulWidget {
       required this.kind,
       required this.canEdit,
       required this.repository,
+      this.readDetail,
       required this.records});
   final String personId, kind;
   final bool canEdit;
   final PersonnelRepository repository;
+  final Future<Map<String, dynamic>> Function()? readDetail;
   final List<Map> records;
   @override
   State<_RecordsPage> createState() => _RecordsPageState();
@@ -1729,11 +1674,12 @@ class _RecordsPageState extends State<_RecordsPage> {
       error = null;
     });
     try {
-      final value = await widget.repository.detail(widget.personId);
+      final value = await (widget.readDetail?.call() ??
+          widget.repository.detail(widget.personId));
       if (!mounted) return;
       setState(() {
         rows = (value['records'] as List).cast<Map>();
-        canEdit = value['can_edit'] == true;
+        canEdit = widget.canEdit && value['can_edit'] == true;
       });
     } catch (_) {
       if (mounted) {

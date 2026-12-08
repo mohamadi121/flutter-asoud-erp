@@ -12,6 +12,7 @@ import 'package:asoud_erp/features/employee/presentation/pages/employee_shell.da
 import 'package:asoud_erp/features/employee/presentation/pages/my_attendance_page.dart';
 import 'package:asoud_erp/features/hr/data/personnel_file_repository.dart';
 import 'package:asoud_erp/features/hr/domain/personnel_file.dart';
+import 'package:asoud_erp/features/hr/presentation/pages/personnel_page.dart';
 import 'package:asoud_erp/features/employee/presentation/pages/my_info_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -145,6 +146,16 @@ class _AdminFiles extends _Files {
         'profile_id': 'PERSON-ADMIN',
         'admin_identity': true,
         'can_edit': true,
+        'detail': {
+          'profile': {
+            'id': 'PERSON-ADMIN',
+            'display_name': _name,
+            'company': 'Tabaan',
+            'needs_employee_details': true,
+          },
+          'records': [],
+          'can_edit': false,
+        },
         'header': {
           'name': _name,
           'designation': 'مدیر کل سیستم',
@@ -227,8 +238,23 @@ void main() {
     await tester.tap(find.text('پرونده من'));
     await tester.pumpAndSettle();
     expect(find.byType(MyInfoPage), findsOneWidget);
-    expect(find.text('کد پرسنلی'), findsNothing);
-    await tester.tap(find.text('ویرایش'));
+    expect(find.byType(PersonnelDetailPage), findsOneWidget);
+    for (final tab in ['نمای کلی', 'اطلاعات پرسنلی', 'سوابق', 'مدارک']) {
+      expect(find.text(tab), findsOneWidget);
+    }
+    await tester.tap(find.text('اطلاعات پرسنلی'));
+    await tester.pumpAndSettle();
+    for (final section in ['اطلاعات فردی', 'اطلاعات سازمانی', 'اطلاعات استخدامی',
+        'قراردادها', 'حقوق و مزایا', 'حضور و غیاب']) {
+      expect(find.text(section), findsWidgets);
+    }
+    await tester.tap(find.text('قراردادها'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('قراردادی ثبت نشده است'), findsOneWidget);
+    expect(find.text('افزودن قرارداد'), findsNothing);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('ویرایش پرونده پرسنلی'));
     await tester.pumpAndSettle();
     expect(find.byType(AdminProfilePage), findsOneWidget);
     await tester.enterText(find.byKey(const Key('last_name')), 'احمدی نیا');

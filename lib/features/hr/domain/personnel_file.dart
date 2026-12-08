@@ -23,6 +23,7 @@ class PersonnelFile {
         canEdit = _bool(json['can_edit']),
         adminIdentity = _bool(json['admin_identity']),
         revision = _string(json['revision']),
+        detail = Map<String, dynamic>.unmodifiable(_object(json['detail'])),
         header = PersonnelHeader.fromJson(_object(json['header'])),
         personal = PersonalInfo.fromJson(_object(json['personal'])),
         organization = OrganizationInfo.fromJson(_object(json['organization'])),
@@ -42,6 +43,7 @@ class PersonnelFile {
       PersonnelFile._(json);
 
   final String profileId, revision;
+  final Map<String, dynamic> detail;
   final bool canEdit;
   final bool adminIdentity;
   final PersonnelHeader header;
@@ -709,6 +711,7 @@ PersonnelFile personnelFileFromLegacy(Map<String, dynamic> detail,
   };
   return PersonnelFile.fromJson({
     'profile_id': id,
+    'detail': detail,
     'can_edit': canEdit,
     'revision': _string(detail['revision']),
     'header': {

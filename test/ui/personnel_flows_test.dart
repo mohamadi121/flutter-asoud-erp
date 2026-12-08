@@ -127,14 +127,15 @@ class _PersonnelFileRepository extends Fake implements PersonnelFileRepository {
 }
 
 Future<void> _start(WidgetTester tester, _Repository repo,
-    {double width = 390, PersonnelFileRepository? fileRepository}) async {
+    {double width = 390, PersonnelFileRepository? fileRepository,
+    String id = 'LOCAL-person'}) async {
   tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(MaterialApp(
       theme: AsoudTheme.light,
-      home: PersonnelDetailPage(id: 'LOCAL-person', repository: repo,
+      home: PersonnelDetailPage(id: id, repository: repo,
           fileRepository: fileRepository)));
   await tester.pumpAndSettle();
 }
@@ -167,8 +168,10 @@ void main() {
   testWidgets('personnel file shows effective payroll amounts without an inline write',
       (tester) async {
     final repo = _Repository();
+    repo.profile['id'] = 'PARTY-42';
     repo.profile['base_salary'] = '99999';
-    await _start(tester, repo, fileRepository: _PersonnelFileRepository());
+    await _start(tester, repo, id: 'PARTY-42',
+        fileRepository: _PersonnelFileRepository());
     await _tap(tester, 'اطلاعات پرسنلی');
     await _tap(tester, 'حقوق و مزایا');
     expect(find.text('ساختار حقوق مؤثر'), findsOneWidget);

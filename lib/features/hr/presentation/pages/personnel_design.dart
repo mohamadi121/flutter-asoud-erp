@@ -445,7 +445,9 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
 
   Widget _header(Map<String, dynamic> profile) {
     final header = widget.file?.header;
-    final photo = header?.photoRecord ?? profile['photo_record'] as String?;
+    final photo = widget.file?.detail.isNotEmpty == true
+        ? header?.photoRecord
+        : header?.photoRecord ?? profile['photo_record'] as String?;
     final id = '${profile['id']}';
     String field(String? value, String key) =>
         value == null || value.trim().isEmpty ? _valueOf(profile, key) : capText(value);
@@ -660,7 +662,9 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
           ('حقوق و مزایا', Icons.account_balance_wallet_outlined, const Color(0xFF217D93)),
           ('حضور و غیاب', Icons.event_available_outlined, const Color(0xFF7855C2)),
         ])
-          if (item.$1 != 'حقوق و مزایا' || widget.file?.salary.visible == true)
+          if (item.$1 != 'حقوق و مزایا' ||
+              p['needs_employee_details'] == true ||
+              widget.file?.salary.visible == true)
             _PersonnelInfoSection(
             title: item.$1,
             icon: item.$2,
