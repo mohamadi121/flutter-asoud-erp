@@ -60,7 +60,11 @@ class PersonnelFileRepository {
         final cached = await store.get(id);
         checkSession();
         if (cached == null) rethrow;
-        return cached.payload['value'];
+        final value = cached.payload['value'];
+        if (method == 'get_personnel_file' && value is Map && value['detail'] is Map) {
+          return {...value, 'detail': {...value['detail'] as Map, 'offline': true}};
+        }
+        return value;
       }
       checkSession();
       await store.save(

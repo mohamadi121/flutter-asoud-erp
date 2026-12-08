@@ -134,6 +134,7 @@ class _FakePeopleRepo extends Fake implements PersonnelRepository {
   String? uploadedPortrait;
   int portraitWrites = 0;
   int portraitRemovals = 0;
+  int detailReads = 0;
   bool failUpload = false;
 
   @override
@@ -144,6 +145,7 @@ class _FakePeopleRepo extends Fake implements PersonnelRepository {
 
   @override
   Future<Map<String, dynamic>> detail(String id) async {
+    detailReads++;
     if (customDetail != null) return customDetail!;
     return {
       'profile': {
@@ -452,6 +454,34 @@ void main() {
     expect(done(), isTrue);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('profile and its category use the canonical response without legacy reads',
+      (tester) async {
+    final people = _FakePeopleRepo()..portraitRecord = 'legacy-photo';
+    final canonical = await people.detail('PARTY-42');
+    (canonical['profile'] as Map)['department'] = 'واحد پرونده اصلی';
+    people.detailReads = 0;
+    final files = _FakeFileRepo()
+      ..fileResult = PersonnelFile.fromJson({
+        ...fullFileJson,
+        'detail': canonical,
+      });
+
+    await tester.pumpWidget(RepositoryProvider<FrappeApiClient>.value(
+      value: _PortraitClient(['HR Manager']),
+      child: MaterialApp(home: PersonnelDetailPage(
+        id: 'PARTY-42', repository: people, fileRepository: files,
+      )),
+    ));
+    await tester.pumpAndSettle();
+    expect(people.detailReads, 0);
+    expect(find.text('افزودن عکس'), findsOneWidget);
+    expect(find.text('تعویض عکس'), findsNothing);
+    await _tapText(tester, 'اطلاعات پرسنلی');
+    await _tapText(tester, 'اطلاعات استخدامی');
+    expect(find.text('اطلاعات استخدامی'), findsWidgets);
+    expect(people.detailReads, 0);
+  });
 
   testWidgets('employee can preview the portrait but cannot change it', (tester) async {
     final people = _FakePeopleRepo()..portraitRecord = 'portrait-original';
