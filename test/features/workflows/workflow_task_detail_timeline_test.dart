@@ -102,6 +102,30 @@ void main() {
     expect(requestActionLabel('Wait Failed'), 'خطای انتظار');
   });
 
+  test('every task action the server records has a Persian history label', () {
+    for (final action in const [
+      'Claim',
+      'Claimed',
+      'Claimed Elsewhere',
+      'Assigned',
+      'Escalated',
+      'Reassigned',
+      'Progress',
+      'Draft Saved',
+      'Note',
+      'Created Output',
+      'Workflow Started',
+      'Follow Up',
+      'Blocked',
+      'Voided',
+    ]) {
+      expect(requestActionLabel(action), isNot(matches(RegExp('[A-Za-z]'))),
+          reason: action);
+      expect(workflowActivityLabel(action), requestActionLabel(action),
+          reason: action);
+    }
+  });
+
   test('unknown actions fall back to persianWorkflowStageTitle', () {
     expect(workflowActivityLabel('Start'), 'شروع');
     expect(workflowActivityLabel('wait stage'), 'انتظار');
