@@ -74,8 +74,9 @@ void main() {
     expect((await repo.announcements()).single.name, 'NOTE-1');
     verify(() => client.callAsoudMethod('${prefix}get_personnel_file',
         data: {'name': 'PARTY-0042'})).called(1);
+    verify(() => client.callAsoudMethod('${prefix}get_my_personnel_file',
+        data: {'complete_first_office': true})).called(1);
     for (final method in [
-      'get_my_personnel_file',
       'get_my_home',
       'list_announcements'
     ]) {

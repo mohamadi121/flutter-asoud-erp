@@ -9,8 +9,8 @@ import '../../../../core/widgets/asoud_ui.dart';
 import '../../../../core/widgets/states.dart';
 import '../../data/generic_request_repository.dart';
 import '../../domain/entities/request_models.dart';
-import '../pages/request_flow_pages.dart';
 import '../request_screen_registry.dart';
+import 'request_status.dart';
 
 /// Persian labels of the request priorities.
 const requestPriorityLabels = {
@@ -46,6 +46,8 @@ class RequestListView extends StatefulWidget {
     this.createLabel,
     this.onOpen,
     this.header,
+    this.personalWorkspace = false,
+    this.documents = false,
     this.pageSize = 20,
     this.searchDebounce = const Duration(milliseconds: 400),
     this.retryInterval = const Duration(seconds: 20),
@@ -77,6 +79,8 @@ class RequestListView extends StatefulWidget {
 
   /// Shown above the search box (e.g. a template filter).
   final Widget? header;
+  final bool personalWorkspace;
+  final bool documents;
   final int pageSize;
   final Duration searchDebounce, retryInterval;
 
@@ -88,18 +92,27 @@ class RequestListViewState extends State<RequestListView> {
   final _scroll = ScrollController();
   final _searchBox = TextEditingController();
   Timer? _debounce, _retryTimer;
-  late String _tab = widget.initialStatusGroup;
+  late String _tab = widget.personalWorkspace
+      ? switch (widget.initialStatusGroup) {
+          'pending' => 'processing',
+          'approved' || 'rejected' => 'resolved',
+          _ => 'all',
+        }
+      : widget.initialStatusGroup;
   String _search = '';
   String? _priority, _dateFrom, _dateTo;
   List<RequestSummary> _items = const [];
   int _total = 0, _local = 0;
   Map<String, int> _counts = const {};
+  List<Map<String, dynamic>> _filterOptions = const [];
+  _PersonalFilters _personal = const _PersonalFilters();
   bool _loading = true, _loadingMore = false, _retrying = false;
+  bool _cached = false;
   Object? _error;
   int _token = 0;
 
   bool get _filtered =>
-      _priority != null || _dateFrom != null || _dateTo != null;
+      _priority != null || _dateFrom != null || _dateTo != null || _personal.active;
 
   @override
   void initState() {
@@ -113,17 +126,19 @@ class RequestListViewState extends State<RequestListView> {
         loadMore();
       }
     });
-    _retryTimer = Timer.periodic(widget.retryInterval, (_) async {
-      if (_retrying || !mounted) return;
-      _retrying = true;
-      try {
-        if ((await widget.repository.pending()).isNotEmpty) await reload();
-      } catch (_) {
-        // The pending requests stay on the device; the next tick retries.
-      } finally {
-        _retrying = false;
-      }
-    });
+    if (!widget.documents) {
+      _retryTimer = Timer.periodic(widget.retryInterval, (_) async {
+        if (_retrying || !mounted) return;
+        _retrying = true;
+        try {
+          if ((await widget.repository.pending()).isNotEmpty) await reload();
+        } catch (_) {
+          // The pending requests stay on the device; the next tick retries.
+        } finally {
+          _retrying = false;
+        }
+      });
+    }
     _load();
   }
 
@@ -144,31 +159,59 @@ class RequestListViewState extends State<RequestListView> {
 
   bool get _hasMore => _items.length < _total;
 
+  Future<RequestListPage> _page({int offset = 0, _PersonalFilters? personal}) {
+    final filter = personal ?? _personal;
+    if (widget.personalWorkspace) {
+      return widget.repository.workspacePage(
+        group: filter.status.isEmpty ? _tab : 'all', search: _search,
+        module: filter.module, type: filter.type, status: filter.status,
+        oldest: filter.oldest, offset: offset, limit: widget.pageSize,
+        documents: widget.documents, dateFrom: filter.from,
+        dateTo: filter.to, validOn: filter.validOn,
+      );
+    }
+    return widget.repository.listPage(
+      templateKey: widget.templateKey, statusGroup: _tab, search: _search,
+      offset: offset, limit: widget.pageSize, priority: _priority,
+      dateFrom: _dateFrom, dateTo: _dateTo,
+    );
+  }
+
   Future<void> _load({bool keepItems = false}) async {
     final token = ++_token;
     if (!keepItems) setState(() => _loading = true);
     try {
-      final page = await widget.repository.listPage(
-        templateKey: widget.templateKey,
-        statusGroup: _tab,
-        search: _search,
-        limit: widget.pageSize,
-        priority: _priority,
-        dateFrom: _dateFrom,
-        dateTo: _dateTo,
-      );
+      final page = await _page();
+      final refreshed = [...page.items];
+      final previousLength = _items.length;
+      if (widget.personalWorkspace && keepItems) {
+        while (mounted && token == _token && refreshed.isNotEmpty &&
+            refreshed.length < previousLength && refreshed.length < page.total) {
+          final next = await _page(offset: refreshed.length);
+          if (next.items.isEmpty) break;
+          refreshed.addAll(next.items);
+        }
+      }
       if (!mounted || token != _token) return;
       setState(() {
-        _items = page.items;
+        _items = refreshed;
         _total = page.total;
         _local = page.localCount;
         _counts = page.counts;
+        _filterOptions = page.filterOptions;
+        _cached = page.cached;
         _error = null;
         _loading = false;
       });
     } catch (error) {
       if (!mounted || token != _token) return;
       setState(() {
+        if (widget.documents) {
+          _items = const [];
+          _counts = const {};
+          _total = 0;
+          _filterOptions = const [];
+        }
         _error = error;
         _loading = false;
       });
@@ -178,30 +221,45 @@ class RequestListViewState extends State<RequestListView> {
   /// Loads the first page again (after an edit, a retry or pull-to-refresh).
   Future<void> reload() => _load(keepItems: _items.isNotEmpty);
 
+  /// Preserve the user's filters when returning to documents, but recheck
+  /// access before showing the prior tab's rows again.
+  void revalidateDocuments() {
+    if (!widget.documents) return;
+    setState(() {
+      _items = const [];
+      _counts = const {};
+      _total = 0;
+      _filterOptions = const [];
+      _error = null;
+    });
+    unawaited(_load());
+  }
+
   Future<void> loadMore() async {
     if (_loadingMore || !_hasMore) return;
     final token = _token;
     setState(() => _loadingMore = true);
     try {
       final stored = _items.length - _local;
-      final page = await widget.repository.listPage(
-        templateKey: widget.templateKey,
-        statusGroup: _tab,
-        search: _search,
-        offset: stored,
-        limit: widget.pageSize,
-        priority: _priority,
-        dateFrom: _dateFrom,
-        dateTo: _dateTo,
-      );
+      final page = await _page(offset: stored);
       if (!mounted || token != _token) return;
       setState(() {
-        _items = [..._items, ...page.items];
+        final seen = _items.map((item) => item.name).toSet();
+        _items = [..._items, ...page.items.where((item) =>
+            !widget.personalWorkspace || seen.add(item.name))];
         _total = page.total + _local;
         _counts = page.counts.isEmpty ? _counts : page.counts;
       });
-    } catch (_) {
-      if (mounted) {
+    } catch (error) {
+      if (mounted && token == _token && widget.documents) {
+        setState(() {
+          _items = const [];
+          _counts = const {};
+          _total = 0;
+          _filterOptions = const [];
+          _error = error;
+        });
+      } else if (mounted && token == _token) {
         ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('دریافت ادامه فهرست ممکن نشد.')));
       }
@@ -220,12 +278,30 @@ class RequestListViewState extends State<RequestListView> {
   }
 
   void _setTab(String tab) {
-    if (tab == _tab) return;
+    if (tab == _tab && _personal.status.isEmpty) return;
     _tab = tab;
+    _personal = _personal.withoutStatus();
     _load();
   }
 
   Future<void> _filter() async {
+    if (widget.personalWorkspace) {
+      final result = await showModalBottomSheet<_PersonalFilters>(
+        context: context, isScrollControlled: true, useSafeArea: true,
+        showDragHandle: true,
+        builder: (_) => Directionality(textDirection: TextDirection.rtl,
+            child: _PersonalFilterSheet(
+              initial: _personal, options: _filterOptions,
+              documents: widget.documents,
+              count: (filter) async => (await _page(personal: filter)).total,
+            )),
+      );
+      if (result == null || !mounted) return;
+      if (result.status.isNotEmpty) _tab = 'all';
+      _personal = result;
+      await _load();
+      return;
+    }
     final result = await showModalBottomSheet<_Filter>(
       context: context,
       isScrollControlled: true,
@@ -327,14 +403,77 @@ class RequestListViewState extends State<RequestListView> {
                 icon: Badge(
                     isLabelVisible: _filtered,
                     smallSize: 8,
-                    child: const Icon(Icons.filter_alt_outlined)),
+                    child: Icon(widget.personalWorkspace ? Icons.tune_rounded : Icons.filter_alt_outlined,
+                        color: widget.personalWorkspace && _filtered ? AsoudColors.primary : null)),
               ),
             ),
           ),
           const SizedBox(height: 10),
-          _tabs(),
+          if (!widget.personalWorkspace) _tabs(),
         ]),
       );
+
+  void _clearPersonal() {
+    _debounce?.cancel();
+    _searchBox.clear();
+    _search = '';
+    _tab = 'all';
+    _personal = const _PersonalFilters();
+    _load();
+  }
+
+  Widget _personalTabs() {
+    final tiles = widget.documents ? const [
+      ('all', 'همه اسناد', Icons.description_outlined, AsoudColors.primary),
+      ('processing', 'در حال صدور', Icons.schedule_rounded, AsoudColors.warning),
+      ('correction', 'نیازمند اقدام من', Icons.edit_document, AsoudColors.purple),
+      ('resolved', 'صادر شده', Icons.check_circle_outline, AsoudColors.success),
+    ] : const [
+      ('all', 'همه درخواست‌ها', Icons.assignment_outlined, AsoudColors.primary),
+      ('processing', 'در حال رسیدگی', Icons.schedule_rounded, AsoudColors.warning),
+      ('correction', 'نیازمند اصلاح', Icons.edit_document, AsoudColors.purple),
+      ('resolved', 'تعیین تکلیف شده', Icons.check_circle_outline, AsoudColors.success),
+    ];
+    Widget tile(int index) {
+      final (key, label, icon, color) = tiles[index];
+      final selected = _tab == key && _personal.status.isEmpty;
+      return Expanded(child: Semantics(
+        button: true, selected: selected,
+        child: Material(
+          color: AsoudColors.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: selected ? AsoudColors.primary : AsoudColors.border,
+                  width: selected ? 2 : 1)),
+          child: InkWell(
+            key: ValueKey('request-workspace:$key'),
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => _setTab(key),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  Text(_counts[key] == null ? '—' : toPersianDigits(_counts[key]!),
+                      style: TextStyle(color: color, fontSize: 23, fontWeight: FontWeight.w800)),
+                  AsoudIconBox(icon: icon, color: color, size: 34),
+                ]),
+                const SizedBox(height: 12),
+                Text(label, style: const TextStyle(color: AsoudColors.text, fontSize: 12)),
+              ]),
+            ),
+          ),
+        ),
+      ));
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Column(children: [
+        Row(children: [tile(0), const SizedBox(width: 8), tile(1)]),
+        const SizedBox(height: 8),
+        Row(children: [tile(2), const SizedBox(width: 8), tile(3)]),
+      ]),
+    );
+  }
 
   Widget _state(IconData icon, String text,
           {String? action, VoidCallback? onAction}) =>
@@ -361,7 +500,7 @@ class RequestListViewState extends State<RequestListView> {
         appBar: AsoudHeader(
           title: widget.title,
           subtitle: widget.subtitle,
-          action: widget.onCreate == null || widget.createLabel != null
+          action: widget.personalWorkspace || widget.onCreate == null || widget.createLabel != null
               ? null
               : IconButton.filled(
                   tooltip: 'درخواست جدید',
@@ -379,7 +518,39 @@ class RequestListViewState extends State<RequestListView> {
                 Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                     child: widget.header),
+              if (widget.personalWorkspace) _personalTabs(),
               _controls(),
+              if (widget.personalWorkspace)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    Expanded(child: Text(widget.documents ? 'فهرست اسناد' : 'فهرست درخواست‌ها',
+                        style: const TextStyle(fontWeight: FontWeight.w800))),
+                    if (!_loading && (_error == null || _items.isNotEmpty))
+                      Flexible(child: Text('${toPersianDigits(_total)} مورد',
+                          textAlign: TextAlign.end, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  ]),
+                ),
+              if (widget.personalWorkspace && !widget.documents && widget.onCreate != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: AsoudColors.surface,
+                      foregroundColor: AsoudColors.primary,
+                      side: const BorderSide(color: AsoudColors.primary),
+                      minimumSize: const Size.fromHeight(52),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    ),
+                    onPressed: widget.onCreate,
+                    icon: const Icon(Icons.add_circle_outline),
+                    label: const Text('ثبت درخواست جدید'),
+                  ),
+                ),
+              if (widget.personalWorkspace && _error != null && _items.isNotEmpty)
+                TextButton(onPressed: reload, child: const Text('دریافت اطلاعات تازه ناموفق بود؛ تلاش دوباره')),
+              if (widget.personalWorkspace && _cached && _error == null)
+                TextButton(onPressed: reload, child: const Text('آخرین اطلاعات ذخیره‌شده نمایش داده می‌شود؛ تلاش دوباره')),
               if (hasPending)
                 TextButton(
                     onPressed: _retryNow,
@@ -394,8 +565,16 @@ class RequestListViewState extends State<RequestListView> {
                 _state(
                     searching ? Icons.search_off_rounded : Icons.inbox_outlined,
                     searching
-                        ? 'موردی با این جستجو یا فیلتر پیدا نشد.'
-                        : widget.emptyText)
+                        ? widget.personalWorkspace
+                            ? widget.documents
+                                ? _tab == 'correction' && _search.isEmpty && !_filtered
+                                    ? 'اقدام شخصی قابل انجامی برای اسناد نمایش‌داده‌شده ثبت نشده است.'
+                                    : 'سندی مطابق جست‌وجو یا فیلتر انتخاب‌شده یافت نشد.'
+                                : 'درخواستی مطابق جست‌وجو یا فیلتر انتخاب‌شده یافت نشد.'
+                            : 'موردی با این جستجو یا فیلتر پیدا نشد.'
+                        : widget.emptyText,
+                    action: searching && widget.personalWorkspace ? 'پاک کردن جست‌وجو و فیلترها' : null,
+                    onAction: _clearPersonal)
               else ...[
                 for (final summary in _items)
                   Padding(
@@ -425,6 +604,213 @@ class RequestListViewState extends State<RequestListView> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class PersonalRequestCard extends StatelessWidget {
+  const PersonalRequestCard(this.request, {this.document = false, super.key});
+  final RequestSummary request;
+  final bool document;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = request.raw;
+    final visual = workspaceStatus(row);
+    final color = document ? switch (row['status_key']) {
+      'issued' => AsoudColors.success,
+      'issuing' || 'expired' => AsoudColors.warning,
+      'voided' => AsoudColors.danger,
+      _ => AsoudColors.muted,
+    } : visual?.$2 ?? AsoudColors.muted;
+    final module = '${row['module_label'] ?? ''}';
+    final status = request.endOutcome == 'Stopped' ? request.statusLabel :
+        visual?.$1 ?? request.statusLabel;
+    final stage = '${row['execution_label'] ?? ''}'.trim().isNotEmpty
+        ? '${row['execution_label']}'
+        : '${row['stage_title'] ?? ''}'.trim();
+    final number = document ? '${row['display_number'] ?? ''}' : requestTrackingNumber(row);
+    final issued = '${row['issued_on'] ?? ''}';
+    final applicant = '${row['applicant_name'] ?? ''}'.trim();
+    final (typeIcon, typeColor) = switch ('${document ? row['type_key'] : row['builtin_key'] ?? request.templateKey}') {
+      'leave' || 'traffic_correction' || 'shift_change' => (Icons.calendar_month_outlined, AsoudColors.primary),
+      'employment_certificate' => (Icons.task_outlined, AsoudColors.cyan),
+      'mission' => (Icons.work_outline, AsoudColors.purple),
+      'salary_advance' || 'loan' => (Icons.payments_outlined, AsoudColors.success),
+      'equipment' || 'purchase' || 'supply' => (Icons.inventory_2_outlined, AsoudColors.warning),
+      'contract' || 'renewal' || 'addendum' => (Icons.description_outlined, AsoudColors.purple),
+      _ => (Icons.assignment_outlined, AsoudColors.primary),
+    };
+    Widget info(String label, String value) => Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(child: Text(label, style: const TextStyle(color: AsoudColors.muted, fontSize: 11))),
+        const SizedBox(width: 8),
+        Expanded(flex: 2, child: Text(value, textAlign: TextAlign.end,
+          textDirection: label == 'متقاضی' ? TextDirection.rtl : TextDirection.ltr,
+          style: const TextStyle(fontSize: 12))),
+      ]),
+    );
+    return Container(
+      decoration: BoxDecoration(color: AsoudColors.surface,
+          borderRadius: BorderRadius.circular(16), border: Border.all(color: AsoudColors.border)),
+      padding: const EdgeInsets.all(12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          AsoudIconBox(icon: typeIcon, color: typeColor, size: 38),
+          const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(request.subject.isEmpty ? request.requestType : request.subject,
+                style: const TextStyle(color: AsoudColors.text, fontWeight: FontWeight.w700)),
+            if (module.isNotEmpty)
+              Text(module, style: const TextStyle(color: AsoudColors.muted, fontSize: 11)),
+          ])),
+          const Icon(Icons.chevron_left_rounded, color: AsoudColors.muted, size: 20),
+        ]),
+        const Divider(height: 21, color: AsoudColors.border),
+        if (!document)
+          info('متقاضی', applicant.isEmpty ? 'اطلاعات متقاضی در دسترس نیست' : applicant),
+        info(document ? 'شماره سند' : 'شماره پیگیری',
+            number.isEmpty ? 'تخصیص نیافته' : toPersianDigits(number)),
+        info(issued.isEmpty ? 'تاریخ ثبت' : 'تاریخ صدور',
+            formatJalaliIso((issued.isEmpty ? request.creation : issued).split(' ').first)),
+        Row(children: [
+          if (!document || stage.isNotEmpty) ...[
+            const Icon(Icons.account_tree_outlined, size: 15, color: AsoudColors.muted),
+            const SizedBox(width: 5),
+          ],
+          Expanded(child: Text(stage.isNotEmpty ? stage :
+              document ? '' : (row['workflow_instance'] ?? '').toString().isNotEmpty
+                  ? 'اطلاعات مرحله در دسترس نیست'
+                  : row['tracking_state'] == 'recorded_only' ? 'فقط ثبت'
+                  : row['workspace_status'] == 'draft' ? 'هنوز ارسال نشده'
+                  : 'اطلاعات گردش‌کار در دسترس نیست',
+              style: const TextStyle(color: AsoudColors.muted, fontSize: 11))),
+          const SizedBox(width: 6),
+          DecoratedBox(
+            decoration: BoxDecoration(color: color.withValues(alpha: .10),
+                borderRadius: BorderRadius.circular(8)),
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                child: Text(status, style: TextStyle(color: color, fontSize: 11))),
+          ),
+        ]),
+      ]),
+    );
+  }
+}
+
+class _PersonalFilters {
+  const _PersonalFilters({this.module = '', this.type = '', this.status = '', this.oldest = false,
+    this.from, this.to, this.validOn});
+  final String module, type, status;
+  final bool oldest;
+  final String? from, to, validOn;
+  bool get active => module.isNotEmpty || type.isNotEmpty || status.isNotEmpty || oldest ||
+      from != null || to != null || validOn != null;
+  _PersonalFilters withoutStatus() =>
+      _PersonalFilters(module: module, type: type, oldest: oldest, from: from, to: to, validOn: validOn);
+}
+
+class _PersonalFilterSheet extends StatefulWidget {
+  const _PersonalFilterSheet({required this.initial, required this.options, required this.count,
+    required this.documents});
+  final _PersonalFilters initial;
+  final List<Map<String, dynamic>> options;
+  final Future<int> Function(_PersonalFilters) count;
+  final bool documents;
+
+  @override
+  State<_PersonalFilterSheet> createState() => _PersonalFilterSheetState();
+}
+
+class _PersonalFilterSheetState extends State<_PersonalFilterSheet> {
+  late _PersonalFilters filter = widget.initial;
+  late Future<int> count = widget.count(filter);
+  late final _from = TextEditingController(text: widget.initial.from ?? '');
+  late final _to = TextEditingController(text: widget.initial.to ?? '');
+  late final _valid = TextEditingController(text: widget.initial.validOn ?? '');
+  final _form = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    _from.dispose();
+    _to.dispose();
+    _valid.dispose();
+    super.dispose();
+  }
+
+  void change(_PersonalFilters value) => setState(() {
+    filter = value;
+    count = widget.count(filter);
+  });
+
+  Widget select(String label, String value, Map<String, String> options, ValueChanged<String> change) =>
+    Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: InputDecorator(
+        decoration: InputDecoration(labelText: label, contentPadding: const EdgeInsets.symmetric(horizontal: 12)),
+        child: DropdownButtonHideUnderline(child: DropdownButton<String>(
+          isExpanded: true,
+          value: options.containsKey(value) ? value : '',
+          items: [for (final option in options.entries)
+            DropdownMenuItem(value: option.key,
+                child: Text(option.value, maxLines: 1, overflow: TextOverflow.ellipsis))],
+          onChanged: (next) { if (next != null) change(next); },
+        )),
+      ),
+    );
+
+  @override
+  Widget build(BuildContext context) {
+    final modules = <String, String>{'': 'همه'};
+    final types = <String, String>{'': 'همه'};
+    for (final option in widget.options) {
+      final module = '${option['module_key'] ?? ''}';
+      if (module.isNotEmpty) modules[module] = '${option['module_label']}';
+      if (filter.module.isEmpty || filter.module == module) {
+        types['${option['type_key']}'] = '${option['request_type']}';
+      }
+    }
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+      child: Form(key: _form, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(widget.documents ? 'فیلتر اسناد' : 'فیلتر درخواست‌ها',
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 14),
+        select('ماژول', filter.module, modules,
+            (v) => change(_PersonalFilters(module: v, status: filter.status, oldest: filter.oldest))),
+        select(widget.documents ? 'نوع سند' : 'نوع درخواست', filter.type, types,
+            (v) => change(_PersonalFilters(module: filter.module, type: v, status: filter.status, oldest: filter.oldest))),
+        select('وضعیت', filter.status, widget.documents ? const {
+          '': 'همه', 'draft': 'پیش‌نویس', 'issuing': 'در حال صدور',
+          'issued': 'صادر شده', 'expired': 'منقضی', 'voided': 'باطل شده', 'rejected': 'رد شده',
+        } : {'': 'همه', for (final s in workspaceStatuses.entries) s.key: s.value.$1},
+            (v) => change(_PersonalFilters(module: filter.module, type: filter.type, status: v, oldest: filter.oldest))),
+        select('ترتیب', filter.oldest ? 'oldest' : 'newest', const {'newest': 'جدیدترین', 'oldest': 'قدیمی‌ترین'},
+            (v) => change(_PersonalFilters(module: filter.module, type: filter.type, status: filter.status, oldest: v == 'oldest'))),
+        if (widget.documents) ...[
+          AsoudFormDateField(controller: _from, label: 'از تاریخ صدور', clearable: true),
+          AsoudFormDateField(controller: _to, label: 'تا تاریخ صدور', clearable: true),
+          AsoudFormDateField(controller: _valid, label: 'معتبر در تاریخ', clearable: true),
+        ],
+        TextButton(onPressed: () {
+          _from.clear();
+          _to.clear();
+          _valid.clear();
+          change(const _PersonalFilters());
+        }, child: const Text('پاک کردن فیلترها')),
+        FutureBuilder<int>(future: count, builder: (context, snapshot) => FilledButton(
+          onPressed: () {
+            if (!_form.currentState!.validate()) return;
+            String? value(TextEditingController c) => c.text.isEmpty ? null : c.text;
+            Navigator.pop(context, _PersonalFilters(
+              module: filter.module, type: filter.type, status: filter.status, oldest: filter.oldest,
+              from: value(_from), to: value(_to), validOn: value(_valid)));
+          },
+          child: Text(!widget.documents && snapshot.hasData
+              ? 'نمایش نتایج (${toPersianDigits(snapshot.data!)})' : 'نمایش نتایج'),
+        )),
+      ])),
     );
   }
 }

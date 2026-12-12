@@ -126,6 +126,14 @@ class _RequestAttachmentThumbnailState
   }
 }
 
+String requestAttachmentOrigins(Object? sources) {
+  const labels = {'form': 'فرم اصلی', 'request': 'درخواست', 'workflow': 'گردش‌کار'};
+  return [
+    for (final source in (sources is List ? sources : const []))
+      if (labels.containsKey(source)) labels[source]!,
+  ].join(' · ');
+}
+
 /// A file of a request: icon or thumbnail, name, size and a download button
 /// (`attachment(name)` then the platform save dialog).
 class RequestAttachmentTile extends StatelessWidget {
@@ -134,11 +142,13 @@ class RequestAttachmentTile extends StatelessWidget {
     required this.repository,
     this.saver = saveRequestFile,
     this.onMessage,
+    this.origins = '',
     super.key,
   });
   final RequestAttachment attachment;
   final GenericRequestRepository repository;
   final RequestFileSaver saver;
+  final String origins;
 
   /// Receives user-facing messages (download failed, sample file); defaults to
   /// a snack bar.
@@ -187,6 +197,11 @@ class RequestAttachmentTile extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                         fontSize: 12, fontWeight: FontWeight.w700)),
+                if (attachment.contentType.isNotEmpty)
+                  Text(attachment.contentType,
+                      style: const TextStyle(fontSize: 10, color: AsoudColors.muted)),
+                if (origins.isNotEmpty)
+                  Text(origins, style: const TextStyle(fontSize: 10, color: AsoudColors.muted)),
                 if (attachment.size > 0)
                   Text(formatFileSize(attachment.size),
                       style: const TextStyle(

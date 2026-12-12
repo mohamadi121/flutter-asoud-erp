@@ -127,6 +127,7 @@ class FormFieldsView extends StatelessWidget {
     this.equipment = false,
     this.periodKind,
     this.currency,
+    this.attendanceNotice,
     super.key,
   });
 
@@ -146,6 +147,7 @@ class FormFieldsView extends StatelessWidget {
   final bool equipment;
   final String? periodKind;
   final String? currency;
+  final Widget? attendanceNotice;
   bool get _compactEntry => trafficEntry || salaryAdvance || employmentCertificate || shiftChange ||
       settlement || training || equipment || periodKind != null;
 
@@ -290,10 +292,16 @@ class FormFieldsView extends StatelessWidget {
             !(field['type'] == 'Display' && const {'installment_estimate_notice', 'final_notice'}.contains(key));
       }).toList();
       return Wrap(spacing: spacing, runSpacing: _compactEntry ? 9 : 12, children: [
-        for (final field in visibleFields)
+        for (final field in visibleFields) ...[
           SizedBox(width: (field['span'] as num?)?.toInt() == 1 &&
               !(salaryAdvance && field['key'] == 'installment_count') ? halfWidth : totalWidth,
               child: _withHelp(field, _input(context, field, computed))),
+          if (field['key'] == 'attendance_date' && trafficEntry && attendanceNotice != null)
+            SizedBox(width: totalWidth, child: Container(
+              padding: const EdgeInsets.all(8), color: trafficPanelMuted,
+              child: attendanceNotice,
+            )),
+        ],
         if (settlement && section['id'] == 'property_handover_status')
           SizedBox(width: totalWidth, child: _compactNote(
             '${section['description'] ?? 'این انتخاب فقط اظهار متقاضی است؛ وضعیت نهایی را واحد مسئول بررسی می‌کند.'}',

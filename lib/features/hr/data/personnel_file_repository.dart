@@ -32,7 +32,8 @@ class PersonnelFileRepository {
       .callAsoudMethod('asoud_erp.api.v1.personnel_file.$method', data: data)
       .timeout(const Duration(seconds: 20));
 
-  Future<dynamic> _read(String method, Map<String, dynamic> data) async {
+  Future<dynamic> _read(String method, Map<String, dynamic> data,
+      {Map<String, dynamic>? cacheData}) async {
     var sessionChanged = false;
     final server = _server;
     final session = client.authenticationChanges.listen((_) {
@@ -47,7 +48,7 @@ class PersonnelFileRepository {
     try {
       final user = await client.getCurrentUser();
       checkSession();
-      final scope = jsonEncode([server, user.userId, method, data]);
+      final scope = jsonEncode([server, user.userId, method, cacheData ?? data]);
       final id = 'personnel-file:${Uri.encodeComponent(scope)}';
       dynamic result;
       try {
@@ -61,7 +62,8 @@ class PersonnelFileRepository {
         checkSession();
         if (cached == null) rethrow;
         final value = cached.payload['value'];
-        if (method == 'get_personnel_file' && value is Map && value['detail'] is Map) {
+        if ((method == 'get_personnel_file' || method == 'get_my_personnel_file') &&
+            value is Map && value['detail'] is Map) {
           return {...value, 'detail': {...value['detail'] as Map, 'offline': true}};
         }
         return value;
@@ -92,7 +94,8 @@ class PersonnelFileRepository {
           demoData.file(hrDemoSelfEmployeeCode, selfView: true));
     }
     return PersonnelFile.fromJson(Map<String, dynamic>.from(
-        await _read('get_my_personnel_file', {}) as Map));
+        await _read('get_my_personnel_file', {'complete_first_office': true},
+            cacheData: const {}) as Map));
   }
 
   Future<EmployeeHome> myHome() async {

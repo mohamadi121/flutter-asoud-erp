@@ -1,17 +1,24 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/auth/access_denied.dart';
 import '../../core/auth/capabilities.dart';
+import '../../core/network/api_exception.dart';
 import '../../core/network/frappe_client.dart';
 import '../../core/offline/offline_failure.dart';
+import '../../core/theme/asoud_colors.dart';
 import '../../core/widgets/asoud_ui.dart';
 import '../../core/utils/jalali_date.dart';
+import '../workflows/data/generic_request_repository.dart';
+import '../workflows/presentation/request_screen_registry.dart';
 import 'create_form_page.dart';
 import 'form_editor.dart';
 import 'form_repository.dart';
 import 'form_runtime.dart';
 import 'form_runtime/traffic_request_details.dart';
+import 'form_runtime/request_review_dialog.dart';
 import 'hr_document_designs.dart';
 import 'presets/hr_traffic_correction.dart';
 import 'presets/hr_salary_advance.dart';
@@ -30,22 +37,26 @@ class VersionedFormsPage extends StatefulWidget {
     this.manage = true,
     this.initialKind = 'Request',
     this.fixedKind = false,
+    this.personalRequestPicker = false,
+    this.classicRequests,
     super.key,
   });
   final String company, initialKind;
   final bool manage;
   final bool fixedKind;
+  final bool personalRequestPicker;
+  final GenericRequestRepository? classicRequests;
   @override
   State<VersionedFormsPage> createState() => _VersionedFormsPageState();
 }
 
-class _VersionedFormsPageState extends State<VersionedFormsPage> {
+class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBindingObserver {
   late final Future<Capabilities> _capabilities = capabilitiesOf(context);
   String _effectiveCompany = '';
   String get effectiveCompany =>
       _effectiveCompany.isNotEmpty ? _effectiveCompany : widget.company;
 
-  late final repository = FormRepository(
+  late FormRepository repository = FormRepository(
     context.read<FrappeApiClient>(),
     widget.company,
   );
@@ -55,13 +66,52 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
   bool _systemManager = false;
   bool _acting = false;
   late final TextEditingController _searchController = TextEditingController();
-  late Future<List<FormMap>> rows = repository.list(
-    kind,
-    manage: widget.manage,
-  );
+  late Future<List<FormMap>> rows = repository.list(kind, manage: true);
+  late Future<Map<String, ({bool allowed, List<FormMap> rows})>> catalog = _registrationCatalog();
+  GenericRequestRepository? _classicRequests;
+  StreamSubscription<bool>? _session;
+  int _consumerEpoch = 0;
+
+  Future<Map<String, ({bool allowed, List<FormMap> rows})>> _registrationCatalog() async {
+    final kinds = widget.fixedKind ? [widget.initialKind] : ['Request', 'Document'];
+    final classic = kinds.contains('Request') ? widget.classicRequests ??
+        (_classicRequests ??= GenericRequestRepository(context.read<FrappeApiClient>(), widget.company)) : null;
+    final lists = await Future.wait(kinds.map((kind) =>
+        kind == 'Request' ? _requestRows(classic!) : repository.registrationList(kind)));
+    return {for (var index = 0; index < kinds.length; index++) kinds[index]: lists[index]};
+  }
+
+  Future<({bool allowed, List<FormMap> rows})> _requestRows(GenericRequestRepository classic) async {
+    final versionedFuture = repository.registrationList('Request');
+    final optionsFuture = classic.authorizedOptions();
+    final results = await Future.wait<Object>([versionedFuture, optionsFuture]);
+    final versioned = results.first as ({bool allowed, List<FormMap> rows});
+    final options = (results.last as List<FormMap>)
+        .where((row) => !const [false, 0, '0'].contains(row['show_in_request_list'])).toList();
+    final declared = versioned.rows
+        .where((row) => row['builtin_key'] != null)
+        .map((row) => row['builtin_key']).toSet();
+    return (allowed: versioned.allowed || options.isNotEmpty, rows: [
+      ...versioned.rows,
+      for (final option in options)
+        if (!declared.contains(option['template_key']))
+          {
+            'name': option['name'],
+            'title': option['workflow_title'],
+            'module_key': option['module_key'] == 'Selling' ? 'Sales' : option['module_key'],
+            'description': option['process_description'],
+            'icon': option['icon_key'],
+            'status': 'Published',
+            'classic_option': option,
+          },
+    ]);
+  }
 
   @override
   void dispose() {
+    _session?.cancel();
+    if (!widget.manage) WidgetsBinding.instance.removeObserver(this);
+    _classicRequests?.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -69,6 +119,26 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
   @override
   void initState() {
     super.initState();
+    if (!widget.manage) {
+      WidgetsBinding.instance.addObserver(this);
+      final client = context.read<FrappeApiClient>();
+      _session = client.authenticationChanges.listen((authenticated) {
+        if (!mounted) return;
+        _consumerEpoch++;
+        _classicRequests?.dispose();
+        _classicRequests = null;
+        repository = FormRepository(client, widget.company);
+        _clearConsumerFilters();
+        if (authenticated) {
+          reload();
+        } else {
+          setState(() {
+            catalog = Future.error(const ApiException(
+              kind: ApiFailureKind.unauthenticated, message: 'نشست به پایان رسید.'));
+          });
+        }
+      });
+    }
     _effectiveCompany = widget.company;
     if (_effectiveCompany.isEmpty) {
       try {
@@ -82,9 +152,39 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
     }
   }
 
+  @override
+  void didUpdateWidget(covariant VersionedFormsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.company != widget.company) {
+      _consumerEpoch++;
+      _effectiveCompany = widget.company;
+      _classicRequests?.dispose();
+      _classicRequests = null;
+      repository = FormRepository(context.read<FrappeApiClient>(), widget.company);
+      kind = widget.initialKind;
+      _clearConsumerFilters();
+      reload();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted && !_acting) reload();
+  }
+
+  void _clearConsumerFilters() {
+    _searchController.clear();
+    query = module = '';
+    expandedModules = false;
+  }
+
   void reload() {
     setState(() {
-      rows = repository.list(kind, manage: widget.manage);
+      if (widget.manage) {
+        rows = repository.list(kind, manage: true);
+      } else {
+        catalog = _registrationCatalog();
+      }
     });
   }
 
@@ -129,8 +229,42 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
 
   Future<void> action(String action, FormMap row) async {
     if (_acting) return;
+    final epoch = _consumerEpoch;
     setState(() => _acting = true);
     try {
+      if (row['classic_option'] case final Map option) {
+        final classic = (widget.classicRequests ?? _classicRequests)!;
+        final choices = await classic.authorizedOptions();
+        final current = choices.where((item) => item['name'] == option['name'] &&
+            !const [false, 0, '0'].contains(item['show_in_request_list'])).firstOrNull;
+        if (current == null) {
+          throw const ApiException(kind: ApiFailureKind.forbidden, message: 'این درخواست دیگر قابل ثبت نیست.');
+        }
+        if (!mounted || epoch != _consumerEpoch) return;
+        FormMap? confirmed;
+        await RequestScreenRegistry.openForm(context, classic, current,
+            onConfirmed: widget.personalRequestPicker ? (result) => confirmed = result : null);
+        if (mounted && epoch == _consumerEpoch && confirmed != null) {
+          Navigator.pop(context, 'request:${confirmed!['name']}');
+          return;
+        }
+        if (mounted) reload();
+        return;
+      }
+      if (!widget.manage && row['specialized'] is String) {
+        final current = formMap(await repository.call('get_form', {
+          'name': row['name'], 'revision_name': row['revision'], 'manage': 0,
+        }));
+        if (current['specialized'] != row['specialized'] || current['company'] != widget.company ||
+            current['revision'] != row['revision']) {
+          throw const ApiException.protocol();
+        }
+        if (!mounted || epoch != _consumerEpoch) return;
+        await openHrDocumentForm(context, widget.company, current['specialized'] as String,
+            contractAction: row['contract_action'] as String?);
+        if (mounted) reload();
+        return;
+      }
       final builtin = row['builtin_key'];
       if (action == 'remove_builtin') {
         if (!_systemManager || builtin == null) return;
@@ -173,16 +307,17 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
             'manage': action == 'fill' ? 0 : widget.manage ? 1 : 0,
           }),
         );
-        if (!mounted) {
+        if (!mounted || epoch != _consumerEpoch) {
           return;
         }
-        await Navigator.push(
+        final submitted = await Navigator.push<String>(
           context,
-          MaterialPageRoute<void>(
+          MaterialPageRoute<String>(
             builder: (_) => FormEntryPage(
               repository: repository,
               record: data,
               previewOnly: action == 'preview' && widget.manage,
+              returnEntryOnSubmit: widget.personalRequestPicker,
               trafficEntry: builtin == 'traffic_correction',
               salaryAdvance: builtin == 'salary_advance',
               employmentCertificate: builtin == 'employment_certificate',
@@ -194,7 +329,11 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
             ),
           ),
         );
-        if (mounted && builtin != null) reload();
+        if (mounted && epoch == _consumerEpoch && widget.personalRequestPicker && submitted != null) {
+          Navigator.pop(context, submitted);
+          return;
+        }
+        if (mounted && (builtin != null || !widget.manage)) reload();
       } else if (action == 'versions') {
         final history = formMaps(
           await repository.call('get_history', {
@@ -254,40 +393,82 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
   }
 
   Future<void> entries() async {
-    try {
-      final records = formMaps(
-        await repository.call('list_my_entries', {'company': widget.company}),
-      );
-      if (!mounted) {
-        return;
+    final entryKind = kind;
+    final company = widget.company;
+    final repo = repository;
+    final epoch = _consumerEpoch;
+    const length = 20;
+    int start = 0;
+    Future<({List<FormMap> rows, int total})> load(int offset) async {
+      final response = await repo.callEnvelope('list_my_entries', {
+        'company': company, 'kind': entryKind, 'limit_start': offset,
+        'limit_page_length': length,
+      });
+      final meta = formMap(response['meta']);
+      final total = meta['total'];
+      if (meta['kind'] != entryKind || meta['limit_start'] != offset ||
+          meta['limit_page_length'] != length || total is! int ||
+          response['data'] is! List) {
+        throw const ApiException(kind: ApiFailureKind.protocol,
+          message: 'افزونهٔ سرور از فهرست ثبت‌ها با تفکیک نوع پشتیبانی نمی‌کند.');
       }
-      await formSheet<void>(
-        context,
-        'ثبت‌های من',
-        (sheet, update) => Column(
-          children: [
-            if (records.isEmpty) const Text('هنوز فرمی ثبت نشده است.'),
-            for (final entry in records)
+      if (!mounted || epoch != _consumerEpoch || company != widget.company) {
+        throw const ApiException(kind: ApiFailureKind.unauthenticated,
+          message: 'نشست یا دفتر تغییر کرده است. فهرست را دوباره باز کنید.');
+      }
+      return (rows: formMaps(response['data']), total: total);
+    }
+
+    Future<({List<FormMap> rows, int total})>? pending;
+    await formSheet<void>(
+      context,
+      entryKind == 'Document' ? 'ثبت‌های سند من' : 'ثبت‌های درخواست من',
+      (sheet, update) => FutureBuilder(
+        future: pending ??= load(start),
+        builder: (_, snapshot) {
+          void go(int offset) => update(() {
+            start = offset;
+            pending = load(offset);
+          });
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Column(children: [
+              Text(offlineFailureMessage(snapshot.error!)),
+              TextButton(onPressed: () => go(start), child: const Text('تلاش دوباره')),
+            ]);
+          }
+          final page = snapshot.data!;
+          return Column(children: [
+            if (page.total == 0) Text(entryKind == 'Document'
+                ? 'هنوز سندی در این دفتر ثبت نکرده‌اید.' : 'هنوز درخواستی در این دفتر ثبت نکرده‌اید.'),
+            for (final entry in page.rows)
               ListTile(
                 title: Text('${entry['subject']}'),
                 subtitle: Text(
-                  '${formatJalaliDateTimeIso('${entry['creation']}')}\n${entry['name']}',
+                  formatJalaliDateTimeIso('${entry['creation']}'),
                 ),
                 onTap: () async {
                   try {
                     final data = formMap(
-                      await repository.call('get_entry', {
+                      await repo.call('get_entry', {
                         'name': entry['name'],
                       }),
                     );
-                    if (!sheet.mounted) {
+                    if (!sheet.mounted || !mounted || epoch != _consumerEpoch ||
+                        company != widget.company) {
                       return;
+                    }
+                    if (formMap(data['schema'])['kind'] != entryKind) {
+                      throw const ApiException(kind: ApiFailureKind.protocol,
+                        message: 'نوع این ثبت با فهرست فعلی سازگار نیست.');
                     }
                     if (const {'traffic_correction', 'salary_advance', 'employment_certificate', 'shift_change', 'settlement', 'training', 'equipment', 'mission', 'overtime'}
                         .contains(data['builtin_key'])) {
                       await Navigator.of(sheet).push<void>(MaterialPageRoute(
                         builder: (_) => TrafficRequestDetailsPage(
-                          repository: repository,
+                          repository: repo,
                           entry: '${entry['name']}',
                           initialData: data,
                           salaryAdvance: data['builtin_key'] == 'salary_advance',
@@ -307,7 +488,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                       '${data['subject']} — نسخه ${data['version']}',
                       (c, s) => Column(
                         children: [
-                          if (data['reference_name'] != null)
+                          if (entryKind == 'Document' && '${data['reference_name'] ?? ''}'.isNotEmpty)
                             Text('رکورد مرتبط: ${data['reference_name']}'),
                           if (data['current_native_values'] == true)
                             const Text(
@@ -315,7 +496,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                           FormFieldsView(
                             schema: formMap(data['schema']),
                             values: formMap(data['values']),
-                            repository: repository,
+                            repository: repo,
                             enabled: false,
                             snapshot: true,
                             onChanged: (_) {},
@@ -332,21 +513,48 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                   }
                 },
               ),
-          ],
-        ),
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(offlineFailureMessage(e))));
-      }
-    }
+            if (page.total > length || start > 0) ...[
+              Text('${toPersianDigits(page.total)} ثبت'),
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                TextButton(onPressed: start > 0 ? () => go(start - length) : null,
+                    child: const Text('صفحهٔ قبل')),
+                TextButton(onPressed: start + length < page.total ? () => go(start + length) : null,
+                    child: const Text('صفحهٔ بعد')),
+              ]),
+            ],
+          ]);
+        },
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     if (!widget.manage) {
-      return _buildContent(context);
+      return FutureBuilder<Map<String, ({bool allowed, List<FormMap> rows})>>(
+        future: catalog,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return _consumerState(const CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return _consumerState(Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(offlineFailureMessage(snapshot.error!), textAlign: TextAlign.center),
+              TextButton(onPressed: reload, child: const Text('تلاش مجدد')),
+            ]));
+          }
+          final available = snapshot.data!.entries.where((item) => item.value.allowed).map((item) => item.key).toList();
+          if (available.isEmpty) {
+            return _consumerState(Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('شما مجوز ثبت فرم در این بخش را ندارید.', textAlign: TextAlign.center),
+              if (!widget.personalRequestPicker)
+                TextButton(onPressed: entries, child: const Text('مشاهده ثبت‌های من')),
+            ]));
+          }
+          if (!available.contains(kind)) kind = available.first;
+          return _buildContent(context, available: available, consumerRows: snapshot.data![kind]!.rows);
+        },
+      );
     }
     return FutureBuilder<Capabilities>(
       future: _capabilities,
@@ -365,22 +573,52 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
     );
   }
 
-  Widget _buildContent(BuildContext context, {Capabilities? caps}) => Directionality(
+  Widget _consumerState(Widget content) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      backgroundColor: AsoudColors.background,
+      appBar: _header(),
+      body: Center(child: Padding(padding: const EdgeInsets.all(20), child: content)),
+    ),
+  );
+
+  AsoudHeader _header() => AsoudHeader(
+    title: widget.manage ? 'مدیریت فرم‌ها' : 'فرم‌های قابل ثبت',
+    subtitle: effectiveCompany,
+    action: IconButton(onPressed: reload, icon: const Icon(Icons.refresh), tooltip: 'بازخوانی'),
+  );
+
+  static String _searchKey(Object? value) => toLatinDigits('${value ?? ''}')
+      .replaceAll(RegExp('[يى]'), 'ی').replaceAll('ك', 'ک').replaceAll('ـ', '')
+      .replaceAll('\u200c', ' ').toLowerCase();
+
+  static String _moduleKey(FormMap row) {
+    final key = '${formMap(row['schema'])['module'] ?? row['module_key'] ?? ''}';
+    return key == 'Selling' ? 'Sales' : key;
+  }
+
+  static String _moduleLabel(String key) => key == 'Admin' ? 'اداری'
+      : key == 'Purchase' ? 'خرید' : formModules[key] ?? key;
+
+  Widget _buildContent(BuildContext context, {Capabilities? caps,
+      List<String> available = const [], List<FormMap>? consumerRows}) => Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
-          appBar: AsoudHeader(
-            title: widget.manage ? 'مدیریت فرم‌ها' : 'فرم‌های قابل ثبت',
-            subtitle: effectiveCompany,
-            action: IconButton(
-              onPressed: reload,
-              icon: const Icon(Icons.refresh),
-              tooltip: 'بازخوانی',
-            ),
-          ),
+          backgroundColor: widget.manage ? null : AsoudColors.background,
+          appBar: _header(),
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              if (!widget.fixedKind)
+              if (!widget.manage && available.length == 1)
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  decoration: BoxDecoration(color: AsoudColors.surface,
+                      borderRadius: BorderRadius.circular(14), border: Border.all(color: AsoudColors.border)),
+                  child: Text(kind == 'Request' ? 'فرم‌های درخواست' : 'فرم‌های سند',
+                    textAlign: TextAlign.center, style: const TextStyle(
+                      color: AsoudColors.primary, fontWeight: FontWeight.w700)),
+                )
+              else if (!widget.fixedKind)
                 AsoudSegmentedControl<String>(
                   value: kind,
                   options: const [
@@ -388,8 +626,15 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                     AsoudSegmentedOption(value: 'Document', label: 'سندها'),
                   ],
                   onChanged: (v) {
-                    kind = v;
-                    reload();
+                    if (widget.manage) {
+                      kind = v;
+                      reload();
+                    } else {
+                      setState(() {
+                        kind = v;
+                        _clearConsumerFilters();
+                      });
+                    }
                   },
                 ),
               const SizedBox(height: 12),
@@ -398,6 +643,12 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                 decoration: InputDecoration(
                   hintText: 'جست‌وجوی قالب فرم...',
                   prefixIcon: const Icon(Icons.search),
+                  filled: widget.manage ? null : true,
+                  fillColor: widget.manage ? null : AsoudColors.surface,
+                  border: widget.manage ? null : OutlineInputBorder(borderRadius: BorderRadius.circular(30)),
+                  enabledBorder: widget.manage ? null : OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(30),
+                      borderSide: const BorderSide(color: AsoudColors.border)),
                   suffixIcon: query.isNotEmpty
                       ? IconButton(
                           icon: const Icon(Icons.clear),
@@ -462,13 +713,17 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                     ('Finance', 'مالی'),
                     ('Sales', 'فروش'),
                     ('Stock', 'انبار'),
-                    ('Purchase', 'اداری'),
+                    if (!widget.manage) ('Admin', 'اداری') else ('Purchase', 'اداری'),
                   ];
-                  final expandedList = [
+                  final expandedList = widget.manage ? [
                     ('Manufacturing', 'تولید'),
                     ('Projects', 'پروژه‌ها'),
                     ('IT', 'فناوری اطلاعات'),
                     ('General', 'عمومی'),
+                  ] : [
+                    for (final m in ({for (final row in consumerRows ?? const <FormMap>[]) _moduleKey(row)}
+                        .where((m) => !baseItems.any((base) => base.$1 == m)).toList()..sort()))
+                      (m, _moduleLabel(m)),
                   ];
                   final moduleItems = [
                     ...baseItems,
@@ -538,9 +793,11 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                   );
                 },
               ),
-              const SizedBox(height: 18),
+              SizedBox(height: widget.manage ? 18 : 8),
               FutureBuilder<List<FormMap>>(
-                future: rows,
+                key: widget.manage ? null : ValueKey(kind),
+                future: widget.manage ? rows : null,
+                initialData: consumerRows,
                 builder: (context, snapshot) {
                   final designs = kind == 'Document' &&
                           caps != null &&
@@ -554,9 +811,10 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                     return Column(
                       children: [
                         Text(offlineFailureMessage(snapshot.error!)),
-                        const Text(
-                          'بخش نسخه‌دار نیازمند نصب نسخه جدید افزونه سرور است.',
-                        ),
+                        if (!widget.personalRequestPicker)
+                          const Text(
+                            'بخش نسخه‌دار نیازمند نصب نسخه جدید افزونه سرور است.',
+                          ),
                         TextButton(
                           onPressed: reload,
                           child: const Text('تلاش مجدد'),
@@ -570,6 +828,12 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                   final filtered = (snapshot.data ?? const <FormMap>[]).where((r) {
                     final s = formMap(r['schema']);
                     final title = '${s['title'] ?? r['title'] ?? ''}';
+                    if (!widget.manage) {
+                      final key = _moduleKey(r);
+                      final text = _searchKey('$title ${_moduleLabel(key)} $key ${s['description'] ?? r['description'] ?? ''}');
+                      return (module.isEmpty || module == key) &&
+                          _searchKey(query).split(RegExp(r'\s+')).every(text.contains);
+                    }
                     return title.contains(query) &&
                         (module.isEmpty ||
                             (s['module'] ?? r['module_key']) == module) &&
@@ -606,9 +870,17 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                       ),
                       const SizedBox(height: 12),
                       if (filtered.isEmpty && designs.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.all(20),
-                          child: Text('فرمی با این فیلتر پیدا نشد.'),
+                        Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(children: [
+                            Text(widget.manage ? 'فرمی با این فیلتر پیدا نشد.'
+                              : query.isNotEmpty ? 'فرمی مطابق جست‌وجوی شما یافت نشد.'
+                              : module.isNotEmpty ? 'فرم قابل ثبتی در این ماژول وجود ندارد.'
+                              : 'در حال حاضر فرم قابل ثبتی برای شما وجود ندارد.'),
+                            if (!widget.manage && (query.isNotEmpty || module.isNotEmpty))
+                              TextButton(onPressed: () => setState(_clearConsumerFilters),
+                                child: const Text('نمایش همهٔ فرم‌ها')),
+                          ]),
                         ),
                       for (final design in designs) ...[
                         _buildTemplateCard(
@@ -634,7 +906,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                   );
                 },
               ),
-              if (!widget.manage)
+              if (!widget.manage && !widget.personalRequestPicker)
                 TextButton(
                   onPressed: entries,
                   child: const Text('مشاهده ثبت‌های من'),
@@ -664,6 +936,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
       Color(0xFFF3E5F5)
     ),
     'Stock': (Icons.inventory_2_outlined, Color(0xFF00796B), Color(0xFFE0F7FA)),
+    'Admin': (Icons.business_center_outlined, Color(0xFFC2185B), Color(0xFFFFEBEE)),
     'Purchase': (
       Icons.business_center_outlined,
       Color(0xFFC2185B),
@@ -720,6 +993,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
   }
 
   Widget _buildTemplateCard(FormMap row, {VoidCallback? openDesign}) {
+    final description = '${formMap(row['schema'])['description'] ?? row['description'] ?? ''}'.trim();
     final s = formMap(row['schema']);
     final title = '${s['title'] ?? row['title'] ?? 'پیش‌نویس'}';
     final modKey = '${s['module'] ?? row['module_key'] ?? 'General'}';
@@ -793,7 +1067,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                 children: [
                   Text(
                     title,
-                    maxLines: 1,
+                    maxLines: widget.manage ? 1 : 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 13,
@@ -806,7 +1080,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                     children: [
                       Expanded(
                         child: Text(
-                          formModules[modKey] ?? modKey,
+                          widget.manage ? formModules[modKey] ?? modKey : _moduleLabel(_moduleKey(row)),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -816,7 +1090,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      if (openDesign == null) Container(
+                      if (openDesign == null && widget.manage) Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 7, vertical: 2),
                         decoration: BoxDecoration(
@@ -834,6 +1108,10 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> {
                       ),
                     ],
                   ),
+                  if (!widget.manage && description.isNotEmpty)
+                    Text(description,
+                      maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: AsoudColors.muted, fontSize: 11)),
                 ],
               ),
             ),
@@ -900,6 +1178,7 @@ class FormEntryPage extends StatefulWidget {
     required this.repository,
     required this.record,
     this.previewOnly = false,
+    this.returnEntryOnSubmit = false,
     this.trafficEntry = false,
     this.salaryAdvance = false,
     this.employmentCertificate = false,
@@ -913,6 +1192,7 @@ class FormEntryPage extends StatefulWidget {
   final FormRepository repository;
   final FormMap record;
   final bool previewOnly;
+  final bool returnEntryOnSubmit;
   final bool trafficEntry;
   final bool salaryAdvance;
   final bool employmentCertificate;
@@ -989,6 +1269,10 @@ class _FormEntryPageState extends State<FormEntryPage> {
           if (subject.length > 140) subject = subject.substring(0, 140);
         }
         setState(() => restoring = false);
+        final day = values['attendance_date'];
+        if (widget.trafficEntry && !widget.previewOnly && day is String && day.isNotEmpty) {
+          _loadAttendance(day);
+        }
       }
     }
   }
@@ -1015,195 +1299,254 @@ class _FormEntryPageState extends State<FormEntryPage> {
     }
   }
 
-  Future<void> submit() async {
-    if (busy || reviewing) return;
-    if (!(key.currentState?.validate() ?? false)) {
-      return;
+  FormMap get _schema => formMap(widget.record['schema']);
+  bool get _request => _schema['kind'] == 'Request' || _hrCompact;
+  FormMap? _attendance;
+  String? _attendanceError;
+  bool _attendanceLoading = false;
+  String _attendanceDay = '';
+  int _attendanceToken = 0;
+
+  void _changed(FormMap updated) {
+    setState(() => values = updated);
+    if (widget.trafficEntry && !widget.previewOnly) {
+      final day = '${updated['attendance_date'] ?? ''}';
+      if (day != _attendanceDay) _loadAttendance(day);
     }
-    if (widget.previewOnly) {
-      setState(
-        () => error = 'بررسی محلی انجام شد؛ در پیش‌نمایش اطلاعات ثبت نمی‌شوند.',
-      );
-      return;
-    }
-    if (_hrCompact) {
-      setState(() => reviewing = true);
-      final confirmed = await _reviewEntry();
-      if (!mounted) return;
-      setState(() => reviewing = false);
-      if (!confirmed) return;
-    }
+  }
+
+  Future<void> _loadAttendance(String day) async {
+    final token = ++_attendanceToken;
     setState(() {
-      busy = true;
-      error = null;
+      _attendanceDay = day;
+      _attendance = null;
+      _attendanceError = null;
+      _attendanceLoading = day.isNotEmpty;
     });
+    if (day.isEmpty) return;
     try {
-      await widget.repository.saveEntryDraft('${widget.record['name']}', {
-        'revision': widget.record['revision'],
-        'subject': subject,
-        'values': values,
-        'request_key': requestKey
-      });
-      final result = formMap(
-        await widget.repository.call('submit_form', {
-          'name': widget.record['name'],
-          'revision_name': widget.record['revision'],
-          'subject': subject,
-          'values': evaluatedValues(formMap(widget.record['schema']), values),
-          'request_key': requestKey,
-        }),
-      );
-      await widget.repository.discardEntryDraft('${widget.record['name']}');
-      if (!mounted) {
-        return;
+      final response = formMap(await widget.repository.call('get_validation', {
+        'company': widget.repository.company,
+        'form': widget.record['name'],
+        'revision_name': widget.record['revision'],
+        'attendance_date': day,
+      }));
+      if (mounted && token == _attendanceToken) {
+        setState(() => _attendance = formMap(response['attendance']));
       }
-      if (_hrCompact && '${result['name'] ?? ''}'.isNotEmpty) {
-        Navigator.of(context).pushReplacement<void, void>(MaterialPageRoute(
-          builder: (_) => TrafficRequestDetailsPage(
-            repository: widget.repository,
-            entry: '${result['name']}',
-            instanceHint: result['workflow_instance'] as String?,
-            salaryAdvance: widget.salaryAdvance,
-            employmentCertificate: widget.employmentCertificate,
-            shiftChange: widget.shiftChange,
-            settlement: widget.settlement,
-            training: widget.training,
-            equipment: widget.equipment,
-            periodKind: widget.periodKind,
-          ),
-        )).ignore();
-        return;
-      }
-      await showDialog<void>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: const Text('ثبت شد'),
-          content: Text(
-            'شماره ثبت: ${result['name']}${result['reference_name'] != null && result['reference_name'] != '' ? '\nرکورد مرتبط: ${result['reference_name']}' : ''}',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c),
-              child: const Text('بستن'),
-            ),
-          ],
-        ),
-      );
-      if (mounted) {
-        Navigator.pop(context);
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => error = offlineFailureMessage(e));
+    } catch (failure) {
+      if (mounted && token == _attendanceToken) {
+        setState(() => _attendanceError = offlineFailureMessage(failure));
       }
     } finally {
-      if (mounted) {
-        setState(() => busy = false);
+      if (mounted && token == _attendanceToken) {
+        setState(() => _attendanceLoading = false);
       }
     }
   }
 
-  Future<bool> _reviewEntry() async {
-    final schema = formMap(widget.record['schema']);
-    final computed = evaluatedValues(schema, values);
-    final reviewed = widget.periodKind != null
-        ? const {'destination', 'purpose', 'from_date', 'to_date', 'half_day', 'half_day_date',
-            'shift', 'work_date', 'start_time', 'end_time', 'notes'}
-        : widget.equipment
-        ? const {'equipment_request_type', 'requested_equipment', 'returnable_equipment', 'receive_reason',
-            'other_receive_reason', 'needed_date', 'suggested_return_date', 'general_notes'}
-        : widget.training
-        ? const {'request_type', 'proposed_training_title', 'proposed_provider',
-            'course_title', 'training_goal', 'training_goal_details', 'delivery_method',
-            'proposed_start_date', 'proposed_end_date', 'cost_status', 'estimated_cost', 'additional_notes'}
-        : widget.settlement
-        ? const {'settlement_reason', 'reason_description', 'proposed_end_date',
-            'property_declaration', 'additional_notes'}
-        : widget.shiftChange
-        ? const {'change_type', 'duration_mode', 'change_date', 'start_date', 'end_date',
-            'exchange_colleague', 'requested_shifts', 'reason', 'reason_description', 'additional_notes'}
-        : widget.employmentCertificate
-        ? const {'recipient', 'purpose', 'purpose_details', 'certificate_language',
-            'include_compensation', 'delivery_method', 'additional_notes'}
-        : widget.salaryAdvance
-        ? const {'requested_amount', 'advance_reason', 'reason_detail', 'repayment_method',
-            'installment_count', 'additional_notes'}
-        : const {'correction_type', 'attendance_date', 'recorded_event',
-            'correction_reason', 'other_correction_description'};
-    String display(FormMap field) {
-      final value = computed[field['key']];
-      if (widget.periodKind != null && field['type'] == 'Time' && value != null) {
-        return toPersianDigits('$value');
+  Widget? _attendanceNotice() {
+    if (_attendanceDay.isEmpty) return null;
+    if (_attendanceLoading) return const Text('در حال دریافت تردد ثبت‌شده…');
+    if (_attendanceError case final error?) {
+      return TextButton(onPressed: () => _loadAttendance(_attendanceDay),
+          child: Text('$error — تلاش دوباره'));
+    }
+    final row = _attendance;
+    if (row == null || row['has_records'] is! bool) return null;
+    final shift = '${row['shift'] ?? ''}';
+    return Text(row['has_records'] == true
+        ? 'ورود: ${row['in_time'] == '' ? 'ثبت نشده' : row['in_time']} · '
+          'خروج: ${row['out_time'] == '' ? 'ثبت نشده' : row['out_time']}'
+          '${shift.isEmpty ? '' : '\nشیفت: $shift'}'
+        : 'برای این تاریخ سابقهٔ تردد ثبت نشده است.'
+          '${shift.isEmpty ? '' : '\nشیفت: $shift'}');
+  }
+
+  Future<FormMap> _preflight(FormMap payload) async {
+    final result = formMap(await widget.repository.call('get_validation', {
+      ...payload, 'form': payload['name'], 'company': widget.repository.company,
+    }..remove('name')));
+    if (result['valid'] != true && result['confirmed'] == null) {
+      throw const ApiException(kind: ApiFailureKind.protocol, code: 'INVALID_RESPONSE',
+          message: 'نسخهٔ افزونهٔ سرور از بازبینی پیش از ارسال پشتیبانی نمی‌کند.');
+    }
+    return result;
+  }
+
+  Future<FormMap> _send(FormMap payload) async {
+    await widget.repository.saveEntryDraft('${widget.record['name']}', {
+      'revision': widget.record['revision'], 'subject': subject,
+      'values': values, 'request_key': requestKey,
+    });
+    final result = formMap(await widget.repository.call('submit_form', payload));
+    if ('${result['name'] ?? ''}'.trim().isEmpty) {
+      throw const ApiException(kind: ApiFailureKind.protocol, code: 'INVALID_RESPONSE',
+          message: 'نتیجهٔ ثبت مشخص نیست؛ برای بررسی، همین درخواست را دوباره پیگیری کنید.');
+    }
+    return result;
+  }
+
+  bool _uncertain(Object error) => error is TimeoutException ||
+      error is ApiException && const {ApiFailureKind.network, ApiFailureKind.timeout,
+        ApiFailureKind.server, ApiFailureKind.protocol}.contains(error.kind);
+
+  Future<void> submit() async {
+    if (busy || reviewing || !(key.currentState?.validate() ?? false)) return;
+    if (widget.previewOnly) {
+      setState(() => error = 'بررسی محلی انجام شد؛ در پیش‌نمایش اطلاعات ثبت نمی‌شوند.');
+      return;
+    }
+    final payload = <String, dynamic>{
+      'name': widget.record['name'], 'revision_name': widget.record['revision'],
+      'subject': subject, 'values': evaluatedValues(_schema, values), 'request_key': requestKey,
+    };
+    setState(() {
+      reviewing = true;
+      error = null;
+    });
+    try {
+      FormMap? result;
+      if (_request) {
+        final metadata = await _preflight(payload);
+        if (!mounted) return;
+        result = metadata['confirmed'] == null ? await _reviewEntry(metadata, payload)
+            : {'name': metadata['confirmed']};
+      } else {
+        setState(() => busy = true);
+        result = await _send(payload);
       }
-      if (widget.periodKind != null && field['type'] == 'Boolean' && value is bool) {
-        return value ? 'بله' : 'خیر';
+      if (!mounted || result == null) return;
+      await _finish(result);
+    } catch (failure) {
+      if (mounted) setState(() => error = offlineFailureMessage(failure));
+    } finally {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          reviewing = false;
+        });
       }
-      if (widget.equipment && field['type'] == 'Table') {
-        return formMaps(value).map((row) =>
-            '${row['item'] ?? row['equipment_reference'] ?? '—'} × ${toPersianDigits('${row['quantity'] ?? ''}')}')
-            .join('، ');
+    }
+  }
+
+  Future<void> _finish(FormMap result) async {
+    final entry = '${result['name']}';
+    try {
+      await widget.repository.discardEntryDraft('${widget.record['name']}');
+    } catch (_) {
+      // The server already acknowledged the entry. Local cleanup must not
+      // turn that acknowledgement into a misleading registration failure.
+    }
+    if (!mounted) return;
+    if (widget.returnEntryOnSubmit) {
+      Navigator.pop(context, entry);
+      return;
+    }
+    if (_hrCompact) {
+      Navigator.of(context).pushReplacement<void, void>(MaterialPageRoute(
+        builder: (_) => TrafficRequestDetailsPage(
+          repository: widget.repository, entry: entry,
+          instanceHint: result['workflow_instance'] as String?,
+          salaryAdvance: widget.salaryAdvance, employmentCertificate: widget.employmentCertificate,
+          shiftChange: widget.shiftChange, settlement: widget.settlement, training: widget.training,
+          equipment: widget.equipment, periodKind: widget.periodKind,
+        ),
+      )).ignore();
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('ثبت شد'),
+        content: Text(_request ? 'درخواست در سرور ذخیره شد.'
+            : 'شماره ثبت: $entry${result['reference_name'] != null && result['reference_name'] != '' ? '\nرکورد مرتبط: ${result['reference_name']}' : ''}'),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('بستن'))],
+      ),
+    );
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<FormMap?> _reviewEntry(FormMap metadata, FormMap payload) {
+    final checked = formMap(metadata['values']);
+    final labels = formMap(metadata['labels']);
+    final applicant = formMap(metadata['applicant']);
+    final title = '${_schema['title'] ?? _hrRequestTitle}';
+    final rows = <ReviewLine>[
+      (label: 'متقاضی', value: '${applicant['employee_name'] ?? ''}'.trim().isEmpty
+          ? 'اطلاعات متقاضی در این دفتر ثبت نشده است' : '${applicant['employee_name']}'),
+      if ('${applicant['department'] ?? ''}'.isNotEmpty)
+        (label: 'واحد سازمانی', value: '${applicant['department']}'),
+      if ('${applicant['designation'] ?? ''}'.isNotEmpty)
+        (label: 'سمت سازمانی', value: '${applicant['designation']}'),
+      if (!_hrCompact) (label: 'عنوان ثبت', value: subject),
+    ];
+    final notes = <ReviewLine>[];
+
+    String display(FormMap field, dynamic value) {
+      switch (field['type']) {
+        case 'Date': return formatJalaliIso('$value');
+        case 'DateTime': return formatJalaliDateTimeIso('$value');
+        case 'Time': return toPersianDigits('$value');
+        case 'Boolean' || 'Checkbox': return value == true ? 'بله' : 'خیر';
+        case 'Money': return salaryAdvanceAmount(value, widget.record['currency']);
+        case 'Integer' || 'Decimal' || 'Rating' || 'Formula':
+          return toPersianDigits('$value');
+        case 'Select' || 'MultiSelect':
+          final options = {for (final item in formMaps(field['options'])) item['id']: item['label']};
+          return (value is List ? value : [value]).map((v) => '${options[v] ?? v}').join('، ');
+        case 'Link':
+          return '${formMap(labels[field['source']])[value] ?? value}';
+        case 'Table':
+          final columns = formMaps(field['columns']);
+          return formMaps(value).map((row) => columns
+              .where((col) => !isEmptyValue(row[col['key']]) &&
+                  !const ['File', 'Image', 'Signature'].contains(col['type']))
+              .map((col) => '${col['label']}: ${display(col, row[col['key']])}').join('، ')).join('\n');
+        default: return '$value';
       }
-      if (widget.training && field['key'] == 'estimated_cost') {
-        return salaryAdvanceAmount(value, widget.record['currency']);
-      }
-      if (widget.salaryAdvance && field['key'] == 'requested_amount') {
-        return salaryAdvanceAmount(value, widget.record['currency']);
-      }
-      if (widget.shiftChange && field['key'] == 'requested_shifts') {
-        return formMaps(value)
-            .map((row) => '${formatJalaliIso('${row['date']}')} — ${row['shift_type'] ?? '—'}')
-            .join('، ');
-      }
-      if (widget.shiftChange && field['key'] == 'exchange_colleague') {
-        return 'همکار انتخاب شده است';
-      }
-      if (field['type'] == 'Date') return formatJalaliIso('$value');
-      if (field['type'] == 'Select') {
-        for (final option in formMaps(field['options'])) {
-          if (option['id'] == value) return '${option['label']}';
-        }
-      }
-      return '${value ?? ''}';
     }
 
-    return await showDialog<bool>(
-      context: context,
-      builder: (dialog) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: Text('بازبینی $_hrRequestTitle'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final field in schemaFields(schema))
-                  if (formFlag(field, schema, computed, 'visible') &&
-                      !formFlag(field, schema, computed, 'readonly') &&
-                      !isEmptyValue(computed[field['key']]) &&
-                      (reviewed.contains(field['key']) ||
-                          (field['type'] == 'Time' && !isEmptyValue(computed[field['key']]))))
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text('${field['label']}: ${display(field)}'
-                          '${computed["${field['key']}__next_day"] == true ? ' (روز بعد)' : ''}'),
-                    ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('بازگشت به فرم'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: const Text('ثبت درخواست'),
-            ),
-          ],
-        ),
-      ),
-    ) ?? false;
+    for (final field in schemaFields(_schema)) {
+      final id = '${field['key']}';
+      final type = field['type'];
+      final value = checked[id];
+      if (const {'applicant_employee', 'applicant_department', 'applicant_position'}.contains(id) ||
+          const ['Display', 'Schedule', 'File', 'Image', 'Signature'].contains(type) ||
+          !formFlag(field, _schema, checked, 'visible') || isEmptyValue(value)) {
+        continue;
+      }
+      final line = (label: '${field['label']}', value: display(field, value));
+      (type == 'LongText' ? notes : rows).add(line);
+      if (type == 'Time' && field['next_day_allowed'] == true) {
+        final nextDay = checked['${id}__next_day'] == true;
+        rows.add((label: 'روز بعد', value: nextDay ? 'بله' : 'خیر'));
+        final day = DateTime.tryParse('${checked['attendance_date'] ?? ''}');
+        if (nextDay && day != null) {
+          final effective = DateTime(day.year, day.month, day.day + 1);
+          rows.add((label: 'تاریخ مؤثر تردد', value: formatJalaliIso(effective.toIso8601String())));
+        }
+      }
+    }
+    var uncertain = false;
+    return showRequestReview<FormMap>(context, title: 'بازبینی $title', rows: rows, notes: notes,
+      attachments: formMap(metadata['attachments']).values.map((name) => '$name').toList(),
+      send: () async {
+        try {
+          if (uncertain) {
+            final status = await _preflight(payload);
+            if (status['confirmed'] case final String entry) return {'name': entry};
+          }
+          return await _send(payload);
+        } catch (failure) {
+          uncertain = _uncertain(failure);
+          if (uncertain) {
+            throw const ApiException(kind: ApiFailureKind.network, code: 'REQUEST_IN_PROGRESS',
+                message: 'نتیجهٔ ارسال هنوز مشخص نیست. در تلاش دوباره، ابتدا وضعیت همین ثبت بررسی می‌شود.');
+          }
+          rethrow;
+        }
+      });
   }
 
   @override
@@ -1249,7 +1592,7 @@ class _FormEntryPageState extends State<FormEntryPage> {
                         formName: widget.previewOnly
                             ? null
                             : '${widget.record['name']}',
-                        enabled: !busy,
+                        enabled: !busy && !reviewing,
                         designerReview: widget.previewOnly,
                         trafficEntry: widget.trafficEntry,
                         salaryAdvance: widget.salaryAdvance,
@@ -1260,7 +1603,8 @@ class _FormEntryPageState extends State<FormEntryPage> {
                         equipment: widget.equipment,
                         periodKind: widget.periodKind,
                         currency: widget.record['currency'] as String?,
-                        onChanged: (v) => setState(() => values = v),
+                        onChanged: _changed,
+                        attendanceNotice: _attendanceNotice(),
                       ),
                       if (!widget.previewOnly && !_hrCompact)
                         TextButton(
@@ -1274,8 +1618,8 @@ class _FormEntryPageState extends State<FormEntryPage> {
                 ? 'در حال ثبت…'
                 : widget.previewOnly
                     ? 'بررسی فرم'
-                    : _hrCompact ? 'بررسی و ادامه' : 'ثبت فرم',
-            onPrimary: busy || restoring ? null : submit,
+                    : _request ? 'بررسی و ادامه' : 'ثبت فرم',
+            onPrimary: busy || restoring || reviewing ? null : submit,
           ),
         ),
       );

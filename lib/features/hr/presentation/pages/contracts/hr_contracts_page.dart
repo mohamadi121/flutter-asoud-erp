@@ -18,6 +18,7 @@ class HrContractsPage extends StatefulWidget {
     this.repository,
     this.templateRepository,
     this.canManageTemplate = false,
+    this.registrationAction,
     super.key,
   });
 
@@ -25,6 +26,7 @@ class HrContractsPage extends StatefulWidget {
   final HrContractsRepository? repository;
   final HrContractTemplateRepository? templateRepository;
   final bool canManageTemplate;
+  final String? registrationAction;
 
   @override
   State<HrContractsPage> createState() => _HrContractsPageState();
@@ -194,6 +196,14 @@ class _HrContractsPageState extends State<HrContractsPage> {
   }
 
   void _openPrint(HrContractRecord contract) {
+    if (widget.registrationAction == 'renewal') {
+      if (contract.canRenew) _openRenewal(context, contract);
+      return;
+    }
+    if (widget.registrationAction == 'addendum') {
+      if (contract.canAddendum) _openAddendum(context, contract);
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute<void>(
@@ -201,18 +211,26 @@ class _HrContractsPageState extends State<HrContractsPage> {
           contract: contract,
           loadPayload: () => repository.getPrintPayload(company: widget.company, id: contract.id),
           onRenew: contract.canRenew ? (context) => _openRenewal(context, contract) : null,
-          onAddendum: contract.canAddendum ? (context) async {
-            final parent = await _loadAddendumDraft(contract);
-            if (parent == null || !context.mounted) return;
-            final saved = await Navigator.push<bool>(context, MaterialPageRoute(
-              builder: (_) => HrContractIssuePage(company: widget.company, repository: repository,
-                templateRepository: templateRepository, addendumOf: parent),
-            ));
-            if (saved == true && mounted) await _load();
-          } : null,
+          onAddendum: contract.canAddendum ? (context) => _openAddendum(context, contract) : null,
         ),
       ),
     );
+  }
+
+  Future<void> _openAddendum(BuildContext context, HrContractRecord contract) async {
+    final parent = await _loadAddendumDraft(contract);
+    if (parent == null || !context.mounted) return;
+    final saved = await Navigator.push<bool>(context, MaterialPageRoute(
+      builder: (_) => HrContractIssuePage(company: widget.company, repository: repository,
+        templateRepository: templateRepository, addendumOf: parent),
+    ));
+    if (saved == true && mounted) {
+      if (widget.registrationAction != null) {
+        Navigator.pop(this.context);
+      } else {
+        await _load();
+      }
+    }
   }
 
   Future<void> _openRenewal(BuildContext context, HrContractRecord contract) async {
@@ -223,7 +241,13 @@ class _HrContractsPageState extends State<HrContractsPage> {
         builder: (_) => HrContractIssuePage(company: widget.company,
           repository: repository, templateRepository: templateRepository, renewalOf: parent),
       ));
-      if (saved == true && mounted) await _load();
+      if (saved == true && mounted) {
+        if (widget.registrationAction != null) {
+          Navigator.pop(this.context);
+        } else {
+          await _load();
+        }
+      }
     } catch (error) {
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failureMessage(error))));
     }
@@ -244,13 +268,21 @@ class _HrContractsPageState extends State<HrContractsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final displayed = filteredRecords;
+    final displayed = filteredRecords.where((item) => switch (widget.registrationAction) {
+      'renewal' => item.canRenew,
+      'addendum' => item.canAddendum,
+      _ => true,
+    }).toList();
 
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AsoudHeader(
-          title: 'قراردادهای پرسنلی',
+          title: switch (widget.registrationAction) {
+            'renewal' => 'انتخاب قرارداد برای تمدید',
+            'addendum' => 'انتخاب قرارداد برای الحاقیه',
+            _ => 'قراردادهای پرسنلی',
+          },
           subtitle: widget.company,
           action: widget.canManageTemplate
               ? IconButton(
@@ -266,7 +298,7 @@ class _HrContractsPageState extends State<HrContractsPage> {
             padding: const EdgeInsets.all(16),
             children: [
               // Action Card
-              Container(
+              if (widget.registrationAction == null) Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -551,11 +583,15 @@ class _HrContractsPageState extends State<HrContractsPage> {
                   style: OutlinedButton.styleFrom(
                     visualDensity: VisualDensity.compact,
                   ),
-                  child: const Text('مشاهده'),
+                  child: Text(switch (widget.registrationAction) {
+                    'renewal' => 'تمدید این قرارداد',
+                    'addendum' => 'الحاقیه برای این قرارداد',
+                    _ => 'مشاهده',
+                  }),
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
+              if (widget.registrationAction == null) const SizedBox(width: 8),
+              if (widget.registrationAction == null) Expanded(
                 child: TextButton.icon(
                   onPressed: () => _openPrint(c),
                   icon: const Icon(Icons.print, size: 16),

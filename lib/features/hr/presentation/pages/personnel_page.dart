@@ -14,6 +14,7 @@ import '../../../../core/utils/failure_message.dart';
 import '../../../../core/utils/persian_format.dart';
 import '../../../../core/widgets/app_fields.dart';
 import '../../../../core/widgets/asoud_form.dart';
+import '../../../../core/widgets/asoud_ui.dart';
 import '../../../../core/widgets/states.dart';
 import '../../domain/personnel_file.dart';
 import '../../domain/personnel_record.dart';
@@ -249,7 +250,8 @@ class PersonnelDetailPage extends StatefulWidget {
   final ImagePicker? imagePicker;
   final bool allowProfileCompletion;
   final PersonnelFile? selfFile;
-  final VoidCallback? onEditSelf, onRefreshSelf;
+  final Future<void> Function()? onEditSelf;
+  final VoidCallback? onRefreshSelf;
   final bool showDocuments;
   @override
   State<PersonnelDetailPage> createState() => _PersonnelDetailState();
@@ -292,21 +294,25 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
       repository: widget.repository,
       fileRepository: _fileRepository,
     );
-    final data = file != null && file.detail.isNotEmpty
+    final data = widget.selfFile != null
+        ? widget.selfFile!.displayDetail
+        : file != null && file.detail.isNotEmpty
         ? file.detail
         : await widget.repository.detail(widget.id);
     final capabilities = await _capabilities;
     final canManage = widget.selfFile == null || file?.adminIdentity == true;
+    final livePortrait = canManage &&
+        data['offline'] != true && !isLocalPersonnelId(widget.id) && photoSession;
+    final legacyPortrait = capabilities.canManageOrganization && data['can_edit'] == true &&
+        data['profile']['needs_employee_details'] != true;
     return _PersonnelBundle(
       data: data,
       file: file,
       allowedEdit: canManage && capabilities.canWritePersonnel && data['can_edit'] == true,
-      allowedPhotoEdit: canManage && capabilities.canManageOrganization &&
-          data['can_edit'] == true &&
-          data['offline'] != true &&
-          !isLocalPersonnelId(widget.id) &&
-          data['profile']['needs_employee_details'] != true &&
-          photoSession,
+      allowedPhotoEdit: livePortrait &&
+          (data['can_add_portrait'] as bool? ?? legacyPortrait),
+      allowedPhotoRemove: livePortrait &&
+          (data['can_remove_portrait'] as bool? ?? legacyPortrait),
     );
   }
 
@@ -318,7 +324,6 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
     try {
       final people = await context.read<PartyRepository>().list(
           company: company,
-          role: widget.selfFile?.adminIdentity == true ? null : PartyRole.employee,
           search: '${profile['display_name'] ?? ''}');
       if (!mounted) return false;
       final person = people.where((row) => row.id == widget.id).firstOrNull;
@@ -496,7 +501,7 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
       child: Scaffold(
         backgroundColor: _canvas,
         appBar: _personnelHeader(context, 'پرونده پرسنلی',
-            action: _managementMenu(), onEdit: widget.onEditSelf),
+            action: _managementMenu()),
         body: FutureBuilder<_PersonnelBundle>(
             future: future,
             builder: (context, snapshot) {
@@ -523,10 +528,15 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
               final canComplete =
                   (canEdit && widget.allowProfileCompletion) ||
                       data['can_complete_employment'] == true;
+              final missing = [
+                for (final key in (profile['completion_missing'] as List? ?? const []))
+                  if (_completionLabels[key] case final label?) label,
+              ];
+              final incomplete = !linked || missing.isNotEmpty;
               return ListView(
                   key: PageStorageKey(('personnel', widget.id, _selectedTab)),
                   padding: EdgeInsets.fromLTRB(16, 16, 16,
-                      MediaQuery.viewPaddingOf(context).bottom + 20),
+                      MediaQuery.viewPaddingOf(context).bottom + 24),
                   children: [
                     if (_importing) const LinearProgressIndicator(),
                     if (data['offline'] == true ||
@@ -549,8 +559,8 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                         repository: widget.repository,
                         file: bundle.file,
                         fileRepository: _fileRepository,
-                        canEdit: canEdit,
                         canEditPhoto: bundle.allowedPhotoEdit,
+                        canRemovePhoto: bundle.allowedPhotoRemove,
                         onPhotoSaved: reload,
                         onCategory: (category) async {
                           await Navigator.push<void>(
@@ -565,8 +575,6 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                                           ? bundle.file
                                           : null,
                                       canEdit: canEdit,
-                                      onCompleteProfile:
-                                          canComplete ? _completeProfile : null,
                                     )),
                           );
                           if (mounted) reload();
@@ -575,18 +583,14 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                           await Navigator.push<bool>(
                               context,
                               MaterialPageRoute<bool>(
-                                  builder: (_) => title.startsWith('ویرایش')
-                                      ? _ProfileEditor(
-                                          title: title,
-                                          labels: labels,
-                                          profile: profile,
-                                          revision: '${data['revision']}',
-                                          repository: widget.repository)
-                                      : _ProfileFields(
+                                  builder: (_) => _ProfileFields(
                                           title: title,
                                           labels: labels,
                                           profile: profile,
                                           canEdit: canEdit,
+                                          onEditSelf: title == 'اطلاعات فردی'
+                                              ? widget.onEditSelf
+                                              : null,
                                           revision: '${data['revision']}',
                                           repository: widget.repository,
                                           fileRepository: _fileRepository)));
@@ -613,8 +617,8 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                                       canEdit: canEdit && linked,
                                       repository: widget.repository,
                                       readDetail: widget.selfFile != null
-                                          ? () async => (await _fileRepository!.myFile()).detail
-                                          : null,
+                                          ? () async => (await _fileRepository!.myFile()).displayDetail
+                                          : () async => (await _load()).data,
                                       records: records
                                           .where((r) =>
                                               kind == 'all' ||
@@ -622,9 +626,11 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                                           .toList())));
                           if (mounted) reload();
                         }),
-                    if (_selectedTab == 0 &&
-                        canComplete &&
-                        profile['needs_employee_details'] == true &&
+                    if (_selectedTab == 0 && incomplete)
+                      Text(missing.isEmpty
+                          ? 'نیازمند تکمیل: اطلاعات استخدامی'
+                          : 'نیازمند تکمیل: ${missing.join('، ')}'),
+                    if (_selectedTab == 0 && canComplete && incomplete &&
                         '${profile['company'] ?? ''}'.trim().isNotEmpty)
                       OutlinedButton.icon(
                           onPressed: _completingProfile
@@ -637,12 +643,21 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
       ));
 }
 
+const _completionLabels = {
+  'office': 'دفتر کار',
+  'gender': 'جنسیت',
+  'birth_date': 'تاریخ تولد',
+  'joining_date': 'تاریخ شروع همکاری',
+  'employee_link': 'اتصال به رکورد پرسنلی',
+};
+
 class _PersonnelBundle {
   const _PersonnelBundle(
       {required this.data,
       required this.file,
       required this.allowedEdit,
-      required this.allowedPhotoEdit});
+      required this.allowedPhotoEdit,
+      required this.allowedPhotoRemove});
   final Map<String, dynamic> data;
   final PersonnelFile? file;
 
@@ -650,4 +665,5 @@ class _PersonnelBundle {
   /// HR Manager keeps read access without edit or transfer controls.
   final bool allowedEdit;
   final bool allowedPhotoEdit;
+  final bool allowedPhotoRemove;
 }

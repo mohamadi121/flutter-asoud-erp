@@ -174,6 +174,9 @@ void main() {
     await tester.pump();
     await tester.tap(_submit());
     await tester.pumpAndSettle();
+    expect(repository.created, isEmpty);
+    await tester.tap(find.text('ارسال درخواست'));
+    await tester.pumpAndSettle();
     expect(repository.created.single.data, {
       'template_key': 'supply',
       'subject': 'تأمین ICU',

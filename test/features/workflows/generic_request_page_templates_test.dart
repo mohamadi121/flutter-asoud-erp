@@ -83,8 +83,7 @@ void main() {
     await tester.pumpAndSettle();
     tester.widget<AsoudFormPage>(find.byType(AsoudFormPage)).onSave();
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+    await tester.tap(find.text('ارسال درخواست'));
     await tester.pumpAndSettle();
 
     expect(sent!['template_key'], 'leave');
@@ -104,7 +103,8 @@ void main() {
     expect(values['requester'], 'sara@x');
     expect(values.containsKey('duration'), isFalse);
     expect(values.containsKey('start_time'), isFalse);
-    expect(find.byType(RequestSubmittedPage), findsOneWidget);
+    expect(find.byType(RequestSubmittedPage), findsNothing);
+    expect(find.textContaining('نتیجهٔ ارسال هنوز مشخص نیست'), findsOneWidget);
   });
 
   testWidgets('an edit that is queued offline closes with the saved message',
@@ -160,7 +160,7 @@ void main() {
     final repo = _repo();
     Map<String, dynamic>? opened;
     RequestScreenRegistry.register('leave',
-        RequestTemplateScreens(form: (context, repository, type, existing) {
+        RequestTemplateScreens(form: (context, repository, type, existing, onConfirmed) {
       opened = type;
       return Scaffold(
           body: Center(

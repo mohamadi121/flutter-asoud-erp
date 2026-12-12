@@ -124,8 +124,7 @@ void main() {
 
     tester.widget<AsoudFormPage>(find.byType(AsoudFormPage)).onSave();
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+    await tester.tap(find.text('ارسال درخواست'));
     await tester.pumpAndSettle();
     expect(saved!['values'], {
       'needs': ['لپ‌تاپ', 'مانیتور'],
@@ -143,7 +142,7 @@ void main() {
     await _openForm(tester, repo);
     tester.widget<AsoudFormPage>(find.byType(AsoudFormPage)).onSave();
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(Dialog), findsNothing);
     expect(find.text('این فیلد الزامی است.'), findsOneWidget);
     expect(find.text('حداقل یک ردیف کالا لازم است.'), findsOneWidget);
     verifyNever(() => repo.create(any(), any()));

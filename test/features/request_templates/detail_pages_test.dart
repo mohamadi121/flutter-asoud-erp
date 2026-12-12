@@ -30,7 +30,7 @@ void main() {
     // The main info card with its icon rows and the resolved labels.
     expect(find.text('اطلاعات اصلی'), findsOneWidget);
     for (final text in [
-      'درخواست‌کننده',
+      'متقاضی',
       'علی محمدی',
       'واحد سازمانی',
       'بخش ICU',
@@ -151,7 +151,7 @@ void main() {
     expect(find.text('ساعت شروع'), findsNothing);
     expect(find.text('تاریخ مرخصی'), findsNothing);
     // No files: the empty hint of the mockup.
-    expect(find.text('پیوستی ثبت نشده است.'), findsOneWidget);
+    expect(find.text('بدون پیوست'), findsOneWidget);
   });
 
   testWidgets('hourly leave detail shows the date, the times and the file',

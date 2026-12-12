@@ -483,6 +483,38 @@ void main() {
     expect(people.detailReads, 0);
   });
 
+  testWidgets('incomplete dossiers use the shared tabs and permit adding a portrait',
+      (tester) async {
+    final people = _FakePeopleRepo();
+    final canonical = await people.detail('PARTY-42');
+    canonical['profile'] = <String, dynamic>{
+      ...(canonical['profile'] as Map).cast<String, dynamic>(),
+      'needs_employee_details': true,
+      'employee_status': '',
+      'completion_missing': ['joining_date', 'employee_link'],
+    };
+    final files = _FakeFileRepo()
+      ..fileResult = PersonnelFile.fromJson({
+        ...fullFileJson,
+        'detail': {...canonical, 'can_add_portrait': true, 'can_remove_portrait': false},
+      });
+    await tester.pumpWidget(RepositoryProvider<FrappeApiClient>.value(
+      value: _PortraitClient(['System Manager']),
+      child: MaterialApp(home: PersonnelDetailPage(
+        id: 'PARTY-42', repository: people, fileRepository: files,
+        allowProfileCompletion: true,
+      )),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('افزودن عکس'), findsOneWidget);
+    expect(find.text('همکاری ثبت نشده'), findsOneWidget);
+    expect(find.text('ویرایش اطلاعات'), findsNothing);
+    await _tapText(tester, 'اطلاعات پرسنلی');
+    await _tapText(tester, 'قراردادها');
+    expect(find.text('تکمیل پرونده پرسنلی'), findsNothing);
+    expect(find.textContaining('قراردادی ثبت نشده'), findsOneWidget);
+  });
+
   testWidgets('employee can preview the portrait but cannot change it', (tester) async {
     final people = _FakePeopleRepo()..portraitRecord = 'portrait-original';
     await tester.pumpWidget(RepositoryProvider<FrappeApiClient>.value(
@@ -1252,7 +1284,7 @@ void main() {
   });
 
   group('Responsive Layout', () {
-    testWidgets('a file without salary access does not show the salary card',
+    testWidgets('a file without salary access keeps navigation without salary data',
         (tester) async {
       await _pumpDetail(tester,
           people: _FakePeopleRepo(),
@@ -1262,8 +1294,10 @@ void main() {
               'salary': {'visible': false},
             }));
       await _tapText(tester, 'اطلاعات پرسنلی');
-      expect(find.text('حقوق و مزایا'), findsNothing);
       expect(find.text('حضور و غیاب'), findsOneWidget);
+      await _tapText(tester, 'حقوق و مزایا');
+      expect(find.text('اطلاعات حقوق در دسترس نیست.'), findsOneWidget);
+      expect(find.text('ساختار حقوق مؤثر'), findsNothing);
     });
 
     for (final width in [320.0, 390.0, 430.0]) {

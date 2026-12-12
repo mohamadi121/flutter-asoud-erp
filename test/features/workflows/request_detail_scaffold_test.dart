@@ -350,7 +350,7 @@ void main() {
     final repo = _Repo(_fixture('get_request_purchase'));
     Map<String, dynamic>? seenType, seenExisting;
     RequestScreenRegistry.register('purchase',
-        RequestTemplateScreens(form: (context, repository, type, existing) {
+        RequestTemplateScreens(form: (context, repository, type, existing, onConfirmed) {
       seenType = type;
       seenExisting = existing;
       return Scaffold(
@@ -407,11 +407,11 @@ void main() {
     expect(saved.single.$2, isNotEmpty);
   });
 
-  testWidgets('a request without files says so (templates only)',
+  testWidgets('a request without files says so',
       (tester) async {
     final repo = _Repo(_fixture('get_request_leave_daily'));
     await _open(tester, repo);
-    expect(find.text('پیوستی ثبت نشده است.'), findsOneWidget);
+    expect(find.text('بدون پیوست'), findsOneWidget);
   });
 
   testWidgets('leave detail formats dates, times and labels', (tester) async {

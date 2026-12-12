@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/network/frappe_client.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/offline/queued_offline_exception.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/utils/persian_format.dart';
@@ -10,12 +13,19 @@ import '../../../../core/widgets/asoud_ui.dart';
 import '../../data/generic_request_repository.dart';
 import '../../../request_types/domain/request_type_catalog.dart';
 import '../../../form_builder/forms_page.dart';
+import '../../../form_builder/form_repository.dart';
+import '../../../form_builder/form_runtime/traffic_request_details.dart';
+import '../../../form_builder/form_runtime/request_review_dialog.dart';
+import '../../../hr/data/personnel_file_repository.dart';
+import '../../../hr/presentation/pages/personnel_page.dart';
 import '../../domain/entities/workflow_definition.dart';
+import '../../domain/entities/request_models.dart';
 import '../request_screen_registry.dart';
 import '../widgets/request_status.dart';
 import '../widgets/request_attachments.dart';
 import '../widgets/request_field_widgets.dart';
 import '../widgets/request_form_controller.dart';
+import '../widgets/request_review_fields.dart';
 import '../widgets/request_list_view.dart';
 import 'request_flow_pages.dart';
 
@@ -27,12 +37,14 @@ class GenericRequestsPage extends StatefulWidget {
     this.repository,
     this.createOnOpen = false,
     this.initialStatusGroup = 'all',
+    this.personalWorkspace = false,
     super.key,
   });
   final String company;
   final GenericRequestRepository? repository;
   final bool createOnOpen;
   final String initialStatusGroup;
+  final bool personalWorkspace;
   @override
   State<GenericRequestsPage> createState() => _GenericRequestsPageState();
 }
@@ -48,11 +60,29 @@ class _GenericRequestsPageState extends State<GenericRequestsPage> {
     }
   }
 
-  late final repository = widget.repository ??
+  late GenericRequestRepository repository = widget.repository ??
       GenericRequestRepository(context.read<FrappeApiClient>(), widget.company);
-  final listKey = GlobalKey<RequestListViewState>();
-  late final Future<List<Map<String, dynamic>>> types = _types();
+  var listKey = GlobalKey<RequestListViewState>();
+  var _documentListKey = GlobalKey<RequestListViewState>();
+  var _showDocuments = false;
+  var _documentsVisited = false;
+  late Future<List<Map<String, dynamic>>> types = _types();
   String? templateKey;
+
+  @override
+  void didUpdateWidget(covariant GenericRequestsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.company != oldWidget.company || widget.repository != oldWidget.repository) {
+      repository = widget.repository ??
+          GenericRequestRepository(context.read<FrappeApiClient>(), widget.company);
+      listKey = GlobalKey<RequestListViewState>();
+      _documentListKey = GlobalKey<RequestListViewState>();
+      _showDocuments = false;
+      _documentsVisited = false;
+      templateKey = null;
+      if (!widget.personalWorkspace) types = _types();
+    }
+  }
 
   Future<List<Map<String, dynamic>>> _types() async {
     try {
@@ -93,6 +123,59 @@ class _GenericRequestsPageState extends State<GenericRequestsPage> {
     if (saved == true) await listKey.currentState?.reload();
   }
 
+  Future<void> _createPersonal() async {
+    final entry = await Navigator.push<String>(context, MaterialPageRoute(
+      builder: (_) => VersionedFormsPage(company: widget.company,
+          manage: false, initialKind: 'Request', fixedKind: true,
+          personalRequestPicker: true, classicRequests: repository),
+    ));
+    if (!mounted) return;
+    await listKey.currentState?.reload();
+    if (!mounted || entry == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: const Text('درخواست ثبت شد.'),
+      action: SnackBarAction(label: 'مشاهدهٔ درخواست', onPressed: () async {
+        if (entry.startsWith('request:')) {
+          await RequestScreenRegistry.openDetail(context, repository, entry.substring(8));
+        } else {
+          await _openEntry(entry);
+        }
+        if (mounted) await listKey.currentState?.reload();
+      }),
+    ));
+  }
+
+  Future<void> _openPersonal(RequestSummary row) async {
+    if (row.raw['source'] == 'entry') {
+      await _openEntry('${row.raw['entry_name']}', builtin: '${row.raw['builtin_key'] ?? ''}');
+    } else {
+      await RequestScreenRegistry.openDetail(context, repository, row.name, templateKey: row.templateKey);
+    }
+  }
+
+  Future<void> _openEntry(String entry, {String builtin = ''}) async {
+    final forms = FormRepository(context.read<FrappeApiClient>(), widget.company);
+    if (builtin.isEmpty) {
+      try {
+        final data = formMap(await forms.call('get_entry', {'name': entry}));
+        builtin = '${data['builtin_key'] ?? ''}';
+      } catch (_) {
+        // The authorized detail page has the retry/error UI.
+      }
+    }
+    if (!mounted) return;
+    await Navigator.push<void>(context, MaterialPageRoute(
+      builder: (_) => TrafficRequestDetailsPage(repository: forms, entry: entry,
+        genericTitle: builtin.isEmpty ? 'جزئیات درخواست' : null,
+        salaryAdvance: builtin == 'salary_advance',
+        employmentCertificate: builtin == 'employment_certificate',
+        shiftChange: builtin == 'shift_change', settlement: builtin == 'settlement',
+        training: builtin == 'training', equipment: builtin == 'equipment',
+        periodKind: const {'mission', 'overtime'}.contains(builtin) ? builtin : null,
+      ),
+    ));
+  }
+
   Widget _templateFilter() => FutureBuilder<List<Map<String, dynamic>>>(
         future: types,
         builder: (context, snapshot) {
@@ -121,8 +204,77 @@ class _GenericRequestsPageState extends State<GenericRequestsPage> {
         },
       );
 
+  Future<void> _openDocument(RequestSummary item) {
+    final workspace = repository;
+    Future<({String filename, String contentBase64})> download() async {
+        final current = await workspace.personalDocument(item.name);
+        final native = '${current['native_name']}';
+        if (current['source'] == 'contract') {
+          return PersonnelFileRepository(workspace.client).contractFile(native);
+        }
+        if (current['source'] == 'certificate') {
+          final file = await workspace.certificate(native);
+          return (filename: file.filename, contentBase64: base64Encode(file.bytes));
+        }
+        throw const FormatException('مسیر دریافت فایل در دسترس نیست.');
+    }
+
+    return Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => PersonnelDocumentDetailsPage.workspace(
+        load: () => workspace.personalDocument(item.name),
+        download: download,
+        preview: (context, filename) => Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => RequestPrintPage(
+            title: filename.substring(0, filename.length - 4),
+            headerTitle: 'پیش‌نمایش و چاپ سند',
+            document: () async => base64Decode((await download()).contentBase64),
+          )),
+        ),
+      )),
+    );
+  }
+
+  Widget _workspaceTabs() => AsoudSegmentedControl<bool>(
+    value: _showDocuments,
+    options: const [
+      AsoudSegmentedOption(value: false, label: 'درخواست‌ها'),
+      AsoudSegmentedOption(value: true, label: 'اسناد'),
+    ],
+    onChanged: (documents) {
+      if (documents == _showDocuments) return;
+      FocusScope.of(context).unfocus();
+      if (documents) _documentListKey.currentState?.revalidateDocuments();
+      setState(() {
+        _showDocuments = documents;
+        if (documents) _documentsVisited = true;
+      });
+    },
+  );
+
   @override
-  Widget build(BuildContext context) => RequestListView(
+  Widget build(BuildContext context) => widget.personalWorkspace
+      ? IndexedStack(index: _showDocuments ? 1 : 0, children: [
+          RequestListView(
+            key: listKey, repository: repository, initialStatusGroup: widget.initialStatusGroup,
+            title: 'درخواست‌ها و اسناد من', subtitle: widget.company,
+            header: _workspaceTabs(),
+            personalWorkspace: true, onCreate: _createPersonal, onOpen: _openPersonal,
+            cardBuilder: (_, item) => PersonalRequestCard(item),
+          ),
+          if (_documentsVisited)
+            RequestListView(
+              key: _documentListKey, repository: repository,
+              title: 'درخواست‌ها و اسناد من', subtitle: widget.company,
+              header: _workspaceTabs(), personalWorkspace: true, documents: true,
+              emptyText: 'سند شخصی قابل مشاهده‌ای وجود ندارد.',
+              searchHint: 'جست‌وجو در اسناد…', onOpen: _openDocument,
+              cardBuilder: (_, item) => PersonalRequestCard(item, document: true),
+            )
+          else const SizedBox.shrink(),
+        ])
+      : RequestListView(
         key: listKey,
         repository: repository,
         initialStatusGroup: widget.initialStatusGroup,
@@ -137,11 +289,11 @@ class _GenericRequestsPageState extends State<GenericRequestsPage> {
                 context,
                 MaterialPageRoute<void>(
                   builder: (_) => VersionedFormsPage(
-                      company: widget.company, manage: false),
+                      company: widget.company, manage: false, initialKind: 'Request', fixedKind: true),
                 ),
               ),
               icon: const Icon(Icons.dynamic_form_outlined),
-              label: const Text('فرم‌های منتشرشده و ثبت‌های من'),
+              label: const Text('فرم‌های درخواست'),
             ),
           ],
         ),
@@ -153,9 +305,11 @@ class GenericRequestPage extends StatefulWidget {
     required this.repository,
     this.definition,
     this.existing,
+    this.onConfirmed,
     super.key,
   });
   final GenericRequestRepository repository;
+  final void Function(Map<String, dynamic>)? onConfirmed;
 
   /// The request type chosen beforehand; without it the form offers a choice.
   final Map<String, dynamic>? definition;
@@ -178,6 +332,7 @@ class _GenericRequestPageState extends State<GenericRequestPage> {
   RequestFormController? form;
   String? error;
   bool saving = false;
+  bool reviewing = false;
   final requestId = GenericRequestRepository.requestId();
   bool get editing => widget.existing != null;
 
@@ -283,53 +438,70 @@ class _GenericRequestPageState extends State<GenericRequestPage> {
       'values': form!.payloadValues(),
       'attachments': uploads,
     };
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('بررسی درخواست'),
-        content: Text(
-          '${subject.text}\n${selected!['workflow_title']}\nتعداد پیوست: ${formatCount(uploads.length)}',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('بازگشت'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('ثبت درخواست'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
     setState(() {
       saving = true;
       error = null;
     });
     try {
-      final result = await widget.repository.create(payload, requestId);
+      final client = context.read<FrappeApiClient?>();
+      final user = client?.isAuthenticated == true ? await client!.getCurrentUser() : null;
       if (!mounted) return;
+      final typeTitle = '${selected!['workflow_title']}';
+      final entered = payload['values'] as Map<String, dynamic>;
+      final fields = requestReviewFields(form!, entered);
+      final rows = <ReviewLine>[
+        if (user != null) (label: 'متقاضی', value: user.employeeName ?? user.fullName),
+        if (subject.text.trim().isNotEmpty) (label: 'عنوان ثبت', value: subject.text.trim()),
+        if (!isTemplate && priority.text.trim().isNotEmpty) (label: 'اولویت', value: priority.text.trim()),
+        if (!isTemplate && project.text.trim().isNotEmpty) (label: 'پروژه', value: project.text.trim()),
+        if (!isTemplate && department.text.trim().isNotEmpty) (label: 'واحد', value: department.text.trim()),
+        if (!isTemplate && requiredBy.text.isNotEmpty)
+          (label: 'مهلت', value: formatJalaliIso(requiredBy.text)),
+        ...fields.rows,
+      ];
+      setState(() => reviewing = true);
+      final result = await showRequestReview<Map<String, dynamic>>(context,
+        title: 'بازبینی $typeTitle', rows: rows, notes: fields.notes,
+        attachments: uploads.map((item) => item['filename'] ?? 'پیوست خصوصی').toList(),
+        send: () async {
+          final response = await widget.repository.create(payload, requestId);
+          if (response == null || '${response['name'] ?? ''}'.isEmpty) {
+            throw const ApiException(kind: ApiFailureKind.network, code: 'REQUEST_IN_PROGRESS',
+                message: 'نتیجهٔ ارسال هنوز مشخص نیست. در تلاش دوباره، وضعیت همین ثبت بررسی می‌شود.');
+          }
+          return response;
+        },
+      );
+      if (!mounted || result == null) return;
+      if (widget.onConfirmed != null && result['local_preview'] != true) {
+        widget.onConfirmed!(result);
+        Navigator.pop(context, true);
+        return;
+      }
       await Navigator.pushReplacement(
         context,
         MaterialPageRoute<void>(
           builder: (_) => RequestSubmittedPage(
-            request: result ?? {...payload, 'name': '', 'pending_sync': true},
+            request: result,
             repository: widget.repository,
             typeTitle: '${selected!['workflow_title']}',
           ),
         ),
         result: true,
       );
-    } catch (_) {
+    } catch (failure) {
       if (mounted) {
         setState(
-          () => error =
-              'ثبت انجام نشد؛ اطلاعات فرم حفظ شده است. اتصال و نشست را بررسی کنید.',
+          () => error = requestErrorMessage(failure, 'بازبینی درخواست انجام نشد؛ اطلاعات فرم محفوظ است.'),
         );
       }
     } finally {
-      if (mounted) setState(() => saving = false);
+      if (mounted) {
+        setState(() {
+          reviewing = false;
+          saving = false;
+        });
+      }
     }
   }
 
@@ -400,7 +572,7 @@ class _GenericRequestPageState extends State<GenericRequestPage> {
                     ? 'ثبت و پیگیری'
                     : '${type!['short_title']}',
             formKey: formKey,
-            saving: saving,
+            saving: saving && !reviewing,
             error: error,
             onSave: submit,
             saveLabel: editing ? 'ذخیره تغییرات' : 'ثبت درخواست',

@@ -9,6 +9,98 @@ import '../../../core/widgets/app_fields.dart';
 import '../../../core/widgets/asoud_ui.dart';
 import '../data/secretariat_repository.dart';
 
+enum SecretariatSetting {
+  directory('مدیریت دبیرخانه‌ها', 'ایجاد و ویرایش دبیرخانه',
+      Icons.domain_outlined, AsoudColors.primary),
+  members('مدیریت اعضا', 'مسئول و اعضای دبیرخانه',
+      Icons.groups_outlined, AsoudColors.purple),
+  coverage('حوزه فعالیت', 'واحدهای سازمانی تحت پوشش',
+      Icons.account_tree_outlined, AsoudColors.success),
+  registers('مدیریت دفاتر ثبت', 'تعریف و تنظیم دفاتر ثبت',
+      Icons.menu_book_outlined, AsoudColors.warning),
+  numbering('تنظیم شماره‌گذاری', 'الگوها و شمارنده شماره نامه‌ها',
+      Icons.tag_rounded, AsoudColors.cyan);
+
+  const SecretariatSetting(this.title, this.subtitle, this.icon, this.color);
+  final String title, subtitle;
+  final IconData icon;
+  final Color color;
+}
+
+class SecretariatSettingsCards extends StatelessWidget {
+  const SecretariatSettingsCards({
+    required this.actions, this.includeDirectory = false, super.key,
+  });
+
+  final Map<SecretariatSetting, VoidCallback> actions;
+  final bool includeDirectory;
+
+  Widget _tile(SecretariatSetting setting) {
+    final selected = actions[setting];
+    final color = setting.color;
+    return Card(
+      color: Color.alphaBlend(color.withValues(alpha: .10), AsoudColors.surface),
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: color.withValues(alpha: .19))),
+      child: InkWell(
+        onTap: selected,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 13),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(setting.icon, color: color, size: 27),
+            const SizedBox(height: 7),
+            Text(setting.title, textAlign: TextAlign.center,
+              style: const TextStyle(color: AsoudColors.text, fontSize: 13, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            Text(setting.subtitle, textAlign: TextAlign.center,
+              style: TextStyle(color: selected == null ? AsoudColors.muted : color, fontSize: 10)),
+            if (selected == null)
+              const Text('در دسترس نیست', textAlign: TextAlign.center,
+                style: TextStyle(color: AsoudColors.muted, fontSize: 10)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _row(SecretariatSetting right, SecretariatSetting left) => IntrinsicHeight(
+    child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Expanded(child: _tile(right)),
+      const SizedBox(width: 8),
+      Expanded(child: _tile(left)),
+    ]),
+  );
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: includeDirectory ? [
+      _row(SecretariatSetting.directory, SecretariatSetting.members),
+      const SizedBox(height: 8),
+      _row(SecretariatSetting.coverage, SecretariatSetting.registers),
+      const SizedBox(height: 8),
+      _tile(SecretariatSetting.numbering),
+    ] : [
+      _row(SecretariatSetting.members, SecretariatSetting.coverage),
+      const SizedBox(height: 8),
+      _row(SecretariatSetting.registers, SecretariatSetting.numbering),
+    ],
+  );
+}
+
+Widget secretariatActiveCheckbox(bool active, ValueChanged<bool>? onChanged) =>
+    CheckboxListTile(
+      contentPadding: EdgeInsets.zero,
+      controlAffinity: ListTileControlAffinity.leading,
+      title: const Text('دبیرخانه فعال باشد'),
+      subtitle: Text(active ? 'قابل استفاده پس از تکمیل تنظیمات' : 'خارج از چرخه عملیات جدید'),
+      value: active,
+      onChanged: onChanged == null ? null : (value) => onChanged(value == true),
+    );
+
 List<Widget> secretariatUnitPicker({
   required List<SecretariatChoice> units,
   required Set<String> departments,

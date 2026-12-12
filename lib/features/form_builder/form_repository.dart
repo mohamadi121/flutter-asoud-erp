@@ -243,4 +243,15 @@ class FormRepository {
     }
     return rows.map(migrateFormRecord).toList();
   }
+
+  Future<({bool allowed, List<FormMap> rows})> registrationList(String kind) async {
+    final envelope = await callEnvelope('list_forms', {'company': company, 'kind': kind, 'manage': 0});
+    final allowed = formMap(envelope['meta'])['registration_allowed'];
+    if (allowed is! bool && allowed != 0 && allowed != 1) {
+      throw const ApiException(kind: ApiFailureKind.protocol, code: 'INVALID_RESPONSE',
+          message: 'نسخهٔ افزونهٔ سرور از بررسی دسترسی فرم‌های قابل ثبت پشتیبانی نمی‌کند.');
+    }
+    return (allowed: allowed == true || allowed == 1,
+        rows: formMaps(envelope['data']).map(migrateFormRecord).toList());
+  }
 }

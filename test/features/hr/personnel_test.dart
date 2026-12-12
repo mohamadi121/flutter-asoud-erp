@@ -507,7 +507,7 @@ void main() {
       await tester.tap(find.text('سارا نمونه'));
       await tester.pumpAndSettle();
       expect(find.text('پرونده پرسنلی'), findsOneWidget);
-      expect(find.text('نیازمند تکمیل'), findsOneWidget);
+      expect(find.text('همکاری ثبت نشده'), findsOneWidget);
       expect(find.text('party-1'), findsNothing);
       for (final tab in ['نمای کلی', 'اطلاعات پرسنلی', 'سوابق', 'مدارک']) {
         expect(find.text(tab), findsWidgets);
@@ -515,19 +515,21 @@ void main() {
       final completion = find.text('تکمیل پرونده پرسنلی');
       await tester.scrollUntilVisible(completion, 250);
       expect(completion, findsOneWidget);
+      expect(find.textContaining('نیازمند تکمیل:'), findsOneWidget);
       await tester.tap(find.byTooltip('بازگشت'));
       await tester.pumpAndSettle();
     }
 
     await tester.tap(find.text('سارا نمونه'));
     await tester.pumpAndSettle();
-    final edit = find.widgetWithText(FilledButton, 'ویرایش اطلاعات');
-    await tester.scrollUntilVisible(edit, 300);
-    await tester.ensureVisible(edit);
+    expect(find.widgetWithText(FilledButton, 'ویرایش اطلاعات'), findsNothing);
+    await tester.tap(find.text('اطلاعات پرسنلی'));
     await tester.pumpAndSettle();
-    await tester.tap(edit);
+    await tester.tap(find.text('اطلاعات فردی'));
     await tester.pumpAndSettle();
-    expect(find.text('ویرایش اطلاعات'), findsWidgets);
+    await tester.tap(find.byTooltip('ویرایش اطلاعات فردی'));
+    await tester.pumpAndSettle();
+    expect(find.text('ویرایش اطلاعات فردی'), findsOneWidget);
     expect(find.text('سارا'), findsOneWidget);
     expect(find.text('نمونه'), findsOneWidget);
     expect(tester.takeException(), isNull);

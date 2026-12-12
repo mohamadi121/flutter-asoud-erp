@@ -184,6 +184,8 @@ class RequestListPage extends Equatable {
     this.offset = 0,
     this.counts = const {},
     this.localCount = 0,
+    this.filterOptions = const [],
+    this.cached = false,
   });
 
   /// An empty first page.
@@ -192,6 +194,8 @@ class RequestListPage extends Equatable {
         total = 0,
         offset = 0,
         localCount = 0,
+        filterOptions = const [],
+        cached = false,
         counts = const {'all': 0, 'pending': 0, 'approved': 0, 'rejected': 0};
 
   final List<RequestSummary> items;
@@ -203,13 +207,15 @@ class RequestListPage extends Equatable {
 
   /// Keys `all`, `pending`, `approved`, `rejected`.
   final Map<String, int> counts;
+  final List<Map<String, dynamic>> filterOptions;
+  final bool cached;
 
   int count(String group) => counts[group] ?? 0;
 
   bool get hasMore => offset + items.length - localCount < total - localCount;
 
   @override
-  List<Object?> get props => [items, total, offset, counts, localCount];
+  List<Object?> get props => [items, total, offset, counts, localCount, filterOptions, cached];
 }
 
 class RequestAttachment extends Equatable {
@@ -618,6 +624,11 @@ class RequestDetail extends Equatable {
   final RequestCertificate? certificate;
   final List<RequestStage> stages;
   final Map<String, dynamic> raw;
+
+  String get applicantLabel {
+    final name = _text(raw['applicant_name']).trim();
+    return name.isEmpty ? 'اطلاعات متقاضی در دسترس نیست' : name;
+  }
 
   /// The rows of the request's «Item Table» field(s).
   List<RequestItemRow> get items {

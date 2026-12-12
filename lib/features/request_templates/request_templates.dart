@@ -21,8 +21,8 @@ void registerRequestTemplates() {
   RequestScreenRegistry.register(
     SystemTemplateKeys.purchase,
     RequestTemplateScreens(
-      form: (context, repository, type, existing) => PurchaseRequestFormPage(
-          repository: repository, type: type, existing: existing),
+      form: (context, repository, type, existing, onConfirmed) => PurchaseRequestFormPage(
+          repository: repository, type: type, existing: existing, onConfirmed: onConfirmed),
       detail: (context, repository, name) =>
           PurchaseRequestDetailPage(repository: repository, name: name),
       list: (context, repository) => PurchaseRequestsListPage(
@@ -34,8 +34,8 @@ void registerRequestTemplates() {
   RequestScreenRegistry.register(
     SystemTemplateKeys.supply,
     RequestTemplateScreens(
-      form: (context, repository, type, existing) => SupplyRequestFormPage(
-          repository: repository, type: type, existing: existing),
+      form: (context, repository, type, existing, onConfirmed) => SupplyRequestFormPage(
+          repository: repository, type: type, existing: existing, onConfirmed: onConfirmed),
       detail: (context, repository, name) =>
           SupplyRequestDetailPage(repository: repository, name: name),
       list: (context, repository) => SupplyRequestsListPage(
@@ -47,8 +47,8 @@ void registerRequestTemplates() {
   RequestScreenRegistry.register(
     SystemTemplateKeys.leave,
     RequestTemplateScreens(
-      form: (context, repository, type, existing) => LeaveRequestFormPage(
-          repository: repository, type: type, existing: existing),
+      form: (context, repository, type, existing, onConfirmed) => LeaveRequestFormPage(
+          repository: repository, type: type, existing: existing, onConfirmed: onConfirmed),
       detail: (context, repository, name) =>
           LeaveRequestDetailPage(repository: repository, name: name),
       list: (context, repository) => LeaveRequestsListPage(

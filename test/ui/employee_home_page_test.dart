@@ -11,6 +11,7 @@ import 'package:asoud_erp/features/employee/presentation/pages/employee_home_pag
 import 'package:asoud_erp/features/employee/presentation/pages/employee_shell.dart';
 import 'package:asoud_erp/features/employee/presentation/pages/my_attendance_page.dart';
 import 'package:asoud_erp/features/hr/data/personnel_file_repository.dart';
+import 'package:asoud_erp/features/hr/data/personnel_repository.dart';
 import 'package:asoud_erp/features/hr/domain/personnel_file.dart';
 import 'package:asoud_erp/features/hr/presentation/pages/personnel_page.dart';
 import 'package:asoud_erp/features/employee/presentation/pages/my_info_page.dart';
@@ -117,16 +118,12 @@ class _SelfService extends Fake implements SelfServiceRepository {
 }
 
 class _AdminFiles extends _Files {
-  _AdminFiles(this.accounts);
-  final FakeAccountRepository accounts;
-  String get _name => accounts.lastSave.isEmpty
-      ? 'مریم احمدی'
-      : "${accounts.lastSave['first']} ${accounts.lastSave['last']}";
+  String name = 'مریم احمدی';
 
   @override
   Future<EmployeeHome> myDailyWork(String company) async =>
       EmployeeHome.fromJson({
-        'name': _name,
+        'name': name,
         'admin_identity': true,
         'employment_link': 'unlinked',
         'daily_links': {'profile': true},
@@ -136,7 +133,7 @@ class _AdminFiles extends _Files {
   Future<EmployeeHome> myHome() async => EmployeeHome.fromJson({
         'profile_id': 'PERSON-ADMIN',
         'admin_identity': true,
-        'name': _name,
+        'name': name,
         'designation': 'مدیر کل سیستم',
         'company': 'Tabaan',
       });
@@ -149,23 +146,44 @@ class _AdminFiles extends _Files {
         'detail': {
           'profile': {
             'id': 'PERSON-ADMIN',
-            'display_name': _name,
+            'display_name': name,
             'company': 'Tabaan',
             'needs_employee_details': true,
           },
           'records': [],
-          'can_edit': false,
+          'revision': 'admin-revision',
+          'can_edit': true,
         },
         'header': {
-          'name': _name,
+          'name': name,
           'designation': 'مدیر کل سیستم',
           'company': 'Tabaan'
         },
-        'personal': {'father_name': accounts.lastSave['father_name'] ?? ''},
       });
+
+  @override
+  Future<PersonnelFile> file(String profileId) => myFile();
 }
 
-Widget _app(Widget page, {AccountRepository? accounts}) {
+class _AdminPeople extends Fake implements PersonnelRepository {
+  _AdminPeople(this.files);
+  final _AdminFiles files;
+  String? savedProfile;
+  @override
+  bool get localDemo => false;
+  @override
+  Future<Map<String, dynamic>> profileOptions(String id) async => {};
+  @override
+  Future<Map<String, dynamic>> update(
+      String id, Map<String, dynamic> values, String revision) async {
+    expect(revision, 'admin-revision');
+    savedProfile = id;
+    files.name = values['display_name'] as String;
+    return {};
+  }
+}
+
+Widget _app(Widget page, {AccountRepository? accounts, PersonnelRepository? people}) {
   final client = _Client();
   when(() => client.isAuthenticated).thenReturn(false);
   return MultiRepositoryProvider(
@@ -173,6 +191,8 @@ Widget _app(Widget page, {AccountRepository? accounts}) {
       RepositoryProvider<FrappeApiClient>.value(value: client),
       if (accounts != null)
         RepositoryProvider<AccountRepository>.value(value: accounts),
+      if (people != null)
+        RepositoryProvider<PersonnelRepository>.value(value: people),
     ],
     child: MaterialApp(
         theme: AsoudTheme.light,
@@ -222,12 +242,15 @@ void main() {
           lastName: 'احمدی',
           mobile: '09123456789'),
     );
+    final files = _AdminFiles();
+    final people = _AdminPeople(files);
     await tester.pumpWidget(_app(
       RepositoryProvider<PersonnelFileRepository>.value(
-        value: _AdminFiles(accounts),
+        value: files,
         child: const DashboardPage(officeName: 'Tabaan'),
       ),
       accounts: accounts,
+      people: people,
     ));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(NavigationDestination, 'کارهای من'));
@@ -254,19 +277,25 @@ void main() {
     expect(find.text('افزودن قرارداد'), findsNothing);
     tester.state<NavigatorState>(find.byType(Navigator)).pop();
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('ویرایش پرونده پرسنلی'));
+    await tester.tap(find.text('اطلاعات فردی'));
     await tester.pumpAndSettle();
-    expect(find.byType(AdminProfilePage), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('last_name')), 'احمدی نیا');
-    final father = find.byKey(const ValueKey('admin_father_name'));
-    await tester.scrollUntilVisible(father, 160,
+    await tester.tap(find.byTooltip('ویرایش اطلاعات فردی'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AdminProfilePage), findsNothing);
+    expect(find.text('ویرایش اطلاعات فردی'), findsOneWidget);
+    final lastName = find.byWidgetPredicate(
+        (widget) => widget is TextField && widget.controller?.text == 'احمدی');
+    await tester.scrollUntilVisible(lastName, 160,
         scrollable: find.byType(Scrollable).first);
-    await tester.enterText(father, 'علی');
-    await tester.tap(find.byKey(const Key('profile_submit')));
+    await tester.enterText(lastName, 'احمدی نیا');
+    await tester.tap(find.widgetWithText(FilledButton, 'ذخیره'));
     await tester.pumpAndSettle();
-    expect(accounts.lastSave['father_name'], 'علی');
-    expect(find.byType(MyInfoPage), findsOneWidget);
+    expect(accounts.lastSave, isEmpty);
+    expect(people.savedProfile, 'PERSON-ADMIN');
     expect(find.text('مریم احمدی نیا'), findsWidgets);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(MyInfoPage), findsOneWidget);
     tester.state<NavigatorState>(find.byType(Navigator)).pop();
     await tester.pumpAndSettle();
     expect(find.text('مریم احمدی نیا'), findsOneWidget);

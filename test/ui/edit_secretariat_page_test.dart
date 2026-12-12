@@ -6,6 +6,7 @@ import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/core/widgets/app_fields.dart';
 import 'package:asoud_erp/features/secretariats/data/secretariat_repository.dart';
+import 'package:asoud_erp/features/secretariats/presentation/secretariat_coverage_page.dart';
 import 'package:asoud_erp/features/secretariats/presentation/secretariats_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -13,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'secretariat_details_page_test.dart' as directory;
+import 'secretariat_coverage_page_test.dart' show CoverageFixture;
 
 class Editor extends directory.Fixture implements SecretariatEditRepository {
   String title = 'دبیرخانه مرکزی', version = 'v1';
@@ -87,9 +89,27 @@ class Editor extends directory.Fixture implements SecretariatEditRepository {
   }
 }
 
+class _EditorWithCoverage extends Editor implements SecretariatCoverageRepository {
+  final _fixture = CoverageFixture();
+
+  @override
+  Future<SecretariatCoverageData> coverage(String company, String id) =>
+      _fixture.coverage(company, id);
+
+  @override
+  Future<Map> coverageHistory(String company, String id) =>
+      _fixture.coverageHistory(company, id);
+
+  @override
+  Future<SecretariatCoverageData> updateCoverage(String company, String id,
+      {required String revision, required bool wholeOffice, required List<String> departments}) =>
+    _fixture.updateCoverage(company, id, revision: revision,
+        wholeOffice: wholeOffice, departments: departments);
+}
+
 void main() {
   const boundaryKey = ValueKey('secretariat-edit-capture');
-  final save = find.widgetWithText(FilledButton, 'ذخیره تغییرات');
+  final save = find.widgetWithText(FilledButton, 'ذخیره دبیرخانه');
   final name = find.byType(TextFormField).at(1);
 
   setUpAll(() async {
@@ -141,19 +161,36 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('edit opens the existing coverage page for the same secretariat',
+      (tester) async {
+    final editor = _EditorWithCoverage();
+    await open(tester, editor, 320);
+    final coverage = find.widgetWithText(OutlinedButton, 'ویرایش حوزه فعالیت');
+    await tap(tester, coverage);
+    final page = tester.widget<SecretariatCoveragePage>(
+        find.byType(SecretariatCoveragePage));
+    expect(page.id, 'internal-a');
+    expect(page.company, directory.initialOffice);
+    await back(tester);
+    expect(coverage, findsOneWidget);
+    expect(editor.saved, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final width in [320.0, 390.0, 430.0]) {
     testWidgets('prefills, validates, changes contact and refreshes at $width',
         (tester) async {
       final e = Editor()..selected = true;
       await open(tester, e, width);
-      expect(find.text('پوشش انتخابی'), findsNothing);
+      expect(find.text('پوشش انتخابی'), findsOneWidget);
+      expect(find.text('ویرایش حوزه فعالیت'), findsNothing);
       expect(
           tester.widget<EditableText>(find.byType(EditableText).first).readOnly,
           isTrue);
       expect(
           tester.widget<EditableText>(find.byType(EditableText).last).readOnly,
           isTrue);
-      expect(find.text('SEC-021'), findsOneWidget);
+      expect(find.text('SEC-۰۲۱'), findsOneWidget);
       expect(find.text('مریم محمدی'), findsOneWidget);
       expect(tester.widget<FilledButton>(save).onPressed, isNull);
       await enter(tester, ' ');
@@ -182,7 +219,7 @@ void main() {
       (tester) async {
     final e = Editor();
     await open(tester, e, 390, filter: true);
-    await tap(tester, find.byType(Switch));
+    await tap(tester, find.widgetWithText(CheckboxListTile, 'دبیرخانه فعال باشد'));
     await tap(tester, save);
     expect(find.text('غیرفعال‌سازی دبیرخانه'), findsOneWidget);
     await tap(tester, find.text('ادامه ویرایش'));
@@ -206,7 +243,7 @@ void main() {
     await open(tester, e, 390);
     expect(find.textContaining('دیگر قابل انتخاب نیست'), findsOneWidget);
     await tap(tester, find.text('بدون تعیین مسئول اصلی'));
-    await tap(tester, find.byType(Switch));
+    await tap(tester, find.widgetWithText(CheckboxListTile, 'دبیرخانه فعال باشد'));
     await tap(tester, save);
     expect(e.saved.single.$3, isNull);
     expect(e.saved.single.$4, true);
@@ -287,7 +324,7 @@ void main() {
       await tap(tester, find.text('انصراف'));
       await capture('cancel');
       await tap(tester, find.text('ادامه ویرایش'));
-      await tap(tester, find.byType(Switch));
+      await tap(tester, find.widgetWithText(CheckboxListTile, 'دبیرخانه فعال باشد'));
       await tap(tester, save);
       await capture('deactivate');
       await tap(tester, find.text('تأیید تغییر'));

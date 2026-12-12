@@ -10,6 +10,7 @@ import 'package:asoud_erp/features/workflows/presentation/pages/generic_request_
 import 'package:asoud_erp/features/workflows/presentation/pages/request_flow_pages.dart';
 import 'package:asoud_erp/features/workflows/presentation/widgets/request_print.dart';
 import 'package:flutter/material.dart';
+import 'package:asoud_erp/features/form_builder/form_runtime/request_review_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -93,6 +94,34 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 void main() {
   setUpAll(() => registerFallbackValue(<String, dynamic>{}));
 
+  testWidgets('review at 320px keeps actions visible and shows full notes and files',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 570));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final note = List.filled(18, 'توضیح ثبت‌شدهٔ متقاضی').join(' ');
+    var sent = 0;
+    await tester.pumpWidget(_app(Scaffold(body: Builder(builder: (context) =>
+        TextButton(onPressed: () => showRequestReview<String>(context,
+          title: 'بازبینی درخواست اصلاح تردد',
+          rows: List.generate(12, (i) => (label: 'فیلد $i', value: 'مقدار $i')),
+          notes: [(label: 'دلیل اصلاح تردد', value: note)],
+          attachments: const ['گزارش.pdf', 'تصویر.png'],
+          send: () async { sent++; return 'REQ-1'; },
+        ), child: const Text('آزمون بازبینی'))))));
+    await _tap(tester, find.text('آزمون بازبینی'));
+    final send = find.widgetWithText(FilledButton, 'ارسال درخواست');
+    final back = find.widgetWithText(OutlinedButton, 'بازگشت به فرم');
+    expect(tester.getCenter(send).dx, greaterThan(tester.getCenter(back).dx));
+    await tester.drag(find.byType(ListView), const Offset(0, -900));
+    await tester.pumpAndSettle();
+    expect(find.text('گزارش.pdf'), findsOneWidget);
+    final text = tester.widget<Text>(find.text(note));
+    expect(text.maxLines, isNull);
+    await _tap(tester, back);
+    expect(sent, 0);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('list → type → designed form → success summary', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -131,8 +160,7 @@ void main() {
     await tester.tap(find.text('تجهیزات IT').last);
     await tester.pumpAndSettle();
     await _tap(tester, find.text('ثبت درخواست').last);
-    await tester.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+    await _tap(tester, find.text('ارسال درخواست'));
     await tester.pumpAndSettle();
 
     expect(sent!['workflow_definition'], 'purchase');
@@ -148,7 +176,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a request saved offline says so on the success page',
+  testWidgets('an unconfirmed offline request stays in review without success',
       (tester) async {
     final repo = _Repo();
     when(() => repo.options()).thenAnswer((_) async => [_type]);
@@ -162,10 +190,12 @@ void main() {
     await tester.tap(find.text('اداری').last);
     await tester.pumpAndSettle();
     await _tap(tester, find.text('ثبت درخواست').last);
-    await tester.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+    await _tap(tester, find.text('ارسال درخواست'));
     await tester.pumpAndSettle();
-    expect(find.text('درخواست شما روی گوشی ذخیره شد'), findsOneWidget);
+    expect(find.textContaining('نتیجهٔ ارسال هنوز مشخص نیست'), findsOneWidget);
+    expect(find.text('درخواست شما با موفقیت ثبت شد'), findsNothing);
+    await _tap(tester, find.text('بازگشت به فرم'));
+    expect(find.text('خرید کاغذ'), findsOneWidget);
     expect(find.text('مشاهده جزئیات درخواست'), findsNothing);
   });
 

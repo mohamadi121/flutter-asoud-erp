@@ -149,7 +149,14 @@ void main() {
         PersonnelDetailPage(id: 'PARTY-1', repository: _People()), client));
     await tester.pumpAndSettle();
 
-    expect(find.text('ویرایش اطلاعات'), findsWidgets);
+    expect(find.text('ویرایش اطلاعات'), findsNothing);
+    await tester.tap(find.text('اطلاعات پرسنلی'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('اطلاعات فردی'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('ویرایش اطلاعات فردی'), findsOneWidget);
+    await tester.tap(find.byTooltip('بازگشت'));
+    await tester.pumpAndSettle();
     final menu = find.byTooltip('عملیات مدیریتی پرونده');
     expect(menu, findsOneWidget);
     await tester.tap(menu);

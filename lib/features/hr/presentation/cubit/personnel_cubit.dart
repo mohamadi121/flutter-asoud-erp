@@ -31,6 +31,19 @@ class PersonnelState {
               : 'active';
   static bool matchesStatus(Map<String, dynamic> row, String status) =>
       status == 'all' || status == statusOf(row);
+  static String collaborationOf(Map<String, dynamic> row) =>
+      row['employee_status']?.toString() ??
+      (row['needs_employee_details'] == true
+          ? ''
+          : row['disabled'] == true ? 'Inactive' : 'Active');
+  static String collaborationLabel(String status) => switch (status) {
+        'Active' => 'فعال',
+        'Left' => 'پایان همکاری',
+        'Retired' => 'بازنشسته',
+        'Suspended' => 'تعلیق',
+        'Inactive' => 'غیرفعال',
+        _ => 'همکاری ثبت نشده',
+      };
   List<Map<String, dynamic>> get visible => rows.where((r) {
         final haystack =
             '${r['display_name']} ${r['shared_person_code'] ?? ''} ${r['national_id']} ${r['job_title']} ${r['department']} ${r['department_label']}'

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:asoud_erp/core/auth/access_denied.dart';
+import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/features/form_builder/create_form_page.dart';
 import 'package:asoud_erp/features/form_builder/form_editor.dart';
@@ -17,6 +18,10 @@ import 'package:asoud_erp/features/form_builder/presets/hr_settlement.dart';
 import 'package:asoud_erp/features/form_builder/presets/hr_training.dart';
 import 'package:asoud_erp/features/form_builder/presets/hr_equipment.dart';
 import 'package:asoud_erp/features/form_builder/form_runtime/traffic_request_details.dart';
+import 'package:asoud_erp/features/workflows/presentation/pages/generic_request_page.dart';
+import 'package:asoud_erp/features/workflows/data/generic_request_repository.dart';
+
+import '../../helpers/fake_local_record_store.dart';
 
 class _FakeEmployeeClient extends Fake implements FrappeApiClient {
   @override
@@ -90,6 +95,7 @@ class _FakeManagerClient extends Fake implements FrappeApiClient {
         'message': {
           'ok': true,
           'data': filtered,
+          'meta': {'registration_allowed': true},
         },
       };
     }
@@ -127,6 +133,7 @@ class _FakeManagerClient extends Fake implements FrappeApiClient {
           'schema': <String, dynamic>{
             'title': 'فرم مرخصی استحقاقی',
             'module': 'HR',
+            'kind': 'Request',
             'sections': <Map<String, dynamic>>[],
           },
         },
@@ -140,6 +147,13 @@ class _FakeManagerClient extends Fake implements FrappeApiClient {
         }
       }
       return {'message': {'ok': true, 'data': found}};
+    }
+    if (method.endsWith('get_validation')) {
+      return {'message': {'ok': true, 'data': data?['attendance_date'] != null
+          ? {'attendance': {'has_records': false}}
+          : {'valid': true, 'values': data?['values'],
+              'applicant': {'employee_name': 'پرسنل آزمایشی'},
+              'attachments': {}, 'labels': {}}}};
     }
     if (method.endsWith('submit_form')) {
       return {'message': {'ok': true, 'data': {'name': 'ENTRY-1'}}};
@@ -190,6 +204,94 @@ class _FakeManagerClient extends Fake implements FrappeApiClient {
   }
 }
 
+class _EntryDetailClient extends _FakeManagerClient {
+  @override
+  Future<Map<String, dynamic>> callMethod(String method, {Map<String, dynamic>? data}) async {
+    if (!method.endsWith('get_entry')) return super.callMethod(method, data: data);
+    return {'message': {'ok': true, 'data': {
+      'name': 'entry-private-id', 'number': 'entry-private-id',
+      'display_number': '', 'subject': 'ثبت مستقل', 'applicant_name': 'متقاضی واقعی',
+      'creation': '2026-12-10', 'module_label': 'منابع انسانی',
+      'workspace_status': 'submitted', 'tracking_state': 'recorded_only',
+      'schema': {'kind': 'Request', 'sections': []}, 'values': {},
+      'request_attachments': [
+        {'filename': 'proof.pdf', 'type': 'application/pdf', 'sources': ['form', 'request'],
+          'download_name': 'allowed-file'},
+      ],
+    }}};
+  }
+
+  @override
+  Future<dynamic> callAsoudMethod(String method, {Map<String, dynamic>? data}) async {
+    throw const ApiException(kind: ApiFailureKind.forbidden, message: 'دسترسی فایل لغو شده است.');
+  }
+}
+
+class _PersonalPickerClient extends _FakeManagerClient {
+  _PersonalPickerClient({this.allowRequest = true, this.allowDocument = true});
+  bool allowRequest, allowDocument;
+  bool failNextSubmit = true;
+  bool accepted = false;
+  @override
+  Stream<bool> get authenticationChanges => const Stream.empty();
+
+  @override
+  Future<dynamic> callAsoudMethod(String method, {Map<String, dynamic>? data}) {
+    if (method.endsWith('request_options')) return Future.value(<Map<String, dynamic>>[]);
+    return super.callAsoudMethod(method, data: data);
+  }
+
+  @override
+  Future<Map<String, dynamic>> callMethod(String method, {Map<String, dynamic>? data}) async {
+    if (method.endsWith('list_my_requests')) {
+      expect(data?['workspace'], 1);
+      return {'message': {'ok': true, 'data': [
+        if (accepted) {'name': 'ENTRY-1', 'subject': 'ثبت آزمایشی من',
+          'source': 'entry', 'entry_name': 'ENTRY-1', 'workspace_status': 'submitted'},
+      ], 'meta': {'api_version': 'v1', 'workspace': 1, 'total': accepted ? 1 : 0,
+        'counts': {'all': accepted ? 1 : 0, 'processing': 0, 'correction': 0, 'resolved': accepted ? 1 : 0}}}};
+    }
+    final response = await super.callMethod(method, data: data);
+    if (method.endsWith('list_forms') && data?['manage'] == 0) {
+      final message = Map<String, dynamic>.from(response['message'] as Map);
+      final allowed = data?['kind'] == 'Document' ? allowDocument : allowRequest;
+      return {'message': {...message, 'data': allowed ? message['data'] : [],
+        'meta': {'registration_allowed': allowed}}};
+    }
+    if (method.endsWith('submit_form')) {
+      if (failNextSubmit) {
+        failNextSubmit = false;
+        throw const ApiException(kind: ApiFailureKind.network, message: 'شبکه قطع شد');
+      }
+      accepted = true;
+    }
+    return response;
+  }
+}
+
+class _PagedHistoryClient extends _PersonalPickerClient {
+  _PagedHistoryClient({this.typed = true})
+      : super(allowRequest: false, allowDocument: false);
+
+  final bool typed;
+  final historyCalls = <Map<String, dynamic>>[];
+
+  @override
+  Future<Map<String, dynamic>> callMethod(String method, {Map<String, dynamic>? data}) {
+    if (!method.endsWith('list_my_entries')) return super.callMethod(method, data: data);
+    final args = data!;
+    historyCalls.add(args);
+    final start = args['limit_start'] as int;
+    final kind = args['kind'];
+    return Future.value({'message': {'ok': true, 'data': [
+      {'name': 'entry-$start', 'subject': 'ثبت $kind $start', 'creation': '2023-01-01 09:00:00'},
+    ], 'meta': {
+      if (typed) 'kind': kind,
+      'total': 205, 'limit_start': start, 'limit_page_length': 20,
+    }}});
+  }
+}
+
 Widget _wrap(Widget child, FrappeApiClient client) =>
     RepositoryProvider<FrappeApiClient>.value(
       value: client,
@@ -200,10 +302,191 @@ Widget _wrap(Widget child, FrappeApiClient client) =>
     );
 
 void main() {
+  for (final kind in ['Request', 'Document']) {
+    testWidgets('registration history requests only $kind pages even without create permission',
+        (tester) async {
+      final client = _PagedHistoryClient();
+      final requests = GenericRequestRepository(client, 'دفتر آزمون', store: FakeLocalRecordStore());
+      addTearDown(requests.dispose);
+      await tester.pumpWidget(_wrap(VersionedFormsPage(
+        company: 'دفتر آزمون', manage: false, fixedKind: true, initialKind: kind,
+        classicRequests: requests,
+      ), client));
+      await tester.pumpAndSettle();
+      expect(find.text('شما مجوز ثبت فرم در این بخش را ندارید.'), findsOneWidget);
+      await tester.tap(find.text('مشاهده ثبت‌های من'));
+      await tester.pumpAndSettle();
+      expect(find.text('ثبت $kind 0'), findsOneWidget);
+      await tester.tap(find.text('صفحهٔ بعد'));
+      await tester.pumpAndSettle();
+      expect(find.text('ثبت $kind 0'), findsNothing);
+      expect(find.text('ثبت $kind 20'), findsOneWidget);
+      expect(client.historyCalls.map((row) => row['limit_start']), [0, 20]);
+      expect(client.historyCalls.every((row) => row['kind'] == kind && row['company'] == 'دفتر آزمون'), isTrue);
+    });
+  }
+
+  testWidgets('old server history without type is not rendered as document history',
+      (tester) async {
+    final client = _PagedHistoryClient(typed: false);
+    await tester.pumpWidget(_wrap(const VersionedFormsPage(
+      company: 'دفتر آزمون', manage: false, fixedKind: true, initialKind: 'Document',
+    ), client));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مشاهده ثبت‌های من'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('از فهرست ثبت‌ها با تفکیک نوع پشتیبانی نمی‌کند'), findsOneWidget);
+    expect(find.text('ثبت Document 0'), findsNothing);
+  });
+
+  testWidgets('entry details keep the technical ID hidden and a file error is not an empty list',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1250));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final client = _EntryDetailClient();
+    await tester.pumpWidget(_wrap(TrafficRequestDetailsPage(
+      repository: FormRepository(client, 'دفتر آزمون'), entry: 'entry-private-id',
+      genericTitle: 'جزئیات درخواست',
+    ), client));
+    await tester.pumpAndSettle();
+    expect(find.text('متقاضی واقعی'), findsOneWidget);
+    expect(find.text('تخصیص نیافته'), findsOneWidget);
+    expect(find.textContaining('entry-private-id'), findsNothing);
+    expect(find.text('ثبت‌شده بدون گردش‌کار'), findsOneWidget);
+    expect(find.text('proof.pdf'), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('دریافت فایل'));
+    await tester.tap(find.byTooltip('دریافت فایل'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('دسترسی فایل لغو شده است'), findsOneWidget);
+    expect(find.text('بدون پیوست'), findsNothing);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  for (final (request, document) in [(true, false), (false, true), (true, true), (false, false)]) {
+    testWidgets('registration catalog shows only allowed types: $request/$document', (tester) async {
+      const company = 'شرکت تست';
+      final client = _PersonalPickerClient(allowRequest: request, allowDocument: document);
+      client.forms = [
+        {'name': 'request', 'kind': 'Request', 'title': 'قالب درخواست', 'module_key': 'HR'},
+        {'name': 'document', 'kind': 'Document', 'title': 'گواهي ۱۲۸', 'module_key': 'Finance',
+          'description': 'صدور مدرک'},
+        {'name': 'it', 'kind': 'Document', 'title': 'سند در فناوری', 'module_key': 'IT'},
+      ];
+      final requests = GenericRequestRepository(client, company, store: FakeLocalRecordStore());
+      addTearDown(requests.dispose);
+      await tester.binding.setSurfaceSize(const Size(390, 950));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(_wrap(VersionedFormsPage(
+        company: company, manage: false, classicRequests: requests,
+      ), client));
+      await tester.pumpAndSettle();
+      if (request && document) {
+        expect(find.text('درخواست‌ها'), findsOneWidget);
+        expect(find.text('سندها'), findsOneWidget);
+        final search = find.byType(TextField);
+        await tester.enterText(search, 'عبارت نامرتبط');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('سندها'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+      } else {
+        expect(find.text('درخواست‌ها'), findsNothing);
+        expect(find.text('سندها'), findsNothing);
+        if (request) expect(find.text('فرم‌های درخواست'), findsOneWidget);
+        if (document) expect(find.text('فرم‌های سند'), findsOneWidget);
+      }
+      if (document) {
+        await tester.enterText(find.byType(TextField), 'گواهی 128 مدرک');
+        await tester.pumpAndSettle();
+        expect(find.text('گواهي ۱۲۸'), findsOneWidget);
+        expect(find.text('۱ مورد'), findsOneWidget);
+        await tester.enterText(find.byType(TextField), '');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('نمایش همه'));
+        await tester.pumpAndSettle();
+        expect(find.text('نمایش کمتر'), findsOneWidget);
+        expect(find.text('فناوری اطلاعات'), findsWidgets);
+      }
+      if (!request && !document) {
+        expect(find.text('شما مجوز ثبت فرم در این بخش را ندارید.'), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('document-only entry does not fetch requests and refresh removes revoked access',
+      (tester) async {
+    final client = _PersonalPickerClient();
+    await tester.binding.setSurfaceSize(const Size(390, 950));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    client.forms = const [
+      {'name': 'request', 'kind': 'Request', 'title': 'قالب درخواست', 'module_key': 'HR'},
+      {'name': 'document', 'kind': 'Document', 'title': 'قالب سند', 'module_key': 'Finance'},
+    ];
+    await tester.pumpWidget(_wrap(const VersionedFormsPage(
+      company: 'دفتر تست', manage: false, initialKind: 'Document', fixedKind: true,
+    ), client));
+    await tester.pumpAndSettle();
+    expect(find.text('فرم‌های سند'), findsOneWidget);
+    expect(find.text('قالب درخواست'), findsNothing);
+    expect(find.text('مشاهده ثبت‌های من'), findsOneWidget);
+    expect(client.recordedData.whereType<Map>().where((row) => row['kind'] == 'Request'), isEmpty);
+    client.allowDocument = false;
+    await tester.tap(find.byTooltip('بازخوانی'));
+    await tester.pumpAndSettle();
+    expect(find.text('شما مجوز ثبت فرم در این بخش را ندارید.'), findsOneWidget);
+    expect(find.text('قالب سند'), findsNothing);
+  });
+
+  testWidgets('personal create opens only request templates and refreshes after server acknowledgement',
+      (tester) async {
+    final client = _PersonalPickerClient();
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const company = 'شرکت داده‌پردازی آسود';
+    final requests = GenericRequestRepository(client, company, store: FakeLocalRecordStore());
+    addTearDown(requests.dispose);
+    await tester.pumpWidget(_wrap(GenericRequestsPage(
+      company: company, personalWorkspace: true, repository: requests,
+    ), client));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ثبت درخواست جدید'));
+    await tester.pumpAndSettle();
+    final page = tester.widget<VersionedFormsPage>(find.byType(VersionedFormsPage));
+    expect(page.manage, isFalse);
+    expect(page.fixedKind, isTrue);
+    expect(page.initialKind, 'Request');
+    expect(find.text('سندها'), findsNothing);
+    expect(find.text('فعال'), findsNothing);
+    await tester.ensureVisible(find.text('فرم مرخصی استحقاقی'));
+    await tester.tap(find.text('فرم مرخصی استحقاقی'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'عنوان ثبت *'), 'ثبت آزمایشی من');
+    await tester.tap(find.text('بررسی و ادامه'));
+    await tester.pumpAndSettle();
+    expect(find.text('پرسنل آزمایشی'), findsOneWidget);
+    await tester.tap(find.text('ارسال درخواست'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FormEntryPage), findsOneWidget);
+    expect(find.text('درخواست ثبت شد.'), findsNothing);
+    expect(find.text('ثبت آزمایشی من'), findsWidgets);
+    expect(find.textContaining('نتیجه'), findsOneWidget);
+    await tester.tap(find.text('ارسال درخواست'));
+    await tester.pumpAndSettle();
+    expect(find.byType(VersionedFormsPage), findsNothing);
+    expect(find.text('درخواست ثبت شد.'), findsOneWidget);
+    expect(find.text('ثبت آزمایشی من'), findsOneWidget);
+    final sent = [
+      for (var i = 0; i < client.recordedCalls.length; i++)
+        if (client.recordedCalls[i].endsWith('submit_form')) client.recordedData[i],
+    ];
+    expect(sent, hasLength(2));
+    expect(sent.first, equals(sent.last));
   });
 
   testWidgets('overtime details retain the next-day flag and distinguish HR review', (tester) async {
@@ -291,9 +574,9 @@ void main() {
     expect(find.text('دوره آموزشی *'), findsNothing);
     await tester.tap(find.text('بررسی و ادامه'));
     await tester.pumpAndSettle();
-    expect(find.text('بازبینی درخواست آموزش'), findsOneWidget);
-    expect(find.text('عنوان آموزش پیشنهادی: کارگاه عملی'), findsOneWidget);
-    await tester.tap(find.text('ثبت درخواست'));
+    expect(find.text('بازبینی درخواست آموزش کارکنان'), findsOneWidget);
+    expect(find.text('کارگاه عملی'), findsWidgets);
+    await tester.tap(find.text('ارسال درخواست'));
     await tester.pump();
     await tester.runAsync(() async {
       await FormRepository(client, company).entryDraft('TRAINING-1');
@@ -331,10 +614,10 @@ void main() {
     expect(find.text('تاریخ شروع همکاری'), findsOneWidget);
     await tester.tap(find.text('بررسی و ادامه'));
     await tester.pumpAndSettle();
-    expect(find.text('بازبینی درخواست تسویه‌حساب'), findsOneWidget);
-    expect(find.text('علت درخواست: استعفا'), findsOneWidget);
+    expect(find.text('بازبینی درخواست تسویه‌حساب پرسنل'), findsOneWidget);
+    expect(find.text('استعفا'), findsWidgets);
     expect(client.recordedCalls.any((call) => call.endsWith('submit_form')), isFalse);
-    await tester.tap(find.text('ثبت درخواست'));
+    await tester.tap(find.text('ارسال درخواست'));
     await tester.pump();
     await tester.runAsync(() async {
       await FormRepository(client, company).entryDraft('SETTLEMENT-1');
@@ -394,7 +677,7 @@ void main() {
     await tester.tap(find.text('بررسی و ادامه'));
     await tester.pumpAndSettle();
     expect(find.text('بازبینی $name'), findsOneWidget);
-    await tester.tap(find.text('ثبت درخواست'));
+    await tester.tap(find.text('ارسال درخواست'));
     await tester.pump();
     await tester.runAsync(() async {
       await FormRepository(client, company).entryDraft('SHIFT-1');
@@ -449,9 +732,9 @@ void main() {
     await tester.tap(find.text('بررسی و ادامه'));
     await tester.pumpAndSettle();
     expect(find.text('بازبینی $title'), findsOneWidget);
-    expect(find.textContaining('زبان گواهی: انگلیسی'), findsOneWidget);
+    expect(find.text('انگلیسی'), findsWidgets);
     expect(client.recordedCalls.any((m) => m.endsWith('submit_form')), isFalse);
-    await tester.tap(find.text('ثبت درخواست'));
+    await tester.tap(find.text('ارسال درخواست'));
     await tester.pump();
     await tester.runAsync(() async {
       await FormRepository(client, company).entryDraft('CERTIFICATE-1');
@@ -507,7 +790,7 @@ void main() {
     expect(find.text('بازبینی درخواست مساعده'), findsOneWidget);
     expect(find.textContaining('۲۰٬۰۰۰٬۰۰۰ ریال'), findsOneWidget);
     expect(client.recordedCalls.any((m) => m.endsWith('submit_form')), isFalse);
-    await tester.tap(find.text('ثبت درخواست'));
+    await tester.tap(find.text('ارسال درخواست'));
     await tester.pump();
     await tester.runAsync(() async {
       await FormRepository(client, company).entryDraft('ADVANCE-1');
@@ -562,7 +845,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('بازبینی درخواست اصلاح تردد'), findsOneWidget);
     expect(client.recordedCalls.any((m) => m.endsWith('submit_form')), isFalse);
-    await tester.tap(find.text('ثبت درخواست'));
+    await tester.tap(find.text('ارسال درخواست'));
     await tester.pump();
     await tester.runAsync(() async {
       // Flush the actual preferences-backed draft transaction.

@@ -9,6 +9,7 @@ Map<String, dynamic> _legacy() => {
         'id': 'P1',
         'display_name': 'امیر موفق',
         'employee_code': 'EMP-42',
+        'shared_person_code': 'ASOUD-PERSON-00000042',
         'employee_status': 'Inactive',
         'disabled': false,
         'photo_record': 'PHOTO1',
@@ -69,6 +70,7 @@ void main() {
     final h = file.header;
     expect(h.name, 'امیر موفق');
     expect(h.employeeCode, 'EMP-42');
+    expect(h.sharedPersonCode, 'ASOUD-PERSON-00000042');
     expect(h.designation, 'کارشناس فروش');
     expect(h.departmentName, 'فروش');
     expect(h.status, 'Active');

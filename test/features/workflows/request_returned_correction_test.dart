@@ -102,7 +102,7 @@ void main() {
     Map<String, dynamic>? seenType, seenExisting;
     RequestScreenRegistry.register(
         'purchase',
-        RequestTemplateScreens(form: (context, repository, type, existing) {
+        RequestTemplateScreens(form: (context, repository, type, existing, onConfirmed) {
           seenType = type;
           seenExisting = existing;
           return const Scaffold(body: Text('فرم اصلاح'));

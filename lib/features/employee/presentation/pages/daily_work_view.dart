@@ -66,7 +66,7 @@ class _DailyWorkView extends StatelessWidget {
     void alerts() =>
         open(WorkflowNotificationsPage(repository: notificationRepo));
     void requests([String status = 'all']) =>
-        open(GenericRequestsPage(company: company, initialStatusGroup: status));
+        open(GenericRequestsPage(company: company, initialStatusGroup: status, personalWorkspace: true));
     void report() => open(WorkReportsPage(company: company));
     void profile() => open(MyInfoPage(repository: files));
     return Directionality(

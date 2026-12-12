@@ -149,7 +149,7 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
                 Navigator.pop(context);
                 widget.onOpenTab!(2);
               } else {
-                _push(GenericRequestsPage(company: widget.company));
+                _push(GenericRequestsPage(company: widget.company, personalWorkspace: true));
               }
             }),
             _Action('حضور و غیاب', Icons.schedule_rounded, AsoudColors.success,

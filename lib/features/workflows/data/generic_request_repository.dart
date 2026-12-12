@@ -118,7 +118,7 @@ class GenericRequestRepository {
   /// Like [read], but also returns the envelope's `meta` (totals, counts).
   /// It uses the raw transport, because `callAsoudMethod` drops the meta.
   Future<({dynamic data, Map<String, dynamic> meta})> _readEnvelope(
-      String method, Map<String, dynamic> data) async {
+      String method, Map<String, dynamic> data, {bool cache = true}) async {
     await identify();
     final epoch = _epoch, id = key('$method:${jsonEncode(data)}');
     try {
@@ -137,29 +137,37 @@ class GenericRequestRepository {
       if (epoch != _epoch || !client.isAuthenticated) {
         throw StateError('نشست تغییر کرده است.');
       }
-      await store.save(
+      if (cache) {
+        await store.save(
           id: id,
           entityType: _cacheEntity,
           payload: {'value': parsed.data, 'meta': meta});
+      }
       return (data: parsed.data, meta: meta);
     } catch (error) {
-      if (!offline(error) || epoch != _epoch || !client.isAuthenticated) {
+      if (!cache || !offline(error) || epoch != _epoch || !client.isAuthenticated) {
         rethrow;
       }
       final cached = await store.get(id);
       if (cached == null) rethrow;
       return (
         data: cached.payload['value'],
-        meta: Map<String, dynamic>.from(cached.payload['meta'] as Map? ?? {})
+        meta: {
+          ...Map<String, dynamic>.from(cached.payload['meta'] as Map? ?? {}),
+          if (data['workspace'] == 1) 'workspace_cached': true,
+        },
       );
     }
   }
 
-  Future<List<Map<String, dynamic>>> options() async {
-    if (isLocal) return offlineRequestTypes();
-    final items = (await read('request_options', {'company': company}) as List)
+  Future<List<Map<String, dynamic>>> authorizedOptions() async =>
+      (await read('request_options', {'company': company}) as List)
         .map((row) => Map<String, dynamic>.from(row as Map))
         .toList();
+
+  Future<List<Map<String, dynamic>>> options() async {
+    if (isLocal) return offlineRequestTypes();
+    final items = await authorizedOptions();
 
     try {
       final active = await client.callAsoudMethod(
@@ -310,6 +318,10 @@ class GenericRequestRepository {
     if (isLocal) return detail(id);
     await sync();
     final row = await store.get(id);
+    if (row?.status == LocalSyncStatus.syncFailed) {
+      throw ApiException(kind: ApiFailureKind.validation,
+          message: row?.lastError ?? 'سرور درخواست را نپذیرفت.');
+    }
     final result = row?.payload['result'];
     return row?.status == LocalSyncStatus.synced && result is Map
         ? Map<String, dynamic>.from(result)
@@ -407,7 +419,10 @@ class GenericRequestRepository {
             payload: {'value': result});
       } catch (error) {
         if (epoch != _epoch || !client.isAuthenticated) return;
-        if (offline(error)) return;
+        if (offline(error) ||
+            error is ApiException && error.kind == ApiFailureKind.protocol) {
+          return;
+        }
         // The row keeps the server's readable message (`_server_messages`).
         await store.setStatus(row.id, LocalSyncStatus.syncFailed,
             error: offlineFailureMessage(error));
@@ -646,6 +661,69 @@ class GenericRequestRepository {
         offset: offset,
         counts: counts,
         localCount: local);
+  }
+
+  Future<RequestListPage> workspacePage({
+    String group = 'all',
+    String search = '',
+    String module = '',
+    String type = '',
+    String status = '',
+    bool oldest = false,
+    int offset = 0,
+    int limit = 20,
+    bool documents = false,
+    String? dateFrom,
+    String? dateTo,
+    String? validOn,
+  }) async {
+    final workspace = documents ? 2 : 1;
+    final result = await _readEnvelope('list_my_requests', {
+      'workspace': workspace,
+      'company': company,
+      'status_group': group,
+      'search': search,
+      'module_key': module,
+      'type_key': type,
+      'exact_status': status,
+      'sort_order': oldest ? 'oldest' : 'newest',
+      'limit_start': offset,
+      'limit_page_length': limit,
+      if (dateFrom != null) 'date_from': dateFrom,
+      if (dateTo != null) 'date_to': dateTo,
+      if (validOn != null) 'valid_on': validOn,
+    }, cache: !documents);
+    if (result.meta['workspace'] != workspace || result.data is! List) {
+      throw const ApiException(kind: ApiFailureKind.protocol,
+          code: 'INVALID_RESPONSE',
+          message: 'نسخهٔ افزونهٔ سرور از این فهرست یکپارچه پشتیبانی نمی‌کند.');
+    }
+    return RequestListPage(
+      items: [
+        for (final row in result.data as List) RequestSummary.fromMap(row as Map)
+      ],
+      offset: offset,
+      cached: result.meta['workspace_cached'] == true,
+      total: (result.meta['total'] as num).toInt(),
+      counts: (result.meta['counts'] as Map)
+          .map((key, value) => MapEntry('$key', (value as num).toInt())),
+      filterOptions: [
+        for (final item in result.meta['filter_options'] as List? ?? const [])
+          Map<String, dynamic>.from(item as Map),
+      ],
+    );
+  }
+
+  Future<Map<String, dynamic>> personalDocument(String id) async {
+    final result = await _readEnvelope('list_my_requests', {
+      'workspace': 2, 'company': company, 'document_id': id,
+    }, cache: false);
+    final rows = result.data;
+    if (result.meta['workspace'] != 2 || rows is! List || rows.length != 1 ||
+        rows.single is! Map || (rows.single as Map)['name'] != id) {
+      throw const ApiException.protocol();
+    }
+    return Map<String, dynamic>.from(rows.single as Map);
   }
 
   Future<List<Map<String, dynamic>>> list() async {

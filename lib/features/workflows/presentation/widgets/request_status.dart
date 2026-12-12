@@ -4,6 +4,41 @@ import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../domain/entities/request_models.dart';
 
+const workspaceStatuses = <String, (String, Color)>{
+  'draft': ('پیش‌نویس', AsoudColors.muted),
+  'submitted': ('ثبت‌شده', AsoudColors.primary),
+  'in_review': ('در حال رسیدگی', AsoudColors.warning),
+  'returned': ('نیازمند اصلاح', AsoudColors.purple),
+  'approved': ('تأییدشده', AsoudColors.success),
+  'done': ('انجام‌شده', AsoudColors.success),
+  'rejected': ('ردشده', AsoudColors.danger),
+  'cancelled': ('لغوشده', AsoudColors.muted),
+  'failed': ('نیازمند بررسی', AsoudColors.warning),
+};
+
+(String, Color)? workspaceStatus(Map<String, dynamic> data) {
+  final key = '${data['workspace_status'] ?? ''}';
+  if (data['end_outcome'] == 'Stopped') return ('متوقف شد', AsoudColors.muted);
+  if (data['tracking_state'] == 'recorded_only') {
+    return ('ثبت‌شده بدون گردش‌کار', AsoudColors.primary);
+  }
+  if (key == 'approved' && data['workspace_group'] == 'processing') {
+    return ('تأییدشده در انتظار اجرا', AsoudColors.warning);
+  }
+  if (key == 'approved' && data['workspace_group'] == 'resolved') {
+    return ('خاتمه‌یافته', AsoudColors.success);
+  }
+  return workspaceStatuses[key];
+}
+
+String requestTrackingNumber(Map<String, dynamic> data) {
+  if (data.containsKey('display_number')) return '${data['display_number'] ?? ''}'.trim();
+  final legacy = '${data['number'] ?? ''}'.trim();
+  final parts = RegExp(r'^([A-Z][A-Z0-9-]*)-(\d{4})-(\d{4,})$').firstMatch(legacy);
+  if (parts != null) return '${parts[2]}/${parts[3]} · ${parts[1]}';
+  return RegExp(r'^REQ-\d{5,}$').hasMatch(legacy) ? legacy : '';
+}
+
 /// The chip color of a server status (§5).
 Color requestStatusColor(RequestStatusKey key) => switch (key) {
       RequestStatusKey.submitted => AsoudColors.primary,
@@ -51,6 +86,8 @@ String? stoppedOutcomeLabel({
         ? ('نیازمند بررسی', AsoudColors.danger)
         : ('در انتظار همگام‌سازی', AsoudColors.primary);
   }
+  final workspace = workspaceStatus(data);
+  if (workspace != null) return workspace;
   final display = '${data['display_status'] ?? ''}';
   if (RequestStatusKey.isKnown(key)) {
     final status = RequestStatusKey.fromServer(key);

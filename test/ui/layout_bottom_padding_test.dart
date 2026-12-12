@@ -44,6 +44,7 @@ class _PersonnelRepository extends Mock implements PersonnelRepository {}
 class _Files extends Fake implements PersonnelFileRepository {
   @override
   Future<PersonnelFile> myFile() async => PersonnelFile.fromJson(const {
+        'profile_id': 'PARTY-42',
         'header': {
           'name': 'امیر موفق',
           'employee_code': 'EMP-42',
@@ -203,16 +204,19 @@ void main() {
       await tester.binding.setSurfaceSize(Size(width, 640));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester
-          .pumpWidget(MaterialApp(home: MyInfoPage(repository: _Files())));
+          .pumpWidget(RepositoryProvider<PersonnelRepository>.value(
+              value: _PersonnelRepository(),
+              child: MaterialApp(home: MyInfoPage(repository: _Files()))));
       await tester.pumpAndSettle();
 
       expect(
           find.byWidgetPredicate((w) =>
-              w is SingleChildScrollView &&
+              w is ListView &&
               w.padding is EdgeInsets &&
-              (w.padding as EdgeInsets).bottom >= 88),
+              (w.padding as EdgeInsets).bottom >= 24),
           findsOneWidget);
-    expect(find.text('پرونده من'), findsOneWidget);
+      expect(find.byType(PersonnelDetailPage), findsOneWidget);
+      expect(find.text('پرونده پرسنلی'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

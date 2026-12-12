@@ -225,7 +225,7 @@ class _SecretariatsPageState extends State<SecretariatsPage> {
       action: const AsoudIconBox(
           icon: Icons.domain_outlined, color: AsoudColors.primary),
     );
-    return Scaffold(
+    return Directionality(textDirection: TextDirection.rtl, child: Scaffold(
       backgroundColor: AsoudColors.background,
       appBar: PreferredSize(
           preferredSize: header.preferredSize,
@@ -328,7 +328,7 @@ class _SecretariatsPageState extends State<SecretariatsPage> {
                         ),
                       ),
       ),
-    );
+    ));
   }
 
   Widget controls() =>
@@ -380,7 +380,7 @@ class _SecretariatsPageState extends State<SecretariatsPage> {
           controller: search,
           maxLength: 120,
           decoration: const InputDecoration(
-              hintText: 'جست‌وجوی دبیرخانه...',
+              hintText: 'جست‌وجو بر اساس نام یا کد...',
               counterText: '',
               prefixIcon: Icon(Icons.search),
               filled: true,
@@ -440,14 +440,15 @@ class _StatChip extends StatelessWidget {
           AsoudColors.successSurface
         ),
       SecretariatStatus.inactive => (
-          Icons.pause_circle_outline,
-          AsoudColors.warning,
-          AsoudColors.warningSurface
+          Icons.domain_disabled_outlined,
+          AsoudColors.danger,
+          AsoudColors.dangerSurface
         ),
     };
     final shape = RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(13),
-        side: BorderSide(color: selected ? color : Colors.transparent));
+        side: BorderSide(color: selected ? color : Colors.transparent,
+            width: selected ? 2 : 1));
     return Semantics(
         selected: selected,
         button: true,
@@ -497,7 +498,7 @@ class _SecretariatCard extends StatelessWidget {
     final state =
         entry.active ? SecretariatStatus.active : SecretariatStatus.inactive;
     final statusColor =
-        entry.active ? AsoudColors.success : AsoudColors.warning;
+        entry.active ? AsoudColors.success : AsoudColors.danger;
     final coverage = entry.entireCompany
         ? 'پوشش کل دفتر کار'
         : entry.units.isEmpty
@@ -532,7 +533,7 @@ class _SecretariatCard extends StatelessWidget {
                             style: const TextStyle(
                                 color: AsoudColors.text,
                                 fontWeight: FontWeight.w800)),
-                        Text(entry.code,
+                        Text(toPersianDigits(entry.code),
                             textDirection: TextDirection.ltr,
                             style: const TextStyle(
                                 fontSize: 11, color: AsoudColors.muted)),
@@ -545,11 +546,15 @@ class _SecretariatCard extends StatelessWidget {
                           color: statusColor,
                           fontSize: 11,
                           fontWeight: FontWeight.w700)),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.chevron_left_rounded, color: AsoudColors.muted, size: 18),
                 ]),
                 const Divider(color: AsoudColors.border, height: 20),
                 _info(Icons.account_tree_outlined, 'حوزه فعالیت', coverage),
                 _info(Icons.person_outline, 'مسئول اصلی',
                     entry.primaryContact ?? 'تعیین نشده'),
+                _info(Icons.groups_outlined, 'تعداد اعضای فعال',
+                    entry.memberCount == null ? 'در دسترس نیست' : toPersianDigits(entry.memberCount!)),
               ]))),
     );
   }

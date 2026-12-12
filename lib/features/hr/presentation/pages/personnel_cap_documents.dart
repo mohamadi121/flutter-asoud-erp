@@ -79,6 +79,9 @@ class _PersonnelDocumentsSlotState extends State<PersonnelDocumentsSlot> {
   Widget build(BuildContext context) {
     final file = widget.file;
     if (file == null) return const SizedBox.shrink();
+    if (file.sectionStates['documents'] == 'forbidden') {
+      return const Text('مجوز مشاهدهٔ مدارک پرونده را ندارید.');
+    }
 
     final docs = file.documents
         .where((doc) =>
@@ -116,8 +119,7 @@ class _PersonnelDocumentsSlotState extends State<PersonnelDocumentsSlot> {
               onTap: () => Navigator.push<void>(
                   context,
                   MaterialPageRoute(
-                      builder: (_) => _CapDocumentPage(
-                          file: file,
+                      builder: (_) => PersonnelDocumentDetailsPage(
                           document: document,
                           personnel: widget.personnel)))),
     ]);
@@ -168,20 +170,36 @@ class _CapDocumentRow extends StatelessWidget {
   }
 }
 
-class _CapDocumentPage extends StatelessWidget {
-  const _CapDocumentPage(
-      {required this.file, required this.document, required this.personnel});
-  final PersonnelFile file;
-  final PersonnelDocument document;
-  final PersonnelRepository personnel;
+class PersonnelDocumentDetailsPage extends StatelessWidget {
+  const PersonnelDocumentDetailsPage({
+    required PersonnelDocument this.document,
+    required PersonnelRepository this.personnel,
+    super.key,
+  }) : load = null, download = null, preview = null;
+  const PersonnelDocumentDetailsPage.workspace({
+    required Future<Map<String, dynamic>> Function() this.load,
+    required Future<({String filename, String contentBase64})> Function() this.download,
+    required void Function(BuildContext, String) this.preview,
+    super.key,
+  }) : document = null, personnel = null;
+
+  final PersonnelDocument? document;
+  final PersonnelRepository? personnel;
+  final Future<Map<String, dynamic>> Function()? load;
+  final Future<({String filename, String contentBase64})> Function()? download;
+  final void Function(BuildContext, String)? preview;
 
   @override
-  Widget build(BuildContext context) => Directionality(
+  Widget build(BuildContext context) {
+    final document = this.document;
+    return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
           backgroundColor: _canvas,
-          appBar: _personnelHeader(context, 'جزئیات مدرک'),
-          body: ListView(padding: const EdgeInsets.all(16), children: [
+          appBar: _personnelHeader(context, document == null ? 'جزئیات سند' : 'جزئیات مدرک'),
+          body: document == null
+            ? _PersonalDocumentBody(load: load!, download: download!, preview: preview!)
+            : ListView(padding: const EdgeInsets.all(16), children: [
             CapRows(values: {
               'نوع': document.categoryLabel,
               'شماره': capText(document.documentNumber),
@@ -194,11 +212,112 @@ class _CapDocumentPage extends StatelessWidget {
                 icon: const Icon(Icons.download_outlined),
                 label: const Text('مشاهده/دانلود فایل'),
                 onPressed: () => savePersonnelFileAttachment(context, () async {
-                      final result = await personnel.record(document.id);
+                      final result = await personnel!.record(document.id);
                       return (
                         filename: '${result['filename'] ?? document.filename}',
                         contentBase64: '${result['file'] ?? ''}'
                       );
                     })),
           ])));
+  }
+}
+
+class _PersonalDocumentBody extends StatefulWidget {
+  const _PersonalDocumentBody({required this.load, required this.download, required this.preview});
+  final Future<Map<String, dynamic>> Function() load;
+  final Future<({String filename, String contentBase64})> Function() download;
+  final void Function(BuildContext, String) preview;
+
+  @override
+  State<_PersonalDocumentBody> createState() => _PersonalDocumentBodyState();
+}
+
+class _PersonalDocumentBodyState extends State<_PersonalDocumentBody> {
+  late Future<Map<String, dynamic>> _document = widget.load();
+  int _tab = 0;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>>(
+    future: _document,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (snapshot.hasError) {
+        return ErrorState(failure: snapshot.error!,
+          onRetry: () => setState(() => _document = widget.load()));
+      }
+      final row = snapshot.requireData;
+      String value(String key) => '${row[key] ?? ''}';
+      String date(String key) => capDate(value(key).split(' ').first);
+      final stages = (row['stages'] as List? ?? const []).whereType<Map>();
+      return ListView(padding: const EdgeInsets.all(16), children: [
+        Text(value('subject'), style: const TextStyle(
+          color: AsoudColors.text, fontSize: 18, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 12),
+        AsoudSegmentedControl<int>(
+          value: _tab,
+          options: const [
+            AsoudSegmentedOption(value: 0, label: 'جزئیات'),
+            AsoudSegmentedOption(value: 1, label: 'گردش‌کار'),
+            AsoudSegmentedOption(value: 2, label: 'سوابق'),
+          ],
+          onChanged: (value) => setState(() => _tab = value),
+        ),
+        const SizedBox(height: 12),
+        if (_tab == 0) ...[
+          CapRows(values: {
+            'نوع سند': value('request_type'),
+            'شماره سند': capText(toPersianDigits(value('display_number'))),
+            'ذی‌نفع': capText(value('beneficiary')),
+            'کد پرسنلی': capText(toPersianDigits(value('personnel_code'))),
+            'ماژول': value('module_label'),
+            'تاریخ ثبت': date('creation'),
+            if (value('issued_on').isNotEmpty) 'تاریخ صدور': date('issued_on'),
+            if (value('valid_from').isNotEmpty) 'شروع اعتبار': date('valid_from'),
+            if (value('valid_to').isNotEmpty) 'پایان اعتبار': date('valid_to'),
+            'وضعیت': value('status_label'),
+            if (value('contract_type').isNotEmpty) 'نوع قرارداد': value('contract_type'),
+            if (value('terms').isNotEmpty) 'شرایط قرارداد': value('terms'),
+            'فایل اصلی': value('filename').isEmpty ? 'فایلی برای نمایش در دسترس نیست' : value('filename'),
+          }),
+          if (value('filename').isNotEmpty)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.download_outlined),
+              label: const Text('دریافت فایل اصلی'),
+              onPressed: () => savePersonnelFileAttachment(context, widget.download),
+            ),
+          if (value('filename').toLowerCase().endsWith('.pdf'))
+            OutlinedButton.icon(
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: const Text('پیش‌نمایش و چاپ فایل'),
+              onPressed: () => widget.preview(context, value('filename')),
+            ),
+        ] else if (_tab == 1) ...[
+          if (stages.isEmpty) const Text('اطلاعات گردش‌کار این سند در دسترس نیست.'),
+          for (final stage in stages)
+            CapRows(values: {
+              'مرحله': '${stage['title'] ?? ''}',
+              'وضعیت': switch (stage['status']) {
+                'active' => 'در حال رسیدگی', 'done' => 'انجام‌شده',
+                'rejected' => 'رد شده', 'returned' => 'بازگشت برای اصلاح', _ => 'هنوز آغاز نشده',
+              },
+              if ((stage['assignee_names'] as List? ?? const []).isNotEmpty)
+                'مسئولان': (stage['assignee_names'] as List).join('، '),
+            }),
+        ] else ...[
+          CapRows(values: {
+            if (value('creation').isNotEmpty) 'ثبت سند': date('creation'),
+            if (value('issued_on').isNotEmpty) 'صدور سند': date('issued_on'),
+            if (value('signed_on').isNotEmpty) 'ثبت امضا': date('signed_on'),
+          }),
+          for (final stage in stages.where((stage) => '${stage['completed_on'] ?? ''}'.isNotEmpty))
+            CapRows(values: {
+              'مرحله': '${stage['title'] ?? ''}',
+              'تاریخ تصمیم': capDate('${stage['completed_on']}'.split(' ').first),
+            }),
+        ],
+      ]);
+    },
+  );
 }

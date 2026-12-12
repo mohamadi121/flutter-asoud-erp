@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/asoud_colors.dart';
 import '../../../core/utils/failure_message.dart';
+import '../../../core/utils/jalali_date.dart';
 import '../../../core/widgets/app_fields.dart';
 import '../../../core/widgets/asoud_ui.dart';
 import '../../../core/widgets/states.dart';
@@ -17,11 +18,13 @@ class EditSecretariatPage extends StatefulWidget {
       required this.id,
       required this.repository,
       this.officeIsCurrent = true,
+      this.onCoverage,
       super.key});
 
   final String company, id;
   final SecretariatEditRepository repository;
   final bool officeIsCurrent;
+  final Future<void> Function()? onCoverage;
 
   @override
   State<EditSecretariatPage> createState() => _EditSecretariatPageState();
@@ -275,7 +278,7 @@ class _EditSecretariatPageState extends State<EditSecretariatPage> {
                                           child: CircularProgressIndicator(
                                               strokeWidth: 2))
                                       : const Icon(Icons.check),
-                                  label: const Text('ذخیره تغییرات'))),
+                                  label: const Text('ذخیره دبیرخانه'))),
                         ]),
                       ]),
                 )),
@@ -337,15 +340,13 @@ class _EditSecretariatPageState extends State<EditSecretariatPage> {
                                 const SizedBox(height: 10),
                                 AppTextField(
                                     label: 'کد دبیرخانه',
-                                    initialValue: baseline!.details.entry.code,
+                                    initialValue: toPersianDigits(baseline!.details.entry.code),
                                     labelOutside: true,
                                     readOnly: true,
                                     ltr: true,
                                     prefixIcon: const Icon(Icons.tag),
                                     suffixIcon: const Icon(Icons.lock_outline)),
-                              ]),
-                              secretariatSection('مسئول دبیرخانه',
-                                  Icons.person_outline, AsoudColors.purple, [
+                                const SizedBox(height: 10),
                                 if (!baseline!.contactEligible &&
                                     contact?.id == baseline!.contact?.id)
                                   const Padding(
@@ -364,21 +365,32 @@ class _EditSecretariatPageState extends State<EditSecretariatPage> {
                                     onChanged: (choice) =>
                                         setState(() => contact = choice)),
                               ]),
+                              secretariatSection('حوزه فعالیت دبیرخانه', Icons.account_tree_outlined,
+                                  AsoudColors.success, [
+                                Text(baseline!.details.entry.entireCompany ? 'کل دفتر کار' : 'پوشش انتخابی'),
+                                if (!baseline!.details.entry.entireCompany)
+                                  for (final unit in [
+                                    ...baseline!.details.entry.units, ...baseline!.details.branches,
+                                  ]) Text(unit),
+                                if (widget.onCoverage != null)
+                                  OutlinedButton.icon(
+                                    onPressed: busy || dirty ? null : () async {
+                                      await widget.onCoverage!();
+                                      if (mounted && widget.officeIsCurrent) await load();
+                                    },
+                                    icon: const Icon(Icons.account_tree_outlined),
+                                    label: const Text('ویرایش حوزه فعالیت'),
+                                  ),
+                                if (widget.onCoverage != null && dirty)
+                                  const Text('پیش از ویرایش حوزه فعالیت، تغییرات مشخصات را ذخیره کنید.',
+                                    style: TextStyle(color: AsoudColors.muted, fontSize: 11)),
+                              ]),
                               secretariatSection(
                                   'وضعیت دبیرخانه',
                                   Icons.settings_outlined,
                                   AsoudColors.success, [
-                                AppSwitchTile(
-                                    title: active
-                                        ? 'دبیرخانه فعال'
-                                        : 'دبیرخانه غیرفعال',
-                                    subtitle: active
-                                        ? 'قابل استفاده پس از تکمیل تنظیمات'
-                                        : 'خارج از چرخه عملیات جدید',
-                                    value: active,
-                                    enabled: !busy,
-                                    onChanged: (value) =>
-                                        setState(() => active = value)),
+                                secretariatActiveCheckbox(active, busy ? null :
+                                    (value) => setState(() => active = value)),
                                 if (!active) ...[
                                   const SizedBox(height: 8),
                                   Container(

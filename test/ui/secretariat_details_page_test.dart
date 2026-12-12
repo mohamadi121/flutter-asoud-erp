@@ -28,6 +28,7 @@ class Fixture implements SecretariatRepository, SecretariatDetailsRepository {
         'id': office == initialOffice ? 'internal-a' : 'internal-b',
         'title': office == initialOffice ? 'دبیرخانه مرکزی' : 'دبیرخانه دوم',
         'code': 'SEC-021',
+        'member_count': 17,
         'active': active,
         'company': office,
         'coverage': selected ? 'Selected' : 'Company',
@@ -142,18 +143,21 @@ void main() {
       await tester.pumpAndSettle(const Duration(milliseconds: 400));
       await open(tester);
       expect(fixture.calls.single, (initialOffice, 'internal-a'));
-      expect(find.text('SEC-021'), findsOneWidget);
+      expect(find.text('SEC-۰۲۱'), findsOneWidget);
       expect(find.text('غیرفعال'), findsOneWidget);
       expect(find.text('۲ واحد سازمانی'), findsOneWidget);
       expect(find.text('منابع انسانی'), findsOneWidget);
       expect(find.text('امور مالی'), findsOneWidget);
       expect(find.text('مریم محمدی'), findsOneWidget);
+      expect(find.text('تعداد اعضای فعال'), findsOneWidget);
+      expect(find.text('۱۷'), findsOneWidget);
       expect(find.text('ویرایش مشخصات'),
           width == 320 ? findsNothing : findsOneWidget);
-      expect(find.byType(ListTile), findsNWidgets(4));
       for (final label in [
-        'اعضا و مسئولان',
-        'دفاتر ثبت و شماره‌گذاری',
+        'مدیریت اعضا',
+        'حوزه فعالیت',
+        'مدیریت دفاتر ثبت',
+        'تنظیم شماره‌گذاری',
         'تنظیمات گردش کار'
       ]) {
         expect(find.text(label), findsOneWidget);

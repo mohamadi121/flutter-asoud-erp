@@ -55,7 +55,7 @@ Widget templateAttachmentsCard(TemplateFormSession session,
 /// back to the detail after an edit. Both complete the form route with true so
 /// the callers reload.
 void finishTemplateSubmit(BuildContext context, TemplateFormSession session,
-    TemplateSubmitOutcome outcome) {
+    TemplateSubmitOutcome outcome, {void Function(Map<String, dynamic>)? onConfirmed}) {
   if (outcome.edited) {
     if (outcome.queuedMessage != null) {
       ScaffoldMessenger.of(context)
@@ -64,16 +64,18 @@ void finishTemplateSubmit(BuildContext context, TemplateFormSession session,
     Navigator.pop(context, true);
     return;
   }
+  final request = outcome.request;
+  if (request == null) return;
+  if (onConfirmed != null && request['local_preview'] != true) {
+    onConfirmed(request);
+    Navigator.pop(context, true);
+    return;
+  }
   Navigator.pushReplacement(
       context,
       MaterialPageRoute<bool>(
           builder: (_) => RequestSubmittedPage(
-              request: outcome.request ??
-                  {
-                    ...outcome.payload,
-                    'name': '',
-                    'pending_sync': true,
-                  },
+              request: request,
               repository: session.repository,
               typeTitle: session.typeTitle)),
       result: true);
@@ -94,6 +96,7 @@ class TemplateRequestFormPage extends StatefulWidget {
     this.existing,
     this.rules = const [],
     this.filePicker,
+    this.onConfirmed,
     super.key,
   });
 
@@ -104,6 +107,7 @@ class TemplateRequestFormPage extends StatefulWidget {
   final TemplateFormLayout layout;
   final List<TemplateFormRule> rules;
   final RequestFilePicker? filePicker;
+  final void Function(Map<String, dynamic>)? onConfirmed;
 
   @override
   State<TemplateRequestFormPage> createState() =>
@@ -125,9 +129,9 @@ class _TemplateRequestFormPageState extends State<TemplateRequestFormPage> {
   }
 
   Future<void> _submit() async {
-    final outcome = await session.submit();
+    final outcome = await session.review(context);
     if (outcome != null && mounted) {
-      finishTemplateSubmit(context, session, outcome);
+      finishTemplateSubmit(context, session, outcome, onConfirmed: widget.onConfirmed);
     }
   }
 
@@ -154,12 +158,14 @@ class PurchaseRequestFormPage extends StatelessWidget {
     required this.type,
     this.existing,
     this.filePicker,
+    this.onConfirmed,
     super.key,
   });
   final GenericRequestRepository repository;
   final Map<String, dynamic> type;
   final Map<String, dynamic>? existing;
   final RequestFilePicker? filePicker;
+  final void Function(Map<String, dynamic>)? onConfirmed;
 
   static List<Widget> layout(BuildContext context, TemplateFormSession s) => [
         RequestFormCard(
@@ -191,6 +197,7 @@ class PurchaseRequestFormPage extends StatelessWidget {
         type: type,
         existing: existing,
         filePicker: filePicker,
+        onConfirmed: onConfirmed,
         title: existing == null ? 'درخواست خرید' : 'ویرایش درخواست خرید',
         subtitle: 'ثبت درخواست خرید کالا',
         layout: layout,
@@ -241,12 +248,14 @@ class SupplyRequestFormPage extends StatelessWidget {
     required this.type,
     this.existing,
     this.filePicker,
+    this.onConfirmed,
     super.key,
   });
   final GenericRequestRepository repository;
   final Map<String, dynamic> type;
   final Map<String, dynamic>? existing;
   final RequestFilePicker? filePicker;
+  final void Function(Map<String, dynamic>)? onConfirmed;
 
   static List<Widget> layout(BuildContext context, TemplateFormSession s) => [
         RequestFormCard(
@@ -285,6 +294,7 @@ class SupplyRequestFormPage extends StatelessWidget {
         type: type,
         existing: existing,
         filePicker: filePicker,
+        onConfirmed: onConfirmed,
         rules: const [supplyTransferRule, supplyStockRule],
         title: existing == null
             ? 'درخواست تأمین کالا / خدمت'

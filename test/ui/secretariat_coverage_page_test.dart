@@ -176,7 +176,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
       await tap(tester, find.text('دبیرخانه مرکزی'));
-      await tap(tester, find.text('مدیریت واحدهای سازمانی تحت پوشش'));
+      await tap(tester, find.text('حوزه فعالیت'));
       expect(enabled(tester), isFalse);
       await capture(tester, 'initial-${width.toInt()}');
       await tap(tester, find.widgetWithText(ListTile, 'پوشش انتخابی'));
@@ -218,7 +218,7 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       if (width == 390) await capture(tester, 'details-updated');
-      await tap(tester, find.text('مدیریت واحدهای سازمانی تحت پوشش'));
+      await tap(tester, find.text('حوزه فعالیت'));
       if (width == 390) await capture(tester, 'selected');
       await tap(tester, find.text('تاریخچه تغییرات حوزه فعالیت'));
       expect(find.text('انجام‌دهنده: مدیر دبیرخانه'), findsOneWidget);

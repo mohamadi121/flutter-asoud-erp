@@ -125,6 +125,9 @@ void main() {
     await tester.tap(_submit());
     await tester.pumpAndSettle();
 
+    expect(repository.created, isEmpty);
+    await tester.tap(find.text('ارسال درخواست'));
+    await tester.pumpAndSettle();
     expect(repository.created, hasLength(1));
     final sent = repository.created.single;
     expect(sent.requestId, startsWith('request-'));
@@ -186,6 +189,8 @@ void main() {
       ]);
     await tester.pump();
     await tester.tap(_submit());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ارسال درخواست'));
     await tester.pumpAndSettle();
     expect(find.text('تاریخ مورد نیاز گذشته است.'), findsOneWidget);
     expect(find.text('اطلاعات اصلی'), findsOneWidget);

@@ -22,7 +22,7 @@ List<InfoRowData> purchaseInfoRows(
   String label(String key) => labels[key] ?? _text(values[key]);
   return [
     InfoRowData(
-        Icons.person_outline_rounded, 'درخواست‌کننده', detail.requesterName),
+        Icons.person_outline_rounded, 'متقاضی', detail.applicantLabel),
     InfoRowData(Icons.apartment_rounded, 'واحد سازمانی', label('org_unit')),
     InfoRowData(Icons.inventory_2_outlined, 'مرکز هزینه', label('cost_center')),
     InfoRowData(Icons.folder_outlined, 'پروژه', label('project')),
@@ -41,7 +41,7 @@ List<InfoRowData> supplyInfoRows(
   String label(String key) => labels[key] ?? _text(values[key]);
   return [
     InfoRowData(
-        Icons.person_outline_rounded, 'درخواست‌کننده', detail.requesterName),
+        Icons.person_outline_rounded, 'متقاضی', detail.applicantLabel),
     InfoRowData(Icons.apartment_rounded, 'واحد سازمانی', label('org_unit')),
     InfoRowData(
         Icons.location_on_outlined, 'محل تحویل', label('delivery_location')),
@@ -67,7 +67,7 @@ List<InfoRowData> leaveInfoRows(
   final duration = LeaveDuration.fromMap(values['duration']).label;
   return [
     InfoRowData(
-        Icons.person_outline_rounded, 'درخواست‌کننده', detail.requesterName),
+        Icons.person_outline_rounded, 'متقاضی', detail.applicantLabel),
     InfoRowData(Icons.apartment_rounded, 'واحد سازمانی', label('org_unit')),
     InfoRowData(Icons.inventory_2_outlined, 'نوع مرخصی', label('leave_type')),
     InfoRowData(Icons.swap_horiz_rounded, 'نوع درخواست',

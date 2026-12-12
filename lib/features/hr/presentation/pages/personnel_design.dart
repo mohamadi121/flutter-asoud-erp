@@ -345,13 +345,15 @@ class _PersonnelRow extends StatelessWidget {
 }
 
 class _EmploymentStatus extends StatelessWidget {
-  const _EmploymentStatus({required this.status});
+  const _EmploymentStatus({required this.status, this.label});
   final String status;
+  final String? label;
   @override
   Widget build(BuildContext context) {
     final color = switch (status) {
       'pending' => AsoudColors.warning,
       'inactive' => const Color(0xFFEE5370),
+      'unregistered' => const Color(0xFF536B8D),
       _ => const Color(0xFF04B985),
     };
     return Row(mainAxisSize: MainAxisSize.min, children: [
@@ -360,9 +362,9 @@ class _EmploymentStatus extends StatelessWidget {
           height: 6,
           decoration: BoxDecoration(shape: BoxShape.circle, color: color)),
       const SizedBox(width: 5),
-      Text(_PersonnelList._statuses[status]!,
+      Flexible(child: Text(label ?? _PersonnelList._statuses[status]!,
           style: TextStyle(
-              fontSize: 10, color: color, fontWeight: FontWeight.w800)),
+              fontSize: 10, color: color, fontWeight: FontWeight.w800))),
     ]);
   }
 }
@@ -375,11 +377,11 @@ class _PersonnelOverview extends StatefulWidget {
       required this.profile,
       required this.records,
       required this.repository,
-      required this.canEdit,
       required this.onProfile,
       required this.onCategory,
       required this.onPhotoSaved,
       required this.canEditPhoto,
+      required this.canRemovePhoto,
       required this.onRecords,
       required this.onRecord,
       this.file,
@@ -392,8 +394,8 @@ class _PersonnelOverview extends StatefulWidget {
   final PersonnelRepository repository;
   final PersonnelFile? file;
   final PersonnelFileRepository? fileRepository;
-  final bool canEdit;
   final bool canEditPhoto;
+  final bool canRemovePhoto;
   final VoidCallback onPhotoSaved;
   final ValueChanged<String> onCategory;
   final void Function(String, Map<String, String>) onProfile;
@@ -481,7 +483,7 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
               color: const Color(0xFFD6F3E8),
               borderRadius: BorderRadius.circular(20),
             ),
-            child: _EmploymentStatus(status: PersonnelState.statusOf(profile)),
+            child: _collaborationStatus(profile),
           ),
           const SizedBox(height: 5),
           Text(field(header?.name, 'display_name'),
@@ -497,9 +499,9 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
           }, 'employee_code')}',
               maxLines: 2,
               style: const TextStyle(color: Color(0xFF536B8D), fontSize: 10)),
-          if (widget.canEditPhoto)
+          if (widget.canEditPhoto || (widget.canRemovePhoto && photo != null))
             Row(children: [
-            Expanded(child: OutlinedButton(
+            if (widget.canEditPhoto) Expanded(child: OutlinedButton(
               onPressed: changingPortrait ? null : () => _changePortrait(() =>
                   _pickPersonnelPhoto(context, widget.repository, id, widget.imagePicker)),
               style: OutlinedButton.styleFrom(
@@ -509,7 +511,7 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
               child: Text(photo == null ? 'افزودن عکس' : 'تعویض عکس',
                   textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
             )),
-            if (photo != null)
+            if (photo != null && widget.canRemovePhoto)
               IconButton(tooltip: 'برداشتن عکس فعلی',
                 icon: const Icon(Icons.delete_outline, size: 18),
                 onPressed: changingPortrait ? null : () =>
@@ -546,8 +548,15 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
     };
     final urgentDocuments = documents?.any((row) =>
         row.status == 'expired' || row.status == 'expiring') ?? false;
+    String sectionValue(String key, String value) =>
+        switch (file?.sectionStates[key]) {
+          'forbidden' => 'دسترسی ندارید',
+          'error' => 'دریافت ناموفق',
+          'unavailable' => capEmpty,
+          _ => value,
+        };
     final leaveValue = leave == null || leave.isEmpty
-        ? '—'
+        ? capEmpty
         : leave.map((row) {
             final days = row.remainingLeaves.toStringAsFixed(2)
                 .replaceFirst(RegExp(r'\.?0+$'), '');
@@ -557,7 +566,8 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
       ('سابقه همکاری', file == null ? '—' : serviceLengthLabel(file),
         Icons.calendar_month_outlined, const Color(0xFF176CC4),
         () => setState(() => showTenure = !showTenure)),
-      ('پایان قرارداد', contract?.state == 'expired'
+      ('پایان قرارداد', file?.contractsVisible == false &&
+            widget.profile['needs_employee_details'] != true ? 'دسترسی ندارید' : contract?.state == 'expired'
             ? '${capDate(contract!.endDate)} · منقضی'
             : contract?.state == 'active' && contract!.endDate.isEmpty
                 ? 'بدون تاریخ پایان'
@@ -565,13 +575,13 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
         contract?.state == 'expired' ? Icons.warning_amber_rounded : Icons.description_outlined,
         const Color(0xFF7752BC),
         () => widget.onCategory('contracts')),
-      ('مانده مرخصی', leaveValue, Icons.event_available_outlined,
+      ('مانده مرخصی', sectionValue('leave', leaveValue), Icons.event_available_outlined,
         const Color(0xFF157950), null),
-      ('غیبت و تأخیر', !hasAttendance ? '—' :
-        '${toPersianDigits(attendance.absent)} غیبت · ${toPersianDigits(attendance.lateEntries)} تأخیر',
+      ('غیبت و تأخیر', sectionValue('attendance', !hasAttendance ? capEmpty :
+        '${toPersianDigits(attendance.absent)} غیبت · ${toPersianDigits(attendance.lateEntries)} تأخیر'),
         Icons.schedule, const Color(0xFFA45910), () => widget.onRecords('attendance')),
       ('درخواست‌های باز', requestCount, Icons.assignment_outlined, const Color(0xFF197C8E), null),
-      ('مدارک نیازمند پیگیری', followUp == null ? '—' : toPersianDigits(followUp),
+      ('مدارک نیازمند پیگیری', sectionValue('documents', followUp == null ? capEmpty : toPersianDigits(followUp)),
         urgentDocuments ? Icons.warning_amber_rounded : Icons.folder_open_outlined,
         const Color(0xFFAA4168), () => selectTab(3)),
     ];
@@ -662,10 +672,7 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
           ('حقوق و مزایا', Icons.account_balance_wallet_outlined, const Color(0xFF217D93)),
           ('حضور و غیاب', Icons.event_available_outlined, const Color(0xFF7855C2)),
         ])
-          if (item.$1 != 'حقوق و مزایا' ||
-              p['needs_employee_details'] == true ||
-              widget.file?.salary.visible == true)
-            _PersonnelInfoSection(
+          _PersonnelInfoSection(
             title: item.$1,
             icon: item.$2,
             color: item.$3,
@@ -703,22 +710,16 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
           )),
           child: const Text('مشاهده همه فعالیت‌ها'),
         ),
-      if (tab == 0 && widget.canEdit) ...[
-        const SizedBox(height: 10),
-        FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                      backgroundColor: _blue,
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10))),
-                  onPressed: () => widget.onProfile(
-                      'ویرایش اطلاعات', {..._personal, ..._organization}),
-                  icon: const Icon(Icons.edit_outlined, size: 17),
-                  label: const Text('ویرایش اطلاعات',
-                      style: TextStyle(fontSize: 11))),
-      ],
     ]);
   }
+}
+
+Widget _collaborationStatus(Map<String, dynamic> profile) {
+  final state = PersonnelState.collaborationOf(profile);
+  return _EmploymentStatus(
+    status: state == 'Active' ? 'active' : state.isEmpty ? 'unregistered' : 'inactive',
+    label: PersonnelState.collaborationLabel(state),
+  );
 }
 
 class _PersonnelOverviewMetric extends StatelessWidget {

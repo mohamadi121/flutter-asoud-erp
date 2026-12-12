@@ -265,7 +265,7 @@ class _RequestDetailScaffoldState extends State<RequestDetailScaffold> {
       ? '${data!['local_number'] ?? ''}'
       : data!['pending_sync'] == true
           ? '—'
-          : detail!.number;
+          : data!.containsKey('display_number') ? requestTrackingNumber(data!) : detail!.number;
 
   String get typeTitle => view.typeTitle;
 
@@ -625,6 +625,7 @@ class _RequestDetailScaffoldState extends State<RequestDetailScaffold> {
     final detail = view.detail;
     final plain = _plainValues(view);
     return _card([
+      RequestInfoRow('متقاضی', detail.applicantLabel),
       RequestInfoRow(
           'درخواست‌کننده',
           detail.requesterName.isNotEmpty
@@ -828,6 +829,11 @@ class _RequestDetailScaffoldState extends State<RequestDetailScaffold> {
       for (final file in detail.attachments)
         if (!file.isRowFile) file
     ];
+    final metadata = (value['request_attachments'] as List? ?? const []).whereType<Map>();
+    final origins = {for (final file in metadata)
+      if ('${file['download_name'] ?? ''}'.isNotEmpty)
+        file['download_name']: requestAttachmentOrigins(file['sources'])};
+    final extraFiles = metadata.where((file) => '${file['download_name'] ?? ''}'.isEmpty).toList();
     final tables = view.fields.where((field) => field.type == 'Table').toList();
     final values = detail.values;
     final onServer = value['pending_sync'] != true;
@@ -856,7 +862,7 @@ class _RequestDetailScaffoldState extends State<RequestDetailScaffold> {
             Row(children: [
               Flexible(
                   child: number == '—' || number.isEmpty
-                      ? const Text('—',
+                      ? const Text('شماره پیگیری تخصیص نیافته',
                           style: TextStyle(
                               fontSize: 13, color: AsoudColors.muted))
                       : AsoudIdChip(number)),
@@ -927,6 +933,14 @@ class _RequestDetailScaffoldState extends State<RequestDetailScaffold> {
                     saver: widget.fileSaver,
                     onMessage: _message),
               widget.infoBuilder?.call(context, view) ?? _info(view),
+              if (value.containsKey('module_label'))
+                _card([
+                  RequestInfoRow('عنوان درخواست', detail.subject),
+                  RequestInfoRow('ماژول', '${value['module_label'] ?? ''}'),
+                  RequestInfoRow('تاریخ ثبت', formatJalaliIso(detail.creation.split(' ').first)),
+                  if ('${value['stage_title'] ?? ''}'.isNotEmpty)
+                    RequestInfoRow('مرحلهٔ فعلی', '${value['stage_title']}'),
+                ]),
           if (detail.items.isNotEmpty)
             widget.itemsBuilder?.call(context, view) ?? _items(view),
           for (final field in tables)
@@ -946,22 +960,29 @@ class _RequestDetailScaffoldState extends State<RequestDetailScaffold> {
                   onChanged: (_) {})
             ]),
           ...?widget.extraSections?.call(context, view),
-          if (generalFiles.isNotEmpty)
+          if (generalFiles.isNotEmpty || extraFiles.isNotEmpty || value['attachments_incomplete'] == true)
             _card([
               _section(
-                  'پیوست‌ها (${toPersianDigits(generalFiles.length)} فایل)',
+                  'پیوست‌ها (${toPersianDigits(generalFiles.length + extraFiles.length)} فایل)',
                   icon: Icons.attach_file_rounded),
+              if (value['attachments_incomplete'] == true)
+                const Text('اطلاعات بعضی پیوست‌ها در دسترس نیست.'),
               for (final file in generalFiles)
                 RequestAttachmentTile(
                     attachment: file,
+                    origins: origins[file.name] ?? '',
                     repository: widget.repository,
                     saver: widget.fileSaver,
                     onMessage: _message),
+              for (final file in extraFiles)
+                ListTile(contentPadding: EdgeInsets.zero,
+                  title: Text('${file['filename']}'),
+                  subtitle: Text('${file['type'] ?? ''} · ${requestAttachmentOrigins(file['sources'])}')),
             ])
-          else if (detail.templateKey.isNotEmpty)
+          else if (detail.attachments.isEmpty)
             _card([
               _section('پیوست‌ها', icon: Icons.attach_file_rounded),
-              const Text('پیوستی ثبت نشده است.',
+              const Text('بدون پیوست',
                   style: TextStyle(fontSize: 12, color: AsoudColors.muted)),
             ]),
           _card([

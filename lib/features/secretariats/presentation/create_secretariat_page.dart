@@ -185,7 +185,7 @@ class _CreateSecretariatPageState extends State<CreateSecretariatPage> {
                                                 strokeWidth: 2))
                                         : const Icon(Icons.check),
                                     label: Text(
-                                        saving ? 'در حال ذخیره' : 'ذخیره'))),
+                                        saving ? 'در حال ذخیره' : 'ذخیره دبیرخانه'))),
                           ]),
                         ]),
                   )),
@@ -244,6 +244,16 @@ class _CreateSecretariatPageState extends State<CreateSecretariatPage> {
                                   readOnly: true,
                                   prefixIcon: Icon(Icons.tag),
                                   suffixIcon: Icon(Icons.lock_outline)),
+                              const SizedBox(height: 10),
+                              if (widget.offline)
+                                const Text('انتخاب مسئول پرسنلی به اتصال سرور نیاز دارد.')
+                              else SecretariatContactPicker(
+                                search: (query, {required start}) => widget
+                                    .repository.people(widget.company, query, start: start),
+                                contact: contact,
+                                enabled: !saving,
+                                onChanged: (choice) => setState(() => contact = choice),
+                              ),
                             ]),
                             secretariatSection('حوزه فعالیت دبیرخانه',
                                 Icons.account_tree_outlined, AsoudColors.cyan, [
@@ -263,34 +273,10 @@ class _CreateSecretariatPageState extends State<CreateSecretariatPage> {
                                     Icons.account_tree_outlined),
                               if (!wholeOffice) ...unitPicker(units),
                             ]),
-                            secretariatSection('مسئول دبیرخانه',
-                                Icons.person_outline, AsoudColors.purple, [
-                              if (widget.offline)
-                                const Text('انتخاب مسئول پرسنلی به اتصال سرور نیاز دارد.')
-                              else SecretariatContactPicker(
-                                search: (query, {required start}) => widget
-                                    .repository
-                                    .people(widget.company, query,
-                                        start: start),
-                                contact: contact,
-                                enabled: !saving,
-                                onChanged: (choice) =>
-                                    setState(() => contact = choice),
-                              ),
-                            ]),
                             secretariatSection('وضعیت دبیرخانه',
                                 Icons.settings_outlined, AsoudColors.success, [
-                              AppSwitchTile(
-                                  title: active
-                                      ? 'دبیرخانه فعال'
-                                      : 'دبیرخانه غیرفعال',
-                                  subtitle: active
-                                      ? 'قابل استفاده پس از تکمیل تنظیمات'
-                                      : 'خارج از چرخه عملیات جدید',
-                                  value: active,
-                                  enabled: !saving,
-                                  onChanged: (value) =>
-                                      setState(() => active = value)),
+                              secretariatActiveCheckbox(active, saving ? null :
+                                  (value) => setState(() => active = value)),
                             ]),
                           ]))
                   : snapshot.hasError

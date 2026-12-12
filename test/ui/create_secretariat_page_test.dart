@@ -98,7 +98,7 @@ class Fixture implements SecretariatRepository, SecretariatCreateRepository {
 
 void main() {
   const boundaryKey = ValueKey('secretariat-create-capture');
-  final save = find.widgetWithText(FilledButton, 'ذخیره');
+  final save = find.widgetWithText(FilledButton, 'ذخیره دبیرخانه');
   final name = find.byType(TextFormField).at(1);
 
   setUpAll(() async {
@@ -175,7 +175,7 @@ void main() {
       await selectUnits(tester);
       await tap(tester, 'انتخاب از پرسنل دفتر جاری');
       await tap(tester, 'مریم محمدی');
-      final toggle = find.byType(Switch);
+      final toggle = find.widgetWithText(CheckboxListTile, 'دبیرخانه فعال باشد');
       await tester.ensureVisible(toggle);
       await tester.tap(toggle);
       await tester.pumpAndSettle();

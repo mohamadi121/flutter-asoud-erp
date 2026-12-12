@@ -179,7 +179,7 @@ void main() {
     expect(find.text('۳ روز'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'بررسی و ادامه'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'ثبت درخواست'));
+    await tester.tap(find.widgetWithText(FilledButton, 'ارسال درخواست'));
     await tester.pumpAndSettle();
     expect(find.text('درخواست شما روی گوشی ذخیره شد'), findsOneWidget);
     expect(find.textContaining('LOCAL-'), findsWidgets);

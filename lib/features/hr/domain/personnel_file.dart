@@ -17,6 +17,40 @@ List<T> _list<T>(Object? value, T Function(Map<String, dynamic>) parse) =>
         ? List<T>.unmodifiable(value.map((row) => parse(_object(row))))
         : const [];
 
+// Old servers may omit detail from the self response. Adapt the same authorized
+// snapshot; never do a second employee/office lookup or grant edit rights.
+Map<String, dynamic> _selfDisplayDetail(Map<String, dynamic> json) {
+  final detail = _object(json['detail']);
+  if (detail.isNotEmpty) return detail;
+  final header = _object(json['header']);
+  final personal = _object(json['personal']);
+  final emergency = _object(personal['emergency']);
+  final organization = _object(json['organization']);
+  return {
+    'profile': {
+      ...personal,
+      'id': json['profile_id'],
+      'display_name': header['name'],
+      'company': header['company'],
+      'department_label': organization['department_name'] ?? header['department_name'],
+      'job_title_label': header['designation_label'] ?? header['designation'],
+      'employment_type': header['employment_type'],
+      'date_of_joining': header['date_of_joining'],
+      'employee_status': header['status'],
+      'shared_person_code': header['shared_person_code'],
+      'photo_record': header['photo_record'],
+      'needs_employee_details': !_bool(header['linked']) && _string(header['employee_code']).isEmpty,
+      'reports_to_label': _object(organization['reports_to'])['name'],
+      'emergency_contact_name': emergency['name'],
+      'emergency_phone': emergency['phone'],
+      'emergency_relation': emergency['relation'],
+    },
+    'records': const [],
+    'revision': json['revision'],
+    'can_edit': false,
+  };
+}
+
 class PersonnelFile {
   PersonnelFile._(Map<String, dynamic> json)
       : profileId = _string(json['profile_id']),
@@ -24,11 +58,13 @@ class PersonnelFile {
         adminIdentity = _bool(json['admin_identity']),
         revision = _string(json['revision']),
         detail = Map<String, dynamic>.unmodifiable(_object(json['detail'])),
+        displayDetail = Map<String, dynamic>.unmodifiable(_selfDisplayDetail(json)),
         header = PersonnelHeader.fromJson(_object(json['header'])),
         personal = PersonalInfo.fromJson(_object(json['personal'])),
         organization = OrganizationInfo.fromJson(_object(json['organization'])),
         employment = EmploymentInfo.fromJson(_object(json['employment'])),
         openRequests = _object(json['open_requests']),
+        sectionStates = _object(json['section_states']),
         documentFollowupCount = json['document_followup_count'] == null ? null : _int(json['document_followup_count']),
         contracts = _list(json['contracts'], ContractSummary.fromJson),
         contractsVisible = json['contracts_visible'] != false,
@@ -43,7 +79,7 @@ class PersonnelFile {
       PersonnelFile._(json);
 
   final String profileId, revision;
-  final Map<String, dynamic> detail;
+  final Map<String, dynamic> detail, displayDetail;
   final bool canEdit;
   final bool adminIdentity;
   final PersonnelHeader header;
@@ -51,6 +87,7 @@ class PersonnelFile {
   final OrganizationInfo organization;
   final EmploymentInfo employment;
   final Map<String, dynamic> openRequests;
+  final Map<String, dynamic> sectionStates;
   final int? documentFollowupCount;
   final List<ContractSummary> contracts;
   final bool contractsVisible;
@@ -717,6 +754,7 @@ PersonnelFile personnelFileFromLegacy(Map<String, dynamic> detail,
     'header': {
       'name': value('display_name'),
       'employee_code': code.isEmpty || isLocalPersonnelId(code) ? null : code,
+      'shared_person_code': profile['shared_person_code'],
       'designation': value('job_title'),
       'department': value('department'),
       'department_name': value('department'),

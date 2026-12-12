@@ -89,7 +89,8 @@ void main() {
     failure =
         const ApiException(kind: ApiFailureKind.forbidden, message: 'denied');
     await expectLater(repo.options(), throwsA(isA<ApiException>()));
-    await repo.create({'subject': 'Request'}, 'stable-request-id');
+    await expectLater(repo.create({'subject': 'Request'}, 'stable-request-id'),
+        throwsA(isA<ApiException>().having((e) => e.message, 'message', 'denied')));
     final record =
         (await store.list(entityType: 'generic_request_outbox')).single;
     expect(record.status, LocalSyncStatus.syncFailed);

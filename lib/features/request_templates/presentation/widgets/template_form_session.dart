@@ -1,30 +1,31 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/network/api_exception.dart';
+import '../../../../core/network/frappe_client.dart';
 import '../../../../core/offline/queued_offline_exception.dart';
+import '../../../../core/offline/offline_failure.dart';
+import '../../../form_builder/form_runtime/request_review_dialog.dart';
 import '../../../workflows/data/generic_request_repository.dart';
 import '../../../workflows/presentation/widgets/request_form_controller.dart';
+import '../../../workflows/presentation/widgets/request_review_fields.dart';
 import '../../../workflows/presentation/widgets/request_status.dart';
 
 /// Extra form rules of a template: maps a field key to the error to show.
 typedef TemplateFormRule = Map<String, String> Function(
     RequestFormController form);
 
-/// What a successful [TemplateFormSession.submit] produced.
+/// A confirmed creation, or the result of saving an edit.
 class TemplateSubmitOutcome {
   const TemplateSubmitOutcome(
       {required this.edited,
-      this.payload = const {},
       this.request,
       this.queuedMessage});
 
   /// True after an edit, false after a create.
   final bool edited;
 
-  /// The `create_request` arguments that were sent (create only).
-  final Map<String, dynamic> payload;
-
-  /// The server's request (or the local preview row), null while the create
-  /// waits in the outbox and after an edit.
+  /// The confirmed server request (or local-only demo row), null after an edit.
   final Map<String, dynamic>? request;
 
   /// Set when an edit was queued offline («ذخیره شد؛ پس از اتصال ارسال می‌شود»).
@@ -61,6 +62,7 @@ class TemplateFormSession extends ChangeNotifier {
   /// sections validate through [form], so nothing reads this state.
   final formKey = GlobalKey<FormState>();
   bool saving = false;
+  bool _reviewing = false;
   String? error;
   final Set<String> _ruleKeys = {};
   bool _applying = false;
@@ -108,9 +110,54 @@ class TemplateFormSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Validates, then creates (or updates) the request. Returns null when the
-  /// form is invalid or the call failed (then [error] says why).
-  Future<TemplateSubmitOutcome?> submit() async {
+  Future<TemplateSubmitOutcome?> review(BuildContext context,
+      {List<ReviewLine> extra = const []}) async {
+    if (editing) return _saveEdit();
+    if (saving || _reviewing) return null;
+    _applyRules();
+    if (!form.validate() || form.hasExternalErrors) {
+      setError('لطفاً خطاهای فرم را برطرف کنید.');
+      return null;
+    }
+    _reviewing = true;
+    setError(null);
+    try {
+      final payload = buildPayload();
+      final values = payload['values'] as Map<String, dynamic>;
+      final client = context.read<FrappeApiClient?>();
+      final user = client?.isAuthenticated == true ? await client!.getCurrentUser() : null;
+      if (!context.mounted) return null;
+      final display = requestReviewFields(form, user == null ? values
+          : (Map<String, dynamic>.of(values)..remove('requester')));
+      return await showRequestReview<TemplateSubmitOutcome>(context,
+        title: 'بازبینی $typeTitle',
+        rows: [
+          if (user != null) (label: 'متقاضی', value: user.employeeName ?? user.fullName),
+          if (form.subjectMode == 'input')
+            (label: form.subjectLabel, value: form.subject.text.trim()),
+          ...display.rows,
+          ...extra,
+        ],
+        notes: display.notes,
+        attachments: form.attachmentUploads().map((item) => item['filename'] ?? 'پیوست خصوصی').toList(),
+        send: () async {
+          final result = await repository.create(payload, requestId);
+          if (result == null || '${result['name'] ?? ''}'.trim().isEmpty) {
+            throw const ApiException(kind: ApiFailureKind.network,
+                message: 'نتیجهٔ ارسال هنوز مشخص نیست. در تلاش دوباره، وضعیت همین ثبت بررسی می‌شود.');
+          }
+          return TemplateSubmitOutcome(edited: false, request: result);
+        },
+      );
+    } catch (failure) {
+      if (context.mounted) setError(offlineFailureMessage(failure));
+      return null;
+    } finally {
+      _reviewing = false;
+    }
+  }
+
+  Future<TemplateSubmitOutcome?> _saveEdit() async {
     if (saving) return null;
     _applyRules();
     if (!form.validate() || form.hasExternalErrors) {
@@ -122,29 +169,17 @@ class TemplateFormSession extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      if (editing) {
-        final uploads = form.attachmentUploads();
-        final removed = form.removedAttachmentNames;
-        final text =
-            form.subjectMode == 'input' ? form.subject.text.trim() : '';
-        await repository.update(
-            '${existing!['name']}', text, form.payloadValues(),
-            attachments: uploads.isEmpty ? null : uploads,
-            removeAttachments: removed.isEmpty ? null : removed);
-        return const TemplateSubmitOutcome(edited: true);
-      }
-      final payload = buildPayload();
-      final result = await repository.create(payload, requestId);
-      return TemplateSubmitOutcome(
-          edited: false, payload: payload, request: result);
+      final uploads = form.attachmentUploads();
+      final removed = form.removedAttachmentNames;
+      final text = form.subjectMode == 'input' ? form.subject.text.trim() : '';
+      await repository.update('${existing!['name']}', text, form.payloadValues(),
+          attachments: uploads.isEmpty ? null : uploads,
+          removeAttachments: removed.isEmpty ? null : removed);
+      return const TemplateSubmitOutcome(edited: true);
     } on QueuedOfflineException catch (e) {
-      return TemplateSubmitOutcome(edited: editing, queuedMessage: e.message);
+      return TemplateSubmitOutcome(edited: true, queuedMessage: e.message);
     } catch (e) {
-      error = requestErrorMessage(
-          e,
-          editing
-              ? 'ذخیره تغییرات انجام نشد.'
-              : 'ثبت انجام نشد؛ اطلاعات فرم حفظ شده است. اتصال و نشست را بررسی کنید.');
+      error = requestErrorMessage(e, 'ذخیره تغییرات انجام نشد.');
       return null;
     } finally {
       saving = false;

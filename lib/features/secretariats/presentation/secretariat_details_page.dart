@@ -13,9 +13,8 @@ import '../data/secretariat_repository.dart';
 import '../data/secretariat_registers.dart';
 import '../data/secretariat_workflows.dart';
 import 'edit_secretariat_page.dart';
-import 'secretariat_coverage_page.dart';
-import 'secretariat_members_page.dart';
-import 'secretariat_registers_page.dart';
+import 'secretariat_form_widgets.dart';
+import 'secretariat_settings_page.dart';
 import 'secretariat_workflows_page.dart';
 
 class SecretariatDetailsPage extends StatefulWidget {
@@ -47,25 +46,16 @@ class _SecretariatDetailsPageState extends State<SecretariatDetailsPage> {
   bool coverageOpen = false;
   bool registersOpen = false;
 
-  Future<void> _openRegisters(SecretariatDetails detail) async {
-    final repository = widget.repository;
-    if (registersOpen ||
-        !widget.officeIsCurrent ||
-        repository is! SecretariatRegistersRepository) {
-      return;
-    }
-    final company = widget.company;
-    final id = widget.id;
-    final office = widget.currentOffice;
+  Future<void> _openRegisters(SecretariatDetails detail, {bool numbering = false}) async {
+    if (registersOpen || !widget.officeIsCurrent) return;
+    final page = secretariatSettingsDestination(
+        numbering ? SecretariatSetting.numbering : SecretariatSetting.registers,
+        widget.repository, widget.company, detail, widget.currentOffice);
+    if (page == null) return;
     registersOpen = true;
     try {
       await Navigator.of(context).push<void>(MaterialPageRoute(
-        builder: (_) => SecretariatRegistersPage(
-            company: company,
-            secretariatId: id,
-            title: detail.entry.title,
-            currentOffice: office,
-            repository: repository as SecretariatRegistersRepository),
+        builder: (_) => page,
       ));
     } finally {
       registersOpen = false;
@@ -73,24 +63,17 @@ class _SecretariatDetailsPageState extends State<SecretariatDetailsPage> {
   }
 
   Future<void> _openCoverage(SecretariatDetails detail) async {
-    final repository = widget.repository;
-    if (coverageOpen ||
-        !widget.officeIsCurrent ||
-        repository is! SecretariatCoverageRepository) {
-      return;
-    }
+    if (coverageOpen || !widget.officeIsCurrent) return;
     final company = widget.company;
     final id = widget.id;
     final office = widget.currentOffice;
+    final page = secretariatSettingsDestination(SecretariatSetting.coverage,
+        widget.repository, company, detail, office);
+    if (page == null) return;
     coverageOpen = true;
     try {
       final result = await Navigator.of(context).push<String>(MaterialPageRoute(
-          builder: (_) => SecretariatCoveragePage(
-              company: company,
-              id: id,
-              title: detail.entry.title,
-              currentOffice: office,
-              repository: repository as SecretariatCoverageRepository)));
+          builder: (_) => page));
       if (!mounted ||
           !widget.officeIsCurrent ||
           company != widget.company ||
@@ -113,29 +96,25 @@ class _SecretariatDetailsPageState extends State<SecretariatDetailsPage> {
   }
 
   Future<void> _openMembers(SecretariatDetails detail) async {
-    final memberRepository = widget.repository;
-    if (membersOpen ||
-        !widget.officeIsCurrent ||
-        !detail.canEdit ||
-        memberRepository is! SecretariatMembershipRepository) {
-      return;
-    }
+    if (membersOpen || !widget.officeIsCurrent) return;
+    final page = secretariatSettingsDestination(SecretariatSetting.members,
+        widget.repository, widget.company, detail, widget.currentOffice);
+    if (page == null) return;
     membersOpen = true;
     try {
       await Navigator.of(context).push<void>(MaterialPageRoute(
-        builder: (_) => SecretariatMembersPage(
-            company: widget.company,
-            id: widget.id,
-            title: detail.entry.title,
-            currentOffice: widget.currentOffice,
-            repository: memberRepository as SecretariatMembershipRepository),
+        builder: (_) => page,
       ));
     } finally {
       membersOpen = false;
+      if (mounted && widget.officeIsCurrent) {
+        setState(() => _request = _load());
+        widget.onUpdated?.call();
+      }
     }
   }
 
-  Future<void> _openEdit() async {
+  Future<void> _openEdit(SecretariatDetails detail) async {
     final editor = widget.repository;
     if (editing ||
         !widget.officeIsCurrent ||
@@ -154,6 +133,8 @@ class _SecretariatDetailsPageState extends State<SecretariatDetailsPage> {
               company: company,
               id: id,
               officeIsCurrent: current,
+              onCoverage: !current || editor is! SecretariatCoverageRepository
+                  ? null : () => _openCoverage(detail),
               repository: editor as SecretariatEditRepository);
           return office == null
               ? page(true)
@@ -237,7 +218,7 @@ class _SecretariatDetailsPageState extends State<SecretariatDetailsPage> {
                                     'در حال دریافت جزئیات دبیرخانه'))
                         : detail != null
                             ? _DetailsBody(detail,
-                                onEdit: () => unawaited(_openEdit()),
+                                onEdit: () => unawaited(_openEdit(detail)),
                                 onWorkflows: widget.repository
                                         is SecretariatWorkflowsRepository
                                     ? () => Navigator.of(context)
@@ -256,6 +237,10 @@ class _SecretariatDetailsPageState extends State<SecretariatDetailsPage> {
                                 onRegisters: widget.repository
                                         is SecretariatRegistersRepository
                                     ? () => unawaited(_openRegisters(detail))
+                                    : null,
+                                onNumbering: widget.repository is SecretariatRegistersRepository &&
+                                        widget.repository is SecretariatNumberingRepository
+                                    ? () => unawaited(_openRegisters(detail, numbering: true))
                                     : null,
                                 onCoverage: widget.repository
                                         is SecretariatCoverageRepository
@@ -301,12 +286,14 @@ class _DetailsBody extends StatelessWidget {
       this.onMembers,
       this.onCoverage,
       this.onRegisters,
+      this.onNumbering,
       this.onWorkflows});
   final SecretariatDetails detail;
   final VoidCallback onEdit;
   final VoidCallback? onMembers;
   final VoidCallback? onCoverage;
   final VoidCallback? onRegisters;
+  final VoidCallback? onNumbering;
   final VoidCallback? onWorkflows;
 
   @override
@@ -330,7 +317,7 @@ class _DetailsBody extends StatelessWidget {
                     Text(entry.title,
                         style: const TextStyle(
                             fontSize: 16, fontWeight: FontWeight.w800)),
-                    Text(entry.code,
+                    Text(toPersianDigits(entry.code),
                         textDirection: TextDirection.ltr,
                         style: const TextStyle(
                             fontSize: 12, color: AsoudColors.muted)),
@@ -340,14 +327,14 @@ class _DetailsBody extends StatelessWidget {
                   entry.active ? 'فعال' : 'غیرفعال',
                   entry.active
                       ? AsoudColors.successSurface
-                      : const Color(0xFFEFF1F4),
-                  entry.active ? AsoudColors.success : AsoudColors.muted),
+                      : AsoudColors.dangerSurface,
+                  entry.active ? AsoudColors.success : AsoudColors.danger),
             ]),
             const Divider(height: 23, color: AsoudColors.border),
             _info(
                 Icons.account_tree_outlined,
                 AsoudColors.cyan,
-                'حوزه فعالیت',
+                'پوشش دبیرخانه',
                 entry.entireCompany
                     ? 'کل دفتر کار'
                     : '${toPersianDigits(entry.units.length)} واحد سازمانی'),
@@ -363,6 +350,9 @@ class _DetailsBody extends StatelessWidget {
             const SizedBox(height: 10),
             _info(Icons.person_outline, AsoudColors.purple, 'مسئول اصلی',
                 entry.primaryContact ?? 'تعیین نشده'),
+            const SizedBox(height: 10),
+            _info(Icons.groups_outlined, AsoudColors.purple, 'تعداد اعضای فعال',
+                entry.memberCount == null ? 'در دسترس نیست' : toPersianDigits(entry.memberCount!)),
             const SizedBox(height: 10),
             _info(Icons.apartment_outlined, AsoudColors.primary, 'دفتر کار',
                 detail.officeName),
@@ -387,25 +377,13 @@ class _DetailsBody extends StatelessWidget {
         )),
         const SizedBox(height: 14),
         const AsoudSectionTitle(title: 'مدیریت دبیرخانه'),
-        _management(
-            context,
-            'اعضا و مسئولان',
-            'تعیین اعضا و کاربران مجاز دبیرخانه',
-            Icons.people_outline,
-            AsoudColors.purple,
-            onTap: onMembers,
-            enabled: detail.canEdit),
-        _management(context, 'حوزه فعالیت', 'مدیریت واحدهای سازمانی تحت پوشش',
-            Icons.account_tree_outlined, AsoudColors.cyan,
-            onTap: onCoverage, enabled: onCoverage != null),
-        _management(
-            context,
-            'دفاتر ثبت و شماره‌گذاری',
-            'مدیریت دفاتر ثبت و شماره رسمی مکاتبات',
-            Icons.menu_book_outlined,
-            AsoudColors.warning,
-            onTap: onRegisters,
-            enabled: onRegisters != null),
+        SecretariatSettingsCards(actions: {
+          if (onMembers != null) SecretariatSetting.members: onMembers!,
+          if (onCoverage != null) SecretariatSetting.coverage: onCoverage!,
+          if (onRegisters != null) SecretariatSetting.registers: onRegisters!,
+          if (onNumbering != null) SecretariatSetting.numbering: onNumbering!,
+        }),
+        const SizedBox(height: 10),
         _management(
             context,
             'تنظیمات گردش کار',

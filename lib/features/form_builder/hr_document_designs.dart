@@ -1,15 +1,52 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/auth/capabilities.dart';
 import '../../core/network/frappe_client.dart';
 import '../hr/data/hr_contract_template_repository.dart';
+import '../hr/data/hr_contracts_repository.dart';
+import '../hr/data/employment_certificate_repository.dart';
+import '../hr/data/personnel_introduction_letter_repository.dart';
 import '../hr/presentation/pages/contracts/hr_contract_builder_page.dart';
+import '../hr/presentation/pages/contracts/hr_contract_issue_page.dart';
+import '../hr/presentation/pages/contracts/hr_contracts_page.dart';
+import '../hr/presentation/pages/employment_certificate_form_page.dart';
 import '../hr/presentation/pages/employment_certificate_template_builder_page.dart';
 import '../hr/presentation/pages/hiring_orders_page.dart';
 import '../hr/presentation/pages/personnel_introduction_letter_template_builder_page.dart';
+import '../hr/presentation/pages/personnel_introduction_letter_form_page.dart';
 import '../hr/presentation/pages/salary_change_orders_page.dart';
 
 typedef HrDocumentDesign = ({String title, WidgetBuilder build});
+
+/// Registration uses an operation already authorized by the server catalog.
+/// The destination retains its own permission, publication and recipient checks.
+Future<void> openHrDocumentForm(BuildContext context, String company, String target,
+    {String? contractAction}) async {
+  final client = context.read<FrappeApiClient>();
+  final caps = target == 'hiring' ? await capabilitiesOf(context) : null;
+  if (!context.mounted) return;
+  final Widget destination = switch (target) {
+    'contract' when contractAction != null => HrContractsPage(
+      company: company, repository: ServerHrContractsRepository(client),
+      templateRepository: ServerHrContractTemplateRepository(client),
+      registrationAction: contractAction,
+    ),
+    'contract' => HrContractIssuePage(company: company,
+      repository: ServerHrContractsRepository(client),
+      templateRepository: ServerHrContractTemplateRepository(client)),
+    'certificate' => RepositoryProvider<EmploymentCertificateRepository>.value(
+      value: EmploymentCertificateRepository(client),
+      child: EmploymentCertificateFormPage(company: company)),
+    'introduction' => RepositoryProvider<PersonnelIntroductionLetterRepository>.value(
+      value: FrappePersonnelIntroductionLetterRepository(client),
+      child: PersonnelIntroductionLetterFormPage(company: company)),
+    'hiring' => HiringOrdersPage(company: company, capabilities: caps!),
+    'salary' => SalaryChangeOrdersPage(company: company, canIssue: true),
+    _ => throw StateError('مسیر ثبت این سند پشتیبانی نمی‌شود.'),
+  };
+  await Navigator.push<Object?>(context, MaterialPageRoute(builder: (_) => destination));
+}
 
 /// Links to existing designs; these are not versioned Form DocType records.
 List<HrDocumentDesign> hrDocumentDesigns(

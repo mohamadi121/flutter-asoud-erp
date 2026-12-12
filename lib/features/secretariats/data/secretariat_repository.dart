@@ -27,6 +27,30 @@ enum SecretariatStatus {
   final String label;
 }
 
+Future<List<SecretariatEntry>?> loadActiveSecretariats(
+    SecretariatRepository repository, String company,
+    {required bool Function() isCurrent}) async {
+  final entries = <String, SecretariatEntry>{};
+  var start = 0;
+  while (isCurrent()) {
+    final page = await repository.list(company: company,
+        status: SecretariatStatus.active, search: '', start: start);
+    if (!isCurrent()) return null;
+    if (page.offline || page.cached) {
+      throw const ApiException(kind: ApiFailureKind.network,
+          message: 'دسترسی فعلی به دبیرخانه‌ها تأیید نشد. دوباره تلاش کنید.');
+    }
+    for (final item in page.items) {
+      if (item.active) entries[item.id] = item;
+    }
+    final next = page.nextStart;
+    if (next == null) return entries.values.toList(growable: false);
+    if (next <= start) throw const ApiException.protocol();
+    start = next;
+  }
+  return null;
+}
+
 class SecretariatEntry {
   SecretariatEntry.fromMap(Map row)
       : id = row['id'] as String,
@@ -35,12 +59,14 @@ class SecretariatEntry {
         active = row['active'] as bool,
         entireCompany = row['coverage'] == 'Company',
         units = (row['units'] as List).cast<String>(),
-        primaryContact = row['primary_contact'] as String?;
+        primaryContact = row['primary_contact'] as String?,
+        memberCount = row['member_count'] as int?;
 
   final String id, title, code;
   final bool active, entireCompany;
   final List<String> units;
   final String? primaryContact;
+  final int? memberCount;
 }
 
 class SecretariatDetails {

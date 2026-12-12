@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/network/frappe_client.dart';
@@ -11,13 +13,14 @@ import '../../workflows/data/repositories/frappe_workflow_task_repository.dart';
 import '../../workflows/domain/entities/request_models.dart';
 import '../../workflows/domain/entities/workflow_task.dart';
 import '../../workflows/presentation/widgets/request_attachments.dart'
-    show saveRequestFile;
+    show requestAttachmentOrigins, saveRequestFile;
 import '../../workflows/presentation/widgets/request_certificate_card.dart';
 import '../../workflows/presentation/widgets/request_detail_scaffold.dart'
     show RequestPrintPage;
 import '../../workflows/presentation/widgets/request_status.dart';
 import '../../workflows/presentation/widgets/workflow_activity_timeline.dart';
 import '../form_repository.dart';
+import 'form_fields_view.dart';
 import 'rules_engine.dart';
 import 'schema_migration.dart';
 import 'traffic_entry_style.dart';
@@ -35,6 +38,7 @@ class TrafficRequestDetailsPage extends StatefulWidget {
     this.training = false,
     this.equipment = false,
     this.periodKind,
+    this.genericTitle,
     super.key,
   });
 
@@ -49,6 +53,7 @@ class TrafficRequestDetailsPage extends StatefulWidget {
   final bool training;
   final bool equipment;
   final String? periodKind;
+  final String? genericTitle;
 
   @override
   State<TrafficRequestDetailsPage> createState() =>
@@ -70,7 +75,7 @@ class _TrafficRequestDetailsPageState extends State<TrafficRequestDetailsPage> {
         child: Scaffold(
           backgroundColor: const Color(0xFFF5F8FC),
           appBar: AsoudHeader(
-            title: widget.periodKind == 'mission'
+            title: widget.genericTitle ?? (widget.periodKind == 'mission'
                 ? 'جزئیات درخواست مأموریت'
                 : widget.periodKind == 'overtime' ? 'جزئیات درخواست اضافه‌کار'
                 : widget.equipment
@@ -85,8 +90,8 @@ class _TrafficRequestDetailsPageState extends State<TrafficRequestDetailsPage> {
                     ? 'جزئیات درخواست گواهی اشتغال'
                     : widget.salaryAdvance
                         ? 'جزئیات درخواست مساعده'
-                        : 'جزئیات درخواست اصلاح تردد',
-            subtitle: 'منابع انسانی · ثبت‌های من',
+                        : 'جزئیات درخواست اصلاح تردد'),
+            subtitle: widget.genericTitle == null ? 'منابع انسانی · ثبت‌های من' : 'ثبت‌های من',
             action: IconButton(
               tooltip: 'بازخوانی جزئیات',
               onPressed: _reload,
@@ -122,6 +127,7 @@ class _TrafficRequestDetailsPageState extends State<TrafficRequestDetailsPage> {
                 equipment: widget.equipment,
                 periodKind: widget.periodKind,
                 company: widget.repository.company,
+                genericRepository: widget.genericTitle != null ? widget.repository : null,
                 tab: _tab,
                 onTab: (tab) => setState(() => _tab = tab),
               );
@@ -146,6 +152,7 @@ class _TrafficTracking extends StatefulWidget {
     required this.equipment,
     required this.periodKind,
     required this.company,
+    this.genericRepository,
     super.key,
   });
 
@@ -160,6 +167,7 @@ class _TrafficTracking extends StatefulWidget {
   final bool equipment;
   final String? periodKind;
   final String company;
+  final FormRepository? genericRepository;
   final int tab;
   final ValueChanged<int> onTab;
 
@@ -235,13 +243,50 @@ class _TrafficTrackingState extends State<_TrafficTracking> {
     return FrappeWorkflowTaskRepository(client).getInstance(_instance);
   }
 
+  Future<void> _downloadAttachment(String name) async {
+    try {
+      final file = formMap(await widget.client.callAsoudMethod(
+        'asoud_erp.api.v1.workflow_request.get_attachment', data: {'name': name}));
+      await saveRequestFile('${file['filename']}', base64Decode(file['content_base64'] as String));
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('دریافت فایل ممکن نشد. ${offlineFailureMessage(error)}')));
+      }
+    }
+  }
+
+  Widget _attachments() {
+    final list = widget.data['request_attachments'];
+    return _TrafficPanel(children: [
+      const _TrafficHeading('پیوست‌ها', Icons.attach_file, Color(0xFFE5F5F7)),
+      if (list is! List || widget.data['attachments_incomplete'] == true)
+        const _TrafficNote('اطلاعات بعضی پیوست‌ها در دسترس نیست.')
+      else if (list.isEmpty)
+        const _TrafficNote('بدون پیوست'),
+      for (final item in formMaps(list))
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text('${item['filename']}'),
+          subtitle: Text([
+            if ('${item['type'] ?? ''}'.isNotEmpty) '${item['type']}',
+            requestAttachmentOrigins(item['sources']),
+          ].join(' · ')),
+          trailing: '${item['download_name'] ?? ''}'.isEmpty ? null : IconButton(
+            tooltip: 'دریافت فایل', icon: const Icon(Icons.download_outlined),
+            onPressed: () => _downloadAttachment('${item['download_name']}'),
+          ),
+        ),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder<WorkflowInstanceDetail?>(
         future: _tracking,
         builder: (context, snapshot) {
           final tracking = snapshot.data;
           final summary = tracking?.summary;
-          final (status, color) = summary == null
+          final (status, color) = workspaceStatus(widget.data) ?? (summary == null
               ? ('ثبت شده', AsoudColors.primary)
               : summary.status == 'Running'
                   ? (
@@ -254,7 +299,7 @@ class _TrafficTrackingState extends State<_TrafficTracking> {
                   : requestStatus({
                       'status': summary.status,
                       'end_outcome': summary.endOutcome,
-                    });
+                    }));
           final String trackingNotice;
           if (snapshot.connectionState == ConnectionState.waiting &&
               _instance.isNotEmpty) {
@@ -264,18 +309,36 @@ class _TrafficTrackingState extends State<_TrafficTracking> {
               (_instance.isNotEmpty && summary == null)) {
             trackingNotice = 'اطلاعات گردش‌کار در دسترس نیست.';
           } else if (summary == null) {
-            trackingNotice = widget.data.containsKey('builtin_key')
-                ? 'گردش‌کاری برای این ثبت گزارش نشده است.'
-                : 'وضعیت گردش‌کار از نسخهٔ فعلی سرور دریافت نشد.';
+            trackingNotice = widget.data['tracking_state'] == 'recorded_only'
+                ? 'این درخواست در حالت «فقط ثبت» ذخیره شده است.'
+                : 'اطلاعات گردش‌کار در دسترس نیست.';
           } else {
-            trackingNotice = summary.currentStageTitle.isEmpty
-                ? status
-                : 'مرحلهٔ فعلی: ${summary.currentStageTitle}';
+            final stage = '${widget.data['stage_title'] ?? summary.currentStageTitle}';
+            final execution = '${widget.data['execution_label'] ?? ''}';
+            trackingNotice = execution.isNotEmpty ? execution
+                : stage.isEmpty ? status : 'مرحلهٔ فعلی: $stage';
           }
           return ListView(
             padding: const EdgeInsets.all(12),
             children: [
-              if (widget.periodKind != null)
+              if (widget.data.containsKey('display_number'))
+                _TrafficPanel(children: [
+                  _TrafficHeading('${widget.data['subject'] ?? ''}', Icons.assignment_outlined, const Color(0xFFE7F1FF)),
+                  _TrafficRow('متقاضی', _applicantText(widget.data)),
+                  _TrafficRow('ماژول', '${widget.data['module_label'] ?? ''}'),
+                  _TrafficRow('شماره پیگیری', requestTrackingNumber(widget.data).isEmpty
+                      ? 'تخصیص نیافته' : toPersianDigits(requestTrackingNumber(widget.data))),
+                  _TrafficRow('تاریخ ثبت', formatJalaliIso('${widget.data['creation'] ?? ''}'.split(' ').first)),
+                  _TrafficRow('وضعیت', status),
+                  _TrafficNote(trackingNotice),
+                ]),
+              if (widget.genericRepository != null)
+                _TrafficPanel(children: [
+                  _TrafficHeading('${widget.data['subject'] ?? 'درخواست'}',
+                      Icons.description_outlined, AsoudColors.border),
+                  _TrafficNote(summary == null ? trackingNotice : status),
+                ])
+              else if (widget.periodKind != null)
                 PeriodOverview(kind: widget.periodKind!, data: widget.data, applicantView: true,
                     status: summary?.status == 'Running' ? trackingNotice : status)
               else if (widget.equipment)
@@ -326,7 +389,11 @@ class _TrafficTrackingState extends State<_TrafficTracking> {
                 ),
                 const SizedBox(height: 10),
                 if (widget.tab == 0)
-                  if (widget.periodKind != null)
+                  if (widget.genericRepository case final repository?)
+                    FormFieldsView(schema: formMap(widget.data['schema']),
+                        values: formMap(widget.data['values']), repository: repository,
+                        enabled: false, snapshot: true, onChanged: (_) {})
+                  else if (widget.periodKind != null)
                     PeriodFacts(kind: widget.periodKind!, data: widget.data)
                   else if (widget.equipment)
                     EquipmentFacts(data: widget.data)
@@ -343,8 +410,11 @@ class _TrafficTrackingState extends State<_TrafficTracking> {
                     SalaryAdvanceFacts(data: widget.data)
                   else
                     TrafficRequestFacts(data: widget.data)
-                else if (widget.tab == 1)
-                  _TrafficNote(trackingNotice)
+                else if (widget.tab == 1) ...[
+                  _TrafficNote(trackingNotice),
+                  for (final name in (widget.data['stage_assignees'] as List? ?? const []))
+                    _TrafficRow('مسئول مرحله', '$name'),
+                ]
                 else if (tracking == null || tracking.activities.isEmpty)
                   _TrafficNote(tracking == null
                       ? trackingNotice
@@ -352,6 +422,10 @@ class _TrafficTrackingState extends State<_TrafficTracking> {
                 else
                   WorkflowActivityTimeline(activities: tracking.activities),
               ]),
+              if (widget.tab == 0 && widget.data.containsKey('request_attachments')) ...[
+                const SizedBox(height: 8),
+                _attachments(),
+              ],
               const SizedBox(height: 8),
               _TrafficPanel(children: [
                 _TrafficHeading(widget.settlement || widget.training || widget.equipment || widget.periodKind != null
@@ -365,6 +439,14 @@ class _TrafficTrackingState extends State<_TrafficTracking> {
         },
       );
 }
+
+String _applicantText(FormMap data) {
+  final value = '${data['applicant_name'] ?? ''}'.trim();
+  return value.isEmpty ? 'اطلاعات متقاضی در دسترس نیست' : value;
+}
+
+String _overviewNumber(FormMap data) =>
+    data.containsKey('display_number') ? '' : requestTrackingNumber(data);
 
 class _TrafficData {
   _TrafficData(this.data)
@@ -424,7 +506,7 @@ class TrafficRequestOverview extends StatelessWidget {
   Widget build(BuildContext context) {
     final fields = _TrafficData(data);
     final date = fields.value('attendance_date');
-    final number = '${data['number'] ?? data['name'] ?? ''}';
+    final number = _overviewNumber(data);
     return _TrafficPanel(children: [
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
@@ -454,7 +536,7 @@ class TrafficRequestOverview extends StatelessWidget {
         ],
       ]),
       const Divider(),
-      _TrafficRow('متقاضی', '${data['applicant_name'] ?? ''}'),
+      if (!data.containsKey('display_number')) _TrafficRow('متقاضی', _applicantText(data)),
       _TrafficRow('نوع اصلاح', fields.choice('correction_type')),
       _TrafficRow('تاریخ تردد', date.isEmpty ? '' : formatJalaliIso(date)),
       if (fields.value('attendance_record').isNotEmpty)
@@ -547,7 +629,7 @@ class SalaryAdvanceOverview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fields = _TrafficData(data);
-    final number = '${data['number'] ?? data['name'] ?? ''}';
+    final number = _overviewNumber(data);
     String money(Object? value) => salaryAdvanceAmount(value, data['currency']);
     return _TrafficPanel(children: [
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -574,7 +656,7 @@ class SalaryAdvanceOverview extends StatelessWidget {
         ],
       ]),
       const Divider(),
-      _TrafficRow('متقاضی', '${data['applicant_name'] ?? ''}'),
+      if (!data.containsKey('display_number')) _TrafficRow('متقاضی', _applicantText(data)),
       _TrafficRow('مبلغ درخواستی', money(fields.values['requested_amount'])),
       _TrafficRow('مبلغ تأییدشدهٔ مرحله', money(data['stage_approved_amount'])),
       const _TrafficRow('مبلغ مصوب نهایی', 'در این نما در دسترس نیست'),
@@ -642,7 +724,7 @@ class EmploymentCertificateOverview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fields = _TrafficData(data);
-    final number = '${data['number'] ?? data['name'] ?? ''}';
+    final number = _overviewNumber(data);
     return _TrafficPanel(children: [
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
@@ -668,7 +750,7 @@ class EmploymentCertificateOverview extends StatelessWidget {
         ],
       ]),
       const Divider(),
-      _TrafficRow('متقاضی', '${data['applicant_name'] ?? ''}'),
+      if (!data.containsKey('display_number')) _TrafficRow('متقاضی', _applicantText(data)),
       _TrafficRow('مرجع دریافت‌کننده', fields.value('recipient')),
       _TrafficRow('هدف درخواست', fields.choice('purpose')),
       _TrafficRow('زبان گواهی', fields.choice('certificate_language')),
@@ -729,7 +811,7 @@ class PeriodOverview extends StatelessWidget {
   Widget build(BuildContext context) {
     final fields = _TrafficData(data);
     final mission = kind == 'mission';
-    final number = '${data['number'] ?? data['name'] ?? ''}';
+    final number = _overviewNumber(data);
     String date(String key) =>
         fields.value(key).isEmpty ? '' : formatJalaliIso(fields.value(key));
     final timeEnd = fields.value('end_time');
@@ -748,7 +830,7 @@ class PeriodOverview extends StatelessWidget {
         _TrafficNote(status!),
       ],
       const Divider(),
-      _TrafficRow('متقاضی', '${data['applicant_name'] ?? ''}'),
+      if (!data.containsKey('display_number')) _TrafficRow('متقاضی', _applicantText(data)),
       if (mission) ...[
         _TrafficRow('مقصد مأموریت', fields.value('destination')),
         _TrafficRow('تاریخ شروع', date('from_date')),
@@ -834,7 +916,7 @@ class EquipmentOverview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final equipment = _EquipmentData(data);
-    final number = '${data['number'] ?? data['name'] ?? ''}';
+    final number = _overviewNumber(data);
     final role = applicantView ? 'کارمند' : switch (data['equipment_viewer']) {
       'manager' => 'مدیر',
       'inventory' => 'انبار / اموال',
@@ -935,7 +1017,7 @@ class TrainingOverview extends StatelessWidget {
   Widget build(BuildContext context) {
     final fields = _TrafficData(data);
     final outcome = formMap(data['training_outcome']);
-    final number = '${data['number'] ?? data['name'] ?? ''}';
+    final number = _overviewNumber(data);
     final role = applicantView ? 'کارمند' : switch (data['training_viewer']) {
       'manager' => 'مدیر',
       'training' => 'مسئول آموزش',
@@ -962,7 +1044,7 @@ class TrainingOverview extends StatelessWidget {
         _TrafficNote(status!),
       ],
       const Divider(),
-      _TrafficRow('متقاضی', '${data['applicant_name'] ?? ''}'),
+      if (!data.containsKey('display_number')) _TrafficRow('متقاضی', _applicantText(data)),
       _TrafficRow('نوع درخواست', fields.choice('request_type')),
       _TrafficRow('عنوان آموزش', isExisting ? course : fields.value('proposed_training_title')),
       _TrafficRow('هزینهٔ برآوردی', cost),
@@ -1030,7 +1112,7 @@ class SettlementOverview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fields = _TrafficData(data);
-    final number = '${data['number'] ?? data['name'] ?? ''}';
+    final number = _overviewNumber(data);
     final date = fields.value('proposed_end_date');
     final role = viewer ?? switch (data['settlement_viewer']) {
       'hr' => 'منابع انسانی',
@@ -1052,7 +1134,7 @@ class SettlementOverview extends StatelessWidget {
         _TrafficNote(status!),
       ],
       const Divider(),
-      _TrafficRow('پرسنل', '${data['applicant_name'] ?? ''}'),
+      if (!data.containsKey('display_number')) _TrafficRow('پرسنل', _applicantText(data)),
       _TrafficRow('علت درخواست', fields.choice('settlement_reason')),
       _TrafficRow('تاریخ پیشنهادی', date.isEmpty ? '' : formatJalaliIso(date)),
       _TrafficRow('اظهار اولیهٔ اموال', fields.choice('property_declaration')),
@@ -1154,7 +1236,7 @@ class ShiftChangeOverview extends StatelessWidget {
         : [date('start_date'), date('end_date')]
             .where((text) => text.isNotEmpty)
             .join(' تا ');
-    final number = '${data['number'] ?? data['name'] ?? ''}';
+    final number = _overviewNumber(data);
     final viewer = switch (comparison['viewer']) {
       'applicant' => 'متقاضی',
       'colleague' => 'همکار طرف جابه‌جایی',

@@ -23,7 +23,7 @@ import '../../../office_setup/presentation/pages/offices_page.dart';
 import '../../../request_types/presentation/pages/request_types_page.dart';
 import '../../../form_builder/forms_page.dart';
 import '../../../secretariats/data/secretariat_repository.dart';
-import '../../../secretariats/presentation/secretariats_page.dart';
+import '../../../secretariats/presentation/secretariat_home_page.dart';
 import '../../../workflows/presentation/pages/generic_request_page.dart';
 import '../../../workflows/presentation/pages/workflow_list_page.dart';
 import '../../../workflows/presentation/pages/workflow_notifications_page.dart';
@@ -314,8 +314,8 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> {
                           'دبیرخانه',
                           Icons.domain_outlined,
                           AsoudColors.cyan,
-                          onTap: !hasOffice ? null : () => _open(SecretariatsPage(
-                            company: company,
+                          onTap: !hasOffice ? null : () => _open(SecretariatHomePage(
+                            company: company!,
                             repository: ServerSecretariatRepository(context.read<FrappeApiClient>()),
                             syncService: context.read<OfflineSyncService?>(),
                           )),
@@ -353,8 +353,7 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> {
                               ? () => _open(RequestTypesPage(company: company!))
                               : null,
                         ),
-                      if (capabilities.canSeeAccounting ||
-                          capabilities.canManageDocumentTemplates)
+                      if (hasOffice)
                         _ActionCard('ثبت سند با فرم', Icons.article_outlined,
                             AsoudColors.primary,
                             onTap: hasOffice
@@ -408,8 +407,8 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> {
                         Icons.note_add_outlined,
                         AsoudColors.primary,
                         onTap: hasOffice
-                            ? () =>
-                                _open(GenericRequestsPage(company: company!))
+                            ? () => _open(GenericRequestsPage(
+                                company: company!, personalWorkspace: true))
                             : null,
                       ),
                       _ActionCard(

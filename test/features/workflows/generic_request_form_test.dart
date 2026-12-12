@@ -73,7 +73,7 @@ void main() {
     tester.widget<AsoudFormPage>(find.byType(AsoudFormPage)).onSave();
     await tester.pumpAndSettle();
     expect(saved, isNull);
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(Dialog), findsNothing);
     final answer = tester.widget<DropdownButtonFormField<bool>>(
         find.byType(DropdownButtonFormField<bool>, skipOffstage: false));
     expect(answer.initialValue, isNull);
@@ -81,9 +81,8 @@ void main() {
     await tester.pumpAndSettle();
     tester.widget<AsoudFormPage>(find.byType(AsoudFormPage)).onSave();
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsOneWidget);
-    await tester.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+    expect(find.byType(Dialog), findsOneWidget);
+    await tester.tap(find.text('ارسال درخواست'));
     await tester.pumpAndSettle();
     expect(saved!['values'], {'confirm': false});
     expect(page.title, isNotEmpty);
@@ -138,8 +137,7 @@ void main() {
     expect(find.text('قطار'), findsOneWidget);
     tester.widget<AsoudFormPage>(find.byType(AsoudFormPage)).onSave();
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+    await tester.tap(find.text('ارسال درخواست'));
     await tester.pumpAndSettle();
     expect(saved!['values'], {'transport': 'Train'});
   });

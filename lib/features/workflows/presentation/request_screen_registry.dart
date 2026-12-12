@@ -11,7 +11,8 @@ typedef RequestFormScreenBuilder = Widget Function(
     BuildContext context,
     GenericRequestRepository repository,
     Map<String, dynamic> type,
-    Map<String, dynamic>? existing);
+    Map<String, dynamic>? existing,
+    void Function(Map<String, dynamic>)? onConfirmed);
 
 /// Builds the detail page of request [name].
 typedef RequestDetailScreenBuilder = Widget Function(
@@ -65,17 +66,17 @@ class RequestScreenRegistry {
   /// true when the request was saved.
   static Future<bool?> openForm(BuildContext context,
       GenericRequestRepository repository, Map<String, dynamic> type,
-      {Map<String, dynamic>? existing}) {
+      {Map<String, dynamic>? existing, void Function(Map<String, dynamic>)? onConfirmed}) {
     final builder = of('${type['template_key'] ?? ''}')?.form;
     return Navigator.push<bool>(
         context,
         MaterialPageRoute(
             builder: (context) => builder != null
-                ? builder(context, repository, type, existing)
+                ? builder(context, repository, type, existing, onConfirmed)
                 : GenericRequestPage(
                     repository: repository,
                     definition: type,
-                    existing: existing)));
+                    existing: existing, onConfirmed: onConfirmed)));
   }
 
   /// Opens the detail of request [name]: the registered page of

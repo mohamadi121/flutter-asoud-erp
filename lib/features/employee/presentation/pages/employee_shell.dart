@@ -57,7 +57,7 @@ class _EmployeeShellState extends State<EmployeeShell> {
 
   Widget _body() => switch (tab) {
         1 => CartablePage(company: widget.company, embedded: true),
-        2 => GenericRequestsPage(company: widget.company),
+        2 => GenericRequestsPage(company: widget.company, personalWorkspace: !_previewFiles()),
         3 => HrCommunicationsPage(company: widget.company),
         4 => _MoreTab(
             company: widget.company,

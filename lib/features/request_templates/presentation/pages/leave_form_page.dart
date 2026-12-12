@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/asoud_colors.dart';
-import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/widgets/asoud_form.dart';
 import '../../../form_builder/form_runtime/traffic_entry_style.dart';
 import '../../../workflows/data/generic_request_repository.dart';
@@ -60,6 +59,7 @@ class LeaveRequestFormPage extends StatefulWidget {
     required this.type,
     this.existing,
     this.filePicker,
+    this.onConfirmed,
     this.previewDebounce = const Duration(milliseconds: 400),
     super.key,
   });
@@ -68,6 +68,7 @@ class LeaveRequestFormPage extends StatefulWidget {
   final Map<String, dynamic> type;
   final Map<String, dynamic>? existing;
   final RequestFilePicker? filePicker;
+  final void Function(Map<String, dynamic>)? onConfirmed;
   final Duration previewDebounce;
 
   @override
@@ -173,63 +174,15 @@ class _LeaveRequestFormPageState extends State<LeaveRequestFormPage> {
   }
 
   bool get canSubmit => !previewLoading && (preview == null || preview!.valid);
-  bool _reviewing = false;
-
   Future<void> _submit() async {
-    if (_reviewing || session.saving || !canSubmit) return;
-    if (!session.editing) {
-      if (!form.validate() || form.hasExternalErrors) {
-        session.setError('لطفاً خطاهای فرم را برطرف کنید.');
-        return;
-      }
-      _reviewing = true;
-      bool? confirmed;
-      try {
-        confirmed = await _review();
-      } finally {
-        _reviewing = false;
-      }
-      if (confirmed != true || !mounted || !canSubmit) return;
-    }
-    final outcome = await session.submit();
+    if (!canSubmit) return;
+    final outcome = await session.review(context, extra: [
+      if (preview?.duration.isEmpty == false)
+        (label: 'مدت مرخصی', value: preview!.duration.label),
+    ]);
     if (outcome != null && mounted) {
-      finishTemplateSubmit(context, session, outcome);
+      finishTemplateSubmit(context, session, outcome, onConfirmed: widget.onConfirmed);
     }
-  }
-
-  Future<bool?> _review() {
-    final hourly = form.value('request_kind') == 'Hourly';
-    String date(String key) => formatJalaliIso('${form.value(key) ?? ''}');
-    String time(String key) => toPersianDigits('${form.value(key) ?? ''}');
-    return showDialog<bool>(
-      context: context,
-      builder: (dialog) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: const Text('بازبینی درخواست مرخصی'),
-          content: SingleChildScrollView(child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (form.labelFor('leave_type') case final String label) Text('نوع مرخصی: $label'),
-              Text(hourly ? 'نوع درخواست: ساعتی' : 'نوع درخواست: روزانه'),
-              if (hourly) ...[
-                Text('تاریخ: ${date('leave_date')}'),
-                Text('ساعت: ${time('start_time')} تا ${time('end_time')}'),
-              ] else
-                Text('بازه: ${date('start_date')} تا ${date('end_date')}'),
-              if (preview?.duration.isEmpty == false)
-                Text('مدت: ${preview!.duration.label}'),
-              Text('دلیل مرخصی: ${form.value('reason') ?? ''}'),
-            ],
-          )),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('بازگشت به فرم')),
-            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('ثبت درخواست')),
-          ],
-        ),
-      ),
-    );
   }
 
   Widget _durationRow() => Padding(

@@ -168,7 +168,7 @@ void main() {
             repository: fixture,
           ),
           width);
-      await tap(tester, 'اعضا و مسئولان');
+      await tap(tester, 'مدیریت اعضا');
       expect(find.text('هنوز عضوی ثبت نشده است.'), findsOneWidget);
       await screenshot(tester, 'empty-${width.toInt()}');
       await tap(tester, 'افزودن عضو جدید');

@@ -33,7 +33,7 @@ Future<void> _confirmReview(WidgetTester tester, FakeRequestRepository repositor
   await tester.pumpAndSettle();
   expect(find.text('بازبینی درخواست مرخصی'), findsOneWidget);
   expect(repository.created, isEmpty);
-  await tester.tap(find.widgetWithText(FilledButton, 'ثبت درخواست'));
+  await tester.tap(find.widgetWithText(FilledButton, 'ارسال درخواست'));
   await tester.pumpAndSettle();
 }
 

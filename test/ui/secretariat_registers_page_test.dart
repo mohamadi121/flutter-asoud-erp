@@ -401,7 +401,7 @@ void main() {
           width);
       await tester.pumpAndSettle();
       if (width == 390) await capture(tester, 'entry');
-      await tap(tester, find.text('دفاتر ثبت و شماره‌گذاری'));
+      await tap(tester, find.text('مدیریت دفاتر ثبت'));
       expect(find.text('۴ دفتر ثبت'), findsOneWidget);
       await capture(tester, 'list-${width.toInt()}');
       await tap(tester, stat(RegisterStatus.active));
