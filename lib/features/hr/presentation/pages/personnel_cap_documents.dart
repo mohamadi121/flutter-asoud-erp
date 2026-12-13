@@ -98,7 +98,8 @@ class _PersonnelDocumentsSlotState extends State<PersonnelDocumentsSlot> {
       SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(children: [
-            for (final key in ['', ...personnelDocumentCategories])
+            for (final key in ['', ...personnelDocumentCategories]
+                .where((key) => !(file.financialHidden && key == 'Financial')))
               Padding(
                   padding: const EdgeInsetsDirectional.only(end: 6),
                   child: ChoiceChip(

@@ -140,6 +140,36 @@ void main() {
         isEmpty);
   });
 
+  test('isProcurementRequestType covers the purchase and supply templates', () {
+    // The two system templates, whatever module the server reports.
+    for (final key in ['purchase', 'supply', 'PURCHASE', ' Supply ']) {
+      expect(isProcurementRequestType({'template_key': key, 'module_key': 'HR'}),
+          isTrue,
+          reason: key);
+    }
+    // A purchase module row is procurement too, even without a template_key.
+    expect(isProcurementRequestType({'module_key': 'Purchase'}), isTrue);
+    // Other HR types stay creatable.
+    for (final row in <Map<String, dynamic>>[
+      {'template_key': 'leave', 'module_key': 'HR'},
+      {'module_key': 'HR'},
+      {'module_key': 'Finance'},
+      {'module_key': 'Stock'},
+      {},
+    ]) {
+      expect(isProcurementRequestType(row), isFalse, reason: '$row');
+    }
+    // Every HR bank row is still creatable through the catalog.
+    expect(filterNewRequestTypes([
+      for (final row in hrRequestBank)
+        {
+          'workflow_title': row.title,
+          'short_title': row.description,
+          'module_key': 'HR',
+        },
+    ]).length, hrRequestBank.length);
+  });
+
   testWidgets('procurement types from the API are not offered for creation',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(360, 800));

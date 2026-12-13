@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Purchase and supply requests can no longer be created from the request picker, the generic form or the list pages; existing requests stay viewable.
+- The employee's own documents view hides financial documents again, and the employment type is shown in Persian.
 - پروندهٔ پرسنلی در حالت سازگاری و خواندن پاسخ قدیمی نیز کد مشترک شخص را جدا از شناسهٔ فنی پرسنل نمایش می‌دهد.
 
 - پروندهٔ پرسنلی: نمایش مشترک برای پرونده‌های کامل و ناقص، وضعیت مستقل همکاری، ویرایش از سربرگ هر بخش و امکان مدیریت عکس بر اساس مجوز.

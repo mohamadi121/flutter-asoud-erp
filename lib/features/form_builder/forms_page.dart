@@ -12,6 +12,7 @@ import '../../core/theme/asoud_colors.dart';
 import '../../core/widgets/asoud_ui.dart';
 import '../../core/utils/jalali_date.dart';
 import '../workflows/data/generic_request_repository.dart';
+import '../workflows/data/new_request_catalog.dart';
 import '../workflows/presentation/request_screen_registry.dart';
 import 'create_form_page.dart';
 import 'form_editor.dart';
@@ -86,8 +87,11 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
     final optionsFuture = classic.authorizedOptions();
     final results = await Future.wait<Object>([versionedFuture, optionsFuture]);
     final versioned = results.first as ({bool allowed, List<FormMap> rows});
+    // Procurement requests stay viewable but are never offered for creation.
     final options = (results.last as List<FormMap>)
-        .where((row) => !const [false, 0, '0'].contains(row['show_in_request_list'])).toList();
+        .where((row) => !const [false, 0, '0'].contains(row['show_in_request_list']))
+        .where((row) => !isProcurementRequestType(row))
+        .toList();
     final declared = versioned.rows
         .where((row) => row['builtin_key'] != null)
         .map((row) => row['builtin_key']).toSet();

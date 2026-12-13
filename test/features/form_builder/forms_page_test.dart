@@ -232,12 +232,16 @@ class _PersonalPickerClient extends _FakeManagerClient {
   bool allowRequest, allowDocument;
   bool failNextSubmit = true;
   bool accepted = false;
+
+  /// The `request_options` rows of the server; empty by default.
+  List<Map<String, dynamic>> options = const [];
+
   @override
   Stream<bool> get authenticationChanges => const Stream.empty();
 
   @override
   Future<dynamic> callAsoudMethod(String method, {Map<String, dynamic>? data}) {
-    if (method.endsWith('request_options')) return Future.value(<Map<String, dynamic>>[]);
+    if (method.endsWith('request_options')) return Future.value(options);
     return super.callAsoudMethod(method, data: data);
   }
 
@@ -418,6 +422,65 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('the personal picker never offers a procurement request type',
+      (tester) async {
+    const company = 'شرکت تست';
+    final client = _PersonalPickerClient();
+    client.options = [
+        {
+          'name': 'SYS-PURCHASE-WP',
+          'workflow_code': 'SYS-PURCHASE-WP',
+          'workflow_title': 'درخواست خرید کالا',
+          'short_title': 'ثبت درخواست خرید کالا',
+          'template_key': 'purchase',
+          'module_key': 'Purchase',
+          'process_description': 'درخواست خرید کالا',
+          'icon_key': 'purchase',
+          'show_in_request_list': 1,
+          'fields': <Map<String, dynamic>>[],
+        },
+        {
+          'name': 'SYS-SUPPLY-WP',
+          'workflow_code': 'SYS-SUPPLY-WP',
+          'workflow_title': 'درخواست تأمین کالا / خدمت',
+          'short_title': 'ثبت درخواست تأمین کالا / خدمت',
+          'template_key': 'supply',
+          'module_key': 'Stock',
+          'process_description': 'درخواست تأمین',
+          'icon_key': 'purchase',
+          'show_in_request_list': 1,
+          'fields': <Map<String, dynamic>>[],
+        },
+        {
+          'name': 'SYS-LEAVE-WP',
+          'workflow_code': 'SYS-LEAVE-WP',
+          'workflow_title': 'درخواست مرخصی',
+          'short_title': 'ثبت درخواست مرخصی',
+          'template_key': 'leave',
+          'module_key': 'HR',
+          'process_description': 'درخواست مرخصی',
+          'icon_key': 'leave',
+          'show_in_request_list': 1,
+          'fields': <Map<String, dynamic>>[],
+        },
+      ];
+    client.forms = const [];
+    final requests = GenericRequestRepository(client, company,
+        store: FakeLocalRecordStore());
+    addTearDown(requests.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_wrap(VersionedFormsPage(
+      company: company, manage: false, fixedKind: true, initialKind: 'Request',
+      personalRequestPicker: true, classicRequests: requests,
+    ), client));
+    await tester.pumpAndSettle();
+    expect(find.text('درخواست مرخصی'), findsWidgets);
+    expect(find.text('درخواست خرید کالا'), findsNothing);
+    expect(find.text('درخواست تأمین کالا / خدمت'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('document-only entry does not fetch requests and refresh removes revoked access',
       (tester) async {

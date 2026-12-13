@@ -10,15 +10,16 @@ import 'package:asoud_erp/features/employee/data/self_service_repository.dart';
 import 'package:asoud_erp/features/employee/presentation/pages/employee_shell.dart';
 import 'package:asoud_erp/features/employee/presentation/pages/my_info_page.dart';
 import 'package:asoud_erp/features/employee/presentation/pages/my_attendance_page.dart';
+import 'package:asoud_erp/features/hr/data/personnel_repository.dart';
 import 'package:asoud_erp/features/hr/domain/hr_repository.dart';
 import 'package:asoud_erp/features/hr/domain/hr_models.dart';
 import 'package:asoud_erp/features/hr/presentation/pages/hr_home_page.dart';
 import 'package:asoud_erp/features/workflows/presentation/pages/generic_request_page.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'my_info_page_test.dart' show Files, app;
+import 'my_info_page_test.dart' as my_info show Files, app;
 
-class HomeFiles extends Files {
+class HomeFiles extends my_info.Files {
   HomeFiles({this.checkin});
   final String? checkin;
   @override
@@ -70,6 +71,25 @@ class SelfService extends Fake implements SelfServiceRepository {
           String fromDate, String toDate) async =>
       [];
 }
+
+class People extends Fake implements PersonnelRepository {
+  @override
+  void dispose() {}
+
+  @override
+  bool get localDemo => false;
+
+  @override
+  Future<Map<String, dynamic>> detail(String id) async => {
+        'profile': {'id': id, 'display_name': 'امیر موفق'},
+        'records': <Map<String, dynamic>>[],
+        'revision': 'rev-1',
+        'can_edit': false,
+      };
+}
+
+Widget app(Widget page) => RepositoryProvider<PersonnelRepository>.value(
+    value: People(), child: my_info.app(page));
 
 Future<void> openOperations(WidgetTester tester) async {
   await tester.scrollUntilVisible(find.text('عملیات'), 150,

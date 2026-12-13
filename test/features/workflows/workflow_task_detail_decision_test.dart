@@ -295,4 +295,34 @@ void main() {
     expect(repository.calls, hasLength(1));
     expect(repository.calls.single.action, 'Approve');
   });
+
+  // Removing purchase/supply creation must not touch their open tasks.
+  testWidgets('an open task of a purchase request stays actionable',
+      (tester) async {
+    final repository = await _open(tester, 390,
+        detail: const WorkflowTaskDetail(
+          task: WorkflowTask(
+            id: 'WFT-2026-00043', instance: 'WFI-2026-00043',
+            stage: 'STAGE-APPROVAL', title: 'تأیید درخواست خرید لپ‌تاپ',
+            status: 'Open',
+          ),
+          stageType: 'Approval',
+          allowReject: true,
+          allowReturn: true,
+          requestName: 'PR-1405-0023',
+          requestCompany: 'شرکت آزمایشی',
+        ));
+
+    expect(find.text('تأیید درخواست خرید لپ‌تاپ'), findsWidgets);
+    expect(_button('تأیید'), findsOneWidget);
+    expect(_button('رد'), findsOneWidget);
+
+    await tester.tap(_button('تأیید'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تأیید و ثبت'));
+    await tester.pumpAndSettle();
+    expect(repository.calls, hasLength(1));
+    expect(repository.calls.single.action, 'Approve');
+    expect(tester.takeException(), isNull);
+  });
 }

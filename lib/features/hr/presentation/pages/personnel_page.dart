@@ -289,13 +289,18 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
   Future<_PersonnelBundle> _load() async {
     final photoSession =
         context.read<FrappeApiClient?>()?.isAuthenticated ?? false;
-    final file = widget.selfFile ?? await loadPersonnelFile(
+    final loaded = widget.selfFile ?? await loadPersonnelFile(
       id: widget.id,
       repository: widget.repository,
       fileRepository: _fileRepository,
     );
+    // The employee's own view never shows «مالی» documents; HR viewing
+    // another person keeps the full file.
+    final file = loaded != null && widget.selfFile != null
+        ? hideFinancialDocuments(loaded)
+        : loaded;
     final data = widget.selfFile != null
-        ? widget.selfFile!.displayDetail
+        ? file!.displayDetail
         : file != null && file.detail.isNotEmpty
         ? file.detail
         : await widget.repository.detail(widget.id);
@@ -617,7 +622,10 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                                       canEdit: canEdit && linked,
                                       repository: widget.repository,
                                       readDetail: widget.selfFile != null
-                                          ? () async => (await _fileRepository!.myFile()).displayDetail
+                                          ? () async => hideFinancialDocuments(
+                                                  await _fileRepository!
+                                                      .myFile())
+                                              .displayDetail
                                           : () async => (await _load()).data,
                                       records: records
                                           .where((r) =>

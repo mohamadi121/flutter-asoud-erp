@@ -157,6 +157,55 @@ void main() {
     expect(find.byType(LeaveRequestFormPage), findsOneWidget);
   });
 
+  // Only purchase and supply lost their create button; every other type keeps
+  // one, and their existing rows stay listed and openable.
+  testWidgets('the procurement lists have no create button but keep their rows',
+      (tester) async {
+    final repository = FakeRequestRepository();
+    registerRequestTemplates();
+    for (final page in [
+      PurchaseRequestsListPage(
+          company: repository.company, repository: repository),
+      SupplyRequestsListPage(
+          company: repository.company, repository: repository),
+    ]) {
+      await _pump(tester, page);
+      expect(find.byTooltip('درخواست جدید'), findsNothing);
+      expect(find.byType(FloatingActionButton), findsNothing);
+    }
+    // The old rows are still there and a tap still opens the detail page.
+    await _pump(
+        tester,
+        PurchaseRequestsListPage(
+            company: repository.company, repository: repository));
+    expect(find.text('PR-1404-0023'), findsOneWidget);
+    await tester.tap(find.text('PR-1404-0023'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PurchaseRequestDetailPage), findsOneWidget);
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+    navigator.pop();
+    await tester.pumpAndSettle();
+
+    await _pump(
+        tester,
+        SupplyRequestsListPage(
+            company: repository.company, repository: repository));
+    expect(find.text('SP-1404-0007'), findsOneWidget);
+    await tester.tap(find.text('SP-1404-0007'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SupplyRequestDetailPage), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+
+    // Leave keeps both its button and its rows.
+    await _pump(
+        tester,
+        LeaveRequestsListPage(
+            company: repository.company, repository: repository));
+    expect(find.byTooltip('درخواست جدید'), findsOneWidget);
+    expect(find.text('LV-1404-0042'), findsOneWidget);
+  });
+
   test('requestListTabs are the four contract tabs', () {
     expect(requestListTabs.map((tab) => tab.$2),
         ['همه', 'در انتظار بررسی', 'تأیید شده', 'رد شده']);

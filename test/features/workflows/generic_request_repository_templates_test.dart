@@ -290,11 +290,16 @@ void main() {
             message: 'مانده مرخصی کافی نیست.',
             code: 'INSUFFICIENT_LEAVE_BALANCE');
       };
-      await repo.create({
-        'template_key': 'leave',
-        'values': const {},
-        'attachments': const [],
-      }, 'request-0000000002');
+      // The replay refuses this request, so create() throws the stored
+      // message while the outbox row keeps it for the list and a retry.
+      await expectLater(
+          repo.create({
+            'template_key': 'leave',
+            'values': const {},
+            'attachments': const [],
+          }, 'request-0000000002'),
+          throwsA(isA<ApiException>().having((e) => e.message, 'message',
+              'مانده مرخصی کافی نیست.')));
       final row =
           (await store.list(entityType: 'generic_request_outbox')).single;
       expect(row.status, LocalSyncStatus.syncFailed);

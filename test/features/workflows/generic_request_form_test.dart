@@ -141,6 +141,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(saved!['values'], {'transport': 'Train'});
   });
+  testWidgets('the generic form never offers a procurement type for a new request',
+      (tester) async {
+    final repo = _Repository();
+    when(() => repo.options()).thenAnswer((_) async => [
+          {
+            'name': 'SYS-PURCHASE-WP',
+            'workflow_title': 'درخواست خرید کالا',
+            'template_key': 'purchase',
+            'fields': <Map<String, dynamic>>[],
+          },
+          {
+            'name': 'SYS-SUPPLY-WP',
+            'workflow_title': 'درخواست تأمین کالا / خدمت',
+            'template_key': 'supply',
+            'fields': <Map<String, dynamic>>[],
+          },
+          {
+            'name': 'SYS-LEAVE-WP',
+            'workflow_title': 'درخواست مرخصی',
+            'template_key': 'leave',
+            'fields': <Map<String, dynamic>>[],
+          },
+        ]);
+    await tester.pumpWidget(MaterialApp(
+        theme: AsoudTheme.light, home: GenericRequestPage(repository: repo)));
+    await tester.pumpAndSettle();
+    // Open the type chooser: only the leave type is on offer. The priority
+    // dropdown also builds its (unopened) items, so read the open menu only.
+    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+    await tester.pumpAndSettle();
+    final menu = find.byWidgetPredicate((widget) =>
+        widget.runtimeType.toString() == '_DropdownMenu<String>');
+    final offered = tester
+        .widgetList<DropdownMenuItem<String>>(
+            find.descendant(of: menu, matching: find.byType(DropdownMenuItem<String>), skipOffstage: false))
+        .map((item) => item.value)
+        .toList();
+    expect(offered, ['SYS-LEAVE-WP']);
+    expect(find.text('درخواست خرید کالا'), findsNothing);
+    expect(find.text('درخواست تأمین کالا / خدمت'), findsNothing);
+    // Picking the only offered type still works and loads its form.
+    await tester.tap(find.text('درخواست مرخصی').last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<DropdownButtonFormField<String>>(
+            find.byType(DropdownButtonFormField<String>).first)
+        .initialValue, 'SYS-LEAVE-WP');
+  });
   testWidgets('role editor persists canonical roles with no unsupported matrix',
       (tester) async {
     Set<String>? saved;
