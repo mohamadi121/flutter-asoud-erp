@@ -66,6 +66,7 @@ String _valueOf(Map profile, String key, [String fallback = '—']) {
   if (key == 'marital_status') {
     return const {'Married': 'متأهل', 'Single': 'مجرد'}[value] ?? value;
   }
+  if (key == 'employment_type') return _fileLabel(value);
   return value;
 }
 
