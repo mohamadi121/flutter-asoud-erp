@@ -32,14 +32,16 @@ Map<String, dynamic> _selfDisplayDetail(Map<String, dynamic> json) {
       'id': json['profile_id'],
       'display_name': header['name'],
       'company': header['company'],
-      'department_label': organization['department_name'] ?? header['department_name'],
+      'department_label':
+          organization['department_name'] ?? header['department_name'],
       'job_title_label': header['designation_label'] ?? header['designation'],
       'employment_type': header['employment_type'],
       'date_of_joining': header['date_of_joining'],
       'employee_status': header['status'],
       'shared_person_code': header['shared_person_code'],
       'photo_record': header['photo_record'],
-      'needs_employee_details': !_bool(header['linked']) && _string(header['employee_code']).isEmpty,
+      'needs_employee_details':
+          !_bool(header['linked']) && _string(header['employee_code']).isEmpty,
       'reports_to_label': _object(organization['reports_to'])['name'],
       'emergency_contact_name': emergency['name'],
       'emergency_phone': emergency['phone'],
@@ -54,19 +56,23 @@ Map<String, dynamic> _selfDisplayDetail(Map<String, dynamic> json) {
 class PersonnelFile {
   PersonnelFile._(Map<String, dynamic> json)
       : raw = Map<String, dynamic>.unmodifiable(json),
+        financialHidden = false,
         profileId = _string(json['profile_id']),
         canEdit = _bool(json['can_edit']),
         adminIdentity = _bool(json['admin_identity']),
         revision = _string(json['revision']),
         detail = Map<String, dynamic>.unmodifiable(_object(json['detail'])),
-        displayDetail = Map<String, dynamic>.unmodifiable(_selfDisplayDetail(json)),
+        displayDetail =
+            Map<String, dynamic>.unmodifiable(_selfDisplayDetail(json)),
         header = PersonnelHeader.fromJson(_object(json['header'])),
         personal = PersonalInfo.fromJson(_object(json['personal'])),
         organization = OrganizationInfo.fromJson(_object(json['organization'])),
         employment = EmploymentInfo.fromJson(_object(json['employment'])),
         openRequests = _object(json['open_requests']),
         sectionStates = _object(json['section_states']),
-        documentFollowupCount = json['document_followup_count'] == null ? null : _int(json['document_followup_count']),
+        documentFollowupCount = json['document_followup_count'] == null
+            ? null
+            : _int(json['document_followup_count']),
         contracts = _list(json['contracts'], ContractSummary.fromJson),
         contractsVisible = json['contracts_visible'] != false,
         salary = SalarySummary.fromJson(_object(json['salary'])),
@@ -84,7 +90,8 @@ class PersonnelFile {
       required this.documentFollowupCount,
       required Map<String, dynamic> detail,
       required Map<String, dynamic> displayDetail})
-      : profileId = _string(raw['profile_id']),
+      : financialHidden = true,
+        profileId = _string(raw['profile_id']),
         canEdit = _bool(raw['can_edit']),
         adminIdentity = _bool(raw['admin_identity']),
         revision = _string(raw['revision']),
@@ -127,6 +134,9 @@ class PersonnelFile {
   /// The payload this file was parsed from; [hideFinancialDocuments] rebuilds
   /// it with the own-view rules applied.
   final Map<String, dynamic> raw;
+
+  /// True in the own view, where «مالی» documents are removed.
+  final bool financialHidden;
 }
 
 class PersonnelHeader {
@@ -530,16 +540,10 @@ PersonnelFile hideFinancialDocuments(PersonnelFile file) {
   final ids = financialDocumentIds(file);
   final documents =
       file.documents.where((d) => !isFinancialDocument(d.category)).toList();
-  final raw = Map<String, dynamic>.from(file.raw);
-  raw['documents'] = [
-    for (final document in file.documents)
-      if (!isFinancialDocument(document.category)) document.id,
-  ];
   // The own view renders displayDetail (the server detail, or the header
   // fallback); it must lose the financial records and the financial document
   // ids it carries.
   final displayDetail = _hideFinancialRecords(file.displayDetail, ids);
-  raw['detail'] = displayDetail;
   // The server counts follow-ups over the same documents; subtracting the
   // hidden ones keeps the tile consistent with the filtered list.
   final followUp = file.documentFollowupCount == null
@@ -553,7 +557,7 @@ PersonnelFile hideFinancialDocuments(PersonnelFile file) {
                       }.contains(document.status))
                   .length)
           .clamp(0, file.documentFollowupCount!);
-  return PersonnelFile._filtered(raw,
+  return PersonnelFile._filtered(file.raw,
       documents: documents,
       documentFollowupCount: followUp,
       detail: displayDetail,

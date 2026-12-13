@@ -436,6 +436,8 @@ void main() {
     expect(find.text('12345'), findsOneWidget);
     expect(find.text('شماره حساب'), findsNothing);
     expect(find.text('998877'), findsNothing);
+    expect(find.widgetWithText(ChoiceChip, 'مالی'), findsNothing);
+    expect(find.widgetWithText(ChoiceChip, 'هویتی'), findsOneWidget);
     await tester.tap(find.text('کارت ملی'));
     await tester.pumpAndSettle();
     expect(find.text('مشاهده/دانلود فایل'), findsOneWidget);
