@@ -9,75 +9,118 @@ import 'package:asoud_erp/features/workflows/data/generic_request_repository.dar
 import 'package:asoud_erp/features/workflows/presentation/pages/generic_request_page.dart';
 
 class Files extends Fake implements PersonnelFileRepository {
-  Files({this.sparse = false});
+  Files({this.sparse = false, this.withRecords = false});
   final bool sparse;
+  final bool withRecords;
+
+  /// The full self payload the server sends; [withRecords] adds the detail
+  /// record list the own view renders on the سوابق tab.
+  static Map<String, dynamic> json({bool withRecords = false}) => {
+        'header': {
+          'name': 'امیر موفق',
+          'employee_code': 'EMP-42',
+          'shared_person_code': 'ASOUD-PERSON-00000042',
+          'designation': 'کارشناس',
+          'department_name': 'فروش',
+          'employment_type': 'Full-time',
+          'date_of_joining': '2025-03-21',
+          'status': 'Active'
+        },
+        'personal': {
+          'national_id': '0012345678',
+          'birth_date': '1990-03-21',
+          'marital_status': 'Married',
+          'mobile': '09123456789',
+          'email': 'amir@example.com',
+          'address_line': 'تهران، خیابان آزادی'
+        },
+        'organization': {
+          'department_name': 'فروش',
+          'designation': 'کارشناس',
+          'reports_to': {'name': 'سارا احمدی'},
+          'branch': 'تهران'
+        },
+        'employment': {
+          'employment_type': 'Full-time',
+          'date_of_joining': '2025-03-21',
+          'service_length': {'years': 1, 'months': 6}
+        },
+        'contracts': [
+          {
+            'state': 'active',
+            'start_date': '2026-03-21',
+            'end_date': '2027-03-20',
+            'days_remaining': 166
+          }
+        ],
+        'salary': {
+          'visible': true,
+          'current': {'base': 765432109},
+          'legacy': {
+            'iban': 'IR123456',
+            'bank_account': '998877',
+            'bank_name': 'بانک خصوصی'
+          }
+        },
+        'documents': [
+          {
+            'id': 'DOC-1',
+            'title': 'کارت ملی',
+            'category': 'Identity',
+            'document_number': '12345'
+          },
+          {
+            'id': 'BANK-1',
+            'title': 'شماره حساب',
+            'category': 'Financial',
+            'document_number': '998877'
+          }
+        ],
+        if (withRecords)
+          'detail': {
+            'profile': {
+              'id': 'PARTY-42',
+              'display_name': 'امیر موفق',
+              'employee_code': 'EMP-42',
+              'shared_person_code': 'ASOUD-PERSON-00000042',
+              'date_of_joining': '2025-03-21',
+              'employment_type': 'Full-time',
+              'reports_to_label': 'سارا احمدی',
+              'photo_record': null,
+            },
+            'records': [
+              {
+                'name': 'REC-HISTORY',
+                'kind': 'history',
+                'title': 'ثبت سابقه آزمایشی',
+                'record_date': '2025-03-21',
+              },
+              {
+                'name': 'DOC-1',
+                'kind': 'document',
+                'title': 'کارت ملی',
+                'record_date': '2025-03-21',
+                'document_category': 'Identity',
+              },
+              {
+                'name': 'BANK-1',
+                'kind': 'document',
+                'title': 'شماره حساب',
+                'record_date': '2025-03-22',
+                'document_category': 'Financial',
+              },
+            ],
+            'revision': 'rev-1',
+            'can_edit': false,
+          },
+      };
+
   @override
   Future<PersonnelFile> myFile() async => PersonnelFile.fromJson(sparse
       ? {
           'header': {'name': 'امیر موفق', 'employee_code': 'LOCAL-42'},
         }
-      : {
-          'header': {
-            'name': 'امیر موفق',
-            'employee_code': 'EMP-42',
-            'shared_person_code': 'ASOUD-PERSON-00000042',
-            'designation': 'کارشناس',
-            'department_name': 'فروش',
-            'employment_type': 'Full-time',
-            'date_of_joining': '2025-03-21',
-            'status': 'Active'
-          },
-          'personal': {
-            'national_id': '0012345678',
-            'birth_date': '1990-03-21',
-            'marital_status': 'Married',
-            'mobile': '09123456789',
-            'email': 'amir@example.com',
-            'address_line': 'تهران، خیابان آزادی'
-          },
-          'organization': {
-            'department_name': 'فروش',
-            'designation': 'کارشناس',
-            'reports_to': {'name': 'سارا احمدی'},
-            'branch': 'تهران'
-          },
-          'employment': {
-            'employment_type': 'Full-time',
-            'date_of_joining': '2025-03-21',
-            'service_length': {'years': 1, 'months': 6}
-          },
-          'contracts': [
-            {
-              'state': 'active',
-              'start_date': '2026-03-21',
-              'end_date': '2027-03-20',
-              'days_remaining': 166
-            }
-          ],
-          'salary': {
-            'visible': true,
-            'current': {'base': 765432109},
-            'legacy': {
-              'iban': 'IR123456',
-              'bank_account': '998877',
-              'bank_name': 'بانک خصوصی'
-            }
-          },
-          'documents': [
-            {
-              'id': 'DOC-1',
-              'title': 'کارت ملی',
-              'category': 'Identity',
-              'document_number': '12345'
-            },
-            {
-              'id': 'BANK-1',
-              'title': 'شماره حساب',
-              'category': 'Financial',
-              'document_number': '998877'
-            }
-          ],
-        });
+      : json(withRecords: withRecords));
 }
 
 /// The self dossier is rendered by PersonnelDetailPage, which reads its
@@ -396,5 +439,38 @@ void main() {
     await tester.tap(find.text('کارت ملی'));
     await tester.pumpAndSettle();
     expect(find.text('مشاهده/دانلود فایل'), findsOneWidget);
+  });
+
+  testWidgets('own records list hides the financial document record',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    // The self payload carries the detail records; the BANK-1 record points
+    // at the financial document and must not be listed in the own view,
+    // neither in the tile count nor after the list reloads itself.
+    await tester.pumpWidget(
+        app(MyInfoPage(repository: Files(withRecords: true))));
+    await tester.pumpAndSettle();
+    await _tab(tester, 'مدارک');
+    // The documents tile counts only the visible document records: the
+    // identity document stays, the financial record does not.
+    await tester.scrollUntilVisible(find.text('مدارک و مستندات'), 200,
+        scrollable: find.byType(Scrollable).last);
+    await tester.pumpAndSettle();
+    expect(
+        find.descendant(
+            of: find.widgetWithText(InkWell, 'مدارک و مستندات'),
+            matching: find.text('۱ مورد ثبت‌شده')),
+        findsOneWidget);
+    await tester.tap(find.text('مدارک و مستندات'));
+    await tester.pumpAndSettle();
+    expect(find.text('کارت ملی'), findsOneWidget);
+    expect(find.text('شماره حساب'), findsNothing);
+    // The page reloads through readDetail (the self file again); the reload
+    // must keep the financial record out as well.
+    await tester.fling(find.byType(ListView).last, const Offset(0, 300), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('کارت ملی'), findsOneWidget);
+    expect(find.text('شماره حساب'), findsNothing);
   });
 }

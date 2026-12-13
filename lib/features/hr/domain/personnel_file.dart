@@ -53,7 +53,8 @@ Map<String, dynamic> _selfDisplayDetail(Map<String, dynamic> json) {
 
 class PersonnelFile {
   PersonnelFile._(Map<String, dynamic> json)
-      : profileId = _string(json['profile_id']),
+      : raw = Map<String, dynamic>.unmodifiable(json),
+        profileId = _string(json['profile_id']),
         canEdit = _bool(json['can_edit']),
         adminIdentity = _bool(json['admin_identity']),
         revision = _string(json['revision']),
@@ -78,6 +79,31 @@ class PersonnelFile {
   factory PersonnelFile.fromJson(Map<String, dynamic> json) =>
       PersonnelFile._(json);
 
+  PersonnelFile._filtered(this.raw,
+      {required this.documents,
+      required this.documentFollowupCount,
+      required Map<String, dynamic> detail,
+      required Map<String, dynamic> displayDetail})
+      : profileId = _string(raw['profile_id']),
+        canEdit = _bool(raw['can_edit']),
+        adminIdentity = _bool(raw['admin_identity']),
+        revision = _string(raw['revision']),
+        detail = Map<String, dynamic>.unmodifiable(detail),
+        displayDetail = Map<String, dynamic>.unmodifiable(displayDetail),
+        header = PersonnelHeader.fromJson(_object(raw['header'])),
+        personal = PersonalInfo.fromJson(_object(raw['personal'])),
+        organization = OrganizationInfo.fromJson(_object(raw['organization'])),
+        employment = EmploymentInfo.fromJson(_object(raw['employment'])),
+        openRequests = _object(raw['open_requests']),
+        sectionStates = _object(raw['section_states']),
+        contracts = _list(raw['contracts'], ContractSummary.fromJson),
+        contractsVisible = raw['contracts_visible'] != false,
+        salary = SalarySummary.fromJson(_object(raw['salary'])),
+        history = _list(raw['history'], HistoryEvent.fromJson),
+        attendance = _optional(raw['attendance'], AttendanceSummary.fromJson),
+        leave = _list(raw['leave'], LeaveBalance.fromJson),
+        activity = _list(raw['activity'], ActivityItem.fromJson);
+
   final String profileId, revision;
   final Map<String, dynamic> detail, displayDetail;
   final bool canEdit;
@@ -97,6 +123,10 @@ class PersonnelFile {
   final AttendanceSummary? attendance;
   final List<LeaveBalance> leave;
   final List<ActivityItem> activity;
+
+  /// The payload this file was parsed from; [hideFinancialDocuments] rebuilds
+  /// it with the own-view rules applied.
+  final Map<String, dynamic> raw;
 }
 
 class PersonnelHeader {
@@ -472,6 +502,75 @@ String documentCategoryLabel(String key) => switch (key) {
       'Other' || '' => 'سایر',
       _ => key,
     };
+
+/// The employee's own view never shows «مالی» documents; the old my-info page
+/// hid them with the same rule. HR viewing another person is unaffected.
+bool isFinancialDocument(String category) =>
+    category.trim().toLowerCase() == 'financial';
+
+/// Ids of the financial documents of [file]; `document` records carry the
+/// document id in `name` and have no category of their own.
+Set<String> financialDocumentIds(PersonnelFile file) => {
+      for (final document in file.documents)
+        if (isFinancialDocument(document.category) && document.id.isNotEmpty)
+          document.id,
+    };
+
+/// A `document` record hidden in the own view: its name is a financial
+/// document id, or the row carries the financial category itself.
+bool isHiddenFinancialRecord(Map record, Set<String> financialIds) =>
+    record['kind'] == 'document' &&
+    (financialIds.contains('${record['name'] ?? ''}') ||
+        isFinancialDocument('${record['document_category'] ?? ''}'));
+
+/// [file] as the employee's own view sees it: the financial documents and the
+/// records pointing at them are removed. The server payload stays untouched;
+/// this only changes what the own screen renders.
+PersonnelFile hideFinancialDocuments(PersonnelFile file) {
+  final ids = financialDocumentIds(file);
+  final documents =
+      file.documents.where((d) => !isFinancialDocument(d.category)).toList();
+  final raw = Map<String, dynamic>.from(file.raw);
+  raw['documents'] = [
+    for (final document in file.documents)
+      if (!isFinancialDocument(document.category)) document.id,
+  ];
+  // The own view renders displayDetail (the server detail, or the header
+  // fallback); it must lose the financial records and the financial document
+  // ids it carries.
+  final displayDetail = _hideFinancialRecords(file.displayDetail, ids);
+  raw['detail'] = displayDetail;
+  // The server counts follow-ups over the same documents; subtracting the
+  // hidden ones keeps the tile consistent with the filtered list.
+  final followUp = file.documentFollowupCount == null
+      ? null
+      : (file.documentFollowupCount! -
+              file.documents
+                  .where((document) => isFinancialDocument(document.category))
+                  .where((document) => const {
+                        'expired',
+                        'expiring',
+                      }.contains(document.status))
+                  .length)
+          .clamp(0, file.documentFollowupCount!);
+  return PersonnelFile._filtered(raw,
+      documents: documents,
+      documentFollowupCount: followUp,
+      detail: displayDetail,
+      displayDetail: displayDetail);
+}
+
+Map<String, dynamic> _hideFinancialRecords(
+        Map<String, dynamic> detail, Set<String> ids) =>
+    detail['records'] is! List
+        ? detail
+        : {
+            ...detail,
+            'records': [
+              for (final row in detail['records'] as List)
+                if (row is! Map || !isHiddenFinancialRecord(row, ids)) row,
+            ],
+          };
 
 class PersonnelDocument {
   const PersonnelDocument(
