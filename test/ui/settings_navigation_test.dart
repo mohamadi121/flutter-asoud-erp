@@ -5,6 +5,8 @@ import 'package:asoud_erp/features/dashboard/presentation/pages/dashboard_page.d
 import 'package:asoud_erp/features/dashboard/presentation/pages/settings_dashboard_content.dart';
 import 'package:asoud_erp/features/roles/presentation/access_profiles_page.dart';
 import 'package:asoud_erp/features/base_setup/presentation/pages/base_accounting_setup_page.dart';
+import 'package:asoud_erp/features/secretariats/presentation/secretariat_settings_page.dart';
+import 'package:asoud_erp/features/secretariats/presentation/secretariats_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -209,6 +211,15 @@ void main() {
     await tester.ensureVisible(find.text('دبیرخانه'));
     await tester.tap(find.text('دبیرخانه'));
     await tester.pumpAndSettle();
+    // The tile opens the secretariat home; the list lives under
+    // «تنظیمات دبیرخانه» › «مدیریت دبیرخانه‌ها».
+    expect(find.text('تنظیمات دبیرخانه'), findsOneWidget);
+    await tester.tap(find.text('تنظیمات دبیرخانه'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SecretariatSettingsPage), findsOneWidget);
+    await tester.tap(find.text('مدیریت دبیرخانه‌ها'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SecretariatsPage), findsOneWidget);
     expect(find.text('فهرست دبیرخانه‌ها'), findsOneWidget);
     expect(find.text('هنوز دبیرخانه‌ای تعریف نشده است.'), findsOneWidget);
     expect(tester.takeException(), isNull);
