@@ -11,6 +11,7 @@ import '../../../../core/utils/persian_format.dart';
 import '../../../../core/widgets/asoud_form.dart';
 import '../../../../core/widgets/asoud_ui.dart';
 import '../../data/generic_request_repository.dart';
+import '../../data/new_request_catalog.dart';
 import '../../../request_types/domain/request_type_catalog.dart';
 import '../../../form_builder/forms_page.dart';
 import '../../../form_builder/form_repository.dart';
@@ -561,6 +562,12 @@ class _GenericRequestPageState extends State<GenericRequestPage> {
         builder: (context, snapshot) {
           final type = selected;
           final chooseType = widget.definition == null;
+          // Procurement types are never offered for a new request.
+          final choices = editing
+              ? snapshot.data ?? const <Map<String, dynamic>>[]
+              : (snapshot.data ?? const <Map<String, dynamic>>[])
+                  .where((row) => !isProcurementRequestType(row))
+                  .toList();
           final all = _fields;
           final controller = form;
           return AsoudFormPage(
@@ -593,7 +600,7 @@ class _GenericRequestPageState extends State<GenericRequestPage> {
                         const InputDecoration(labelText: 'نوع درخواست *'),
                     initialValue: type?['name'] as String?,
                     items: [
-                      for (final row in snapshot.data ?? [])
+                      for (final row in choices)
                         DropdownMenuItem(
                           value: '${row['name']}',
                           child: Text('${row['workflow_title']}'),
@@ -605,13 +612,13 @@ class _GenericRequestPageState extends State<GenericRequestPage> {
                         ? null
                         : (value) => setState(
                               () => select(
-                                snapshot.data!.firstWhere(
+                                choices.firstWhere(
                                   (row) => row['name'] == value,
                                 ),
                               ),
                             ),
                   ),
-                  if (snapshot.hasData && snapshot.data!.isEmpty)
+                  if (snapshot.hasData && choices.isEmpty)
                     const Text(
                       'گردش‌کار عمومی آماده‌ای برای این دفتر تعریف نشده است.',
                     ),

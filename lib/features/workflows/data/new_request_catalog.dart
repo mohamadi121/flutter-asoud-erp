@@ -237,7 +237,7 @@ bool requestTypeIsVisible(Map<String, dynamic> type) {
 
 /// Keep historical procurement requests available, but don't offer new ones
 /// through the ASOUD request-creation catalog.
-bool _isHiddenProcurementRequest(Map<String, dynamic> type) {
+bool isProcurementRequestType(Map<String, dynamic> type) {
   final templateKey = '${type['template_key'] ?? ''}'.trim().toLowerCase();
   return templateKey == 'purchase' ||
       templateKey == 'supply' ||
@@ -254,7 +254,7 @@ List<Map<String, dynamic>> filterNewRequestTypes(
   return [
     for (final type in types)
       if (requestTypeIsVisible(type) &&
-          !_isHiddenProcurementRequest(type) &&
+          !isProcurementRequestType(type) &&
           (module == 'همه' || requestModule(type) == module) &&
           (subgroup == 'همه درخواست‌ها' || requestSubgroup(type) == subgroup) &&
           (needle.isEmpty ||
