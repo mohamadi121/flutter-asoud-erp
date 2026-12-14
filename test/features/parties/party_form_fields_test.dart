@@ -183,6 +183,46 @@ void main() {
     expect(find.text('دریافت کد ممکن نشد'), findsNothing);
     expect(find.text('800001'), findsNothing);
   });
+  testWidgets('person edit without picking a group sends no group',
+      (tester) async {
+    final repository = _CapturingPartyRepository();
+    // An individual whose loaded detail_groups is empty: no floating detail.
+    await _open(tester, PartyRole.customer, repository,
+        profile: const PartyProfile(
+          id: 'existing',
+          kind: PartyKind.individual,
+          displayName: 'علی رضایی',
+          roles: {PartyRole.customer},
+        ));
+    await _expand(tester, 'اطلاعات اصلی');
+    await tester.tap(find.text('ذخیره'));
+    await tester.pumpAndSettle();
+    expect(repository.saved, isNotNull);
+    expect(repository.saved!.detailGroups, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('person edit keeps no group after adding the personnel role',
+      (tester) async {
+    final repository = _CapturingPartyRepository();
+    await _open(tester, PartyRole.customer, repository,
+        profile: const PartyProfile(
+          id: 'existing',
+          kind: PartyKind.individual,
+          displayName: 'علی رضایی',
+          roles: {PartyRole.customer},
+        ));
+    final grid = find.byType(GridView).first;
+    await tester.ensureVisible(grid);
+    await tester.tap(find.text('پرسنل').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ذخیره'));
+    await tester.pumpAndSettle();
+    expect(repository.saved, isNotNull);
+    expect(repository.saved!.detailGroups, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
       'personnel can choose an existing person without entering a national ID',
       (tester) async {

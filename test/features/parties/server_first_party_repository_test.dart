@@ -1,9 +1,14 @@
+import 'dart:convert';
+
 import 'package:asoud_erp/core/network/api_exception.dart';
+import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/offline/local_record.dart';
+import 'package:asoud_erp/features/parties/data/repositories/frappe_party_repository.dart';
 import 'package:asoud_erp/features/parties/data/repositories/server_first_party_repository.dart';
 import 'package:asoud_erp/features/parties/domain/entities/party_profile.dart';
 import 'package:asoud_erp/features/parties/domain/repositories/party_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 
 import '../../helpers/fake_local_record_store.dart';
 
@@ -60,6 +65,54 @@ void main() {
     expect(local.records.values.single.status, LocalSyncStatus.synced);
   });
 
+  test('ویرایش شخص بدون انتخاب گروه، detail_group نمی‌فرستد', () async {
+    final client = _Client();
+    when(() => client.callAsoudMethod(any(), data: any(named: 'data')))
+        .thenAnswer((_) async => {
+              'name': 'PARTY-1',
+              'party_type': 'Individual',
+              'display_name': 'مشتری نمونه',
+              'roles': const <String>[],
+              'floating_details': const <Map<String, dynamic>>[],
+            });
+    final repository = ServerFirstPartyRepository(
+      FrappePartyRepository(client),
+      local: FakeLocalRecordStore(),
+    );
+
+    await repository.save(profile, detailGroups: const <String>{});
+
+    final sent = verify(() => client.callAsoudMethod(
+          'asoud_erp.api.v1.party.save_party',
+          data: captureAny(named: 'data'),
+        )).captured.single as Map<String, dynamic>;
+    expect(sent['detail_groups'], '[]');
+  });
+
+  test('ویرایش شخص با انتخاب گروه، همان گروه را می‌فرستد', () async {
+    final client = _Client();
+    when(() => client.callAsoudMethod(any(), data: any(named: 'data')))
+        .thenAnswer((_) async => {
+              'name': 'PARTY-1',
+              'party_type': 'Individual',
+              'display_name': 'مشتری نمونه',
+              'roles': const <String>[],
+              'floating_details': const <Map<String, dynamic>>[],
+            });
+    final repository = ServerFirstPartyRepository(
+      FrappePartyRepository(client),
+      local: FakeLocalRecordStore(),
+    );
+
+    await repository.save(profile, detailGroups: const {'30000'});
+
+    final sent = verify(() => client.callAsoudMethod(
+          'asoud_erp.api.v1.party.save_party',
+          data: captureAny(named: 'data'),
+        )).captured.single as Map<String, dynamic>;
+    expect(jsonDecode(sent['detail_groups'] as String), ['30000']);
+  });
+
   test('کد آفلاین از ابتدای بازه گروه و سپس به‌ترتیب ساخته می‌شود', () async {
     final local = FakeLocalRecordStore();
     final repository = ServerFirstPartyRepository(
@@ -94,6 +147,8 @@ const _networkError = ApiException(
   kind: ApiFailureKind.network,
   message: 'offline',
 );
+
+class _Client extends Mock implements FrappeApiClient {}
 
 class _PartyRepository implements PartyRepository {
   _PartyRepository(this.profile, {this.error});

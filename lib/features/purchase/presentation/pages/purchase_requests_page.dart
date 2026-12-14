@@ -6,7 +6,6 @@ import '../../../../core/widgets/asoud_ui.dart';
 import '../../../../core/widgets/states.dart';
 import '../../domain/purchase_request.dart';
 import '../../domain/purchase_request_repository.dart';
-import 'purchase_request_page.dart';
 
 class PurchaseRequestsPage extends StatefulWidget {
   const PurchaseRequestsPage({required this.company, super.key});
@@ -59,18 +58,6 @@ class _PurchaseRequestsPageState extends State<PurchaseRequestsPage> {
               ),
             );
           },
-        ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: () async {
-            final changed = await Navigator.of(context).push<bool>(
-              MaterialPageRoute<bool>(
-                builder: (_) => PurchaseRequestPage(company: widget.company),
-              ),
-            );
-            if (changed == true) _reload();
-          },
-          icon: const Icon(Icons.add_shopping_cart_rounded),
-          label: const Text('درخواست جدید'),
         ),
       );
 }

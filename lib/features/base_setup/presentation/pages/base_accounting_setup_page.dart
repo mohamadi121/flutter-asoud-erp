@@ -106,7 +106,7 @@ class _BaseAccountingSetupPageState extends State<BaseAccountingSetupPage> {
                         icon: Icons.assignment_outlined,
                         color: AsoudColors.warning),
                     title: const Text('درخواست‌های خرید'),
-                    subtitle: const Text('ثبت و مشاهده درخواست‌های موجود'),
+                    subtitle: const Text('مشاهده درخواست‌های موجود'),
                     trailing: const Icon(Icons.chevron_left),
                     onTap: hasOffice
                         ? () => Navigator.of(context).push(MaterialPageRoute<void>(
