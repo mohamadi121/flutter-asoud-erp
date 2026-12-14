@@ -67,6 +67,10 @@ String _valueOf(Map profile, String key, [String fallback = '—']) {
     return const {'Married': 'متأهل', 'Single': 'مجرد'}[value] ?? value;
   }
   if (key == 'employment_type') return _fileLabel(value);
+  // Phone rows are read-only display: Persian digits; the saved payload stays Latin.
+  if (key == 'mobile' || key == 'phone' || key == 'emergency_phone') {
+    return toPersianDigits(value);
+  }
   return value;
 }
 
