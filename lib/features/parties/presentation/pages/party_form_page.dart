@@ -19,6 +19,7 @@ import '../../domain/entities/party_profile.dart';
 import '../../domain/repositories/party_repository.dart';
 import '../../../office_setup/domain/office_input_validation.dart';
 import '../../../auth/domain/identity_validators.dart';
+import '../../../hr/presentation/pages/personnel_page.dart';
 
 class PartyFormPage extends StatefulWidget {
   const PartyFormPage(
@@ -47,13 +48,15 @@ class _PartyFormPageState extends State<PartyFormPage> {
   late Set<String> employeeRoles;
   List<DetailGroup> groups = const [];
   String? previewCode, error;
+  String? _selectedPosition;
   bool saving = false, loadingGroups = true;
   bool searchingExisting = false;
   bool dirty = false, allowLeave = false, confirmingLeave = false;
   Map<String, dynamic> options = {};
   String? optionsError, birthError;
   bool get canEditFinancial => options['can_edit_financial'] == true;
-  bool get _newPersonnel => widget.profile == null &&
+  bool get _newPersonnel =>
+      widget.profile == null &&
       widget.initialRole == PartyRole.employee &&
       roles.contains(PartyRole.employee);
 
@@ -177,8 +180,11 @@ class _PartyFormPageState extends State<PartyFormPage> {
               onSubmitted: (value) => Navigator.pop(context, value.trim()),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
-              FilledButton(onPressed: () => Navigator.pop(context, query.trim()),
+              TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('انصراف')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(context, query.trim()),
                   child: const Text('جست‌وجو')),
             ],
           ),
@@ -186,13 +192,16 @@ class _PartyFormPageState extends State<PartyFormPage> {
         if (!mounted || input == null || input.isEmpty) return;
         query = input;
       }
-      final matches = await personnel.list(company: company, search: toLatinDigits(query));
+      final matches =
+          await personnel.list(company: company, search: toLatinDigits(query));
       if (!mounted) return;
-      final rows = matches.where((person) =>
-          person.company == company &&
-          !person.disabled &&
-          (person.id?.isNotEmpty ?? false) &&
-          (!forPersonnel || person.kind == PartyKind.individual)).toList();
+      final rows = matches
+          .where((person) =>
+              person.company == company &&
+              !person.disabled &&
+              (person.id?.isNotEmpty ?? false) &&
+              (!forPersonnel || person.kind == PartyKind.individual))
+          .toList();
       if (rows.isEmpty) {
         setState(
             () => error = 'پرونده‌ای با این مشخصات در دفتر فعال پیدا نشد.');
@@ -203,19 +212,23 @@ class _PartyFormPageState extends State<PartyFormPage> {
           searchable: true,
           options: [
             for (final person in rows)
-              AppOption(person.id!, [
-                person.displayName,
-                if (person.roles.contains(PartyRole.employee)) 'دارای پرونده پرسنلی',
-                if ((person.nationalId?.length ?? 0) >= 4)
-                  'کد ملی …${person.nationalId!.substring(person.nationalId!.length - 4)}',
-              ].join(' · '))
+              AppOption(
+                  person.id!,
+                  [
+                    person.displayName,
+                    if (person.roles.contains(PartyRole.employee))
+                      'دارای پرونده پرسنلی',
+                    if ((person.nationalId?.length ?? 0) >= 4)
+                      'کد ملی …${person.nationalId!.substring(person.nationalId!.length - 4)}',
+                  ].join(' · '))
           ]);
       if (!mounted || id == null) return;
       final person = rows.where((p) => p.id == id).first;
       final saved = await Navigator.of(context).push<bool>(
           MaterialPageRoute<bool>(
               builder: (_) => PartyFormPage(
-                  initialRole: forPersonnel ? PartyRole.employee : widget.initialRole,
+                  initialRole:
+                      forPersonnel ? PartyRole.employee : widget.initialRole,
                   company: person.company,
                   profile: person,
                   pageTitle: 'افزودن ارتباط به پرونده موجود')));
@@ -266,13 +279,10 @@ class _PartyFormPageState extends State<PartyFormPage> {
         final title = group.title.replaceAll('‌', '').replaceAll(' ', '');
         return title == 'اشخاصوشرکتها' || title == 'اشخاص';
       }).firstOrNull;
-      final preferred = common ??
-          active
-              .where((group) => group.partyRole == _roleKey(widget.initialRole))
-              .firstOrNull;
+      final preferred = _preferredGroup(active) ?? common;
       setState(() {
         groups = active;
-        if (selectedGroups.isEmpty) {
+        if (widget.profile == null && selectedGroups.isEmpty) {
           selectedGroups = {if (preferred != null) preferred.id};
         }
         loadingGroups = false;
@@ -285,18 +295,22 @@ class _PartyFormPageState extends State<PartyFormPage> {
 
   Future<void> _preview() async {
     if (widget.profile != null) {
-      setState(() =>
-          previewCode = widget.profile!.floatingDetails.firstOrNull?.code);
+      setState(() => previewCode = widget.profile!.kind == PartyKind.individual
+          ? personnelDisplayCode(widget.profile!.sharedPersonCode)
+          : widget.profile!.floatingDetails.firstOrNull?.code);
       return;
     }
     if (selectedGroups.isEmpty) return;
+    final group = selectedGroups.first;
     try {
-      final code = await context
-          .read<PartyRepository>()
-          .previewNextCode(selectedGroups.first);
-      if (mounted) setState(() => previewCode = code);
+      final code = await context.read<PartyRepository>().previewNextCode(group);
+      if (mounted && selectedGroups.firstOrNull == group) {
+        setState(() => previewCode = code);
+      }
     } catch (_) {
-      if (mounted) setState(() => previewCode = null);
+      if (mounted && selectedGroups.firstOrNull == group) {
+        setState(() => previewCode = null);
+      }
     }
   }
 
@@ -305,7 +319,27 @@ class _PartyFormPageState extends State<PartyFormPage> {
       roles = value;
       dirty = true;
       if (value.contains(PartyRole.employee)) kind = PartyKind.individual;
+      if (widget.profile == null && kind == PartyKind.individual) {
+        final preferred = _preferredGroup(groups);
+        selectedGroups = {if (preferred != null) preferred.id};
+        previewCode = null;
+      }
     });
+    await _preview();
+  }
+
+  PartyRole get _effectiveRole => roles.contains(widget.initialRole)
+      ? widget.initialRole
+      : roles.firstOrNull ?? widget.initialRole;
+
+  DetailGroup? _preferredGroup(List<DetailGroup> active) {
+    final role = _roleKey(_effectiveRole);
+    return active.where((group) => group.partyRole == role).firstOrNull ??
+        active.where((group) {
+          final title = group.title.replaceAll('‌', '').replaceAll(' ', '');
+          return (group.partyRole ?? '').isEmpty &&
+              (title == 'اشخاصوشرکتها' || title == 'اشخاص');
+        }).firstOrNull;
   }
 
   Future<void> _save() async {
@@ -317,7 +351,8 @@ class _PartyFormPageState extends State<PartyFormPage> {
       return;
     }
     birthError = null;
-    if ((loadingGroups || selectedGroups.isEmpty) &&
+    if (widget.profile == null &&
+        (loadingGroups || selectedGroups.isEmpty) &&
         !(roles.length == 1 && roles.contains(PartyRole.employee))) {
       setState(() => error =
           'ابتدا گروه تفصیلی اشخاص و شرکت‌ها را در حسابداری تعریف کنید.');
@@ -365,6 +400,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
             employmentType: _value('employment'),
             jobTitle: _value('job'),
             department: _value('department'),
+            positionCode: _selectedPosition,
             description: _value('description'),
             aliasName: _value('alias'),
             managerName: _value('manager'),
@@ -386,7 +422,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
             employeeRoles: employeeRoles,
             detailGroups: selectedGroups,
           ),
-          primaryRole: widget.initialRole,
+          primaryRole: _effectiveRole,
           detailGroups: selectedGroups);
       if (mounted) {
         if (saved.pendingSync) await _queuedNotice();
@@ -501,8 +537,15 @@ class _PartyFormPageState extends State<PartyFormPage> {
               groups: groups,
               selected: selectedGroups,
               loading: loadingGroups,
+              existingPerson:
+                  widget.profile != null && kind == PartyKind.individual,
             ),
             const SizedBox(height: 12),
+            if (employee && widget.profile?.id != null)
+              PersonnelPortraitFormSection(
+                key: ValueKey(widget.profile!.id!),
+                id: widget.profile!.id!,
+              ),
             const AsoudSectionTitle(title: 'تکمیل اطلاعات'),
             AsoudSegmentedControl<PartyKind>(
               value: kind,
@@ -542,10 +585,10 @@ class _PartyFormPageState extends State<PartyFormPage> {
               children: [
                 if (personnelLayout)
                   _pair(_input('lastName', 'نام خانوادگی', required: true),
-                    _input('firstName', 'نام', required: true))
+                      _input('firstName', 'نام', required: true))
                 else if (kind == PartyKind.individual)
                   _pair(_input('firstName', 'نام', required: true),
-                    _input('lastName', 'نام خانوادگی', required: true))
+                      _input('lastName', 'نام خانوادگی', required: true))
                 else ...[
                   _input('name', 'نام شرکت *', required: true),
                   _input('manager', 'نام مدیر شرکت'),
@@ -554,12 +597,18 @@ class _PartyFormPageState extends State<PartyFormPage> {
                     kind == PartyKind.individual ? 'نام مستعار' : 'نام تجاری'),
                 if (personnelLayout)
                   _input('national', 'کد ملی', hint: '۱۰ رقم')
-                else _pair(_input('national',
-                    kind == PartyKind.individual ? 'کد ملی' : 'شناسه ملی'),
-                  _input('mobile', 'شماره موبایل')),
+                else
+                  _pair(
+                      _input(
+                          'national',
+                          kind == PartyKind.individual
+                              ? 'کد ملی'
+                              : 'شناسه ملی'),
+                      _input('mobile', 'شماره موبایل')),
                 if (widget.profile == null)
                   TextButton.icon(
-                    onPressed: saving || searchingExisting ? null : _existingPerson,
+                    onPressed:
+                        saving || searchingExisting ? null : _existingPerson,
                     icon: const Icon(Icons.person_search_outlined),
                     label: Text(searchingExisting
                         ? 'در حال جست‌وجو...'
@@ -567,7 +616,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
                   ),
                 if (kind == PartyKind.organization)
                   _pair(_input('registration', 'شماره ثبت'),
-                    _input('economic', 'کد اقتصادی')),
+                      _input('economic', 'کد اقتصادی')),
                 if (kind == PartyKind.organization)
                   _dateInput('founding', 'تاریخ تأسیس'),
                 if (kind == PartyKind.individual) ...[
@@ -575,7 +624,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
                   _dateInput('birth', 'تاریخ تولد'),
                   if (personnelLayout)
                     _pair(_input('birthCertificate', 'شماره شناسنامه'),
-                      _input('fatherName', 'نام پدر'))
+                        _input('fatherName', 'نام پدر'))
                   else ...[
                     _input('fatherName', 'نام پدر'),
                     _input('birthCertificate', 'شماره شناسنامه'),
@@ -588,7 +637,8 @@ class _PartyFormPageState extends State<PartyFormPage> {
               title: 'راه‌های ارتباطی',
               fieldGap: 14,
               children: [
-                _pair(_input('phone', 'تلفن ثابت'), _input('secondaryPhone', 'تلفن دوم')),
+                _pair(_input('phone', 'تلفن ثابت'),
+                    _input('secondaryPhone', 'تلفن دوم')),
                 _input('email', 'ایمیل اصلی'),
                 _input('website', 'وب‌سایت'),
               ],
@@ -599,28 +649,43 @@ class _PartyFormPageState extends State<PartyFormPage> {
               children: [
                 _pair(_input('province', 'استان'), _input('city', 'شهر')),
                 _input('address', 'نشانی کامل', lines: 2),
-                _pair(_input('region', 'منطقه'), _input('neighborhood', 'محله')),
+                _pair(
+                    _input('region', 'منطقه'), _input('neighborhood', 'محله')),
                 _pair(_input('plaque', 'پلاک'), _input('unit', 'واحد')),
                 _input('postal', 'کد پستی'),
                 _pair(_input('latitude', 'عرض جغرافیایی'),
-                  _input('longitude', 'طول جغرافیایی')),
+                    _input('longitude', 'طول جغرافیایی')),
               ],
             ),
             if (employee && kind == PartyKind.individual)
-              AsoudFormSection(title: 'اطلاعات شغلی و سازمانی', fieldGap: 14, children: [
-                _choice('employment', 'employment_type', 'نوع همکاری'),
-                _dateInput('joiningDate', 'تاریخ شروع همکاری'),
-                _choice('department', 'department', 'واحد سازمانی'),
-                _choice('job', 'job_title', 'سمت شغلی'),
-                const Text(
-                    'سمت‌ها از ساختار سازمانی همین دفتر خوانده می‌شوند. پس از انتخاب واحد، فقط سمت‌های همان واحد دیده می‌شوند.',
-                    style: TextStyle(fontSize: 12, color: AsoudColors.muted)),
-                const Text(
-                    'با نام و نام خانوادگی می‌توانید پرونده را ثبت کنید. برای فعال‌شدن در عملیات منابع انسانی، جنسیت، تاریخ تولد و تاریخ شروع همکاری را تکمیل کنید. انتخاب سمت، انتساب به جایگاه یا دسترسی نرم‌افزاری ایجاد نمی‌کند.',
-                    style: TextStyle(fontSize: 12, color: AsoudColors.muted)),
-              ]),
+              AsoudFormSection(
+                  title: 'اطلاعات شغلی و سازمانی',
+                  fieldGap: 14,
+                  children: [
+                    _choice('employment', 'employment_type', 'نوع همکاری'),
+                    _dateInput('joiningDate', 'تاریخ شروع همکاری'),
+                    if (widget.profile?.positionCode == null) ...[
+                      _choice('department', 'department', 'واحد سازمانی'),
+                      _positionField(),
+                      if (_selectedPosition == null &&
+                          fields['job']!.text.isNotEmpty)
+                        Text(
+                            'عنوان فعلی: ${organizationLabel(fields['job']!.text)}'),
+                    ] else ...[
+                      Text(
+                          'واحد سازمانی: ${_departmentLabel(fields['department']!.text)}'),
+                      Text('جایگاه: ${widget.profile!.positionLabel ?? ''}'),
+                      const Text(
+                          'تغییر انتساب موجود از مسیر ثبت تغییرات سازمانی انجام می‌شود.'),
+                    ],
+                    const Text(
+                        'ثبت اولیه بدون جایگاه امکان‌پذیر است. برای انتساب جایگاه، جنسیت، تاریخ تولد و تاریخ شروع همکاری را تکمیل کنید.',
+                        style:
+                            TextStyle(fontSize: 12, color: AsoudColors.muted)),
+                  ]),
             if (canEditFinancial &&
-                (personnelLayout || roles.contains(PartyRole.customer) ||
+                (personnelLayout ||
+                    roles.contains(PartyRole.customer) ||
                     roles.contains(PartyRole.supplier) ||
                     (widget.profile?.openingBalance ?? 0) != 0 ||
                     (widget.profile?.creditLimit ?? 0) != 0))
@@ -640,32 +705,43 @@ class _PartyFormPageState extends State<PartyFormPage> {
               AsoudFormSection(title: 'اطلاعات بانکی', fieldGap: 14, children: [
                 _choice('bank', 'bank', 'نام بانک'),
                 _input('accountHolder', 'نام صاحب حساب'),
-                _input('iban', 'شماره شبا', hint: personnelLayout ? 'IR و ۲۴ رقم' : null),
+                _input('iban', 'شماره شبا',
+                    hint: personnelLayout ? 'IR و ۲۴ رقم' : null),
                 _input('account', 'شماره حساب'),
-                _input('card', 'شماره کارت', hint: personnelLayout ? '۱۶ رقم' : null),
+                _input('card', 'شماره کارت',
+                    hint: personnelLayout ? '۱۶ رقم' : null),
               ]),
-            AsoudFormSection(
-                title: 'توضیحات',
-                children: [_input('description',
-                  personnelLayout ? 'توضیحات تکمیلی (اختیاری)' : 'توضیحات تکمیلی',
-                  lines: 3)]),
+            AsoudFormSection(title: 'توضیحات', children: [
+              _input(
+                  'description',
+                  personnelLayout
+                      ? 'توضیحات تکمیلی (اختیاری)'
+                      : 'توضیحات تکمیلی',
+                  lines: 3)
+            ]),
           ],
         ));
   }
 
   Widget _pair(Widget first, Widget second) => LayoutBuilder(
-    builder: (context, constraints) {
-      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-      if (constraints.maxWidth < 248 * scale) {
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          first, const SizedBox(height: 14), second,
-        ]);
-      }
-      return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(child: first), const SizedBox(width: 12), Expanded(child: second),
-      ]);
-    },
-  );
+        builder: (context, constraints) {
+          final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+          if (constraints.maxWidth < 248 * scale) {
+            return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  first,
+                  const SizedBox(height: 14),
+                  second,
+                ]);
+          }
+          return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: first),
+            const SizedBox(width: 12),
+            Expanded(child: second),
+          ]);
+        },
+      );
 
   Widget _input(String key, String label,
       {bool required = false, int lines = 1, String? hint}) {
@@ -788,6 +864,46 @@ class _PartyFormPageState extends State<PartyFormPage> {
           enabled: !saving,
           errorText: key == 'birth' ? birthError : null);
 
+  String _departmentLabel(String id) {
+    final labels = options['department_labels'];
+    return organizationLabel(labels is Map ? '${labels[id] ?? id}' : id);
+  }
+
+  Widget _positionField() {
+    final department = fields['department']!.text;
+    final rows = <String, String>{
+      for (final row in (options['chart_jobs'] as List? ?? []).whereType<Map>())
+        if (row['code'] is String &&
+            row['department'] == department &&
+            department.isNotEmpty)
+          row['code'] as String: organizationLabel('${row['title']}'),
+    };
+    return AppSelectField(
+      label: 'جایگاه سازمانی',
+      labelOutside: true,
+      enabled: !saving && rows.isNotEmpty,
+      value: _selectedPosition ?? '',
+      displayValue: rows[_selectedPosition],
+      hint: department.isEmpty
+          ? 'ابتدا واحد سازمانی را انتخاب کنید'
+          : rows.isEmpty
+              ? 'جایگاه معتبری در این واحد تعریف نشده است'
+              : 'انتخاب جایگاه',
+      onPick: () => showAppOptionSheet(context,
+          title: 'جایگاه سازمانی',
+          current: _selectedPosition ?? '',
+          options: [
+            const AppOption('', 'بدون انتساب'),
+            for (final row in rows.entries)
+              AppOption(row.key, '${row.value} · ${row.key}'),
+          ]),
+      onChanged: (value) => setState(() {
+        _selectedPosition = value.isEmpty ? null : value;
+        dirty = true;
+      }),
+    );
+  }
+
   Widget _choice(String field, String source, String label,
       {bool required = false}) {
     final department = fields['department']!.text;
@@ -809,6 +925,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
       }
       return source == 'job_title' ? organizationLabel(id) : id;
     }
+
     return AppSelectField(
         label: label,
         labelOutside: true,
@@ -824,9 +941,14 @@ class _PartyFormPageState extends State<PartyFormPage> {
               for (final id in choices) AppOption(id, title(id)),
             ]),
         onChanged: (value) => setState(() {
+              if (field == 'department' && fields[field]!.text != value) {
+                _selectedPosition = null;
+              }
               fields[field]!.text = value;
-              if (field == 'department' && value.isNotEmpty &&
-                  !chart.any((row) => row['department'] == value &&
+              if (field == 'department' &&
+                  value.isNotEmpty &&
+                  !chart.any((row) =>
+                      row['department'] == value &&
                       row['title'] == fields['job']!.text)) {
                 fields['job']!.clear();
               }
@@ -945,11 +1067,13 @@ class _AutomaticDetailCode extends StatelessWidget {
       {required this.code,
       required this.groups,
       required this.selected,
-      required this.loading});
+      required this.loading,
+      required this.existingPerson});
   final String? code;
   final List<DetailGroup> groups;
   final Set<String> selected;
   final bool loading;
+  final bool existingPerson;
   @override
   Widget build(BuildContext context) => Card(
         child: Padding(
@@ -972,10 +1096,15 @@ class _AutomaticDetailCode extends StatelessWidget {
                       const LinearProgressIndicator()
                     else
                       Text(
-                          code ??
-                              (selected.isEmpty
-                                  ? 'ابتدا گروه تفصیلی را تعریف کنید'
-                                  : 'دریافت کد ممکن نشد'),
+                          code != null
+                              ? (existingPerson
+                                  ? toPersianDigits(code!)
+                                  : code!)
+                              : existingPerson
+                                  ? 'ثبت نشده'
+                                  : selected.isEmpty
+                                      ? 'ابتدا گروه تفصیلی را تعریف کنید'
+                                      : 'دریافت کد ممکن نشد',
                           textDirection: code == null
                               ? TextDirection.rtl
                               : TextDirection.ltr,

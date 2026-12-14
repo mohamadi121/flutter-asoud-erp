@@ -121,6 +121,7 @@ class _HrHome extends StatelessWidget {
                       context,
                       PersonnelDetailPage(
                         id: data.employee.partyProfile,
+                        readOnly: true,
                         repository: PersonnelRepository(
                           context.read<FrappeApiClient>(),
                         ),

@@ -232,7 +232,7 @@ void main() {
     expect(find.text('Staff A'), findsNothing);
   });
 
-  testWidgets('administrator opens their own personnel editor from daily work',
+  testWidgets('administrator opens the same read-only own dossier from daily work',
       (tester) async {
     final accounts = FakeAccountRepository(
       state: const LoginState(userId: 'Administrator', isSystemAdmin: true),
@@ -279,26 +279,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('اطلاعات فردی'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('ویرایش اطلاعات فردی'));
-    await tester.pumpAndSettle();
+    expect(find.byTooltip('ویرایش اطلاعات فردی'), findsNothing);
     expect(find.byType(AdminProfilePage), findsNothing);
-    expect(find.text('ویرایش اطلاعات فردی'), findsOneWidget);
-    final lastName = find.byWidgetPredicate(
-        (widget) => widget is TextField && widget.controller?.text == 'احمدی');
-    await tester.scrollUntilVisible(lastName, 160,
-        scrollable: find.byType(Scrollable).first);
-    await tester.enterText(lastName, 'احمدی نیا');
-    await tester.tap(find.widgetWithText(FilledButton, 'ذخیره'));
-    await tester.pumpAndSettle();
     expect(accounts.lastSave, isEmpty);
-    expect(people.savedProfile, 'PERSON-ADMIN');
-    expect(find.text('مریم احمدی نیا'), findsWidgets);
+    expect(people.savedProfile, isNull);
     tester.state<NavigatorState>(find.byType(Navigator)).pop();
     await tester.pumpAndSettle();
     expect(find.byType(MyInfoPage), findsOneWidget);
     tester.state<NavigatorState>(find.byType(Navigator)).pop();
     await tester.pumpAndSettle();
-    expect(find.text('مریم احمدی نیا'), findsOneWidget);
+    expect(find.text('مریم احمدی'), findsOneWidget);
   });
   for (final width in [320.0, 390.0]) {
     testWidgets('employee home at $width', (tester) async {

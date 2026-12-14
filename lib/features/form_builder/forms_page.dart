@@ -10,6 +10,7 @@ import '../../core/network/frappe_client.dart';
 import '../../core/offline/offline_failure.dart';
 import '../../core/theme/asoud_colors.dart';
 import '../../core/widgets/asoud_ui.dart';
+import '../../core/utils/failure_message.dart';
 import '../../core/utils/jalali_date.dart';
 import '../workflows/data/generic_request_repository.dart';
 import '../workflows/data/new_request_catalog.dart';
@@ -68,7 +69,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
   bool _acting = false;
   late final TextEditingController _searchController = TextEditingController();
   late Future<List<FormMap>> rows = repository.list(kind, manage: true);
-  late Future<Map<String, ({bool allowed, List<FormMap> rows})>> catalog = _registrationCatalog();
+  late Future<Map<String, ({bool allowed, List<FormMap> rows})>> catalog = _registrationCatalog()..ignore();
   GenericRequestRepository? _classicRequests;
   StreamSubscription<bool>? _session;
   int _consumerEpoch = 0;
@@ -84,7 +85,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
 
   Future<({bool allowed, List<FormMap> rows})> _requestRows(GenericRequestRepository classic) async {
     final versionedFuture = repository.registrationList('Request');
-    final optionsFuture = classic.authorizedOptions();
+    final optionsFuture = classic.authorizedOptions(fresh: true);
     final results = await Future.wait<Object>([versionedFuture, optionsFuture]);
     final versioned = results.first as ({bool allowed, List<FormMap> rows});
     // Procurement requests stay viewable but are never offered for creation.
@@ -137,8 +138,8 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
           reload();
         } else {
           setState(() {
-            catalog = Future.error(const ApiException(
-              kind: ApiFailureKind.unauthenticated, message: 'نشست به پایان رسید.'));
+            catalog = Future<Map<String, ({bool allowed, List<FormMap> rows})>>.error(const ApiException(
+              kind: ApiFailureKind.unauthenticated, message: 'نشست به پایان رسید.'))..ignore();
           });
         }
       });
@@ -187,7 +188,8 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
       if (widget.manage) {
         rows = repository.list(kind, manage: true);
       } else {
-        catalog = _registrationCatalog();
+        // A fast failure can arrive before FutureBuilder subscribes next frame.
+        catalog = _registrationCatalog()..ignore();
       }
     });
   }
@@ -238,7 +240,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
     try {
       if (row['classic_option'] case final Map option) {
         final classic = (widget.classicRequests ?? _classicRequests)!;
-        final choices = await classic.authorizedOptions();
+        final choices = await classic.authorizedOptions(fresh: true);
         final current = choices.where((item) => item['name'] == option['name'] &&
             !const [false, 0, '0'].contains(item['show_in_request_list'])).firstOrNull;
         if (current == null) {
@@ -543,14 +545,16 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
           }
           if (snapshot.hasError) {
             return _consumerState(Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(offlineFailureMessage(snapshot.error!), textAlign: TextAlign.center),
+              Text(failureMessage(snapshot.error), textAlign: TextAlign.center),
               TextButton(onPressed: reload, child: const Text('تلاش مجدد')),
             ]));
           }
           final available = snapshot.data!.entries.where((item) => item.value.allowed).map((item) => item.key).toList();
           if (available.isEmpty) {
             return _consumerState(Column(mainAxisSize: MainAxisSize.min, children: [
-              const Text('شما مجوز ثبت فرم در این بخش را ندارید.', textAlign: TextAlign.center),
+              Text(widget.fixedKind && widget.initialKind == 'Request'
+                  ? 'در حال حاضر فرمی برای ثبت در دسترس نیست.'
+                  : 'شما مجوز ثبت فرم در این بخش را ندارید.', textAlign: TextAlign.center),
               if (!widget.personalRequestPicker)
                 TextButton(onPressed: entries, child: const Text('مشاهده ثبت‌های من')),
             ]));
@@ -880,6 +884,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
                             Text(widget.manage ? 'فرمی با این فیلتر پیدا نشد.'
                               : query.isNotEmpty ? 'فرمی مطابق جست‌وجوی شما یافت نشد.'
                               : module.isNotEmpty ? 'فرم قابل ثبتی در این ماژول وجود ندارد.'
+                              : kind == 'Request' ? 'در حال حاضر فرمی برای ثبت در دسترس نیست.'
                               : 'در حال حاضر فرم قابل ثبتی برای شما وجود ندارد.'),
                             if (!widget.manage && (query.isNotEmpty || module.isNotEmpty))
                               TextButton(onPressed: () => setState(_clearConsumerFilters),

@@ -75,7 +75,7 @@ void main() {
     verify(() => client.callAsoudMethod('${prefix}get_personnel_file',
         data: {'name': 'PARTY-0042'})).called(1);
     verify(() => client.callAsoudMethod('${prefix}get_my_personnel_file',
-        data: {'complete_first_office': true})).called(1);
+        data: const {})).called(1);
     for (final method in [
       'get_my_home',
       'list_announcements'

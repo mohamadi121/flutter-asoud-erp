@@ -48,7 +48,7 @@ class _People extends Fake implements PersonnelRepository {
     'department': 'فروش',
     'employment_type': 'تمام وقت',
     'employee_code': 'EMP-42',
-    'shared_person_code': 'ASOUD-PERSON-00000042',
+    'shared_person_code': '86000042',
     'date_of_joining': '1403/01/01',
   };
   @override
@@ -208,7 +208,7 @@ void main() {
               .id,
           'PARTY-1');
       expect(find.text('پرونده پرسنلی'), findsOneWidget);
-      expect(find.textContaining('ASOUD-PERSON-00000042'), findsOneWidget);
+      expect(find.textContaining('86000042'), findsOneWidget);
       expect(find.textContaining('EMP-42'), findsNothing);
       expect(tester.takeException(), isNull);
       for (final label in ['سوابق', 'مدارک', 'نمای کلی']) {

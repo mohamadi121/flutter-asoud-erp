@@ -5,8 +5,6 @@ import 'package:asoud_erp/features/hr/domain/personnel_file.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:asoud_erp/features/workflows/data/generic_request_repository.dart';
-import 'package:asoud_erp/features/workflows/presentation/pages/generic_request_page.dart';
 
 class Files extends Fake implements PersonnelFileRepository {
   Files({this.sparse = false, this.withRecords = false});
@@ -19,7 +17,7 @@ class Files extends Fake implements PersonnelFileRepository {
         'header': {
           'name': 'امیر موفق',
           'employee_code': 'EMP-42',
-          'shared_person_code': 'ASOUD-PERSON-00000042',
+          'shared_person_code': '86000042',
           'designation': 'کارشناس',
           'department_name': 'فروش',
           'employment_type': 'Full-time',
@@ -82,7 +80,7 @@ class Files extends Fake implements PersonnelFileRepository {
               'id': 'PARTY-42',
               'display_name': 'امیر موفق',
               'employee_code': 'EMP-42',
-              'shared_person_code': 'ASOUD-PERSON-00000042',
+              'shared_person_code': '86000042',
               'date_of_joining': '2025-03-21',
               'employment_type': 'Full-time',
               'reports_to_label': 'سارا احمدی',
@@ -139,7 +137,7 @@ class People extends Fake implements PersonnelRepository {
           'job_title': 'کارشناس',
           'department': 'فروش',
           'employee_code': 'EMP-42',
-          'shared_person_code': 'ASOUD-PERSON-00000042',
+          'shared_person_code': '86000042',
           'date_of_joining': '2025-03-21',
           'employment_type': 'Full-time',
           'reports_to_label': 'سارا احمدی',
@@ -159,19 +157,6 @@ Widget app(Widget page) => RepositoryProvider<PersonnelRepository>.value(
           home: page),
     );
 
-class Requests extends Fake implements GenericRequestRepository {
-  Requests(this.suitable);
-  final bool suitable;
-  @override
-  Future<List<Map<String, dynamic>>> options() async => [
-        {
-          'name': 'TYPE-1',
-          'workflow_title': suitable ? 'اصلاح اطلاعات پرسنلی' : 'درخواست خرید',
-          'fields': []
-        }
-      ];
-}
-
 Future<void> _back(WidgetTester tester) async {
   await tester.tap(find.byTooltip('بازگشت').last);
   await tester.pumpAndSettle();
@@ -183,33 +168,6 @@ Future<void> _tab(WidgetTester tester, String label) async {
 }
 
 void main() {
-  for (final suitable in [true, false]) {
-    testWidgets('edit request suitability $suitable', (tester) async {
-      await tester.pumpWidget(
-          app(MyInfoPage(repository: Files(), requests: Requests(suitable))));
-      await tester.pumpAndSettle();
-      await _tab(tester, 'اطلاعات پرسنلی');
-      await _tab(tester, 'اطلاعات فردی');
-      await tester.tap(find.byTooltip('ویرایش اطلاعات فردی'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('بررسی امکان ثبت درخواست'));
-      await tester.pumpAndSettle();
-      if (suitable) {
-        expect(find.byType(GenericRequestPage), findsOneWidget);
-        expect(
-            tester
-                .widget<GenericRequestPage>(find.byType(GenericRequestPage))
-                .definition?['name'],
-            'TYPE-1');
-      } else {
-        expect(find.byType(GenericRequestPage), findsNothing);
-        expect(
-            find.text('برای ویرایش اطلاعات با واحد منابع انسانی هماهنگ کنید'),
-            findsOneWidget);
-      }
-    });
-  }
-
   for (final width in [320.0, 390.0]) {
     testWidgets('MyInfo full fixture tabs and privacy at $width',
         (tester) async {
@@ -218,7 +176,7 @@ void main() {
       await tester.pumpWidget(app(MyInfoPage(repository: Files())));
       await tester.pumpAndSettle();
       // The shared dossier shows the personnel code, never the local one.
-      expect(find.textContaining('ASOUD-PERSON-00000042'), findsOneWidget);
+      expect(find.textContaining('86000042'), findsOneWidget);
       expect(find.textContaining('EMP-42'), findsNothing);
       // Privacy: salary, bank and IBAN values never reach the self view.
       for (final forbidden in [
@@ -395,13 +353,10 @@ void main() {
           TextDirection.ltr);
       await _back(tester);
 
-      // The edit sheet leads to the request flow.
+      // The personal dossier is strictly read-only.
       await _tab(tester, 'اطلاعات پرسنلی');
       await _tab(tester, 'اطلاعات فردی');
-      await tester.tap(find.byTooltip('ویرایش اطلاعات فردی'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('واحد منابع انسانی'), findsWidgets);
-      expect(find.textContaining('درخواست'), findsWidgets);
+      expect(find.byTooltip('ویرایش اطلاعات فردی'), findsNothing);
       expect(tester.takeException(), isNull);
     });
     testWidgets('MyInfo sparse fixture hides local code at $width',

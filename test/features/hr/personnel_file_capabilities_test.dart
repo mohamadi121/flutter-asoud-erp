@@ -160,6 +160,8 @@ class _FakePeopleRepo extends Fake implements PersonnelRepository {
       'records': <Map<String, dynamic>>[],
       'revision': 'rev-1',
       'can_edit': canEdit,
+      'can_add_portrait': canEdit,
+      'can_remove_portrait': canEdit,
     };
   }
 

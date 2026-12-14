@@ -70,19 +70,19 @@ class PartyProfile extends Equatable {
     this.identityReviewRequired = false,
     this.identityVerificationStatus,
     this.canReviewIdentity = false,
+    this.positionCode,
+    this.positionLabel,
   });
 
   /// Local save result metadata; never sent to the server.
   final bool pendingSync;
   final String? identityRequestId, sharedPersonCode;
+  final String? positionCode, positionLabel;
   final bool identityReviewRequired;
   final String? identityVerificationStatus;
   final bool canReviewIdentity;
   PersonIdentityStatus get identityStatus {
     if (identityReviewRequired) return PersonIdentityStatus.review;
-    if (sharedPersonCode?.trim().isNotEmpty != true) {
-      return PersonIdentityStatus.missing;
-    }
     return switch (identityVerificationStatus) {
       'Verified' => PersonIdentityStatus.verified,
       'Pending' => PersonIdentityStatus.pending,
@@ -116,6 +116,8 @@ class PartyProfile extends Equatable {
         pendingSync,
         identityRequestId,
         sharedPersonCode,
+        positionCode,
+        positionLabel,
         identityReviewRequired,
         identityVerificationStatus,
         canReviewIdentity,

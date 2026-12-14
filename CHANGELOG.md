@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- «فرم‌های قابل ثبت»: فهرست خالیِ معتبر و پاسخ ناسازگار سرور با خطای ارتباط یا رد دسترسی اشتباه گرفته نمی‌شوند.
+- «درخواست‌های من» فقط درخواست‌ها را نمایش می‌دهد؛ ثبت جدید کارت اول فهرست است و پاسخ نامعتبر سرور به‌عنوان فهرست خالی ذخیره یا نمایش داده نمی‌شود.
 - Purchase and supply requests can no longer be created from the request picker, the generic form or the list pages; existing requests stay viewable.
 - The employee's own documents view hides financial documents again, and the employment type is shown in Persian.
 - پروندهٔ پرسنلی در حالت سازگاری و خواندن پاسخ قدیمی نیز کد مشترک شخص را جدا از شناسهٔ فنی پرسنل نمایش می‌دهد.

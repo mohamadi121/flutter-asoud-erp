@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:math';
 import 'dart:typed_data';
 import '../../../core/config/app_config.dart';
@@ -118,7 +119,8 @@ class GenericRequestRepository {
   /// Like [read], but also returns the envelope's `meta` (totals, counts).
   /// It uses the raw transport, because `callAsoudMethod` drops the meta.
   Future<({dynamic data, Map<String, dynamic> meta})> _readEnvelope(
-      String method, Map<String, dynamic> data, {bool cache = true}) async {
+      String method, Map<String, dynamic> data, {bool cache = true,
+      void Function(Object? value, Map<String, dynamic> meta)? validate}) async {
     await identify();
     final epoch = _epoch, id = key('$method:${jsonEncode(data)}');
     try {
@@ -137,6 +139,7 @@ class GenericRequestRepository {
       if (epoch != _epoch || !client.isAuthenticated) {
         throw StateError('نشست تغییر کرده است.');
       }
+      validate?.call(parsed.data, meta);
       if (cache) {
         await store.save(
           id: id,
@@ -149,21 +152,63 @@ class GenericRequestRepository {
         rethrow;
       }
       final cached = await store.get(id);
-      if (cached == null) rethrow;
+      if (cached == null || epoch != _epoch || !client.isAuthenticated) rethrow;
+      final meta = Map<String, dynamic>.from(cached.payload['meta'] as Map? ?? {});
+      validate?.call(cached.payload['value'], meta);
       return (
         data: cached.payload['value'],
         meta: {
-          ...Map<String, dynamic>.from(cached.payload['meta'] as Map? ?? {}),
+          ...meta,
           if (data['workspace'] == 1) 'workspace_cached': true,
         },
       );
     }
   }
 
-  Future<List<Map<String, dynamic>>> authorizedOptions() async =>
-      (await read('request_options', {'company': company}) as List)
-        .map((row) => Map<String, dynamic>.from(row as Map))
-        .toList();
+  static void _validatePersonalRequestPage(Object? value, Map<String, dynamic> meta) {
+    Never invalid(String reason, String message) {
+      developer.log('list_my_requests: $reason', name: 'asoud.requests', level: 900);
+      throw ApiException(kind: ApiFailureKind.protocol,
+          code: 'INVALID_RESPONSE', message: message);
+    }
+
+    if (meta['workspace'] == null) {
+      invalid('missing_workspace_marker',
+          'سرور فهرست کامل درخواست‌ها را برنمی‌گرداند. از مدیر سامانه بخواهید افزونهٔ آسود را بررسی کند.');
+    }
+    final counts = meta['counts'];
+    final total = meta['total'];
+    final filters = meta['filter_options'];
+    bool validNumber(Object? number) => number is int && number >= 0;
+    if (meta['workspace'] != 1 || value is! List || value.any((row) => row is! Map) ||
+        !validNumber(total) || counts is! Map ||
+        !const ['all', 'processing', 'resolved', 'correction']
+            .every((key) => validNumber(counts[key])) ||
+        counts.values.any((count) => !validNumber(count)) ||
+        (filters != null && (filters is! List || filters.any((item) => item is! Map)))) {
+      invalid('invalid_workspace_payload', 'پاسخ سرور برای فهرست درخواست‌ها کامل نیست. دوباره تلاش کنید.');
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> authorizedOptions({bool fresh = false}) async {
+    final args = {'company': company};
+    final Object? result;
+    if (fresh) {
+      await identify();
+      final epoch = _epoch;
+      result = await remote('request_options', args);
+      if (epoch != _epoch || !client.isAuthenticated) {
+        throw const ApiException(kind: ApiFailureKind.unauthenticated,
+            message: 'نشست تغییر کرده است.');
+      }
+    } else {
+      result = await read('request_options', args);
+    }
+    if (result is! List || result.any((row) => row is! Map)) {
+      throw const ApiException.protocol();
+    }
+    return result.map((row) => Map<String, dynamic>.from(row as Map)).toList();
+  }
 
   Future<List<Map<String, dynamic>>> options() async {
     if (isLocal) return offlineRequestTypes();
@@ -692,8 +737,8 @@ class GenericRequestRepository {
       if (dateFrom != null) 'date_from': dateFrom,
       if (dateTo != null) 'date_to': dateTo,
       if (validOn != null) 'valid_on': validOn,
-    }, cache: !documents);
-    if (result.meta['workspace'] != workspace || result.data is! List) {
+    }, cache: !documents, validate: documents ? null : _validatePersonalRequestPage);
+    if (documents && (result.meta['workspace'] != workspace || result.data is! List)) {
       throw const ApiException(kind: ApiFailureKind.protocol,
           code: 'INVALID_RESPONSE',
           message: 'نسخهٔ افزونهٔ سرور از این فهرست یکپارچه پشتیبانی نمی‌کند.');

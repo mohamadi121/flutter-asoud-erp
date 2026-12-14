@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:math';
 
 import '../../core/config/app_config.dart';
@@ -246,12 +247,28 @@ class FormRepository {
 
   Future<({bool allowed, List<FormMap> rows})> registrationList(String kind) async {
     final envelope = await callEnvelope('list_forms', {'company': company, 'kind': kind, 'manage': 0});
-    final allowed = formMap(envelope['meta'])['registration_allowed'];
-    if (allowed is! bool && allowed != 0 && allowed != 1) {
-      throw const ApiException(kind: ApiFailureKind.protocol, code: 'INVALID_RESPONSE',
-          message: 'نسخهٔ افزونهٔ سرور از بررسی دسترسی فرم‌های قابل ثبت پشتیبانی نمی‌کند.');
+    Never invalid(String reason, String message) {
+      developer.log('list_forms: $reason', name: 'asoud.forms', level: 900);
+      throw ApiException(kind: ApiFailureKind.protocol, code: 'INVALID_RESPONSE', message: message);
     }
-    return (allowed: allowed == true || allowed == 1,
-        rows: formMaps(envelope['data']).map(migrateFormRecord).toList());
+
+    final meta = envelope['meta'];
+    if (meta is! Map || meta['api_version'] != 'v1') {
+      invalid('unexpected_catalog_api_version',
+          'پاسخ سرور با صفحهٔ فرم‌های قابل ثبت سازگار نیست. از مدیر سامانه بخواهید افزونهٔ آسود را بررسی کند.');
+    }
+    if (!meta.containsKey('registration_allowed')) {
+      invalid('missing_registration_capability',
+          'سرور وضعیت اجازهٔ ثبت فرم‌ها را اعلام نمی‌کند. از مدیر سامانه بخواهید افزونهٔ آسود را به‌روزرسانی کند.');
+    }
+    final permission = meta['registration_allowed'];
+    final allowed = permission == true || permission == 1;
+    final rows = envelope['data'];
+    if ((permission is! bool && permission != 0 && permission != 1) ||
+        rows is! List || rows.any((row) => row is! Map) || (!allowed && rows.isNotEmpty)) {
+      invalid('malformed_catalog',
+          'پاسخ سرور برای فرم‌های قابل ثبت ناقص است. دوباره تلاش کنید.');
+    }
+    return (allowed: allowed, rows: formMaps(rows).map(migrateFormRecord).toList());
   }
 }

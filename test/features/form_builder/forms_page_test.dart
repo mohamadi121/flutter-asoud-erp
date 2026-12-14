@@ -95,7 +95,7 @@ class _FakeManagerClient extends Fake implements FrappeApiClient {
         'message': {
           'ok': true,
           'data': filtered,
-          'meta': {'registration_allowed': true},
+          'meta': {'api_version': 'v1', 'registration_allowed': true},
         },
       };
     }
@@ -232,6 +232,9 @@ class _PersonalPickerClient extends _FakeManagerClient {
   bool allowRequest, allowDocument;
   bool failNextSubmit = true;
   bool accepted = false;
+  bool legacyCatalog = false;
+  bool malformedCatalog = false;
+  ApiException? catalogFailure;
 
   /// The `request_options` rows of the server; empty by default.
   List<Map<String, dynamic>> options = const [];
@@ -247,6 +250,9 @@ class _PersonalPickerClient extends _FakeManagerClient {
 
   @override
   Future<Map<String, dynamic>> callMethod(String method, {Map<String, dynamic>? data}) async {
+    if (method.endsWith('list_forms') && catalogFailure != null) {
+      throw catalogFailure!;
+    }
     if (method.endsWith('list_my_requests')) {
       expect(data?['workspace'], 1);
       return {'message': {'ok': true, 'data': [
@@ -259,8 +265,8 @@ class _PersonalPickerClient extends _FakeManagerClient {
     if (method.endsWith('list_forms') && data?['manage'] == 0) {
       final message = Map<String, dynamic>.from(response['message'] as Map);
       final allowed = data?['kind'] == 'Document' ? allowDocument : allowRequest;
-      return {'message': {...message, 'data': allowed ? message['data'] : [],
-        'meta': {'registration_allowed': allowed}}};
+      return {'message': {...message, 'data': malformedCatalog ? null : allowed ? message['data'] : [],
+        'meta': {'api_version': 'v1', if (!legacyCatalog) 'registration_allowed': allowed}}};
     }
     if (method.endsWith('submit_form')) {
       if (failNextSubmit) {
@@ -306,6 +312,75 @@ Widget _wrap(Widget child, FrappeApiClient client) =>
     );
 
 void main() {
+  testWidgets('a valid empty request catalog is not a permission or compatibility error', (tester) async {
+    final client = _PersonalPickerClient(allowRequest: false);
+    await tester.pumpWidget(_wrap(const VersionedFormsPage(
+      company: 'شرکت داده‌پردازی آسود', manage: false, fixedKind: true,
+      personalRequestPicker: true,
+    ), client));
+    await tester.pumpAndSettle();
+    expect(find.text('در حال حاضر فرمی برای ثبت در دسترس نیست.'), findsOneWidget);
+    expect(find.text('فرم مرخصی استحقاقی'), findsNothing);
+  });
+
+  testWidgets('legacy, malformed and network errors are distinct and retry recovers', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final client = _PersonalPickerClient()..legacyCatalog = true;
+    await tester.pumpWidget(_wrap(const VersionedFormsPage(
+      company: 'شرکت داده‌پردازی آسود', manage: false, fixedKind: true,
+      personalRequestPicker: true,
+    ), client));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('وضعیت اجازهٔ ثبت'), findsOneWidget);
+    expect(find.text('فرم مرخصی استحقاقی'), findsNothing);
+    client.legacyCatalog = false;
+    client.malformedCatalog = true;
+    await tester.tap(find.text('تلاش مجدد'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ناقص است'), findsOneWidget);
+    expect(find.textContaining('وضعیت اجازهٔ ثبت'), findsNothing);
+    client.malformedCatalog = false;
+    client.catalogFailure = const ApiException(kind: ApiFailureKind.network, message: 'offline');
+    await tester.tap(find.text('تلاش مجدد'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ارتباط با سرور برقرار نشد'), findsOneWidget);
+    client.catalogFailure = null;
+    await tester.tap(find.text('تلاش مجدد'));
+    await tester.pumpAndSettle();
+    expect(find.text('فرم مرخصی استحقاقی'), findsOneWidget);
+  });
+
+  for (final width in [320.0, 390.0]) {
+    testWidgets('request-only catalog filters by module and title at $width px', (tester) async {
+      await tester.binding.setSurfaceSize(Size(width, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final client = _PersonalPickerClient()..forms = [
+        {'name': 'request-hr', 'kind': 'Request', 'status': 'Published',
+          'title': 'درخواست نیروی انسانی', 'module_key': 'HR'},
+        {'name': 'request-it', 'kind': 'Request', 'status': 'Published',
+          'title': 'درخواست دسترسی فنی', 'module_key': 'IT'},
+        {'name': 'document-hr', 'kind': 'Document', 'status': 'Published',
+          'title': 'سند منابع انسانی', 'module_key': 'HR'},
+      ];
+      await tester.pumpWidget(_wrap(const VersionedFormsPage(
+        company: 'دفتر آزمون', manage: false, fixedKind: true,
+        personalRequestPicker: true,
+      ), client));
+      await tester.pumpAndSettle();
+      expect(find.text('درخواست نیروی انسانی'), findsOneWidget);
+      expect(find.text('درخواست دسترسی فنی'), findsOneWidget);
+      expect(find.text('سند منابع انسانی'), findsNothing);
+      await tester.tap(find.text('منابع انسانی').first);
+      await tester.pumpAndSettle();
+      expect(find.text('درخواست دسترسی فنی'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'غیرموجود');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('مطابق جست‌وجوی شما'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final kind in ['Request', 'Document']) {
     testWidgets('registration history requests only $kind pages even without create permission',
         (tester) async {
@@ -317,7 +392,9 @@ void main() {
         classicRequests: requests,
       ), client));
       await tester.pumpAndSettle();
-      expect(find.text('شما مجوز ثبت فرم در این بخش را ندارید.'), findsOneWidget);
+      expect(find.text(kind == 'Request'
+          ? 'در حال حاضر فرمی برای ثبت در دسترس نیست.'
+          : 'شما مجوز ثبت فرم در این بخش را ندارید.'), findsOneWidget);
       await tester.tap(find.text('مشاهده ثبت‌های من'));
       await tester.pumpAndSettle();
       expect(find.text('ثبت $kind 0'), findsOneWidget);
@@ -544,6 +621,10 @@ void main() {
     expect(find.byType(VersionedFormsPage), findsNothing);
     expect(find.text('درخواست ثبت شد.'), findsOneWidget);
     expect(find.text('ثبت آزمایشی من'), findsOneWidget);
+    expect(find.descendant(
+      of: find.byKey(const ValueKey('request-workspace:resolved')),
+      matching: find.text('۱'),
+    ), findsOneWidget);
     final sent = [
       for (var i = 0; i < client.recordedCalls.length; i++)
         if (client.recordedCalls[i].endsWith('submit_form')) client.recordedData[i],

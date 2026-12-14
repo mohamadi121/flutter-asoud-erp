@@ -1,5 +1,14 @@
 import 'jalali_date.dart';
 
+/// Protect the screen when an older server or cached dossier still returns
+/// the retired technical identity code as a personnel number.
+String? personnelDisplayCode(String? raw) {
+  final code = raw?.trim();
+  return code == null || code.isEmpty || code.toUpperCase().startsWith('ASOUD-PERSON-')
+      ? null
+      : code;
+}
+
 String persianWorkflowTaskOutcome(String action) => switch (action) {
   'Awaiting Claim' => 'در صف دریافت', 'Claimed' => 'دریافت‌شده',
   'Follow Up' => 'نیازمند پیگیری', 'Blocked' => 'دارای مانع انجام',

@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/asoud_colors.dart';
+import '../../../../core/utils/failure_message.dart';
 import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/widgets/asoud_form.dart';
 import '../../../../core/widgets/asoud_ui.dart';
@@ -26,6 +28,11 @@ const requestListTabs = [
   ('approved', 'تأیید شده'),
   ('rejected', 'رد شده'),
 ];
+
+const _personalCardShape = RoundedRectangleBorder(
+  borderRadius: BorderRadius.all(Radius.circular(16)),
+  side: BorderSide(color: AsoudColors.border),
+);
 
 /// The signed-in user's own requests (§6.4): search (debounced), a filter
 /// sheet (priority, date range), the tabs «همه / در انتظار بررسی / تأیید شده /
@@ -157,7 +164,8 @@ class RequestListViewState extends State<RequestListView> {
     super.dispose();
   }
 
-  bool get _hasMore => _items.length < _total;
+  bool get _hasMore => (!widget.personalWorkspace || _error == null) && _items.length < _total;
+  bool get _showLiveCounts => !_loading && _error == null && !_cached;
 
   Future<RequestListPage> _page({int offset = 0, _PersonalFilters? personal}) {
     final filter = personal ?? _personal;
@@ -205,17 +213,22 @@ class RequestListViewState extends State<RequestListView> {
       });
     } catch (error) {
       if (!mounted || token != _token) return;
-      setState(() {
-        if (widget.documents) {
-          _items = const [];
-          _counts = const {};
-          _total = 0;
-          _filterOptions = const [];
-        }
-        _error = error;
-        _loading = false;
-      });
+      setState(() => _listFailed(error));
     }
+  }
+
+  void _listFailed(Object error) {
+    final lostAccess = error is ApiException &&
+        (error.kind == ApiFailureKind.forbidden || error.kind == ApiFailureKind.unauthenticated);
+    if (widget.documents || (widget.personalWorkspace && lostAccess)) {
+      _items = const [];
+      _counts = const {};
+      _total = 0;
+      _local = 0;
+      _filterOptions = const [];
+    }
+    _error = error;
+    _loading = false;
   }
 
   /// Loads the first page again (after an edit, a retry or pull-to-refresh).
@@ -249,16 +262,11 @@ class RequestListViewState extends State<RequestListView> {
             !widget.personalWorkspace || seen.add(item.name))];
         _total = page.total + _local;
         _counts = page.counts.isEmpty ? _counts : page.counts;
+        if (widget.personalWorkspace) _cached = _cached || page.cached;
       });
     } catch (error) {
-      if (mounted && token == _token && widget.documents) {
-        setState(() {
-          _items = const [];
-          _counts = const {};
-          _total = 0;
-          _filterOptions = const [];
-          _error = error;
-        });
+      if (mounted && token == _token && (widget.personalWorkspace || widget.documents)) {
+        setState(() => _listFailed(error));
       } else if (mounted && token == _token) {
         ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('دریافت ادامه فهرست ممکن نشد.')));
@@ -452,7 +460,8 @@ class RequestListViewState extends State<RequestListView> {
               padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Text(_counts[key] == null ? '—' : toPersianDigits(_counts[key]!),
+                  Text(!_showLiveCounts || _counts[key] == null
+                      ? '—' : toPersianDigits(_counts[key]!),
                       style: TextStyle(color: color, fontSize: 23, fontWeight: FontWeight.w800)),
                   AsoudIconBox(icon: icon, color: color, size: 34),
                 ]),
@@ -526,7 +535,7 @@ class RequestListViewState extends State<RequestListView> {
                   child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                     Expanded(child: Text(widget.documents ? 'فهرست اسناد' : 'فهرست درخواست‌ها',
                         style: const TextStyle(fontWeight: FontWeight.w800))),
-                    if (!_loading && (_error == null || _items.isNotEmpty))
+                    if (_showLiveCounts)
                       Flexible(child: Text('${toPersianDigits(_total)} مورد',
                           textAlign: TextAlign.end, maxLines: 1, overflow: TextOverflow.ellipsis)),
                   ]),
@@ -534,21 +543,35 @@ class RequestListViewState extends State<RequestListView> {
               if (widget.personalWorkspace && !widget.documents && widget.onCreate != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: AsoudColors.surface,
-                      foregroundColor: AsoudColors.primary,
-                      side: const BorderSide(color: AsoudColors.primary),
-                      minimumSize: const Size.fromHeight(52),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  child: Material(
+                    color: AsoudColors.surface,
+                    shape: _personalCardShape,
+                    child: InkWell(
+                      key: const ValueKey('new-request-card'),
+                      borderRadius: const BorderRadius.all(Radius.circular(16)),
+                      onTap: widget.onCreate,
+                      child: const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Row(children: [
+                          AsoudIconBox(icon: Icons.add_rounded, color: AsoudColors.primary, size: 38),
+                          SizedBox(width: 10),
+                          Expanded(child: Text('ثبت درخواست جدید',
+                              style: TextStyle(color: AsoudColors.primary, fontWeight: FontWeight.w700))),
+                          Icon(Icons.chevron_left_rounded, color: AsoudColors.primary, size: 20),
+                        ]),
+                      ),
                     ),
-                    onPressed: widget.onCreate,
-                    icon: const Icon(Icons.add_circle_outline),
-                    label: const Text('ثبت درخواست جدید'),
                   ),
                 ),
               if (widget.personalWorkspace && _error != null && _items.isNotEmpty)
-                TextButton(onPressed: reload, child: const Text('دریافت اطلاعات تازه ناموفق بود؛ تلاش دوباره')),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(children: [
+                    Text('${failureMessage(_error)} آخرین فهرست موفق نمایش داده می‌شود.',
+                        textAlign: TextAlign.center),
+                    TextButton(onPressed: reload, child: const Text('تلاش دوباره')),
+                  ]),
+                ),
               if (widget.personalWorkspace && _cached && _error == null)
                 TextButton(onPressed: reload, child: const Text('آخرین اطلاعات ذخیره‌شده نمایش داده می‌شود؛ تلاش دوباره')),
               if (hasPending)
@@ -561,6 +584,8 @@ class RequestListViewState extends State<RequestListView> {
                     child: Center(child: CircularProgressIndicator()))
               else if (_error case final failure? when _items.isEmpty)
                 ErrorState(failure: failure, onRetry: () => _load())
+              else if (widget.personalWorkspace && _cached && _items.isEmpty)
+                _state(Icons.cloud_off_outlined, 'فهرست تازه در دسترس نیست.')
               else if (_items.isEmpty)
                 _state(
                     searching ? Icons.search_off_rounded : Icons.inbox_outlined,
@@ -652,8 +677,7 @@ class PersonalRequestCard extends StatelessWidget {
       ]),
     );
     return Container(
-      decoration: BoxDecoration(color: AsoudColors.surface,
-          borderRadius: BorderRadius.circular(16), border: Border.all(color: AsoudColors.border)),
+      decoration: const ShapeDecoration(color: AsoudColors.surface, shape: _personalCardShape),
       padding: const EdgeInsets.all(12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [

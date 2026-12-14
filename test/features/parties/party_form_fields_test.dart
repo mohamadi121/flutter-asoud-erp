@@ -52,7 +52,7 @@ class _CapturingPartyRepository implements PartyRepository {
 
   @override
   Future<List<PartyProfile>> list(
-          {String? company, PartyRole? role, String? search}) async {
+      {String? company, PartyRole? role, String? search}) async {
     searchedCompany = company;
     searchedText = search;
     return matches;
@@ -88,7 +88,9 @@ class _Groups implements DetailGroupRepository {
 
 Future<void> _open(
     WidgetTester tester, PartyRole role, PartyRepository repository,
-    {double width = 390, PartyProfile? profile, bool canEditFinancial = true}) async {
+    {double width = 390,
+    PartyProfile? profile,
+    bool canEditFinancial = true}) async {
   tester.view.physicalSize = Size(width, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -99,10 +101,16 @@ Future<void> _open(
             'can_edit_financial': canEditFinancial,
             'gender': ['Male', 'Female'],
             'employment_type': ['Full-time', 'Part-time'],
-            'department': ['Sales'],
+            'department': ['Sales', 'Support'],
             'job_title': ['Sales Specialist'],
             'chart_jobs': [
-              {'title': 'کارشناس فروش', 'department': 'Sales'},
+              {'code': 'P-1', 'title': 'کارشناس فروش', 'department': 'Sales'},
+              {'code': 'P-2', 'title': 'کارشناس فروش', 'department': 'Sales'},
+              {
+                'code': 'P-3',
+                'title': 'کارشناس پشتیبانی',
+                'department': 'Support'
+              },
             ],
             'bank': ['Bank'],
           });
@@ -146,16 +154,58 @@ Future<void> _expand(WidgetTester tester, String title) async {
 }
 
 void main() {
-  testWidgets('personnel can choose an existing person without entering a national ID',
+  testWidgets(
+      'person edit shows missing shared code instead of guessing a detail',
+      (tester) async {
+    await _open(tester, PartyRole.employee, _CapturingPartyRepository(),
+        profile: const PartyProfile(
+          id: 'existing',
+          kind: PartyKind.individual,
+          displayName: 'پرسنل آزمایشی',
+          roles: {PartyRole.employee},
+          detailGroups: {'people', '30000'},
+          floatingDetails: [
+            FloatingDetail(
+                id: '1',
+                code: '800001',
+                title: 'اول',
+                type: 'Employee',
+                groupId: 'people'),
+            FloatingDetail(
+                id: '2',
+                code: '800002',
+                title: 'دوم',
+                type: 'Employee',
+                groupId: '30000'),
+          ],
+        ));
+    expect(find.text('ثبت نشده'), findsWidgets);
+    expect(find.text('دریافت کد ممکن نشد'), findsNothing);
+    expect(find.text('800001'), findsNothing);
+  });
+  testWidgets(
+      'personnel can choose an existing person without entering a national ID',
       (tester) async {
     final repository = _CapturingPartyRepository()
       ..matches = const [
-        PartyProfile(id: 'P-1', company: 'شرکت نمونه', kind: PartyKind.individual,
-          displayName: 'علی اکبری', roles: {PartyRole.customer}),
-        PartyProfile(id: 'P-2', company: 'دفتر دیگر', kind: PartyKind.individual,
-          displayName: 'علی دفتر دیگر', roles: {PartyRole.customer}),
-        PartyProfile(id: 'P-3', company: 'شرکت نمونه', kind: PartyKind.organization,
-          displayName: 'شرکت علی', roles: {PartyRole.customer}),
+        PartyProfile(
+            id: 'P-1',
+            company: 'شرکت نمونه',
+            kind: PartyKind.individual,
+            displayName: 'علی اکبری',
+            roles: {PartyRole.customer}),
+        PartyProfile(
+            id: 'P-2',
+            company: 'دفتر دیگر',
+            kind: PartyKind.individual,
+            displayName: 'علی دفتر دیگر',
+            roles: {PartyRole.customer}),
+        PartyProfile(
+            id: 'P-3',
+            company: 'شرکت نمونه',
+            kind: PartyKind.organization,
+            displayName: 'شرکت علی',
+            roles: {PartyRole.customer}),
       ];
     await _open(tester, PartyRole.employee, repository);
     await _expand(tester, 'اطلاعات اصلی و هویتی');
@@ -180,39 +230,76 @@ void main() {
     expect(repository.saved, isNull);
   });
 
-  testWidgets('personnel creation includes every reference field without opening-balance edits',
+  testWidgets(
+      'personnel creation includes every reference field without opening-balance edits',
       (tester) async {
-    await _open(tester, PartyRole.employee, _CapturingPartyRepository(), width: 320);
-    for (final label in ['کد تفصیلی', 'پرسنل', 'مشتری', 'تأمین‌کننده',
-      'بازاریاب', 'تنخواه‌گردان', 'فروشنده', 'صندوق']) {
+    await _open(tester, PartyRole.employee, _CapturingPartyRepository(),
+        width: 320);
+    for (final label in [
+      'کد تفصیلی',
+      'پرسنل',
+      'مشتری',
+      'تأمین‌کننده',
+      'بازاریاب',
+      'تنخواه‌گردان',
+      'فروشنده',
+      'صندوق'
+    ]) {
       expect(find.text(label), findsWidgets, reason: label);
     }
     const sections = <String, List<String>>{
       'اطلاعات اصلی و هویتی': [
-        'نام *', 'نام خانوادگی *', 'نام مستعار', 'کد ملی', 'جنسیت',
-        'تاریخ تولد', 'شماره شناسنامه', 'نام پدر', 'محل صدور',
+        'نام *',
+        'نام خانوادگی *',
+        'نام مستعار',
+        'کد ملی',
+        'جنسیت',
+        'تاریخ تولد',
+        'شماره شناسنامه',
+        'نام پدر',
+        'محل صدور',
       ],
       'اطلاعات شغلی و سازمانی': [
-        'نوع همکاری', 'تاریخ شروع همکاری', 'واحد سازمانی', 'سمت شغلی',
+        'نوع همکاری',
+        'تاریخ شروع همکاری',
+        'واحد سازمانی',
+        'جایگاه سازمانی',
       ],
       'راه‌های ارتباطی': ['تلفن ثابت', 'تلفن دوم', 'ایمیل اصلی', 'وب‌سایت'],
       'آدرس و موقعیت': [
-        'استان', 'شهر', 'نشانی کامل', 'منطقه', 'محله', 'پلاک', 'واحد',
-        'کد پستی', 'عرض جغرافیایی', 'طول جغرافیایی',
+        'استان',
+        'شهر',
+        'نشانی کامل',
+        'منطقه',
+        'محله',
+        'پلاک',
+        'واحد',
+        'کد پستی',
+        'عرض جغرافیایی',
+        'طول جغرافیایی',
       ],
       'اطلاعات مالی': [
-        'سقف اعتبار (ریال)', 'مانده اول دوره هنگام استقرار', 'ندارد',
-        'مانده بدهکار', 'مانده بستانکار', 'مبلغ',
+        'سقف اعتبار (ریال)',
+        'مانده اول دوره هنگام استقرار',
+        'ندارد',
+        'مانده بدهکار',
+        'مانده بستانکار',
+        'مبلغ',
       ],
       'اطلاعات بانکی': [
-        'نام بانک', 'نام صاحب حساب', 'شماره شبا', 'شماره حساب', 'شماره کارت',
+        'نام بانک',
+        'نام صاحب حساب',
+        'شماره شبا',
+        'شماره حساب',
+        'شماره کارت',
       ],
       'توضیحات': ['توضیحات تکمیلی (اختیاری)'],
     };
     for (final section in sections.entries) {
       await _expand(tester, section.key);
       for (final label in section.value) {
-        expect(find.text(label), findsOneWidget, reason: '${section.key}: $label');
+        expect(find.text(label), findsOneWidget,
+            reason: '${section.key}: $label');
       }
       if (section.key == 'اطلاعات مالی') {
         expect(find.text('مانده بدهکار').hitTestable(), findsNothing);
@@ -226,15 +313,17 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('personnel financial and bank fields remain hidden without permission',
+  testWidgets(
+      'personnel financial and bank fields remain hidden without permission',
       (tester) async {
     await _open(tester, PartyRole.employee, _CapturingPartyRepository(),
-      canEditFinancial: false);
+        canEditFinancial: false);
     expect(find.text('اطلاعات مالی'), findsNothing);
     expect(find.text('اطلاعات بانکی'), findsNothing);
   });
 
-  testWidgets('new personnel can save with only first and last names', (tester) async {
+  testWidgets('new personnel can save with only first and last names',
+      (tester) async {
     final repository = _CapturingPartyRepository();
     await _open(tester, PartyRole.employee, repository, width: 320);
     expect(find.text('راه‌های ارتباطی'), findsOneWidget);
@@ -242,9 +331,10 @@ void main() {
     expect(find.text('اطلاعات مالی'), findsOneWidget);
     await _expand(tester, 'اطلاعات اصلی و هویتی');
     Finder input(String label) => find.descendant(
-      of: find.byWidgetPredicate((widget) => widget is AppTextField && widget.label == label),
-      matching: find.byType(TextFormField),
-    );
+          of: find.byWidgetPredicate(
+              (widget) => widget is AppTextField && widget.label == label),
+          matching: find.byType(TextFormField),
+        );
     expect(input('شماره موبایل'), findsNothing);
     await tester.enterText(input('نام'), 'سارا');
     await tester.enterText(input('نام خانوادگی'), 'احمدی');
@@ -318,13 +408,12 @@ void main() {
           width: width);
       await _expand(tester, 'اطلاعات شغلی و سازمانی');
       final hint = find.text(
-          'سمت‌ها از ساختار سازمانی همین دفتر خوانده می‌شوند. پس از انتخاب واحد، فقط سمت‌های همان واحد دیده می‌شوند.');
+          'ثبت اولیه بدون جایگاه امکان‌پذیر است. برای انتساب جایگاه، جنسیت، تاریخ تولد و تاریخ شروع همکاری را تکمیل کنید.');
       expect(hint, findsOneWidget);
       expect(
           tester.getTopLeft(hint).dy,
-          greaterThanOrEqualTo(tester
-              .getBottomLeft(find.byType(AppSelectField).last)
-              .dy));
+          greaterThanOrEqualTo(
+              tester.getBottomLeft(find.byType(AppSelectField).last).dy));
       expect(tester.takeException(), isNull);
     });
     testWidgets('gender selection rebuilds at $width', (tester) async {
@@ -349,9 +438,34 @@ void main() {
     await _expand(tester, 'اطلاعات شغلی و سازمانی');
 
     expect(find.text('واحد سازمانی'), findsOneWidget);
-    expect(find.text('سمت شغلی'), findsOneWidget);
+    expect(find.text('جایگاه سازمانی'), findsOneWidget);
     expect(find.byType(AppSelectField), findsNWidgets(3));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'the shared party form selects a department-scoped position by ID',
+      (tester) async {
+    await _open(tester, PartyRole.employee, _CapturingPartyRepository());
+    await _expand(tester, 'اطلاعات شغلی و سازمانی');
+    final unit = find.widgetWithText(AppSelectField, 'واحد سازمانی');
+    final position = find.widgetWithText(AppSelectField, 'جایگاه سازمانی');
+    expect(tester.widget<AppSelectField>(position).enabled, isFalse);
+    await tester.tap(unit);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فروش').last);
+    await tester.pumpAndSettle();
+    await tester.tap(position);
+    await tester.pumpAndSettle();
+    expect(find.text('کارشناس پشتیبانی · P-3'), findsNothing);
+    await tester.tap(find.text('کارشناس فروش · P-2'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppSelectField>(position).value, 'P-2');
+    await tester.tap(unit);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('پشتیبانی').last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppSelectField>(position).value, isEmpty);
   });
 
   testWidgets('the party form normalises Persian digits in the credit limit',
@@ -360,9 +474,10 @@ void main() {
     await _open(tester, PartyRole.customer, repository);
     await _expand(tester, 'اطلاعات اصلی');
     Finder input(String label) => find.descendant(
-      of: find.byWidgetPredicate((widget) => widget is AppTextField && widget.label == label),
-      matching: find.byType(TextFormField),
-    );
+          of: find.byWidgetPredicate(
+              (widget) => widget is AppTextField && widget.label == label),
+          matching: find.byType(TextFormField),
+        );
     await tester.enterText(input('نام'), 'علی');
     await tester.enterText(input('نام خانوادگی'), 'رضایی');
 
@@ -372,8 +487,7 @@ void main() {
     final creditField = find.byWidgetPredicate((widget) =>
         widget is AppTextField && widget.label.contains('سقف اعتبار'));
     await tester.enterText(
-        find.descendant(
-            of: creditField, matching: find.byType(TextFormField)),
+        find.descendant(of: creditField, matching: find.byType(TextFormField)),
         '۲۵۰۰۰۰۰۰');
 
     await tester.tap(find.text('ذخیره'));

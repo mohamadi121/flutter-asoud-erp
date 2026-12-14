@@ -41,7 +41,7 @@ AppBar _personnelHeader(BuildContext context, String title,
 
 String _valueOf(Map profile, String key, [String fallback = '—']) {
   if (key == 'employee_code') {
-    final code = profile['shared_person_code']?.toString();
+    final code = personnelDisplayCode(profile['shared_person_code']?.toString());
     return code == null || code.trim().isEmpty ? 'ثبت نشده' : capEmployeeCode(code);
   }
   if (key == 'reports_to') {
@@ -409,42 +409,7 @@ class _PersonnelOverview extends StatefulWidget {
 class _PersonnelOverviewState extends State<_PersonnelOverview> {
   int get tab => widget.tab;
   bool showTenure = false;
-  bool changingPortrait = false;
   void selectTab(int value) => widget.onTab(value);
-
-  Future<void> _changePortrait(Future<bool> Function() action) async {
-    if (changingPortrait) return;
-    setState(() => changingPortrait = true);
-    try {
-      final saved = await action();
-      if (saved && mounted) widget.onPhotoSaved();
-    } finally {
-      if (mounted) setState(() => changingPortrait = false);
-    }
-  }
-
-  Future<bool> _removePortrait(String id, String photo) async {
-    final confirmed = await showDialog<bool>(context: context,
-        builder: (dialog) => AlertDialog(
-          title: const Text('حذف عکس فعلی؟'),
-          content: const Text('عکس از سربرگ برداشته می‌شود؛ سابقهٔ پرونده باقی می‌ماند.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('انصراف')),
-            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('حذف عکس')),
-          ],
-        ));
-    if (!mounted || confirmed != true) return false;
-    try {
-      await widget.repository.removePortrait(id, photo);
-      return true;
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('حذف عکس انجام نشد؛ ${failureDetail(error)}')));
-      }
-      return false;
-    }
-  }
 
   Widget _header(Map<String, dynamic> profile) {
     final header = widget.file?.header;
@@ -500,24 +465,11 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
           }, 'employee_code')}',
               maxLines: 2,
               style: const TextStyle(color: Color(0xFF536B8D), fontSize: 10)),
-          if (widget.canEditPhoto || (widget.canRemovePhoto && photo != null))
-            Row(children: [
-            if (widget.canEditPhoto) Expanded(child: OutlinedButton(
-              onPressed: changingPortrait ? null : () => _changePortrait(() =>
-                  _pickPersonnelPhoto(context, widget.repository, id, widget.imagePicker)),
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                side: const BorderSide(color: Color(0xFFBFD1E7)),
-              ),
-              child: Text(photo == null ? 'افزودن عکس' : 'تعویض عکس',
-                  textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
-            )),
-            if (photo != null && widget.canRemovePhoto)
-              IconButton(tooltip: 'برداشتن عکس فعلی',
-                icon: const Icon(Icons.delete_outline, size: 18),
-                onPressed: changingPortrait ? null : () =>
-                    _changePortrait(() => _removePortrait(id, photo))),
-          ]),
+          PersonnelPortraitControls(
+            id: id, photo: photo, repository: widget.repository,
+            canAdd: widget.canEditPhoto, canRemove: widget.canRemovePhoto,
+            onSaved: widget.onPhotoSaved, imagePicker: widget.imagePicker,
+          ),
         ])),
       ]),
     );

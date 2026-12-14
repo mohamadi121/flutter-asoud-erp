@@ -12,6 +12,7 @@ import '../../../../core/network/frappe_client.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/utils/failure_message.dart';
 import '../../../../core/utils/persian_format.dart';
+import '../../../../core/utils/persian_server_values.dart' show personnelDisplayCode;
 import '../../../../core/widgets/app_fields.dart';
 import '../../../../core/widgets/asoud_form.dart';
 import '../../../../core/widgets/asoud_ui.dart';
@@ -240,7 +241,7 @@ class PersonnelDetailPage extends StatefulWidget {
       this.imagePicker,
       this.allowProfileCompletion = false,
       this.selfFile,
-      this.onEditSelf,
+      this.readOnly = false,
       this.onRefreshSelf,
       this.showDocuments = false,
       super.key});
@@ -250,7 +251,7 @@ class PersonnelDetailPage extends StatefulWidget {
   final ImagePicker? imagePicker;
   final bool allowProfileCompletion;
   final PersonnelFile? selfFile;
-  final Future<void> Function()? onEditSelf;
+  final bool readOnly;
   final VoidCallback? onRefreshSelf;
   final bool showDocuments;
   @override
@@ -305,19 +306,17 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
         ? file.detail
         : await widget.repository.detail(widget.id);
     final capabilities = await _capabilities;
-    final canManage = widget.selfFile == null || file?.adminIdentity == true;
-    final livePortrait = canManage &&
+    final canManage = !widget.readOnly && widget.selfFile == null;
+    final livePortrait = canManage && capabilities.canManageOrganization &&
         data['offline'] != true && !isLocalPersonnelId(widget.id) && photoSession;
-    final legacyPortrait = capabilities.canManageOrganization && data['can_edit'] == true &&
-        data['profile']['needs_employee_details'] != true;
     return _PersonnelBundle(
       data: data,
       file: file,
       allowedEdit: canManage && capabilities.canWritePersonnel && data['can_edit'] == true,
       allowedPhotoEdit: livePortrait &&
-          (data['can_add_portrait'] as bool? ?? legacyPortrait),
+          data['can_add_portrait'] == true,
       allowedPhotoRemove: livePortrait &&
-          (data['can_remove_portrait'] as bool? ?? legacyPortrait),
+          data['can_remove_portrait'] == true,
     );
   }
 
@@ -530,9 +529,8 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
               final records = (data['records'] as List).cast<Map>();
               final canEdit = bundle.allowedEdit;
               final linked = profile['needs_employee_details'] != true;
-              final canComplete =
-                  (canEdit && widget.allowProfileCompletion) ||
-                      data['can_complete_employment'] == true;
+              final canComplete = canEdit &&
+                  (widget.allowProfileCompletion || data['can_complete_employment'] == true);
               final missing = [
                 for (final key in (profile['completion_missing'] as List? ?? const []))
                   if (_completionLabels[key] case final label?) label,
@@ -593,9 +591,6 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                                           labels: labels,
                                           profile: profile,
                                           canEdit: canEdit,
-                                          onEditSelf: title == 'اطلاعات فردی'
-                                              ? widget.onEditSelf
-                                              : null,
                                           revision: '${data['revision']}',
                                           repository: widget.repository,
                                           fileRepository: _fileRepository)));

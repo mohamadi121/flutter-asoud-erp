@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -17,8 +15,6 @@ import '../../../form_builder/forms_page.dart';
 import '../../../form_builder/form_repository.dart';
 import '../../../form_builder/form_runtime/traffic_request_details.dart';
 import '../../../form_builder/form_runtime/request_review_dialog.dart';
-import '../../../hr/data/personnel_file_repository.dart';
-import '../../../hr/presentation/pages/personnel_page.dart';
 import '../../domain/entities/workflow_definition.dart';
 import '../../domain/entities/request_models.dart';
 import '../request_screen_registry.dart';
@@ -64,9 +60,7 @@ class _GenericRequestsPageState extends State<GenericRequestsPage> {
   late GenericRequestRepository repository = widget.repository ??
       GenericRequestRepository(context.read<FrappeApiClient>(), widget.company);
   var listKey = GlobalKey<RequestListViewState>();
-  var _documentListKey = GlobalKey<RequestListViewState>();
-  var _showDocuments = false;
-  var _documentsVisited = false;
+  bool _openingPicker = false;
   late Future<List<Map<String, dynamic>>> types = _types();
   String? templateKey;
 
@@ -74,12 +68,10 @@ class _GenericRequestsPageState extends State<GenericRequestsPage> {
   void didUpdateWidget(covariant GenericRequestsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.company != oldWidget.company || widget.repository != oldWidget.repository) {
+      if (oldWidget.repository == null) repository.dispose();
       repository = widget.repository ??
           GenericRequestRepository(context.read<FrappeApiClient>(), widget.company);
       listKey = GlobalKey<RequestListViewState>();
-      _documentListKey = GlobalKey<RequestListViewState>();
-      _showDocuments = false;
-      _documentsVisited = false;
       templateKey = null;
       if (!widget.personalWorkspace) types = _types();
     }
@@ -125,23 +117,35 @@ class _GenericRequestsPageState extends State<GenericRequestsPage> {
   }
 
   Future<void> _createPersonal() async {
-    final entry = await Navigator.push<String>(context, MaterialPageRoute(
-      builder: (_) => VersionedFormsPage(company: widget.company,
-          manage: false, initialKind: 'Request', fixedKind: true,
-          personalRequestPicker: true, classicRequests: repository),
-    ));
-    if (!mounted) return;
+    if (_openingPicker) return;
+    final activeList = listKey;
+    final company = widget.company;
+    final currentRepository = repository;
+    _openingPicker = true;
+    final String? entry;
+    try {
+      entry = await Navigator.push<String>(context, MaterialPageRoute(
+        builder: (_) => VersionedFormsPage(company: company,
+            manage: false, initialKind: 'Request', fixedKind: true,
+            personalRequestPicker: true, classicRequests: currentRepository),
+      ));
+    } finally {
+      _openingPicker = false;
+    }
+    final submission = entry;
+    if (!mounted || activeList != listKey || submission == null) return;
     await listKey.currentState?.reload();
-    if (!mounted || entry == null) return;
+    if (!mounted || activeList != listKey) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: const Text('درخواست ثبت شد.'),
       action: SnackBarAction(label: 'مشاهدهٔ درخواست', onPressed: () async {
-        if (entry.startsWith('request:')) {
-          await RequestScreenRegistry.openDetail(context, repository, entry.substring(8));
+        if (!mounted || activeList != listKey) return;
+        if (submission.startsWith('request:')) {
+          await RequestScreenRegistry.openDetail(context, repository, submission.substring(8));
         } else {
-          await _openEntry(entry);
+          await _openEntry(submission);
         }
-        if (mounted) await listKey.currentState?.reload();
+        if (mounted && activeList == listKey) await listKey.currentState?.reload();
       }),
     ));
   }
@@ -205,76 +209,14 @@ class _GenericRequestsPageState extends State<GenericRequestsPage> {
         },
       );
 
-  Future<void> _openDocument(RequestSummary item) {
-    final workspace = repository;
-    Future<({String filename, String contentBase64})> download() async {
-        final current = await workspace.personalDocument(item.name);
-        final native = '${current['native_name']}';
-        if (current['source'] == 'contract') {
-          return PersonnelFileRepository(workspace.client).contractFile(native);
-        }
-        if (current['source'] == 'certificate') {
-          final file = await workspace.certificate(native);
-          return (filename: file.filename, contentBase64: base64Encode(file.bytes));
-        }
-        throw const FormatException('مسیر دریافت فایل در دسترس نیست.');
-    }
-
-    return Navigator.push<void>(
-      context,
-      MaterialPageRoute(builder: (_) => PersonnelDocumentDetailsPage.workspace(
-        load: () => workspace.personalDocument(item.name),
-        download: download,
-        preview: (context, filename) => Navigator.push<void>(
-          context,
-          MaterialPageRoute(builder: (_) => RequestPrintPage(
-            title: filename.substring(0, filename.length - 4),
-            headerTitle: 'پیش‌نمایش و چاپ سند',
-            document: () async => base64Decode((await download()).contentBase64),
-          )),
-        ),
-      )),
-    );
-  }
-
-  Widget _workspaceTabs() => AsoudSegmentedControl<bool>(
-    value: _showDocuments,
-    options: const [
-      AsoudSegmentedOption(value: false, label: 'درخواست‌ها'),
-      AsoudSegmentedOption(value: true, label: 'اسناد'),
-    ],
-    onChanged: (documents) {
-      if (documents == _showDocuments) return;
-      FocusScope.of(context).unfocus();
-      if (documents) _documentListKey.currentState?.revalidateDocuments();
-      setState(() {
-        _showDocuments = documents;
-        if (documents) _documentsVisited = true;
-      });
-    },
-  );
-
   @override
   Widget build(BuildContext context) => widget.personalWorkspace
-      ? IndexedStack(index: _showDocuments ? 1 : 0, children: [
-          RequestListView(
+      ? RequestListView(
             key: listKey, repository: repository, initialStatusGroup: widget.initialStatusGroup,
-            title: 'درخواست‌ها و اسناد من', subtitle: widget.company,
-            header: _workspaceTabs(),
+            title: 'درخواست‌های من', subtitle: widget.company,
             personalWorkspace: true, onCreate: _createPersonal, onOpen: _openPersonal,
             cardBuilder: (_, item) => PersonalRequestCard(item),
-          ),
-          if (_documentsVisited)
-            RequestListView(
-              key: _documentListKey, repository: repository,
-              title: 'درخواست‌ها و اسناد من', subtitle: widget.company,
-              header: _workspaceTabs(), personalWorkspace: true, documents: true,
-              emptyText: 'سند شخصی قابل مشاهده‌ای وجود ندارد.',
-              searchHint: 'جست‌وجو در اسناد…', onOpen: _openDocument,
-              cardBuilder: (_, item) => PersonalRequestCard(item, document: true),
-            )
-          else const SizedBox.shrink(),
-        ])
+          )
       : RequestListView(
         key: listKey,
         repository: repository,

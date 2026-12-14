@@ -1,5 +1,134 @@
 part of 'personnel_page.dart';
 
+class PersonnelPortraitControls extends StatefulWidget {
+  const PersonnelPortraitControls({
+    required this.id, required this.photo, required this.repository,
+    required this.canAdd, required this.canRemove, required this.onSaved,
+    this.imagePicker, super.key,
+  });
+  final String id;
+  final String? photo;
+  final PersonnelRepository repository;
+  final bool canAdd, canRemove;
+  final VoidCallback onSaved;
+  final ImagePicker? imagePicker;
+
+  @override
+  State<PersonnelPortraitControls> createState() => _PersonnelPortraitControlsState();
+}
+
+class _PersonnelPortraitControlsState extends State<PersonnelPortraitControls> {
+  var busy = false;
+
+  Future<void> _run(Future<bool> Function() action) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      if (await action() && mounted) widget.onSaved();
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<bool> _remove(String photo) async {
+    final confirmed = await showDialog<bool>(context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('حذف عکس فعلی؟'),
+          content: const Text('عکس از سربرگ برداشته می‌شود؛ سابقهٔ پرونده باقی می‌ماند.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('انصراف')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('حذف عکس')),
+          ],
+        ));
+    if (!mounted || confirmed != true) return false;
+    try {
+      await widget.repository.removePortrait(widget.id, photo);
+      return true;
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('حذف عکس انجام نشد؛ ${failureDetail(error)}')));
+      }
+      return false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = widget.photo;
+    if (!widget.canAdd && (!widget.canRemove || photo == null)) {
+      return const SizedBox.shrink();
+    }
+    return Row(children: [
+      if (widget.canAdd) Expanded(child: OutlinedButton(
+        onPressed: busy ? null : () => _run(() =>
+          _pickPersonnelPhoto(context, widget.repository, widget.id, widget.imagePicker)),
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          side: const BorderSide(color: Color(0xFFBFD1E7)),
+        ),
+        child: Text(photo == null ? 'افزودن عکس' : 'تعویض عکس',
+          textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
+      )),
+      if (photo != null && widget.canRemove)
+        IconButton(tooltip: 'برداشتن عکس فعلی',
+          icon: const Icon(Icons.delete_outline, size: 18),
+          onPressed: busy ? null : () => _run(() => _remove(photo))),
+    ]);
+  }
+}
+
+/// Reuse the HR portrait widget and server gates in the existing party form.
+class PersonnelPortraitFormSection extends StatefulWidget {
+  const PersonnelPortraitFormSection({required this.id, super.key});
+  final String id;
+
+  @override
+  State<PersonnelPortraitFormSection> createState() => _PersonnelPortraitFormSectionState();
+}
+
+class _PersonnelPortraitFormSectionState extends State<PersonnelPortraitFormSection> {
+  late final client = context.read<FrappeApiClient?>();
+  PersonnelRepository? _owned;
+  late final repository = context.read<PersonnelRepository?>() ??
+      (client == null ? null : (_owned = PersonnelRepository(client!)));
+  late Future<Map<String, dynamic>>? detail = _load();
+
+  Future<Map<String, dynamic>>? _load() => client?.isAuthenticated == true
+      ? repository?.detail(widget.id) : null;
+
+  @override
+  void dispose() {
+    _owned?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>>(
+    future: detail,
+    builder: (context, snapshot) {
+      final data = snapshot.data;
+      final repo = repository;
+      if (data == null || repo == null || data['offline'] == true ||
+          client?.isAuthenticated != true ||
+          (data['can_add_portrait'] != true && data['can_remove_portrait'] != true)) {
+        return const SizedBox.shrink();
+      }
+      final photo = (data['profile'] as Map?)?['photo_record'] as String?;
+      return Row(children: [
+        _PersonnelPhoto(recordId: photo, repository: repo, size: 64, portrait: true),
+        const SizedBox(width: 8),
+        Expanded(child: PersonnelPortraitControls(
+          id: widget.id, photo: photo, repository: repo,
+          canAdd: data['can_add_portrait'] == true,
+          canRemove: data['can_remove_portrait'] == true,
+          onSaved: () => setState(() => detail = _load()),
+        )),
+      ]);
+    },
+  );
+}
+
 Future<bool> _pickPersonnelPhoto(
     BuildContext context,
     PersonnelRepository repository,

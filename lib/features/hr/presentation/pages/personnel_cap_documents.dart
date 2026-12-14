@@ -20,6 +20,7 @@ class PersonnelManagerAndTenureSlot extends StatelessWidget {
         MaterialPageRoute(
             builder: (_) => PersonnelDetailPage(
                 id: managerId,
+                readOnly: true,
                 repository: repository,
                 fileRepository: fileRepository)));
   }

@@ -27,7 +27,8 @@ class _Repo extends Fake implements GenericRequestRepository {
   final queries = <_Query>[];
   Object? failure;
   bool hasPending = false;
-  final documentsRows = <Map<String, dynamic>>[];
+  int documentQueries = 0;
+  bool cached = false;
   int syncs = 0;
   final workspaceQueries = <(String, String, String, String, String, bool)>[];
 
@@ -39,15 +40,19 @@ class _Repo extends Fake implements GenericRequestRepository {
     bool documents = false, String? dateFrom, String? dateTo, String? validOn,
   }) async {
     workspaceQueries.add((group, search, module, type, status, oldest));
+    if (documents) documentQueries++;
     if (failure != null) throw failure!;
-    final visible = (documents ? documentsRows : rows).where((row) =>
+    final visible = rows.where((row) =>
         (group == 'all' || row['workspace_group'] == group) &&
         (search.isEmpty || '${row['subject']}'.contains(search)) &&
         (module.isEmpty || module == row['module_key']) &&
         (status.isEmpty || status == row['workspace_status'])).toList();
     return RequestListPage(
       items: visible.map(RequestSummary.fromMap).toList(),
-      total: visible.length, counts: const {'all': 7, 'processing': 4, 'correction': 1, 'resolved': 2},
+      cached: cached, total: visible.length,
+      counts: rows.isEmpty
+          ? const {'all': 0, 'processing': 0, 'correction': 0, 'resolved': 0}
+          : const {'all': 7, 'processing': 4, 'correction': 1, 'resolved': 2},
       filterOptions: const [{'module_key': 'HR', 'module_label': 'منابع انسانی',
         'type_key': 'leave', 'request_type': 'درخواست مرخصی'}],
     );
@@ -103,9 +108,6 @@ class _Repo extends Fake implements GenericRequestRepository {
   @override
   Future<void> sync({bool retry = false}) async => syncs++;
 
-  @override
-  Future<Map<String, dynamic>> personalDocument(String id) async =>
-      documentsRows.singleWhere((row) => row['name'] == id);
 }
 
 List<Map<String, dynamic>> _fixtureRows() => [
@@ -147,7 +149,7 @@ String _count(WidgetTester tester, String group) {
 void main() {
   setUp(RequestScreenRegistry.clear);
 
-  for (final width in [320.0, 390.0]) {
+  for (final width in [320.0, 390.0, 430.0]) {
     testWidgets('personal view filters real workspace rows at width $width', (tester) async {
       await tester.binding.setSurfaceSize(Size(width, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -170,6 +172,8 @@ void main() {
       expect(tester.takeException(), isNull, reason: 'initial workspace');
       expect(find.text('متقاضی نمونه'), findsOneWidget);
       expect(find.text('۱۴۰۵/۰۰۰۷'), findsOneWidget);
+      expect(tester.getTopLeft(find.byKey(const ValueKey('new-request-card'))).dy,
+          lessThan(tester.getTopLeft(find.text('درخواست مرخصی')).dy));
       await tester.tap(find.text('ثبت درخواست جدید'));
       expect(created, isTrue);
       expect(find.text('۷'), findsOneWidget);
@@ -199,67 +203,78 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('combined workspace switches tabs and opens read-only details at width $width', (tester) async {
+    testWidgets('empty personal page uses only requests and keeps the first card at width $width', (tester) async {
       await tester.binding.setSurfaceSize(Size(width, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final repo = _Repo([])..documentsRows.add({
-        'name': 'certificate:internal', 'subject': 'گواهی اشتغال نمونه',
-        'status_key': 'issued', 'status_label': 'صادر شده', 'workspace_group': 'resolved',
-        'display_number': '۷۸۹', 'issued_on': '2026-12-10', 'source': 'certificate',
-      });
+      final repo = _Repo([]);
       await tester.pumpWidget(_app(GenericRequestsPage(
         company: 'دفتر آزمون', personalWorkspace: true, repository: repo,
       )));
       await tester.pumpAndSettle();
-      expect(find.text('درخواست‌ها و اسناد من'), findsOneWidget);
+      expect(find.text('درخواست‌های من'), findsOneWidget);
       expect(find.text('دفتر آزمون'), findsOneWidget);
       final newRequest = find.text('ثبت درخواست جدید');
       expect(newRequest, findsOneWidget);
       expect(tester.getTopLeft(newRequest).dy,
         greaterThan(tester.getTopLeft(find.text('فهرست درخواست‌ها')).dy));
-      expect(tester.getCenter(find.text('درخواست‌ها')).dx,
-        greaterThan(tester.getCenter(find.text('اسناد')).dx));
-      await tester.tap(find.text('اسناد'));
-      await tester.pumpAndSettle();
-      expect(newRequest, findsNothing);
-      expect(find.text('گواهی اشتغال نمونه'), findsOneWidget);
-      expect(find.text('۷۸۹'), findsOneWidget);
-      expect(find.textContaining('certificate:'), findsNothing);
-      await tester.tap(find.text('گواهی اشتغال نمونه'));
-      await tester.pumpAndSettle();
-      expect(find.text('جزئیات سند'), findsOneWidget);
-      await tester.tap(find.text('گردش‌کار'));
-      await tester.pumpAndSettle();
-      expect(find.text('اطلاعات گردش‌کار این سند در دسترس نیست.'), findsOneWidget);
-      expect(find.textContaining('ویرایش'), findsNothing);
+      expect(find.text('اسناد'), findsNothing);
+      expect(repo.documentQueries, 0);
+      expect(find.text('هنوز درخواستی ثبت نشده است.'), findsOneWidget);
+      expect(find.text('۰'), findsNWidgets(4));
       expect(tester.takeException(), isNull);
     });
   }
 
-  testWidgets('changing office clears the old documents and selects requests',
+  testWidgets('changing office clears the previous office requests',
       (tester) async {
-    final old = _Repo([])..documentsRows.add({
-      'name': 'contract:office-a', 'subject': 'قرارداد دفتر الف',
-      'display_number': '۱۱۱۱', 'status_key': 'issued',
-    });
+    final old = _Repo([{'name': 'office-a', 'subject': 'درخواست دفتر الف'}]);
     final next = _Repo([]);
     Widget office(String name, _Repo repo) => _app(GenericRequestsPage(
       company: name, personalWorkspace: true, repository: repo,
     ));
     await tester.pumpWidget(office('دفتر الف', old));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('اسناد'));
-    await tester.pumpAndSettle();
-    expect(find.text('قرارداد دفتر الف'), findsOneWidget);
+    expect(find.text('درخواست دفتر الف'), findsOneWidget);
 
     await tester.pumpWidget(office('دفتر ب', next));
     await tester.pumpAndSettle();
     expect(find.text('فهرست درخواست‌ها'), findsOneWidget);
-    await tester.tap(find.text('اسناد'));
-    await tester.pumpAndSettle();
     expect(find.text('دفتر ب'), findsOneWidget);
-    expect(find.text('قرارداد دفتر الف'), findsNothing);
-    expect(find.text('سند شخصی قابل مشاهده‌ای وجود ندارد.'), findsOneWidget);
+    expect(find.text('درخواست دفتر الف'), findsNothing);
+    expect(find.text('اسناد'), findsNothing);
+    expect(old.documentQueries + next.documentQueries, 0);
+  });
+
+  testWidgets('personal counters are unknown on failure or cache and retry preserves search',
+      (tester) async {
+    final repo = _Repo([{'name': 'old', 'subject': 'درخواست مرخصی'}]);
+    final list = GlobalKey<RequestListViewState>();
+    await tester.pumpWidget(_app(RequestListView(
+      key: list, title: 'درخواست‌های من', repository: repo, personalWorkspace: true,
+    )));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'مرخصی');
+    await tester.pumpAndSettle(const Duration(milliseconds: 450));
+    repo.failure = const ApiException(kind: ApiFailureKind.server, message: 'server error');
+    await list.currentState!.reload();
+    await tester.pumpAndSettle();
+    expect(find.text('—'), findsNWidgets(4));
+    expect(find.text('درخواست مرخصی'), findsOneWidget);
+    expect(find.text('۰'), findsNothing);
+    expect(find.text('هنوز درخواستی ثبت نشده است.'), findsNothing);
+    repo.failure = null;
+    repo.cached = true;
+    await tester.tap(find.text('تلاش دوباره'));
+    await tester.pumpAndSettle();
+    expect(repo.workspaceQueries.last.$2, 'مرخصی');
+    expect(find.text('—'), findsNWidgets(4));
+    repo.cached = false;
+    await tester.tap(find.textContaining('آخرین اطلاعات ذخیره‌شده'));
+    await tester.pumpAndSettle();
+    for (final count in ['۷', '۴', '۱', '۲']) {
+      expect(find.text(count), findsOneWidget);
+    }
+    expect(find.text('—'), findsNothing);
   });
 
   testWidgets('shows the tabs with the server counts and the default cards',

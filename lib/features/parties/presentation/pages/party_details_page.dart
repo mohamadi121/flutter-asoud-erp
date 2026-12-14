@@ -150,7 +150,7 @@ class _PartyDetailsPageState extends State<PartyDetailsPage> {
   }
 
   Widget _identityCard() {
-    final code = profile.sharedPersonCode;
+    final code = personnelDisplayCode(profile.sharedPersonCode);
     return Card(
       color: Colors.white,
       child: ListTile(

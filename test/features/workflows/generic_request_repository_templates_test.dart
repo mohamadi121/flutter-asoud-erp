@@ -80,6 +80,60 @@ void main() {
     RequestDemoRegistry.clear();
   });
 
+  test('the submission picker does not fall back to cached classic permissions', () async {
+    client.asoud = (_, __) async => [{'name': 'old-workflow'}];
+    expect(await repo.authorizedOptions(), [{'name': 'old-workflow'}]);
+    client.asoud = (_, __) async => throw _offline;
+    expect(await repo.authorizedOptions(), [{'name': 'old-workflow'}]);
+    await expectLater(repo.authorizedOptions(fresh: true), throwsA(_offline));
+  });
+
+  test('legacy list is a protocol failure and is never cached as a workspace', () async {
+    client.raw = (_, __) async => requestEnvelope('list_all');
+    await expectLater(repo.workspacePage(), throwsA(isA<ApiException>()
+        .having((error) => error.kind, 'kind', ApiFailureKind.protocol)));
+    expect(store.records, isEmpty);
+    expect(client.rawCalls.single.data['workspace'], 1);
+  });
+
+  test('a malformed workspace counter is not treated as a successful page', () async {
+    client.raw = (_, __) async => {
+      'message': {'ok': true, 'data': [], 'meta': {
+        'api_version': 'v1', 'workspace': 1, 'total': 0,
+        'counts': {'all': 0, 'processing': 0, 'correction': 0},
+      }},
+    };
+    await expectLater(repo.workspacePage(), throwsA(isA<ApiException>()
+        .having((error) => error.kind, 'kind', ApiFailureKind.protocol)));
+    expect(store.records, isEmpty);
+  });
+
+  test('a cached workspace survives a bad response but not an access refusal', () async {
+    client.raw = (_, __) async => {
+      'message': {'ok': true, 'data': [
+        {'name': 'entry-1', 'source': 'entry'},
+        {'name': 'request-1', 'source': 'request'},
+      ], 'meta': {
+        'api_version': 'v1', 'workspace': 1, 'total': 2,
+        'counts': {'all': 2, 'processing': 1, 'correction': 0, 'resolved': 1},
+      }},
+    };
+    final page = await repo.workspacePage();
+    expect(page.items.map((row) => row.raw['source']), ['entry', 'request']);
+    expect(page.cached, isFalse);
+    client.raw = (_, __) async => requestEnvelope('list_all');
+    await expectLater(repo.workspacePage(), throwsA(isA<ApiException>()
+        .having((error) => error.kind, 'kind', ApiFailureKind.protocol)));
+    client.raw = (_, __) async => throw _offline;
+    final cached = await repo.workspacePage();
+    expect(cached.cached, isTrue);
+    expect(cached.items, page.items);
+    client.raw = (_, __) async => throw const ApiException(
+        kind: ApiFailureKind.forbidden, message: 'دسترسی ندارید.');
+    await expectLater(repo.workspacePage(), throwsA(isA<ApiException>()
+        .having((error) => error.kind, 'kind', ApiFailureKind.forbidden)));
+  });
+
   group('listPage', () {
     test('parses rows and meta.counts, and sends the filters', () async {
       client.raw = (method, data) async => method == 'list_my_requests'

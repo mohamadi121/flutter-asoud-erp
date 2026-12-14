@@ -767,14 +767,13 @@ class _ProfileFields extends StatefulWidget {
       required this.canEdit,
       required this.revision,
       required this.repository,
-      this.fileRepository, this.onEditSelf});
+      this.fileRepository});
   final String title, revision;
   final Map<String, String> labels;
   final Map<String, dynamic> profile;
   final bool canEdit;
   final PersonnelRepository repository;
   final PersonnelFileRepository? fileRepository;
-  final Future<void> Function()? onEditSelf;
   @override
   State<_ProfileFields> createState() => _ProfileFieldsState();
 }
@@ -793,11 +792,6 @@ class _ProfileFieldsState extends State<_ProfileFields> {
           !_extendedProfileFields.contains(key) ||
           profile.containsKey(key));
   Future<void> edit() async {
-    if (widget.onEditSelf case final editSelf?) {
-      await editSelf();
-      if (mounted) await reloadProfile();
-      return;
-    }
     final saved = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
@@ -819,15 +813,11 @@ class _ProfileFieldsState extends State<_ProfileFields> {
     try {
       final id = '${profile['id']}';
       final fileRepository = widget.fileRepository;
-      final file = widget.onEditSelf != null && fileRepository != null
-          ? await fileRepository.myFile()
-          : await loadPersonnelFile(
-              id: id, repository: widget.repository, fileRepository: fileRepository);
-      final data = widget.onEditSelf != null && file != null
-          ? file.displayDetail
-          : file != null && file.detail.isNotEmpty
-              ? file.detail
-              : await widget.repository.detail(id);
+      final file = await loadPersonnelFile(
+          id: id, repository: widget.repository, fileRepository: fileRepository);
+      final data = file != null && file.detail.isNotEmpty
+          ? file.detail
+          : await widget.repository.detail(id);
       if (!mounted) return;
       setState(() {
         profile = Map<String, dynamic>.from(data['profile'] as Map);
@@ -850,7 +840,7 @@ class _ProfileFieldsState extends State<_ProfileFields> {
       child: Scaffold(
           backgroundColor: _canvas,
           appBar: _personnelHeader(context, widget.title,
-              onEdit: !loading && (canEdit || widget.onEditSelf != null)
+              onEdit: !loading && canEdit
                   ? edit : null),
           body: ListView(padding: const EdgeInsets.all(16), children: [
             _ProfileDetailHero(profile: profile, repository: widget.repository,

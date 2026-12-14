@@ -94,8 +94,7 @@ class PersonnelFileRepository {
           demoData.file(hrDemoSelfEmployeeCode, selfView: true));
     }
     return PersonnelFile.fromJson(Map<String, dynamic>.from(
-        await _read('get_my_personnel_file', {'complete_first_office': true},
-            cacheData: const {}) as Map));
+        await _read('get_my_personnel_file', const {}) as Map));
   }
 
   Future<EmployeeHome> myHome() async {

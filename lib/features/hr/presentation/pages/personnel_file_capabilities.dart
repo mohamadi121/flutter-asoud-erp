@@ -16,7 +16,7 @@ String capText(String? value, {String fallback = capEmpty}) {
 }
 
 String capEmployeeCode(String? code) =>
-    capText(code, fallback: capPendingRegistration);
+    capText(personnelDisplayCode(code), fallback: capPendingRegistration);
 
 /// Latin/ASCII-number values (O+, emails, codes) are laid out LTR; anything
 /// with Persian/Arabic script, including Persian digits, stays RTL.
