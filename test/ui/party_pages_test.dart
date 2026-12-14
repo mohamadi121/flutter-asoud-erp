@@ -26,32 +26,41 @@ void main() {
     expect(find.text('people00001'), findsOneWidget);
   });
 
-  testWidgets('editing a party displays the existing detail code',
-      (tester) async {
-    await tester.pumpWidget(_app(const PartyFormPage(
-        initialRole: PartyRole.customer,
-        profile: PartyProfile(
-            id: 'p',
-            kind: PartyKind.individual,
-            displayName: 'علی رضایی',
-            roles: {
-              PartyRole.customer
-            },
-            detailGroups: {
-              'people'
-            },
-            floatingDetails: [
-              FloatingDetail(
-                  id: 'd',
-                  code: '01007',
-                  title: 'علی رضایی',
-                  type: 'Customer',
-                  groupId: 'people')
-            ]))));
-    await tester.pumpAndSettle();
-    expect(find.text('01007'), findsOneWidget);
-    expect(find.text('people00001'), findsNothing);
-  });
+  for (final (sharedCode, expectedLabel) in const <(String?, String)>[
+    ('01007', '۰۱۰۰۷'),
+    (null, 'ثبت نشده'),
+  ]) {
+    testWidgets('editing an individual shows the server code or $expectedLabel',
+        (tester) async {
+      await tester.pumpWidget(_app(PartyFormPage(
+          initialRole: PartyRole.customer,
+          profile: PartyProfile(
+              id: 'p',
+              kind: PartyKind.individual,
+              displayName: 'علی رضایی',
+              roles: const {PartyRole.customer},
+              detailGroups: const {'people'},
+              sharedPersonCode: sharedCode,
+              floatingDetails: const [
+                FloatingDetail(
+                    id: 'd',
+                    code: '01007',
+                    title: 'علی رضایی',
+                    type: 'Customer',
+                    groupId: 'people')
+              ]))));
+      await tester.pumpAndSettle();
+      final codeCard = find.ancestor(
+          of: find.text('کد تفصیلی'), matching: find.byType(Card));
+      expect(find.descendant(of: codeCard, matching: find.text(expectedLabel)),
+          findsOneWidget);
+      expect(find.text('01007'), findsNothing);
+      if (sharedCode == null) {
+        expect(find.text('۰۱۰۰۷'), findsNothing);
+      }
+      expect(find.text('people00001'), findsNothing);
+    });
+  }
 
   testWidgets('کدهای تفصیلی از منوی صفحه مشخصات باز می‌شوند', (tester) async {
     await tester.pumpWidget(_app(const PartyDetailPage(
