@@ -96,7 +96,7 @@ void main() {
         expect(find.text(profile['national_id'] as String), findsOneWidget);
         expect(find.text(formatJalaliIso(profile['birth_date'] as String)),
             findsOneWidget);
-        expect(find.text(profile['mobile'] as String), findsOneWidget);
+        expect(find.text(toPersianDigits(profile['mobile'] as String)), findsOneWidget);
         expect(find.text(profile['father_name'] as String), findsOneWidget);
         expect(find.text(profile['company_email'] as String), findsOneWidget);
         expect(find.text(profile['emergency_contact_name'] as String),
