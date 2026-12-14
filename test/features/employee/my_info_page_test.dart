@@ -7,13 +7,16 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class Files extends Fake implements PersonnelFileRepository {
-  Files({this.sparse = false, this.withRecords = false});
+  Files({this.sparse = false, this.withRecords = false, this.emptyMobile = false});
   final bool sparse;
   final bool withRecords;
+  final bool emptyMobile;
 
   /// The full self payload the server sends; [withRecords] adds the detail
-  /// record list the own view renders on the سوابق tab.
-  static Map<String, dynamic> json({bool withRecords = false}) => {
+  /// record list the own view renders on the سوابق tab; [emptyMobile] drops
+  /// the stored mobile to test the missing-value placeholder.
+  static Map<String, dynamic> json(
+          {bool withRecords = false, bool emptyMobile = false}) => {
         'header': {
           'name': 'امیر موفق',
           'employee_code': 'EMP-42',
@@ -28,7 +31,7 @@ class Files extends Fake implements PersonnelFileRepository {
           'national_id': '0012345678',
           'birth_date': '1990-03-21',
           'marital_status': 'Married',
-          'mobile': '09123456789',
+          'mobile': emptyMobile ? '' : '09123456789',
           'email': 'amir@example.com',
           'address_line': 'تهران، خیابان آزادی'
         },
@@ -118,7 +121,7 @@ class Files extends Fake implements PersonnelFileRepository {
       ? {
           'header': {'name': 'امیر موفق', 'employee_code': 'LOCAL-42'},
         }
-      : json(withRecords: withRecords));
+      : json(withRecords: withRecords, emptyMobile: emptyMobile));
 }
 
 /// The self dossier is rendered by PersonnelDetailPage, which reads its
@@ -320,7 +323,7 @@ void main() {
           find.byType(ListView).last, const Offset(0, -200));
       await tester.pumpAndSettle();
       for (final pair in {
-        'موبایل': '09123456789',
+        'موبایل': '۰۹۱۲۳۴۵۶۷۸۹',
         'ایمیل شخصی': 'amir@example.com',
         'نشانی کامل': 'تهران، خیابان آزادی',
       }.entries) {
@@ -380,6 +383,28 @@ void main() {
         expect(tester.takeException(), isNull);
         await _back(tester);
       }
+    });
+    testWidgets('MyInfo empty mobile keeps the placeholder at $width',
+        (tester) async {
+      await tester.binding.setSurfaceSize(Size(width, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester
+          .pumpWidget(app(MyInfoPage(repository: Files(emptyMobile: true))));
+      await tester.pumpAndSettle();
+      await _tab(tester, 'اطلاعات پرسنلی');
+      await _tab(tester, 'اطلاعات فردی');
+      // The contact card is below the fold and is built on scroll.
+      await tester.dragUntilVisible(find.text('ایمیل شخصی'),
+          find.byType(ListView).last, const Offset(0, -200));
+      await tester.pumpAndSettle();
+      final row =
+          find.ancestor(of: find.text('موبایل'), matching: find.byType(Row));
+      // A missing mobile keeps the current placeholder, never an empty cell.
+      expect(find.descendant(of: row, matching: find.text('ثبت نشده')),
+          findsOneWidget);
+      expect(find.text('۰۹۱۲۳۴۵۶۷۸۹'), findsNothing);
+      expect(find.text('09123456789'), findsNothing);
+      expect(tester.takeException(), isNull);
     });
   }
   testWidgets('documents entry opens MyInfo documents section', (tester) async {
