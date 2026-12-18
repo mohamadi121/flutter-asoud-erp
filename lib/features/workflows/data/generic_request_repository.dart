@@ -266,6 +266,9 @@ class GenericRequestRepository {
             'color_hex': row['color_hex']?.toString() ??
                 systemType?['color_hex'] ??
                 '#1769F6',
+            if (row['module_key'] != null) 'module_key': row['module_key'],
+            if (row['request_category'] != null) 'request_category': row['request_category'],
+            if (row['show_in_request_list'] != null) 'show_in_request_list': row['show_in_request_list'],
             if (templateKey != null) 'template_key': templateKey,
             'fields': systemType?['fields'] ?? const [],
           });

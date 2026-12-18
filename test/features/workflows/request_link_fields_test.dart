@@ -35,6 +35,8 @@ _Repository _repository() {
   when(() => repo.options()).thenAnswer((_) async => [
         {
           'name': 'equipment',
+          'builtin_key': 'equipment',
+          'module_key': 'HR',
           'workflow_title': 'درخواست تجهیزات',
           'fields': _fields
         },

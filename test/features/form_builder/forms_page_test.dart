@@ -74,6 +74,7 @@ class _FakeManagerClient extends Fake implements FrappeApiClient {
         {
           'name': 'FORM-001',
           'title': 'فرم مرخصی استحقاقی',
+          if (data?['manage'] == 0) 'builtin_key': 'leave',
           'kind': 'Request',
           'module_key': 'HR',
           'status': 'Published',
@@ -116,6 +117,9 @@ class _FakeManagerClient extends Fake implements FrappeApiClient {
       };
     }
     if (method.endsWith('open_builtin')) {
+      if (forms == null && data?['key'] == 'leave') {
+        return callMethod('asoud_erp.api.v1.forms.get_form', data: {'name': 'FORM-001'});
+      }
       final found = forms!.firstWhere((f) => f['builtin_key'] == data?['key']);
       return {'message': {'ok': true, 'data': {...found, 'revision': 'REV-BUILTIN'}}};
     }
@@ -357,7 +361,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final client = _PersonalPickerClient()..forms = [
         {'name': 'request-hr', 'kind': 'Request', 'status': 'Published',
-          'title': 'درخواست نیروی انسانی', 'module_key': 'HR'},
+          'title': 'درخواست نیروی انسانی', 'module_key': 'HR', 'builtin_key': 'leave'},
         {'name': 'request-it', 'kind': 'Request', 'status': 'Published',
           'title': 'درخواست دسترسی فنی', 'module_key': 'IT'},
         {'name': 'document-hr', 'kind': 'Document', 'status': 'Published',
@@ -369,7 +373,7 @@ void main() {
       ), client));
       await tester.pumpAndSettle();
       expect(find.text('درخواست نیروی انسانی'), findsOneWidget);
-      expect(find.text('درخواست دسترسی فنی'), findsOneWidget);
+      expect(find.text('درخواست دسترسی فنی'), findsNothing);
       expect(find.text('سند منابع انسانی'), findsNothing);
       await tester.tap(find.text('منابع انسانی').first);
       await tester.pumpAndSettle();
@@ -453,7 +457,7 @@ void main() {
       const company = 'شرکت تست';
       final client = _PersonalPickerClient(allowRequest: request, allowDocument: document);
       client.forms = [
-        {'name': 'request', 'kind': 'Request', 'title': 'قالب درخواست', 'module_key': 'HR'},
+        {'name': 'request', 'kind': 'Request', 'title': 'قالب درخواست', 'module_key': 'HR', 'builtin_key': 'leave'},
         {'name': 'document', 'kind': 'Document', 'title': 'گواهي ۱۲۸', 'module_key': 'Finance',
           'description': 'صدور مدرک'},
         {'name': 'it', 'kind': 'Document', 'title': 'سند در فناوری', 'module_key': 'IT'},
@@ -500,7 +504,7 @@ void main() {
     });
   }
 
-  testWidgets('the personal picker never offers a procurement request type',
+  testWidgets('the personal picker offers only approved HR request types',
       (tester) async {
     const company = 'شرکت تست';
     final client = _PersonalPickerClient();
@@ -542,7 +546,14 @@ void main() {
           'fields': <Map<String, dynamic>>[],
         },
       ];
-    client.forms = const [];
+    client.forms = const [
+      {'name': 'Finance-custom', 'kind': 'Request', 'status': 'Published',
+        'title': 'درخواست مالی سفارشی', 'module_key': 'Finance'},
+      {'name': 'HR-custom', 'kind': 'Request', 'status': 'Published',
+        'title': 'درخواست منابع انسانی سفارشی', 'module_key': 'HR'},
+      {'name': 'HR-training', 'kind': 'Request', 'status': 'Published', 'title': 'درخواست آموزش کارکنان',
+        'module_key': 'HR', 'builtin_key': 'training'},
+    ];
     final requests = GenericRequestRepository(client, company,
         store: FakeLocalRecordStore());
     addTearDown(requests.dispose);
@@ -556,6 +567,9 @@ void main() {
     expect(find.text('درخواست مرخصی'), findsWidgets);
     expect(find.text('درخواست خرید کالا'), findsNothing);
     expect(find.text('درخواست تأمین کالا / خدمت'), findsNothing);
+    expect(find.text('درخواست مالی سفارشی'), findsNothing);
+    expect(find.text('درخواست منابع انسانی سفارشی'), findsNothing);
+    expect(find.text('درخواست آموزش کارکنان'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

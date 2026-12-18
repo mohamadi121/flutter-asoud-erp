@@ -504,11 +504,11 @@ class _GenericRequestPageState extends State<GenericRequestPage> {
         builder: (context, snapshot) {
           final type = selected;
           final chooseType = widget.definition == null;
-          // Procurement types are never offered for a new request.
+          // Existing records keep their own edit path.
           final choices = editing
               ? snapshot.data ?? const <Map<String, dynamic>>[]
               : (snapshot.data ?? const <Map<String, dynamic>>[])
-                  .where((row) => !isProcurementRequestType(row))
+                  .where(isApprovedHrRequestType)
                   .toList();
           final all = _fields;
           final controller = form;

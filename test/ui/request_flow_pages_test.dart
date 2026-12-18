@@ -137,7 +137,9 @@ void main() {
             dateTo: any(named: 'dateTo')))
         .thenAnswer((_) async => const RequestListPage.empty());
     when(() => repo.pending()).thenAnswer((_) async => []);
-    when(() => repo.options()).thenAnswer((_) async => [_type]);
+    final approvedType = {..._type, 'name': 'leave', 'builtin_key': 'leave',
+      'module_key': 'HR', 'workflow_title': 'درخواست مرخصی'};
+    when(() => repo.options()).thenAnswer((_) async => [approvedType]);
     Map<String, dynamic>? sent;
     when(() => repo.create(any(), any())).thenAnswer((call) async {
       sent = Map.from(call.positionalArguments.first as Map);
@@ -148,9 +150,9 @@ void main() {
     await tester.pumpWidget(_app(GenericRequestsPage(
         company: 'شرکت نمونه', repository: repo, createOnOpen: true)));
     await tester.pumpAndSettle();
-    await _tap(tester, find.text('درخواست خرید'));
+    await _tap(tester, find.text('درخواست مرخصی'));
 
-    expect(find.text('فرم درخواست خرید'), findsOneWidget);
+    expect(find.text('فرم درخواست مرخصی'), findsOneWidget);
     expect(find.text('نوع درخواست *'), findsNothing); // chosen beforehand
     expect(find.text('فایل یا فایل‌ها را انتخاب کنید'), findsOneWidget);
     await tester.enterText(
@@ -163,12 +165,12 @@ void main() {
     await _tap(tester, find.text('ارسال درخواست'));
     await tester.pumpAndSettle();
 
-    expect(sent!['workflow_definition'], 'purchase');
+    expect(sent!['workflow_definition'], 'leave');
     expect(sent!['values'], {'category': 'تجهیزات IT'});
     expect(find.text('درخواست شما با موفقیت ثبت شد'), findsOneWidget);
     expect(
         find.text(
-            'درخواست خرید با شماره PR-1403-025 ثبت و برای بررسی به مدیر مرتبط ارسال شد.'),
+            'درخواست مرخصی با شماره PR-1403-025 ثبت و برای بررسی به مدیر مرتبط ارسال شد.'),
         findsOneWidget);
     expect(find.text('۱ قلم'), findsOneWidget);
     expect(find.text('در انتظار تأیید'), findsOneWidget);

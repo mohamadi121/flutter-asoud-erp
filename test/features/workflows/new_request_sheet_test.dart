@@ -21,6 +21,7 @@ final _types = <Map<String, dynamic>>[
     'workflow_title': 'درخواست مرخصی',
     'short_title': 'مرخصی سالانه',
     'module_key': 'HR',
+    'template_key': 'leave',
     'icon_key': 'leave',
   },
   {'workflow_title': 'پیش‌نویس', 'active': false},
@@ -92,11 +93,12 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(360, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final types = [
-      for (final row in hrRequestBank)
+      for (final (index, row) in hrRequestBank.indexed)
         {
           'workflow_title': row.title,
           'short_title': row.description,
           'icon_key': 'leave',
+          'template_key': approvedHrRequestKeys[index],
         },
     ];
     await tester.pumpWidget(_host(() async => types));
@@ -140,6 +142,22 @@ void main() {
         isEmpty);
   });
 
+  test('only the ten approved HR keys qualify, independently of display titles', () {
+    final approved = [
+      for (final id in approvedHrRequestKeys) {'builtin_key': id, 'module_key': 'HR'},
+    ];
+    expect(approved, hasLength(10));
+    expect(filterNewRequestTypes([
+      ...approved,
+      {'template_key': 'leave', 'module_key': 'HR'},
+      {'template_key': 'leave', 'module_key': 'Finance'},
+      {'template_key': 'unapproved', 'module_key': 'HR', 'workflow_title': 'درخواست مرخصی'},
+      {'module_key': 'Stock', 'workflow_title': 'درخواست اضافه‌کاری'},
+    ]), approved);
+    expect(isApprovedHrRequestType({'template_key': 'leave', 'module_key': 'Finance'}), isFalse);
+    expect(isApprovedHrRequestType({'template_key': 'extra', 'module_key': 'HR'}), isFalse);
+  });
+
   test('isProcurementRequestType covers the purchase and supply templates', () {
     // The two system templates, whatever module the server reports.
     for (final key in ['purchase', 'supply', 'PURCHASE', ' Supply ']) {
@@ -161,11 +179,12 @@ void main() {
     }
     // Every HR bank row is still creatable through the catalog.
     expect(filterNewRequestTypes([
-      for (final row in hrRequestBank)
+      for (final (index, row) in hrRequestBank.indexed)
         {
           'workflow_title': row.title,
           'short_title': row.description,
           'module_key': 'HR',
+          'template_key': approvedHrRequestKeys[index],
         },
     ]).length, hrRequestBank.length);
   });
@@ -194,6 +213,7 @@ void main() {
       {
         'workflow_title': 'درخواست اصلاح تردد',
         'short_title': 'اصلاح ورود یا خروج',
+        'template_key': 'traffic_correction',
         'offline_unavailable': true,
       },
       {
