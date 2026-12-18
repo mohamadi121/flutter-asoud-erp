@@ -267,12 +267,12 @@ String? approvedHrRequestKey(Map<String, dynamic> type) {
       const [false, 0, '0', 'false'].contains(type['show_in_request_list'])) {
     return null;
   }
-  final module = ['module_key', 'module', 'request_category']
-      .map((field) => '${type[field] ?? ''}'.trim())
-      .where((value) => value.isNotEmpty).firstOrNull ?? '';
-  if (module.isNotEmpty && normalizeModuleKey(module) != 'HR' &&
-      module != 'Human Resources' && module != 'منابع انسانی') {
-    return null;
+  for (final field in ['module_key', 'module', 'request_category']) {
+    final module = '${type[field] ?? ''}'.trim();
+    if (module.isNotEmpty && normalizeModuleKey(module) != 'HR' &&
+        module != 'Human Resources' && module != 'منابع انسانی') {
+      return null;
+    }
   }
   return key;
 }

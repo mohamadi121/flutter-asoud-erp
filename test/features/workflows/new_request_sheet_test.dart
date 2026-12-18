@@ -148,6 +148,7 @@ void main() {
     ];
     expect(approved, hasLength(10));
     expect(filterNewRequestTypes([
+      {'template_key': 'leave', 'module_key': 'HR', 'request_category': 'Purchase'},
       ...approved,
       {'template_key': 'leave', 'module_key': 'HR'},
       {'template_key': 'leave', 'module_key': 'Finance'},
