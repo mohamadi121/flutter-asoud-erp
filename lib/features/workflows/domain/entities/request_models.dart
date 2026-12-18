@@ -186,6 +186,8 @@ class RequestListPage extends Equatable {
     this.localCount = 0,
     this.filterOptions = const [],
     this.cached = false,
+    this.cursorPagination = false,
+    this.nextCursor,
   });
 
   /// An empty first page.
@@ -196,6 +198,8 @@ class RequestListPage extends Equatable {
         localCount = 0,
         filterOptions = const [],
         cached = false,
+        cursorPagination = false,
+        nextCursor = null,
         counts = const {'all': 0, 'pending': 0, 'approved': 0, 'rejected': 0};
 
   final List<RequestSummary> items;
@@ -209,13 +213,17 @@ class RequestListPage extends Equatable {
   final Map<String, int> counts;
   final List<Map<String, dynamic>> filterOptions;
   final bool cached;
+  final bool cursorPagination;
+  final String? nextCursor;
 
   int count(String group) => counts[group] ?? 0;
 
-  bool get hasMore => offset + items.length - localCount < total - localCount;
+  bool get hasMore => cursorPagination
+      ? nextCursor != null
+      : offset + items.length - localCount < total - localCount;
 
   @override
-  List<Object?> get props => [items, total, offset, counts, localCount, filterOptions, cached];
+  List<Object?> get props => [items, total, offset, counts, localCount, filterOptions, cached, cursorPagination, nextCursor];
 }
 
 class RequestAttachment extends Equatable {

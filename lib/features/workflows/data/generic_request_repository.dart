@@ -179,12 +179,14 @@ class GenericRequestRepository {
     final counts = meta['counts'];
     final total = meta['total'];
     final filters = meta['filter_options'];
+    final nextCursor = meta['next_cursor'];
     bool validNumber(Object? number) => number is int && number >= 0;
     if (meta['workspace'] != 1 || value is! List || value.any((row) => row is! Map) ||
         !validNumber(total) || counts is! Map ||
         !const ['all', 'processing', 'resolved', 'correction']
             .every((key) => validNumber(counts[key])) ||
         counts.values.any((count) => !validNumber(count)) ||
+        (nextCursor != null && (nextCursor is! String || nextCursor.isEmpty)) ||
         (filters != null && (filters is! List || filters.any((item) => item is! Map)))) {
       invalid('invalid_workspace_payload', 'پاسخ سرور برای فهرست درخواست‌ها کامل نیست. دوباره تلاش کنید.');
     }
@@ -720,6 +722,7 @@ class GenericRequestRepository {
     bool oldest = false,
     int offset = 0,
     int limit = 20,
+    String? cursor,
     bool documents = false,
     String? dateFrom,
     String? dateTo,
@@ -735,8 +738,9 @@ class GenericRequestRepository {
       'type_key': type,
       'exact_status': status,
       'sort_order': oldest ? 'oldest' : 'newest',
-      'limit_start': offset,
+      'limit_start': cursor == null ? offset : 0,
       'limit_page_length': limit,
+      if (!documents && cursor != null) 'cursor': cursor,
       if (dateFrom != null) 'date_from': dateFrom,
       if (dateTo != null) 'date_to': dateTo,
       if (validOn != null) 'valid_on': validOn,
@@ -752,6 +756,8 @@ class GenericRequestRepository {
       ],
       offset: offset,
       cached: result.meta['workspace_cached'] == true,
+      cursorPagination: !documents && result.meta.containsKey('next_cursor'),
+      nextCursor: documents ? null : result.meta['next_cursor'] as String?,
       total: (result.meta['total'] as num).toInt(),
       counts: (result.meta['counts'] as Map)
           .map((key, value) => MapEntry('$key', (value as num).toInt())),
@@ -973,7 +979,13 @@ class GenericRequestRepository {
   /// an image comes downscaled (at most 256 px) and is cached for offline use.
   Future<({String filename, String contentType, Uint8List bytes})> attachment(
       String name,
-      {bool thumbnail = false}) async {
+      {bool thumbnail = false}) => _attachment(name, thumbnail: thumbnail);
+
+  Future<({String filename, String contentType, Uint8List bytes})> entryAttachment(
+      String name, String entryName) => _attachment(name, entryName: entryName);
+
+  Future<({String filename, String contentType, Uint8List bytes})> _attachment(
+      String name, {bool thumbnail = false, String? entryName}) async {
     await identify();
     if (isLocal) {
       return (
@@ -982,9 +994,13 @@ class GenericRequestRepository {
         bytes: Uint8List.fromList(utf8.encode('فایل نمایشی'))
       );
     }
+    final params = <String, dynamic>{
+      'name': name, if (thumbnail) 'thumbnail': 1,
+      if (entryName != null && entryName.isNotEmpty) 'entry_name': entryName,
+    };
     final result = thumbnail
-        ? await read('get_attachment', {'name': name, 'thumbnail': 1})
-        : await remote('get_attachment', {'name': name});
+        ? await read('get_attachment', params)
+        : await remote('get_attachment', params);
     if (result is! Map || result['content_base64'] is! String) {
       throw const ApiException.protocol();
     }

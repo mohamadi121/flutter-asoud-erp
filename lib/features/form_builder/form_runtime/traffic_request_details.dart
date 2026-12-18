@@ -243,10 +243,12 @@ class _TrafficTrackingState extends State<_TrafficTracking> {
     return FrappeWorkflowTaskRepository(client).getInstance(_instance);
   }
 
-  Future<void> _downloadAttachment(String name) async {
+  Future<void> _downloadAttachment(String name, String entryName) async {
     try {
       final file = formMap(await widget.client.callAsoudMethod(
-        'asoud_erp.api.v1.workflow_request.get_attachment', data: {'name': name}));
+        'asoud_erp.api.v1.workflow_request.get_attachment', data: {
+          'name': name, if (entryName.isNotEmpty) 'entry_name': entryName,
+        }));
       await saveRequestFile('${file['filename']}', base64Decode(file['content_base64'] as String));
     } catch (error) {
       if (mounted) {
@@ -271,10 +273,11 @@ class _TrafficTrackingState extends State<_TrafficTracking> {
           subtitle: Text([
             if ('${item['type'] ?? ''}'.isNotEmpty) '${item['type']}',
             requestAttachmentOrigins(item['sources']),
+            if ('${item['download_name'] ?? ''}'.isEmpty) 'دانلود در دسترس نیست',
           ].join(' · ')),
           trailing: '${item['download_name'] ?? ''}'.isEmpty ? null : IconButton(
             tooltip: 'دریافت فایل', icon: const Icon(Icons.download_outlined),
-            onPressed: () => _downloadAttachment('${item['download_name']}'),
+            onPressed: () => _downloadAttachment('${item['download_name']}', '${item['download_entry'] ?? ''}'),
           ),
         ),
     ]);

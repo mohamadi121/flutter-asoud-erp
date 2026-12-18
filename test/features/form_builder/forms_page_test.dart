@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,6 +23,7 @@ import 'package:asoud_erp/features/workflows/presentation/pages/generic_request_
 import 'package:asoud_erp/features/workflows/data/generic_request_repository.dart';
 
 import '../../helpers/fake_local_record_store.dart';
+import '../../helpers/request_review_file_picker.dart';
 
 class _FakeEmployeeClient extends Fake implements FrappeApiClient {
   @override
@@ -157,7 +159,13 @@ class _FakeManagerClient extends Fake implements FrappeApiClient {
           ? {'attendance': {'has_records': false}}
           : {'valid': true, 'values': data?['values'],
               'applicant': {'employee_name': 'پرسنل آزمایشی'},
-              'attachments': {}, 'labels': {}}}};
+              'attachments': {
+                if ((data?['values'] as Map?)?['attachments'] == 'FILE-REVIEW')
+                  'FILE-REVIEW': RequestReviewFilePicker.filename,
+              }, 'labels': {}}}};
+    }
+    if (method.endsWith('upload_file')) {
+      return {'message': {'ok': true, 'data': {'name': 'FILE-REVIEW'}}};
     }
     if (method.endsWith('submit_form')) {
       return {'message': {'ok': true, 'data': {'name': 'ENTRY-1'}}};
@@ -209,6 +217,7 @@ class _FakeManagerClient extends Fake implements FrappeApiClient {
 }
 
 class _EntryDetailClient extends _FakeManagerClient {
+  Map<String, dynamic>? downloadArgs;
   @override
   Future<Map<String, dynamic>> callMethod(String method, {Map<String, dynamic>? data}) async {
     if (!method.endsWith('get_entry')) return super.callMethod(method, data: data);
@@ -219,14 +228,17 @@ class _EntryDetailClient extends _FakeManagerClient {
       'workspace_status': 'submitted', 'tracking_state': 'recorded_only',
       'schema': {'kind': 'Request', 'sections': []}, 'values': {},
       'request_attachments': [
-        {'filename': 'proof.pdf', 'type': 'application/pdf', 'sources': ['form', 'request'],
-          'download_name': 'allowed-file'},
+        {'filename': 'proof.pdf', 'type': 'application/pdf', 'sources': ['form'],
+          'download_name': 'allowed-file', 'download_entry': 'entry-private-id'},
+        {'filename': 'archive.pdf', 'type': 'application/pdf', 'sources': ['form'],
+          'download_name': ''},
       ],
     }}};
   }
 
   @override
   Future<dynamic> callAsoudMethod(String method, {Map<String, dynamic>? data}) async {
+    if (method.endsWith('get_attachment')) downloadArgs = data;
     throw const ApiException(kind: ApiFailureKind.forbidden, message: 'دسترسی فایل لغو شده است.');
   }
 }
@@ -439,9 +451,12 @@ void main() {
     expect(find.textContaining('entry-private-id'), findsNothing);
     expect(find.text('ثبت‌شده بدون گردش‌کار'), findsOneWidget);
     expect(find.text('proof.pdf'), findsOneWidget);
+    expect(find.text('archive.pdf'), findsOneWidget);
+    expect(find.textContaining('دانلود در دسترس نیست'), findsOneWidget);
     await tester.ensureVisible(find.byTooltip('دریافت فایل'));
     await tester.tap(find.byTooltip('دریافت فایل'));
     await tester.pumpAndSettle();
+    expect(client.downloadArgs, {'name': 'allowed-file', 'entry_name': 'entry-private-id'});
     expect(find.textContaining('دسترسی فایل لغو شده است'), findsOneWidget);
     expect(find.text('بدون پیوست'), findsNothing);
   });
@@ -858,6 +873,7 @@ void main() {
 
   testWidgets('employment certificate reviews fields and does not invent an issued PDF',
       (tester) async {
+    FilePicker.platform = RequestReviewFilePicker();
     tester.view.physicalSize = const Size(320, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -999,10 +1015,26 @@ void main() {
     expect(find.text('عنوان ثبت *'), findsNothing);
     expect(find.text('ساعت صحیح مورد درخواست *'), findsOneWidget);
     expect(find.text('08:00'), findsOneWidget);
+    final picker = find.text('انتخاب فایل خصوصی');
+    await tester.ensureVisible(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('بررسی و ادامه'));
     await tester.pumpAndSettle();
     expect(find.text('بازبینی درخواست اصلاح تردد'), findsOneWidget);
+    expect(find.text(RequestReviewFilePicker.filename), findsWidgets);
+    await tester.tap(find.byTooltip('بستن بازبینی'));
+    await tester.pumpAndSettle();
+    expect(find.text('08:00'), findsOneWidget);
+    await tester.tap(find.text('بررسی و ادامه'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بازگشت به فرم'));
+    await tester.pumpAndSettle();
     expect(client.recordedCalls.any((m) => m.endsWith('submit_form')), isFalse);
+    await tester.tap(find.text('بررسی و ادامه'));
+    await tester.pumpAndSettle();
+    expect(find.text(RequestReviewFilePicker.filename), findsWidgets);
     await tester.tap(find.text('ارسال درخواست'));
     await tester.pump();
     await tester.runAsync(() async {
@@ -1017,6 +1049,10 @@ void main() {
     expect(payload['subject'], 'درخواست اصلاح تردد');
     expect(payload['revision_name'], 'REV-BUILTIN');
     expect(payload['values'], containsPair('proposed_check_in_time', '08:00'));
+    expect(payload['values'], containsPair('correction_type', 'missing_check_in'));
+    expect(payload['values'], containsPair('attachments', 'FILE-REVIEW'));
+    expect(client.recordedCalls.where((m) => m.endsWith('upload_file')), hasLength(1));
+    expect(client.recordedCalls.where((m) => m.endsWith('submit_form')), hasLength(1));
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('جزئیات درخواست اصلاح تردد'), findsOneWidget);
     expect(find.text('پرسنل آزمایشی'), findsOneWidget);

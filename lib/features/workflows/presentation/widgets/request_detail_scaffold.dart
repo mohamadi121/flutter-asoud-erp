@@ -833,7 +833,8 @@ class _RequestDetailScaffoldState extends State<RequestDetailScaffold> {
     final origins = {for (final file in metadata)
       if ('${file['download_name'] ?? ''}'.isNotEmpty)
         file['download_name']: requestAttachmentOrigins(file['sources'])};
-    final extraFiles = metadata.where((file) => '${file['download_name'] ?? ''}'.isEmpty).toList();
+    final existingFileIds = detail.attachments.map((file) => file.name).toSet();
+    final extraFiles = metadata.where((file) => !existingFileIds.contains(file['download_name'])).toList();
     final tables = view.fields.where((field) => field.type == 'Table').toList();
     final values = detail.values;
     final onServer = value['pending_sync'] != true;
@@ -975,9 +976,20 @@ class _RequestDetailScaffoldState extends State<RequestDetailScaffold> {
                     saver: widget.fileSaver,
                     onMessage: _message),
               for (final file in extraFiles)
-                ListTile(contentPadding: EdgeInsets.zero,
+                if ('${file['download_name'] ?? ''}'.isNotEmpty)
+                  RequestAttachmentTile(
+                    attachment: RequestAttachment.fromMap({
+                      'name': file['download_name'], 'filename': file['filename'],
+                      'content_type': file['type'],
+                    }),
+                    origins: requestAttachmentOrigins(file['sources']),
+                    entryName: file['download_entry'] as String?,
+                    repository: widget.repository, saver: widget.fileSaver, onMessage: _message,
+                  )
+                else ListTile(contentPadding: EdgeInsets.zero,
                   title: Text('${file['filename']}'),
-                  subtitle: Text('${file['type'] ?? ''} · ${requestAttachmentOrigins(file['sources'])}')),
+                  subtitle: Text([if ('${file['type'] ?? ''}'.isNotEmpty) '${file['type']}',
+                    requestAttachmentOrigins(file['sources']), 'دانلود در دسترس نیست'].join(' · '))),
             ])
           else if (detail.attachments.isEmpty)
             _card([

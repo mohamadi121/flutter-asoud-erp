@@ -30,18 +30,22 @@ class _Repo extends Fake implements GenericRequestRepository {
   int documentQueries = 0;
   bool cached = false;
   int syncs = 0;
+  final List<String?> cursors = [];
+  final cursorPages = <String?, RequestListPage>{};
   final workspaceQueries = <(String, String, String, String, String, bool)>[];
 
   @override
   Future<RequestListPage> workspacePage({
     String group = 'all', String search = '', String module = '',
     String type = '', String status = '', bool oldest = false,
-    int offset = 0, int limit = 20,
+    int offset = 0, int limit = 20, String? cursor,
     bool documents = false, String? dateFrom, String? dateTo, String? validOn,
   }) async {
     workspaceQueries.add((group, search, module, type, status, oldest));
     if (documents) documentQueries++;
     if (failure != null) throw failure!;
+    cursors.add(cursor);
+    if (cursorPages.isNotEmpty) return cursorPages[cursor]!;
     final visible = rows.where((row) =>
         (group == 'all' || row['workspace_group'] == group) &&
         (search.isEmpty || '${row['subject']}'.contains(search)) &&
@@ -148,6 +152,26 @@ String _count(WidgetTester tester, String group) {
 
 void main() {
   setUp(RequestScreenRegistry.clear);
+
+  testWidgets('personal view follows the server cursor and stops at null after a new insert', (tester) async {
+    final rows = _fixtureRows().map(RequestSummary.fromMap).toList();
+    final repo = _Repo([])..cursorPages.addAll({
+      null: RequestListPage(items: [rows[0]], total: 2,
+          cursorPagination: true, nextCursor: 'page-two'),
+      'page-two': RequestListPage(items: [rows[1]], total: 3, cursorPagination: true),
+    });
+    final key = GlobalKey<RequestListViewState>();
+    await tester.pumpWidget(_app(RequestListView(
+      key: key, repository: repo, title: 'درخواست‌های من', personalWorkspace: true,
+    )));
+    await tester.pumpAndSettle();
+    await key.currentState!.loadMore();
+    await tester.pumpAndSettle();
+    await key.currentState!.loadMore();
+    expect(repo.cursors, [null, 'page-two']);
+    expect(find.text(rows[0].subject), findsOneWidget);
+    expect(find.text(rows[1].subject), findsOneWidget);
+  });
 
   for (final width in [320.0, 390.0, 430.0]) {
     testWidgets('personal view filters real workspace rows at width $width', (tester) async {

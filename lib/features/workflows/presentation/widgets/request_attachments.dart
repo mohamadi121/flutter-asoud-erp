@@ -143,12 +143,14 @@ class RequestAttachmentTile extends StatelessWidget {
     this.saver = saveRequestFile,
     this.onMessage,
     this.origins = '',
+    this.entryName,
     super.key,
   });
   final RequestAttachment attachment;
   final GenericRequestRepository repository;
   final RequestFileSaver saver;
   final String origins;
+  final String? entryName;
 
   /// Receives user-facing messages (download failed, sample file); defaults to
   /// a snack bar.
@@ -170,7 +172,9 @@ class RequestAttachmentTile extends StatelessWidget {
       return say('این فایل هنوز روی گوشی است و پس از ارسال قابل دریافت است.');
     }
     try {
-      final file = await repository.attachment(attachment.name);
+      final file = entryName == null
+          ? await repository.attachment(attachment.name)
+          : await repository.entryAttachment(attachment.name, entryName!);
       await saver(file.filename, file.bytes);
     } catch (_) {
       say('دریافت فایل ممکن نشد.');
