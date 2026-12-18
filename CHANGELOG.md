@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep financial reports unavailable in offline preview through the home shortcut, without removing the signed-in reports route.
+
 - فهرست «درخواست‌های من» از نشانگر پایدار ادامه استفاده می‌کند و جزئیات پیوست‌های خصوصی مجاز را از مسیر دانلود موجود دریافت می‌کند.
 
 - Consolidate secretariat management navigation and allow authorized local preparation of numbering settings while an official period is unavailable.

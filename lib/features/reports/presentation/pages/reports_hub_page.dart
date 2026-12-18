@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/auth/capabilities.dart';
+import '../../../../core/network/frappe_client.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/theme/asoud_tile_colors.dart';
 import '../../../../core/widgets/asoud_ui.dart';
@@ -21,7 +23,10 @@ class ReportsHubPage extends StatelessWidget {
         appBar: const AsoudHeader(
             title: 'گزارش‌ها', subtitle: 'گزارش‌های مالی دفتر'),
         body: SafeArea(
-          child: FutureBuilder<Capabilities>(
+          child: context.read<FrappeApiClient?>()?.isAuthenticated == false
+              ? const ComingSoonState(
+                  description: 'گزارش‌های مالی در پیش‌نمایش آفلاین در دسترس نیستند.')
+              : FutureBuilder<Capabilities>(
             future: capabilitiesOf(context),
             builder: (context, snapshot) {
               if (!snapshot.hasData) {

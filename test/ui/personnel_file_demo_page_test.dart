@@ -110,7 +110,14 @@ void main() {
         _filled(tester, '$code organization', allowUnknown: true);
         await _pop(tester);
         await _tap(tester, 'اطلاعات استخدامی');
-        expect(find.text('کد پرسنلی: $code'), findsOneWidget);
+        final personnelCodeCard = find.ancestor(
+          of: find.text('کد پرسنلی'),
+          matching: find.byType(Column),
+        ).first;
+        expect(find.descendant(
+          of: personnelCodeCard,
+          matching: find.text(profile['shared_person_code'] as String),
+        ), findsOneWidget);
         expect(find.text(formatJalaliIso(profile['date_of_joining'] as String)),
             findsOneWidget);
         _filled(tester, '$code employment', allowUnknown: true);
@@ -119,8 +126,10 @@ void main() {
         final documents =
             records.where((record) => record['kind'] == 'document').toList();
         expect(documents, isNotEmpty);
-        expect(find.text(documents.first['title'] as String), findsNWidgets(2));
-        _filled(tester, '$code contract documents');
+        // Sample attachments do not establish an authoritative contract.
+        expect(find.text('اطلاعات قرارداد از سرور در دسترس نیست.'), findsOneWidget);
+        expect(find.text(documents.first['title'] as String), findsNothing);
+        _filled(tester, '$code contract availability');
         await _pop(tester);
         await _tap(tester, 'مدارک');
         await _tap(tester, 'مدارک و مستندات');
