@@ -919,6 +919,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
     final value = fields[field]!.text;
     String title(String id) {
       if (source == 'gender') return persianGenderLabel(id);
+      if (source == 'employment_type') return persianEmploymentTypeLabel(id);
       if (source == 'department') {
         final labels = options['department_labels'];
         return organizationLabel(labels is Map ? '${labels[id] ?? id}' : id);

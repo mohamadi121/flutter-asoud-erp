@@ -12,7 +12,7 @@ import '../../../../core/network/frappe_client.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/utils/failure_message.dart';
 import '../../../../core/utils/persian_format.dart';
-import '../../../../core/utils/persian_server_values.dart' show personnelDisplayCode;
+import '../../../../core/utils/persian_server_values.dart' show employmentTypeLabels, personnelDisplayCode;
 import '../../../../core/widgets/app_fields.dart';
 import '../../../../core/widgets/asoud_form.dart';
 import '../../../../core/widgets/asoud_ui.dart';
