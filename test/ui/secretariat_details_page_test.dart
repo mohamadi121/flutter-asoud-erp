@@ -45,6 +45,9 @@ class Fixture implements SecretariatRepository, SecretariatDetailsRepository {
         'company_name': office,
         'branches': <String>[],
         'can_edit': canEdit,
+        'active_unit_count': unitCount,
+        'active_register_count': 3,
+        'linked_workflow_count': 1,
       });
 
   @override
@@ -145,12 +148,16 @@ void main() {
       expect(fixture.calls.single, (initialOffice, 'internal-a'));
       expect(find.text('SEC-۰۲۱'), findsOneWidget);
       expect(find.text('غیرفعال'), findsOneWidget);
-      expect(find.text('۲ واحد سازمانی'), findsOneWidget);
+      expect(find.text('پوشش انتخابی'), findsOneWidget);
       expect(find.text('منابع انسانی'), findsOneWidget);
       expect(find.text('امور مالی'), findsOneWidget);
       expect(find.text('مریم محمدی'), findsOneWidget);
       expect(find.text('تعداد اعضای فعال'), findsOneWidget);
       expect(find.text('۱۷'), findsOneWidget);
+      expect(find.text('خلاصه وضعیت دبیرخانه'), findsOneWidget);
+      expect(find.text('واحدهای تحت پوشش'), findsOneWidget);
+      expect(find.text('دفاتر ثبت فعال'), findsOneWidget);
+      expect(find.text('گردش‌کارهای متصل'), findsOneWidget);
       expect(find.text('ویرایش مشخصات'),
           width == 320 ? findsNothing : findsOneWidget);
       for (final label in [
@@ -160,13 +167,8 @@ void main() {
         'تنظیم شماره‌گذاری',
         'تنظیمات گردش کار'
       ]) {
-        expect(find.text(label), findsOneWidget);
+        expect(find.text(label), findsNothing);
       }
-      await tester.ensureVisible(find.text('تنظیمات گردش کار'));
-      await tester.tap(find.text('تنظیمات گردش کار'));
-      await tester.pumpAndSettle();
-      expect(find.text('«تنظیمات گردش کار» در مرحله بعد تکمیل می‌شود.'),
-          findsNothing);
       expect(find.byType(SecretariatDetailsPage), findsOneWidget);
       expect(tester.takeException(), isNull);
       await goBack(tester);
@@ -237,7 +239,7 @@ void main() {
       ..unitCount = 24;
     await mount(tester, fixture, 320);
     await open(tester);
-    expect(find.text('۲۴ واحد سازمانی'), findsOneWidget);
+    expect(find.text('پوشش انتخابی'), findsOneWidget);
     expect(find.text('واحد آزمایشی 23'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

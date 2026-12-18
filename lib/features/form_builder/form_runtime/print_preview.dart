@@ -387,6 +387,7 @@ class _FormPrintPreviewPageState extends State<FormPrintPreviewPage> {
             runSpacing: 6,
             children: [
               for (final f in nonTableFields)
+                if (f['template_body'] is! String || formFlag(f, widget.schema, computed, 'visible'))
                 SizedBox(
                   width: isLandscape ? 380 : 260,
                   child: Row(
@@ -402,7 +403,10 @@ class _FormPrintPreviewPageState extends State<FormPrintPreviewPage> {
                       ),
                       Expanded(
                         child: Text(
-                          _formatFieldValue(f, computed['${f['key']}']),
+                          f['template_body'] is String
+                              ? renderRequestReview(widget.schema, computed,
+                                  template: f['template_body'] as String).text
+                              : _formatFieldValue(f, computed['${f['key']}']),
                           style: const TextStyle(
                             fontSize: 11,
                             color: AsoudColors.text,

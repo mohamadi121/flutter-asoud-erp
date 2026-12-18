@@ -22,6 +22,43 @@ Widget _wrapTestWidget(Widget child,
 }
 
 void main() {
+  for (final kind in ['Request', 'Document']) {
+    testWidgets('$kind can add a read-only template from the shared field library',
+        (tester) async {
+      FormMap? result;
+      await tester.pumpWidget(_wrapTestWidget(Builder(builder: (context) =>
+          TextButton(
+            onPressed: () async {
+              result = await editSchemaField(context,
+                  {'kind': kind, 'sections': <FormMap>[]},
+                  {'key': 'summary', 'type': 'Text', 'label': 'خلاصه'});
+            },
+            child: const Text('باز کردن'),
+          ))));
+      await tester.tap(find.text('باز کردن'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'متن قالبی'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'متن قالبی'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('ویرایش'));
+      await tester.tap(find.text('ویرایش'));
+      await tester.pumpAndSettle();
+      final body = find.byWidgetPredicate((w) =>
+          w is TextField && w.decoration?.labelText == 'متن قالبی');
+      await tester.ensureVisible(body);
+      await tester.enterText(body, 'متن نمونه');
+      final save = find.text('ذخیره تغییرات');
+      await tester.ensureVisible(save.first);
+      await tester.tap(save.first);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(result?['type'], 'Display');
+      expect(result?['readonly'], isTrue);
+      expect(result?['template_body'], 'متن نمونه');
+    });
+  }
+
   for (final type in ['Formula', 'Table']) {
     testWidgets(
         '$type base confirmation keeps the sheet open for advanced configuration',

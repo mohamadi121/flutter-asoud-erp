@@ -101,6 +101,8 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
         'job_title': value.jobTitle,
         'department': value.department,
         if (value.positionCode != null) 'position_code': value.positionCode,
+        if (value.firstName != null) 'first_name': value.firstName,
+        if (value.lastName != null) 'last_name': value.lastName,
         'description': value.description,
         'alias_name': value.aliasName,
         'manager_name': value.managerName,
@@ -194,6 +196,8 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
           ? PartyKind.organization
           : PartyKind.individual,
       displayName: item['display_name']?.toString() ?? '',
+      firstName: item['first_name']?.toString(),
+      lastName: item['last_name']?.toString(),
       roles: roles,
       nationalId: item['national_id']?.toString(),
       mobile: item['mobile']?.toString(),

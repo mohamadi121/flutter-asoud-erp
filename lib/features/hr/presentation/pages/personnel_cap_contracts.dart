@@ -634,7 +634,7 @@ class _PromotionFormPageState extends State<PromotionFormPage> {
           onCancel: _cancel,
           children: [
             if (widget.profile != null)
-              _PersonnelEditorHeading(widget.profile!, widget.personnel, personalOnly: true),
+              _PersonnelEditorHeading(widget.profile!, widget.personnel),
             if (widget.employmentOnly)
               _HrInfoCard(title: 'اطلاعات استخدامی فعلی', personal: true,
                   values: {'نوع همکاری': _valueOf(profile, 'employment_type', capEmpty)})
@@ -682,9 +682,12 @@ class _PromotionFormPageState extends State<PromotionFormPage> {
                     if (managerMode == 'manual')
                       _promotionSelect(manager, 'reports_to', 'مدیر مستقیم جدید'),
                   ] else for (final field in [
+                    (position, 'organization_positions', 'اولین جایگاه سازمانی'),
+                    if (position.text.isEmpty) ...[
                     (department, 'department', 'واحد جدید'),
-                    (designation, 'job_title', 'جایگاه شغلی جدید'),
+                    (designation, 'job_title', 'عنوان شغلی جدید'),
                     (branch, 'branch', 'شعبه جدید')
+                    ],
                   ])
                     _promotionSelect(field.$1, field.$2, field.$3),
                   AppTextField(
@@ -746,7 +749,11 @@ class _PromotionFormPageState extends State<PromotionFormPage> {
           : null,
       onChanged: (selection) => setState(() {
         controller.text = selection;
-        if (key == 'organization_positions' && selection.isNotEmpty) branch.clear();
+        if (key == 'organization_positions' && selection.isNotEmpty) {
+          branch.clear();
+          department.clear();
+          designation.clear();
+        }
       }),
     );
   }

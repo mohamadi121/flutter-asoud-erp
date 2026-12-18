@@ -22,6 +22,7 @@ import 'field_sheet/live_clock_time_picker.dart';
 import 'field_sheet/sheet_bottom_buttons.dart';
 import 'field_sheet/smart_link_picker.dart';
 import 'field_sheet/advanced/column_type_cards.dart';
+import 'request_review_editor.dart';
 
 export 'field_sheet/field_sheet_preview.dart';
 export 'field_sheet/field_type_grid.dart';
@@ -94,6 +95,10 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
   bool isPreview = false;
   String? labelError;
   bool isClockPickerOpen = false;
+  bool get _isTemplate => f.containsKey('template_body');
+  bool get _canAddTemplate => !widget.column &&
+      '${f['native_key'] ?? ''}'.isEmpty &&
+      const {'Request', 'Document'}.contains(widget.schema['kind']);
 
   @override
   void initState() {
@@ -112,7 +117,7 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
   }
 
   Future<void> _selectType(String type) async {
-    if (type == f['type']) return;
+    if (type == (_isTemplate ? 'TemplateDisplay' : f['type'])) return;
     final hasDependencies = f['has_data'] == true ||
         f['dependencies'] is List && (f['dependencies'] as List).isNotEmpty ||
         f['formula_dependents'] is List &&
@@ -134,13 +139,19 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
       'not_equal', 'not_equal_message', 'compare', 'next_day_allowed',
       'before_or_equal', 'before_or_equal_message', 'time_after', 'time_after_message',
       'schedule_of', 'from_field', 'to_field', 'execution_key',
+      'template_body',
     };
     setState(() {
       for (final key in typeSpecificKeys) {
         f.remove(key);
       }
-      f['type'] = type;
+      f['type'] = type == 'TemplateDisplay' ? 'Display' : type;
       f['source_mode'] = 'manual';
+      if (type == 'TemplateDisplay') {
+        f['template_body'] = '';
+        f['readonly'] = true;
+        f['required'] = false;
+      }
       if (type == 'Formula') f['output_type'] = 'Integer';
       if (type == 'Table') f['orientation'] = 'horizontal';
     });
@@ -178,6 +189,12 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
         setState(() => labelError = 'عنوان مشخصه در این جدول تکراری است');
         return;
       }
+    }
+    if (_isTemplate && '${f['template_body']}'.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('متن قالبی را وارد و ذخیره کنید.')),
+      );
+      return;
     }
     final min = f['min'] as num?, max = f['max'] as num?;
     if (min != null && max != null && min > max) {
@@ -384,6 +401,13 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
               selectedType: '${f['type']}',
               onSelectType: _selectType,
             ),
+          if (_canAddTemplate)
+            ChoiceChip(
+              label: const Text('متن قالبی'),
+              avatar: const Icon(Icons.notes_outlined, size: 18),
+              selected: _isTemplate,
+              onSelected: (_) => _selectType('TemplateDisplay'),
+            ),
         ],
       ),
     );
@@ -420,7 +444,7 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'تنظیمات ${_getTypeLabel(type)}',
+                  'تنظیمات ${_isTemplate ? 'متن قالبی' : _getTypeLabel(type)}',
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
@@ -459,7 +483,7 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
           ),
           const SizedBox(height: 8),
           // Common Field: Required toggle (except Table/File which have custom wording)
-          if (type != 'Table' && type != 'File')
+          if (type != 'Table' && type != 'File' && !_isTemplate)
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('پاسخ به این فیلد الزامی باشد', style: TextStyle(fontSize: 13)),
@@ -519,6 +543,10 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
   }
 
   Widget _buildSpecificTypeSettings(String type) {
+    if (_isTemplate) {
+      return RequestReviewEditor(schema: widget.schema, field: f,
+          change: (fn) => setState(fn));
+    }
     switch (type) {
       case 'Text':
         return _buildTextSettings();
@@ -1170,6 +1198,9 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
   }
 
   Widget _buildAdvancedTabContent() {
+    if (_isTemplate) {
+      return const Text('متن قالبی فقط خواندنی است و مقدار مستقلی برای ثبت ندارد.');
+    }
     final fieldOptions = {
       for (final field in schemaFields(widget.schema).where((v) => v['key'] != f['key']))
         '${field['key']}': '${field['label']}',

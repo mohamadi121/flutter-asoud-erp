@@ -7,7 +7,7 @@ import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/features/secretariats/data/secretariat_numbering_format.dart';
 import 'package:asoud_erp/features/secretariats/data/secretariat_registers.dart';
-import 'package:asoud_erp/features/secretariats/presentation/secretariat_details_page.dart';
+import 'package:asoud_erp/features/secretariats/presentation/secretariat_settings_page.dart';
 import 'package:asoud_erp/features/secretariats/presentation/secretariat_registers_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -22,7 +22,8 @@ class RegisterFixture extends directory.Fixture
     implements
         SecretariatRegisterEditRepository,
         SecretariatRegisterCreateRepository,
-        SecretariatNumberingRepository {
+        SecretariatNumberingRepository,
+        SecretariatNumberingDraftRepository {
   bool manage = true, empty = false;
   int limit = 30;
   Object? readFailure;
@@ -38,6 +39,18 @@ class RegisterFixture extends directory.Fixture
   bool readNumbering = false;
   Object? numberingFailure;
   final numberingWrites = <NumberingValues>[];
+  final deviceDrafts = <(String, String, String), NumberingDeviceDraft>{};
+
+  @override
+  Future<NumberingDeviceDraft?> readNumberingDraft(
+      String company, String parent, String register) async =>
+      deviceDrafts[(company, parent, register)];
+
+  @override
+  Future<void> storeNumberingDraft(String company, String parent, String register,
+      NumberingDeviceDraft values) async {
+    deviceDrafts[(company, parent, register)] = values;
+  }
   int revision = 1;
   Completer<void>? pendingCreate;
   final suggestions = <RegisterType, Completer<String>>{};
@@ -232,6 +245,7 @@ class RegisterFixture extends directory.Fixture
         ...registerData(company, parent, id),
         'year': numberingYear,
         'timezone': numberingYear != null ? 'Asia/Tehran' : null,
+        'can_prepare': manage,
         'saved': values != null,
         'shared_locked': values != null,
         'shared_abbreviation': values?.shared ?? '',
@@ -394,9 +408,9 @@ void main() {
       final fixture = RegisterFixture()..parentActive = false;
       await mount(
           tester,
-          SecretariatDetailsPage(
+          SecretariatSettingsPage(
               company: directory.initialOffice,
-              id: 'internal-a',
+              currentOffice: ValueNotifier(directory.initialOffice),
               repository: fixture),
           width);
       await tester.pumpAndSettle();
@@ -819,10 +833,35 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.text('دفتر وارده مرکزی'));
     await tap(tester, find.text('تنظیمات شماره‌گذاری'));
-    expect(find.textContaining('منطقهٔ زمانی معتبر'), findsOneWidget);
+    expect(find.textContaining('منطقهٔ زمانی معتبر این دفتر مشخص نیست'), findsOneWidget);
+    expect(tester.widget<TextField>(numberField('mark')).enabled, isTrue);
+    await tester.enterText(numberField('mark'), 'IN');
+    final formScroll = find.descendant(
+      of: find.byType(ListView), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(numberField('start'), 200, scrollable: formScroll);
+    await tester.enterText(numberField('start'), '۵۸۰');
+    await tester.scrollUntilVisible(find.text('پس از تعیین منطقهٔ زمانی معتبر نمایش داده می‌شود.'),
+        -200, scrollable: formScroll);
+    await tester.pump();
+    expect(find.text('پس از تعیین منطقهٔ زمانی معتبر نمایش داده می‌شود.'),
+        findsOneWidget);
     final save = tester.widget<FilledButton>(
         find.widgetWithText(FilledButton, 'ذخیره تنظیمات'));
     expect(save.onPressed, isNull);
+    await tester.scrollUntilVisible(find.text('ذخیره پیش‌نویس روی دستگاه'),
+        -200, scrollable: formScroll);
+    await tap(tester, find.text('ذخیره پیش‌نویس روی دستگاه'));
+    expect(fixture.deviceDrafts.values.single.start, '۵۸۰');
+    await tap(tester, find.text('انصراف'));
+    await tap(tester, find.text('تنظیمات شماره‌گذاری'));
+    expect(tester.widget<TextField>(numberField('mark')).controller!.text, 'IN');
+    await tap(tester, find.text('انصراف'));
+    fixture.numberingYear = 1405;
+    await tap(tester, find.text('تنظیمات شماره‌گذاری'));
+    await tap(tester, find.text('بازخوانی الگوی پیش‌نویس (بدون شماره شروع)'));
+    expect(tester.widget<TextField>(numberField('mark')).controller!.text, 'IN');
+    await tester.scrollUntilVisible(numberField('start'), 200, scrollable: formScroll);
+    expect(tester.widget<TextField>(numberField('start')).controller!.text, '۱');
     expect(fixture.numberingWrites, isEmpty);
     await capture(tester, 'numbering-timezone-required');
   });

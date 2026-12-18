@@ -128,17 +128,18 @@ class _PersonnelList extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Directionality(
       textDirection: TextDirection.rtl,
-      child: BlocBuilder<PersonnelCubit, PersonnelState>(
-          builder: (context, state) {
-        final cubit = context.read<PersonnelCubit>();
-        return FutureBuilder<Capabilities>(
-            future: capabilitiesOf(context),
-            builder: (context, capsSnap) {
+      child: FutureBuilder<Capabilities>(
+          future: capabilitiesOf(context),
+          builder: (context, capsSnap) =>
+              BlocBuilder<PersonnelCubit, PersonnelState>(
+                  builder: (context, state) {
+              final cubit = context.read<PersonnelCubit>();
               final caps = capsSnap.data ?? Capabilities.fromRoles(const []);
               // Keep the create entry point available during a failed list
               // refresh. The repository/server still authorizes persistence;
               // offline saves remain drafts in the existing local outbox.
               final canWritePersonnel = caps.canWritePersonnel;
+              final visible = state.visible;
               return Scaffold(
           backgroundColor: _canvas,
           appBar: _personnelHeader(context, 'پرسنل',
@@ -168,11 +169,12 @@ class _PersonnelList extends StatelessWidget {
                   : null),
           body: RefreshIndicator(
               onRefresh: cubit.load,
-              child: ListView(
+              child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(
-                      16, 8, 16, 24 + MediaQuery.paddingOf(context).bottom),
-                  children: [
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      sliver: SliverList.list(children: [
                     Row(children: [
                       IconButton(
                           tooltip: 'فیلتر وضعیت',
@@ -259,12 +261,20 @@ class _PersonnelList extends StatelessWidget {
                       ErrorState(failure: failure, onRetry: cubit.load),
                     if (!state.loading &&
                         state.error == null &&
-                        state.visible.isEmpty)
+                        visible.isEmpty)
                       const Padding(
                           padding: EdgeInsets.all(24),
                           child: Text('پرسنلی با این مشخصات وجود ندارد.')),
-                    for (final person in state.visible)
-                      _PersonnelRow(
+                      ]),
+                    ),
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                          16, 0, 16, 24 + MediaQuery.paddingOf(context).bottom),
+                      sliver: SliverList.builder(
+                        itemCount: visible.length,
+                        itemBuilder: (context, index) {
+                          final person = visible[index];
+                          return _PersonnelRow(
                           profile: person,
                           repository: cubit.repository,
                           onTap: () async {
@@ -276,11 +286,13 @@ class _PersonnelList extends StatelessWidget {
                                         repository: cubit.repository,
                                         allowProfileCompletion: true)));
                             if (context.mounted) await cubit.load();
-                          }),
+                          });
+                        },
+                      ),
+                    ),
                   ])),
         );
-            });
-      }));
+      })));
 }
 
 class _PersonnelRow extends StatelessWidget {

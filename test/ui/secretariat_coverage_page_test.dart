@@ -7,7 +7,7 @@ import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/core/widgets/app_fields.dart';
 import 'package:asoud_erp/features/secretariats/data/secretariat_repository.dart';
 import 'package:asoud_erp/features/secretariats/presentation/secretariat_coverage_page.dart';
-import 'package:asoud_erp/features/secretariats/presentation/secretariats_page.dart';
+import 'package:asoud_erp/features/secretariats/presentation/secretariat_settings_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -169,13 +169,10 @@ void main() {
       final fixture = CoverageFixture();
       await mount(
           tester,
-          SecretariatsPage(
-              company: directory.initialOffice, repository: fixture),
+          SecretariatSettingsPage(
+              company: directory.initialOffice, repository: fixture,
+              currentOffice: ValueNotifier(directory.initialOffice)),
           width);
-      await tester.enterText(find.byType(TextField), 'مرکزی');
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pumpAndSettle();
-      await tap(tester, find.text('دبیرخانه مرکزی'));
       await tap(tester, find.text('حوزه فعالیت'));
       expect(enabled(tester), isFalse);
       await capture(tester, 'initial-${width.toInt()}');
@@ -225,10 +222,9 @@ void main() {
       if (width == 390) await capture(tester, 'history');
       await back(tester);
       await back(tester);
-      await back(tester);
-      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
-          'مرکزی');
-      expect(fixture.listCalls.last.$3, 'مرکزی');
+      expect(find.byType(SecretariatSettingsPage), findsOneWidget);
+      expect(find.text('دبیرخانه مرکزی'), findsOneWidget);
+      expect(fixture.listCalls.last.$3, isEmpty);
       if (width == 390) await capture(tester, 'list-updated');
       expect(tester.takeException(), isNull);
     });

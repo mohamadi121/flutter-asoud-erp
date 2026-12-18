@@ -983,6 +983,7 @@ void main() {
 
   testWidgets('traffic correction reviews the existing payload before submitting',
       (tester) async {
+    FilePicker.platform = RequestReviewFilePicker();
     tester.view.physicalSize = const Size(320, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);

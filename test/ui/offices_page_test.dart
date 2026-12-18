@@ -5,7 +5,7 @@ import 'package:asoud_erp/features/office_setup/presentation/cubit/offices_cubit
 import 'package:asoud_erp/features/office_setup/presentation/pages/office_type_page.dart';
 import 'package:asoud_erp/features/office_setup/presentation/pages/offices_page.dart';
 import 'package:asoud_erp/features/dashboard/presentation/pages/dashboard_page.dart';
-import 'package:asoud_erp/features/base_setup/presentation/pages/base_accounting_setup_page.dart';
+import 'package:asoud_erp/features/accounting/presentation/pages/accounting_home_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -126,7 +126,7 @@ void main() {
     await tester.binding.setSurfaceSize(null);
   });
 
-  testWidgets('مسیر آفلاین دفترها به دفتر کار و تنظیمات پایه باز است',
+  testWidgets('مسیر آفلاین دفترها به عملیات و حسابداری باز است',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     await tester.pumpWidget(app(OfficesPage(
@@ -142,16 +142,12 @@ void main() {
     expect(find.byType(DashboardPage), findsOneWidget);
     await tester.tap(find.widgetWithText(NavigationDestination, 'عملیات'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ListTile, 'همه عملیات'));
+    expect(find.text('پیش‌نمایش آفلاین'), findsOneWidget);
+    final accountingCard = find.text('مالی و حسابداری');
+    await tester.ensureVisible(accountingCard);
+    await tester.tap(accountingCard);
     await tester.pumpAndSettle();
-    expect(find.textContaining('حالت موقت آفلاین'), findsOneWidget);
-
-    final setupButton = find.text('ادامه راه‌اندازی');
-    await tester.ensureVisible(setupButton);
-    await tester.tap(setupButton);
-    await tester.pumpAndSettle();
-    expect(find.byType(BaseAccountingSetupPage), findsOneWidget);
-    expect(find.textContaining('پیش‌نمایش آفلاین'), findsOneWidget);
+    expect(find.byType(AccountingHomePage), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.binding.setSurfaceSize(null);
   });

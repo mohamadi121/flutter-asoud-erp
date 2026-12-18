@@ -47,6 +47,9 @@ class _SecretariatNumberingPageState extends State<SecretariatNumberingPage> {
       allowPop = false,
       invalid = false,
       reviewRequired = false;
+  NumberingDeviceDraft? deviceDraft;
+  NumberingDeviceDraft get preparation =>
+      (mark: mark.text, separator: separator, width: width, start: start.text);
   String get company => widget.parent.company;
   NumberingValues get draft => (
         shared: canonicalRegisterCode(shared.text),
@@ -56,12 +59,12 @@ class _SecretariatNumberingPageState extends State<SecretariatNumberingPage> {
         start: parseNumberingStart(start.text) ?? 0,
       );
   bool get editable =>
-      data?.year != null &&
-      data?.details.canEdit == true &&
+      data?.canPrepare == true &&
       !busy &&
       !invalid &&
       uncertain == null;
-  bool get dirty => data != null && draft != data!.values;
+  bool get dirty => data != null && draft != data!.values &&
+      !(data!.year == null && deviceDraft == preparation);
   bool get valid =>
       data?.year != null &&
       validNumberingMark(draft.shared) &&
@@ -69,6 +72,7 @@ class _SecretariatNumberingPageState extends State<SecretariatNumberingPage> {
       draft.start > 0;
   bool get canSave =>
       editable &&
+      data?.details.canEdit == true &&
       !reviewRequired &&
       valid &&
       sharedError == null &&
@@ -144,6 +148,23 @@ class _SecretariatNumberingPageState extends State<SecretariatNumberingPage> {
       if (!mounted || invalid || ticket != generation) return;
       if (!review) {
         setState(() => fill(result));
+        final repository = widget.repository;
+        if (result.canPrepare && repository is SecretariatNumberingDraftRepository) {
+          try {
+            final stored = await (repository as SecretariatNumberingDraftRepository)
+                .readNumberingDraft(company, widget.parent.id, widget.id);
+            if (mounted && !invalid && ticket == generation && stored != null) {
+              setState(() {
+                deviceDraft = stored;
+                if (result.year == null) applyPreparation(stored);
+              });
+            }
+          } catch (_) {
+            if (mounted && !invalid && ticket == generation) {
+              setState(() => error = 'خواندن پیش‌نویس روی دستگاه ممکن نشد.');
+            }
+          }
+        }
       } else if (uncertain == result.values &&
           result.saved &&
           result.year == data?.year) {
@@ -178,6 +199,42 @@ class _SecretariatNumberingPageState extends State<SecretariatNumberingPage> {
       if (mounted && !invalid && ticket == generation) {
         setState(() => busy = false);
       }
+    }
+  }
+
+  void applyPreparation(NumberingDeviceDraft stored) {
+    mark.text = stored.mark;
+    separator = stored.separator;
+    width = stored.width;
+    // A proposed starting number without a period must never silently become
+    // the migration start of the newly resolved official period.
+    if (data?.year == null) start.text = stored.start;
+    markError = null;
+  }
+
+  Future<void> savePreparation() async {
+    final repository = widget.repository;
+    if (!editable || data?.year != null ||
+        repository is! SecretariatNumberingDraftRepository) {
+      return;
+    }
+    final values = preparation;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await (repository as SecretariatNumberingDraftRepository)
+          .storeNumberingDraft(company, widget.parent.id, widget.id, values);
+      if (!mounted || invalid) return;
+      setState(() => deviceDraft = values);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('پیش‌نویس روی این دستگاه ذخیره شد؛ شماره‌ای تخصیص نیافت.')));
+    } catch (failure) {
+      if (mounted && !invalid) setState(() => error = failure);
+    } finally {
+      if (mounted && !invalid) setState(() => busy = false);
     }
   }
 
@@ -393,10 +450,22 @@ class _SecretariatNumberingPageState extends State<SecretariatNumberingPage> {
       secretariatSection('دوره شماره‌گذاری', Icons.calendar_month_outlined,
           AsoudColors.primary, [
         Text(result.year == null
-            ? 'منطقهٔ زمانی معتبر این دفتر مشخص نیست؛ ذخیره و پیش‌نمایش غیرفعال‌اند.'
+            ? 'منطقهٔ زمانی معتبر این دفتر مشخص نیست. تعریف منطقهٔ زمانی دفتر را از مدیر سامانه پیگیری کنید؛ تا آن زمان پیش‌نمایش و ذخیرهٔ رسمی انجام نمی‌شوند.'
             : 'تنظیمات دورهٔ ${toPersianDigits(result.year!)} · ${result.saved ? 'ذخیره‌شده' : 'هنوز ذخیره نشده'}'),
         const Text('سالانهٔ شمسی · آغاز: اول فروردین · مبنا: زمان ثبت رسمی'),
         const Text('دوره شماره‌گذاری مکاتبات مستقل از سال مالی سازمان است.'),
+        if (result.year == null &&
+            widget.repository is SecretariatNumberingDraftRepository &&
+            result.canPrepare)
+          OutlinedButton(
+            onPressed: editable && deviceDraft != preparation ? savePreparation : null,
+            child: const Text('ذخیره پیش‌نویس روی دستگاه'),
+          ),
+        if ((result.year, deviceDraft) case (int _, final stored?))
+          OutlinedButton(
+            onPressed: editable ? () => setState(() => applyPreparation(stored)) : null,
+            child: const Text('بازخوانی الگوی پیش‌نویس (بدون شماره شروع)'),
+          ),
       ]),
       secretariatSection('الگوی شماره رسمی', Icons.tag, AsoudColors.warning, [
         const Text('سال شمسی: چهاررقمی — خودکار'),
@@ -406,8 +475,8 @@ class _SecretariatNumberingPageState extends State<SecretariatNumberingPage> {
             key: const ValueKey('numbering-shared'),
             controller: shared,
             label: '',
-            enabled: editable && !result.sharedLocked,
-            readOnly: result.sharedLocked,
+            enabled: editable && result.year != null && !result.sharedLocked,
+            readOnly: result.sharedLocked || result.year == null,
             suffixIcon:
                 result.sharedLocked ? const Icon(Icons.lock_outline) : null,
             errorText: sharedError ??
@@ -455,7 +524,9 @@ class _SecretariatNumberingPageState extends State<SecretariatNumberingPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Text('پیش‌نمایش شماره رسمی'),
-                  if (example.isEmpty)
+                  if (result.year == null)
+                    const Text('پس از تعیین منطقهٔ زمانی معتبر نمایش داده می‌شود.')
+                  else if (example.isEmpty)
                     const Text('مقادیر الگو را اصلاح کنید.')
                   else
                     _Sample(example.first, separator),

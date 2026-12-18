@@ -10,6 +10,13 @@ Iterable<FormMap> reviewFields(FormMap schema) => schemaFields(schema).where(
           .contains(field['type']),
     );
 
+Iterable<FormMap> templateFields(FormMap schema) => schemaFields(schema).where(
+    (field) => field['sensitive'] != true && field['visible'] != false &&
+        field['fetch_from'] == null && const {
+          'Text', 'LongText', 'Integer', 'Decimal', 'Money', 'Date', 'Time',
+          'DateTime', 'Select', 'MultiSelect', 'Boolean', 'Checkbox', 'Rating',
+        }.contains(field['type']));
+
 Map<String, String> requestReviewLabels(FormMap schema) => {
       for (final field in reviewFields(schema))
         '{{form.${field['key']}}}': '${field['label']}',
@@ -20,9 +27,14 @@ Map<String, String> requestReviewLabels(FormMap schema) => {
   FormMap values, {
   FrappeUserContext? employee,
   String? company,
+  String? template,
 }) {
   final readable = <String, String>{};
-  for (final field in reviewFields(schema)) {
+  final candidates = template == null ? reviewFields(schema) : templateFields(schema);
+  final labels = <String, String>{};
+  for (final field in candidates) {
+    final token = '{{form.${field['key']}}}';
+    labels[token] = '${field['label']}';
     if (!formFlag(field, schema, values, 'visible')) continue;
     final value = values[field['key']];
     if (value == null) continue;
@@ -35,7 +47,6 @@ Map<String, String> requestReviewLabels(FormMap schema) => {
       return item is String || item is num ? '$item' : '';
     }
 
-    final token = '{{form.${field['key']}}}';
     if (field['default_source'] == 'employee') {
       if (employee != null &&
           employee.company == company &&
@@ -49,8 +60,8 @@ Map<String, String> requestReviewLabels(FormMap schema) => {
     }
   }
   return renderTemplateText(
-    '${schema['review_text'] ?? ''}',
-    requestReviewLabels(schema),
+    template ?? '${schema['review_text'] ?? ''}',
+    labels,
     readable,
   );
 }

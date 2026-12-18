@@ -26,8 +26,7 @@ enum _Action {
   coverage,
   registers,
   incoming,
-  outgoing,
-  numbering
+  outgoing
 }
 
 typedef _Sub = (String, IconData, _Action?);
@@ -121,7 +120,6 @@ const _groups = <_Group>[
       ('مدیریت اعضا', Icons.groups_outlined, _Action.members),
       ('حوزه فعالیت', Icons.account_tree_outlined, _Action.coverage),
       ('مدیریت دفاتر ثبت', Icons.menu_book_outlined, _Action.registers),
-      ('تنظیم شماره‌گذاری', Icons.tag_rounded, _Action.numbering),
     ]
   ),
 ];
@@ -256,11 +254,8 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
             repository: repository as SecretariatCoverageRepository),
       _Action.registers ||
       _Action.incoming ||
-      _Action.outgoing ||
-      _Action.numbering
-          when repository is SecretariatRegistersRepository &&
-              (action != _Action.numbering ||
-                  repository is SecretariatNumberingRepository) =>
+      _Action.outgoing
+          when repository is SecretariatRegistersRepository =>
         SecretariatRegistersPage(
             company: company,
             secretariatId: entry.id,
@@ -271,8 +266,7 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
               _Action.incoming => RegisterType.incoming,
               _Action.outgoing => RegisterType.outgoing,
               _ => RegisterType.all,
-            },
-            showNumberingHint: action == _Action.numbering),
+            }),
       _ => null,
     };
   }

@@ -1175,7 +1175,7 @@ void main() {
 
       // Select job title dropdown
       final selector = find.descendant(
-          of: find.byWidgetPredicate((w) => w is AppSelectField && w.label == 'جایگاه شغلی جدید'),
+          of: find.byWidgetPredicate((w) => w is AppSelectField && w.label == 'عنوان شغلی جدید'),
           matching: find.byType(InkWell));
       await tester.ensureVisible(selector);
       await tester.tap(selector);
@@ -1298,7 +1298,7 @@ void main() {
       await _tapText(tester, 'اطلاعات پرسنلی');
       expect(find.text('حضور و غیاب'), findsOneWidget);
       await _tapText(tester, 'حقوق و مزایا');
-      expect(find.text('اطلاعات حقوق در دسترس نیست.'), findsOneWidget);
+      expect(find.text('مجوز مشاهده اطلاعات حقوق را ندارید.'), findsOneWidget);
       expect(find.text('ساختار حقوق مؤثر'), findsNothing);
     });
 

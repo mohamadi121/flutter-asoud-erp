@@ -67,6 +67,8 @@ class PersonnelCubit extends Cubit<PersonnelState> {
   void filter({String? query, String? department, String? status}) =>
       emit(PersonnelState(
           rows: state.rows,
+          loading: state.loading,
+          error: state.error,
           canEdit: state.canEdit,
           offline: state.offline,
           pendingSync: state.pendingSync,
@@ -75,9 +77,15 @@ class PersonnelCubit extends Cubit<PersonnelState> {
           department: department ?? state.department,
           status: status ?? state.status));
   Future<void> load() async {
+    if (state.loading) return;
     final previous = state;
     emit(PersonnelState(
-        rows: previous.rows, loading: true, canEdit: previous.canEdit));
+        rows: previous.rows,
+        loading: true,
+        canEdit: previous.canEdit,
+        query: previous.query,
+        department: previous.department,
+        status: previous.status));
     try {
       final data = await repository.list(company);
       if (isClosed) return;
@@ -89,12 +97,13 @@ class PersonnelCubit extends Cubit<PersonnelState> {
           offline: data['offline'] == true,
           pendingSync: data['pending_sync'] == true,
           syncFailed: data['sync_failed'] == true,
-          query: previous.query,
-          department: previous.department,
-          status: previous.status));
+          query: state.query,
+          department: state.department,
+          status: state.status));
     } catch (error) {
       if (!isClosed) {
-        emit(PersonnelState(error: error));
+        emit(PersonnelState(error: error, query: state.query,
+            department: state.department, status: state.status));
       }
     }
   }

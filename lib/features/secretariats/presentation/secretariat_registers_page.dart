@@ -14,7 +14,7 @@ import 'create_secretariat_register_page.dart';
 import 'secretariat_form_widgets.dart';
 import 'secretariat_register_details_page.dart';
 
-const _title = 'دفاتر ثبت و شماره‌گذاری';
+const _title = 'مدیریت دفاتر ثبت';
 const _officeError =
     'دفتر جاری تغییر کرده است. از «دفترهای من» دوباره دفتر را انتخاب کنید.';
 const _searchHint = 'جست‌وجوی نام یا کد دفتر ثبت...';
@@ -27,14 +27,12 @@ class SecretariatRegistersPage extends StatefulWidget {
     required this.repository,
     this.currentOffice,
     this.initialType = RegisterType.all,
-    this.showNumberingHint = false,
     super.key,
   });
   final String company, secretariatId, title;
   final SecretariatRegistersRepository repository;
   final ValueListenable<String>? currentOffice;
   final RegisterType initialType;
-  final bool showNumberingHint;
 
   @override
   State<SecretariatRegistersPage> createState() =>
@@ -279,11 +277,6 @@ class _SecretariatRegistersPageState extends State<SecretariatRegistersPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _secretariat(snapshot.secretariat),
-          if (widget.showNumberingHint)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text('یک دفتر ثبت را باز کنید؛ تنظیم شماره‌گذاری در جزئیات همان دفتر قرار دارد.'),
-            ),
           Row(children: [
             for (final filter in RegisterStatus.values)
               Expanded(
@@ -515,7 +508,7 @@ Widget _status(bool active) => Container(
     );
 
 Widget _secretariat(RegisterSecretariat value) => secretariatSection(
-      value.title,
+      'مشخصات دبیرخانه',
       Icons.domain_outlined,
       AsoudColors.primary,
       [

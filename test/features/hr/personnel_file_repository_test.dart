@@ -17,6 +17,8 @@ void main() {
   late PersonnelFileRepository repo;
   late String user;
   late String server;
+  late String office;
+  late int officeGeneration;
   late Object? failure;
   late StreamController<bool> sessions;
   late Future<dynamic> Function(String, Map<String, dynamic>) respond;
@@ -26,10 +28,15 @@ void main() {
     store = FakeLocalRecordStore();
     user = 'employee-a';
     server = 'https://office.example';
+    office = 'Office A';
+    officeGeneration = 0;
     failure = null;
     sessions = StreamController<bool>.broadcast(sync: true);
     when(() => client.isAuthenticated).thenReturn(true);
     when(() => client.serverIdentity).thenAnswer((_) => server);
+    when(() => client.queueOffice).thenAnswer((_) => office);
+    when(() => client.queueContext).thenAnswer((_) => (session: 0, office: officeGeneration));
+    when(() => client.offlineSessionUserId).thenAnswer((_) => user);
     when(() => client.authenticationChanges).thenAnswer((_) => sessions.stream);
     when(() => client.getCurrentUser()).thenAnswer((_) async =>
         FrappeUserContext(
@@ -65,6 +72,25 @@ void main() {
 
   tearDown(() async {
     await sessions.close();
+  });
+
+  test('initial salary uses a live native draft request, never the queue', () async {
+    const method = 'asoud_erp.api.v1.payroll.create_salary_structure_assignment';
+    const payload = {
+      'employee': 'HR-EMP-42', 'salary_structure': 'Structure A',
+      'from_date': '2040-01-01', 'base': '100', 'initial_only': 1, 'submit': 0,
+    };
+    when(() => client.callMethod(method, data: payload)).thenAnswer((_) async => {
+      'message': {'ok': true, 'data': {'employee': 'HR-EMP-42', 'docstatus': 0}}
+    });
+    Future<void> save() => repo.saveInitialSalaryDraft(employee: 'HR-EMP-42',
+        structure: 'Structure A', date: '2040-01-01', base: '100');
+    await save();
+    verify(() => client.callMethod(method, data: payload)).called(1);
+    verifyNever(() => client.callAsoudMethod(method, data: any(named: 'data')));
+    when(() => client.isAuthenticated).thenReturn(false);
+    await expectLater(save(), throwsStateError);
+    verifyNever(() => client.callMethod(method, data: any(named: 'data')));
   });
 
   test('reads use exact methods, arguments and typed results', () async {
@@ -148,6 +174,21 @@ void main() {
     sessions.add(true);
     pending.completeError(offline);
     await expectation;
+  });
+
+  test('office switch and observed revocation cannot reuse dossier cache', () async {
+    await repo.file('PARTY-0042');
+    failure = offline;
+    office = 'Office B';
+    officeGeneration++;
+    await expectLater(repo.file('PARTY-0042'), throwsA(same(offline)));
+    office = 'Office A';
+    officeGeneration++;
+    const denied = ApiException(kind: ApiFailureKind.forbidden, message: 'denied');
+    failure = denied;
+    await expectLater(repo.file('PARTY-0042'), throwsA(same(denied)));
+    failure = offline;
+    await expectLater(repo.file('PARTY-0042'), throwsA(same(offline)));
   });
 
   test('contract file is downloaded without caching or offline fallback',

@@ -339,6 +339,20 @@ class FormFieldsView extends StatelessWidget {
   );
 
   Widget _input(BuildContext context, FormMap f, FormMap computed) {
+    if (f['template_body'] case final String template) {
+      final result = renderRequestReview(schema, computed, template: template);
+      return Card(
+        color: Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${f['label']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            Text(result.text),
+          ]),
+        ),
+      );
+    }
     final key = '${f['key']}';
     final v = computed[key];
     final required = formFlag(f, schema, computed, 'required');

@@ -27,7 +27,7 @@ class _HomeFixture extends RegisterFixture {
       required SecretariatStatus status,
       required String search,
       int start = 0}) async {
-    if (status != SecretariatStatus.active) {
+    if (status == SecretariatStatus.inactive || search.isNotEmpty) {
       return super
           .list(company: company, status: status, search: search, start: start);
     }
@@ -101,7 +101,8 @@ void main() {
           greaterThan(tester.getCenter(find.text('مدیریت اعضا')).dx));
       expect(tester.getCenter(find.text('حوزه فعالیت')).dx,
           greaterThan(tester.getCenter(find.text('مدیریت دفاتر ثبت')).dx));
-      expect(tester.getCenter(find.text('تنظیم شماره‌گذاری')).dx, closeTo(width / 2, 1));
+      expect(find.text('تنظیم شماره‌گذاری'), findsNothing);
+      expect(tester.getCenter(find.text('اتصال گردش‌کارهای مکاتبات')).dx, closeTo(width / 2, 1));
       expect(find.byType(BottomNavigationBar), findsNothing);
       await tester.tap(find.byType(DropdownButtonFormField<String>));
       await tester.pumpAndSettle();
@@ -111,11 +112,8 @@ void main() {
       expect(fixture.registerCalls.single.$2, 'internal-b');
       await tester.tap(find.byIcon(Icons.chevron_right_rounded));
       await tester.pumpAndSettle();
-      await _tap(tester, 'تنظیم شماره‌گذاری');
-      final registers = tester.widget<SecretariatRegistersPage>(
-          find.byType(SecretariatRegistersPage));
-      expect(registers.secretariatId, 'internal-b');
-      expect(registers.showNumberingHint, isTrue);
+      expect(find.byType(SecretariatSettingsPage), findsOneWidget);
+      expect(find.text('دبیرخانه پشتیبانی'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -149,7 +147,8 @@ void main() {
     expect(fixture.calls, isEmpty);
     await _tap(tester, 'انتخاب دبیرخانه');
     await _tap(tester, 'دبیرخانه مرکزی');
-    await _tap(tester, 'دبیرخانه مرکزی');
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
     await _tap(tester, 'دبیرخانه پشتیبانی');
     expect(fixture.calls, [
       (directory.initialOffice, 'internal-a'),

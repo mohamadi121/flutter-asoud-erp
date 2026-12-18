@@ -56,7 +56,8 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
   String? get _firstError => IdentityValidators.required(_first.text, 'نام');
   String? get _lastError =>
       IdentityValidators.required(_last.text, 'نام خانوادگی');
-  String? get _mobileError => IdentityValidators.mobile(_mobile.text);
+  String? get _mobileError =>
+      _mobile.text.trim().isEmpty ? null : IdentityValidators.mobile(_mobile.text);
   String? get _nationalError => IdentityValidators.nationalId(_national.text);
   String? get _emailError => IdentityValidators.email(_email.text);
   bool get _valid =>
@@ -83,7 +84,7 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
       await widget.repository.saveAdminProfile(
         firstName: _first.text,
         lastName: _last.text,
-        mobile: IdentityValidators.normalizeMobile(_mobile.text)!,
+        mobile: IdentityValidators.normalizeMobile(_mobile.text) ?? '',
         nationalId: toLatinDigits(_national.text.trim()),
         email: _email.text,
       );
@@ -268,8 +269,7 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
                                     hints: const [AutofillHints.familyName])),
                           ]),
                       const SizedBox(height: 14),
-                      _field('شماره موبایل', _mobile, _mobileError,
-                          required: true,
+                      _field('شماره موبایل (اختیاری)', _mobile, _mobileError,
                           hint: '۰۹۱۲۳۴۵۶۷۸۹',
                           type: TextInputType.phone,
                           direction: TextDirection.ltr,

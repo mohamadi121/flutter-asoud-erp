@@ -1,12 +1,7 @@
 part of 'personnel_page.dart';
 
 const _extendedProfileFields = {
-  'marital_status',
-  'blood_group',
   'company_email',
-  'emergency_contact_name',
-  'emergency_phone',
-  'emergency_relation',
   'reports_to',
   'final_confirmation_date',
   'contract_end_date',
@@ -224,14 +219,12 @@ Color _personalAccent(String title) => switch (title) {
     };
 
 class _ProfileDetailHero extends StatelessWidget {
-  const _ProfileDetailHero({required this.profile, required this.repository, this.showCode = false});
+  const _ProfileDetailHero({required this.profile, required this.repository});
   final Map<String, dynamic> profile;
   final PersonnelRepository repository;
-  final bool showCode;
   @override
   Widget build(BuildContext context) => Container(
-      height: showCode ? null : 156,
-      constraints: showCode ? const BoxConstraints(minHeight: 156) : null,
+      constraints: const BoxConstraints(minHeight: 156),
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
           gradient: const LinearGradient(
@@ -265,7 +258,7 @@ class _ProfileDetailHero extends StatelessWidget {
                   )),
               const SizedBox(height: 10),
               Text(_valueOf(profile, 'display_name'),
-                  maxLines: showCode ? 2 : 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                       color: Colors.white,
@@ -276,13 +269,10 @@ class _ProfileDetailHero extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white, fontSize: 11)),
               Text(_valueOf(profile, 'department'),
-                  maxLines: showCode ? 2 : null,
-                  overflow: showCode ? TextOverflow.ellipsis : null,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style:
                       const TextStyle(color: Color(0xFFDDEBFF), fontSize: 10)),
-              if (showCode)
-                Text('کد پرسنلی: ${_valueOf(profile, 'employee_code')}',
-                    style: const TextStyle(color: Color(0xFFDDEBFF), fontSize: 10)),
             ])),
       ]));
 }
@@ -408,25 +398,6 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
         _ => 'حقوق و مزایا',
       };
 
-  Future<void> openRecords() async {
-    final data = (await future).detail;
-    if (!mounted) return;
-    await Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-            builder: (_) => _RecordsPage(
-                personId: '${widget.profile['id']}',
-                kind: 'document',
-                canEdit: widget.canEdit && data['can_edit'] == true,
-                repository: widget.repository,
-                readDetail: () async => (await _loadData()).detail,
-                records: (data['records'] as List)
-                    .where((record) => record['kind'] == 'document')
-                    .cast<Map>()
-                    .toList())));
-    if (mounted) _reload();
-  }
-
   Map<String, String> _categoryEditLabels(
       Map<String, dynamic>? data, PersonnelFile? file) => switch (widget.category) {
     'employment' => _employmentEdit,
@@ -487,15 +458,11 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                 final profile =
                     Map<String, dynamic>.from(data['profile'] as Map);
                 final linked = profile['needs_employee_details'] != true;
-                final records = (data['records'] as List)
-                    .cast<Map>()
-                    .where((record) => record['kind'] == 'document')
-                    .toList();
                 return ListView(
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
                     children: [
                       _ProfileDetailHero(
-                          profile: profile, repository: widget.repository, showCode: true),
+                          profile: profile, repository: widget.repository),
                       const SizedBox(height: 10),
                       _ProfileMetricStrip(profile: profile, file: file),
                       const SizedBox(height: 12),
@@ -516,7 +483,7 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                         if (!linked) ...[
                           const Text('قراردادی ثبت نشده است. برای ثبت قرارداد، ابتدا اطلاعات استخدامی را تکمیل کنید.'),
                         ],
-                        if (linked && widget.fileRepository != null && file != null)
+                        if (linked && widget.fileRepository != null && file != null && file.raw['legacy_source'] != true)
                           PersonnelContractsSlot(
                               file: file,
                               profileId: '${widget.profile['id']}',
@@ -527,18 +494,56 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                               repository: widget.fileRepository,
                               onRefresh: () async => _reload())
                         else if (linked)
-                          _ContractsCategory(
-                              records: records,
-                              canEdit: widget.canEdit && data['can_edit'] == true,
-                              onRecords: openRecords),
+                          const Text('اطلاعات قرارداد از سرور در دسترس نیست.'),
                       ],
                       if (widget.category == 'benefits') ...[
                         if (!linked)
                           const Text('برای ثبت حقوق و مزایا، ابتدا اطلاعات استخدامی را تکمیل کنید.')
                         else if (file == null)
                           const Text('اطلاعات حقوق در دسترس نیست.')
-                        else
+                        else ...[
                           _BenefitsCategory(profile: profile, salary: file.salary),
+                          if (widget.canEdit && data['offline'] != true &&
+                              file.salary.initialAssignmentState == 'available' &&
+                              file.header.linked && (file.header.employeeCode ?? '').isNotEmpty &&
+                              widget.fileRepository != null)
+                            OutlinedButton(
+                              onPressed: () async {
+                                final saved = await showDialog<bool>(
+                                    context: context,
+                                    builder: (_) => _InitialSalaryDraft(
+                                        repository: widget.fileRepository!,
+                                        company: file.header.company,
+                                        employee: file.header.employeeCode!));
+                                if (mounted && saved == true) _reload();
+                              },
+                              child: const Text('تخصیص اولیه حقوق'),
+                            ),
+                          if (widget.canEdit && data['offline'] != true &&
+                              '${profile['company'] ?? ''}'.isNotEmpty)
+                            FutureBuilder<Capabilities>(
+                              future: capabilitiesOf(context),
+                              builder: (context, snapshot) {
+                                final caps = snapshot.data;
+                                if (caps?.canReadSalaryOrders != true) {
+                                  return const SizedBox.shrink();
+                                }
+                                return OutlinedButton(
+                                  onPressed: () async {
+                                    await Navigator.of(context).push(MaterialPageRoute<void>(
+                                      builder: (_) => SalaryChangeOrdersPage(
+                                        company: '${profile['company']}',
+                                        canIssue: caps!.canManageSalaryTemplates,
+                                        canExecutePayroll: caps.canSeeAccounting,
+                                      ),
+                                    ));
+                                    if (mounted) _reload();
+                                  },
+                                  child: const Text('احکام تغییر حقوق و مزایا'),
+                                );
+                              },
+                            ),
+                        ],
                       ],
                     ]);
               })));
@@ -600,42 +605,106 @@ class _EmploymentCategory extends StatelessWidget {
   }
 }
 
-class _ContractsCategory extends StatelessWidget {
-  const _ContractsCategory(
-      {required this.records, required this.canEdit, required this.onRecords});
-  final List<Map> records;
-  final bool canEdit;
-  final VoidCallback onRecords;
+class _InitialSalaryDraft extends StatefulWidget {
+  const _InitialSalaryDraft({required this.repository, required this.company,
+    required this.employee});
+  final PersonnelFileRepository repository;
+  final String company, employee;
+
   @override
-  Widget build(BuildContext context) => Column(children: [
-        _CategoryCard(
-            title: 'مدارک مرتبط با قرارداد',
-            icon: Icons.description_outlined,
-            color: const Color(0xFF04B985),
-            values: {
-              'وضعیت قرارداد': 'از روی مدارک قابل تعیین نیست',
-              'آخرین سند': records.isEmpty
-                  ? 'هنوز قراردادی ثبت نشده است'
-                  : '${records.first['title']}',
-              if (records.isNotEmpty)
-                'تاریخ ثبت': '${records.first['record_date']}',
-            }),
-        const SizedBox(height: 10),
-        for (final record in records.take(3))
-          Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: _CategoryRow(
-                  title: '${record['title']}',
-                  subtitle: '${record['record_date']}',
-                  icon: Icons.description_outlined,
-                  color: const Color(0xFFFF8B1F))),
-        const SizedBox(height: 4),
-        FilledButton.icon(
-            onPressed: onRecords,
-            icon: const Icon(Icons.folder_open_outlined, size: 18),
-            label: Text(
-                canEdit ? 'مشاهده و مدیریت قراردادها' : 'مشاهده قراردادها')),
-      ]);
+  State<_InitialSalaryDraft> createState() => _InitialSalaryDraftState();
+}
+
+class _InitialSalaryDraftState extends State<_InitialSalaryDraft> {
+  late Future<Map<String, dynamic>> options =
+      widget.repository.initialSalaryOptions(widget.company, widget.employee);
+  final date = TextEditingController();
+  final base = TextEditingController();
+  String? selected, error;
+  bool saving = false;
+
+  @override
+  void dispose() {
+    date.dispose();
+    base.dispose();
+    super.dispose();
+  }
+
+  Future<void> save() async {
+    final amount = toLatinDigits(base.text.trim()).replaceAll(RegExp(r'[,٬]'), '');
+    if (selected == null || date.text.isEmpty || !RegExp(r'^\d+(\.\d+)?$').hasMatch(amount)) {
+      setState(() => error = 'ساختار حقوق، تاریخ اثر و مبلغ پایهٔ معتبر را وارد کنید.');
+      return;
+    }
+    setState(() { saving = true; error = null; });
+    try {
+      await widget.repository.saveInitialSalaryDraft(
+          employee: widget.employee, structure: selected!, date: date.text, base: amount);
+      if (mounted) Navigator.pop(context, true);
+    } catch (failure) {
+      if (mounted) setState(() { saving = false; error = failureMessage(failure); });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !saving,
+    child: FutureBuilder<Map<String, dynamic>>(
+      future: options,
+      builder: (context, snapshot) {
+        final data = snapshot.data;
+        final structures = (data?['salary_structures'] as List? ?? const [])
+            .whereType<Map>().where((row) => row['name'] is String).toList();
+        final currency = structures.where((row) => row['name'] == selected)
+            .firstOrNull?['currency'] ?? data?['currency'];
+        return AlertDialog(
+          title: const Text('تخصیص اولیه حقوق'),
+          scrollable: true,
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (snapshot.connectionState != ConnectionState.done)
+              const LinearProgressIndicator(),
+            if (snapshot.error case final failure?)
+              ErrorState(failure: failure, onRetry: () => setState(() {
+                options = widget.repository.initialSalaryOptions(widget.company, widget.employee);
+              })),
+            if (data != null && structures.isEmpty)
+              const Text('ساختار حقوق فعال و تأییدشده برای این دفتر در دسترس نیست.'),
+            if (structures.isNotEmpty) ...[
+              const Text('این ثبت فقط پیش‌نویس است. تأیید در HRMS انجام می‌شود.'),
+              AppSelectField(
+                label: 'ساختار حقوق', value: selected, enabled: !saving,
+                onPick: () => showDialog<String>(
+                  context: context,
+                  builder: (_) => SimpleDialog(
+                    title: const Text('ساختار حقوق'),
+                    children: [for (final row in structures)
+                      SimpleDialogOption(
+                        onPressed: () => Navigator.pop(context, row['name'] as String),
+                        child: Text(row['name'] as String),
+                      )],
+                  ),
+                ),
+                onChanged: (value) => setState(() => selected = value),
+              ),
+              AsoudFormDateField(controller: date, required: true,
+                  label: 'تاریخ اثر', enabled: !saving),
+              if (data?['minimum_date'] case final String minimum)
+                Text('شروع همکاری: ${capDate(minimum)}'),
+              AppTextField(controller: base, label: 'حقوق پایه', required: true,
+                  enabled: !saving, keyboardType: const TextInputType.numberWithOptions(decimal: true)),
+              if (currency != null) Text('ارز: $currency'),
+            ],
+            if (error != null) Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ]),
+          actions: [
+            TextButton(onPressed: saving ? null : () => Navigator.pop(context), child: const Text('انصراف')),
+            FilledButton(onPressed: saving || structures.isEmpty ? null : save,
+                child: Text(saving ? 'در حال ذخیره...' : 'ذخیره پیش‌نویس')),
+          ],
+        );
+      },
+    ),
+  );
 }
 
 class _BenefitsCategory extends StatelessWidget {
@@ -644,40 +713,77 @@ class _BenefitsCategory extends StatelessWidget {
   final SalarySummary? salary;
   @override
   Widget build(BuildContext context) {
-    if (salary?.visible == false) return const Text('اطلاعات حقوق در دسترس نیست.');
+    if (salary?.visible == false) return const Text('مجوز مشاهده اطلاعات حقوق را ندارید.');
     final current = salary?.current;
-    if (current != null) {
-      String amount(double value) => formatNumber(value);
-      return _CategoryCard(
+    final slip = salary?.latestSlip;
+    final noCurrentLabel = salary == null
+        ? 'وضعیت تخصیص در دسترس نیست'
+        : salary!.initialAssignmentState == 'draft'
+            ? 'پیش‌نویس تخصیص ثبت شده؛ تأیید نشده'
+            : salary!.history.isNotEmpty
+            ? 'تخصیص ثبت شده؛ هنوز مؤثر نیست'
+            : 'تخصیص حقوق ثبت نشده';
+    final legacy = <String, String>{
+      for (final entry in _benefits.entries)
+        if ('${profile[entry.key] ?? ''}'.trim().isNotEmpty)
+          entry.value: _valueOf(profile, entry.key),
+    };
+    return Column(children: [
+      _CategoryCard(
         title: 'ساختار حقوق مؤثر',
         icon: Icons.account_balance_wallet_outlined,
         color: const Color(0xFFF2485B),
-        values: {
+        values: current == null ? {'وضعیت': noCurrentLabel} : {
           'تاریخ اثر': capDate(current.fromDate),
-          'حقوق پایه': amount(current.base),
-          'حقوق متغیر': amount(current.variable),
+          'حقوق پایه': formatNumber(current.base),
+          'حقوق متغیر': formatNumber(current.variable),
           'واحد پول': capText(current.currency),
         },
-      );
-    }
-    return Column(children: [
-        _CategoryCard(
-            title: 'حقوق و مزایا',
-            icon: Icons.account_balance_wallet_outlined,
-            color: const Color(0xFFF2485B),
-            values: const {
-              'وضعیت': 'ساختار حقوق مؤثر ثبت نشده؛ مقادیر قبلی پرونده فقط خواندنی‌اند.',
-            }),
+      ),
+      if (slip != null) ...[
         const SizedBox(height: 10),
         _CategoryCard(
-            title: 'جزئیات پرداخت',
-            icon: Icons.payments_outlined,
+          title: 'آخرین فیش حقوقی صادرشده',
+          icon: Icons.receipt_long_outlined,
+          color: const Color(0xFFF2485B),
+          values: {
+            'دوره': '${capDate(slip.startDate)} تا ${capDate(slip.endDate)}',
+            'ناخالص': formatNumber(slip.grossPay),
+            'کسورات': formatNumber(slip.totalDeduction),
+            'خالص': formatNumber(slip.netPay),
+            for (final (index, line) in slip.earnings.indexed)
+              'مزایا و دریافتی ${toPersianDigits(index + 1)} ـ ${line.component}': formatNumber(line.amount),
+            for (final (index, line) in slip.deductions.indexed)
+              'کسورات ${toPersianDigits(index + 1)} ـ ${line.component}': formatNumber(line.amount),
+            'پرداخت': 'صدور فیش به معنی تأیید پرداخت نیست.',
+          },
+        ),
+      ],
+      for (final assignment in (salary?.history ?? const <SalaryAssignment>[]))
+        if (assignment.name != current?.name) ...[
+          const SizedBox(height: 10),
+          _CategoryCard(
+            title: 'سوابق تخصیص حقوق',
+            icon: Icons.history,
             color: const Color(0xFFF2485B),
             values: {
-              for (final entry in _benefits.entries)
-                entry.value: _valueOf(profile, entry.key),
-            }),
-      ]);
+              'تاریخ اثر': capDate(assignment.fromDate),
+              'حقوق پایه': formatNumber(assignment.base),
+              'حقوق متغیر': formatNumber(assignment.variable),
+              'واحد پول': capText(assignment.currency),
+            },
+          ),
+        ],
+      if (legacy.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        _CategoryCard(
+          title: 'مقادیر قدیمی پرونده (نه پرداخت)',
+          icon: Icons.history,
+          color: const Color(0xFFF2485B),
+          values: legacy,
+        ),
+      ],
+    ]);
   }
 }
 
@@ -727,37 +833,6 @@ class _CategoryCard extends StatelessWidget {
       ]));
 }
 
-class _CategoryRow extends StatelessWidget {
-  const _CategoryRow(
-      {required this.title,
-      required this.subtitle,
-      required this.icon,
-      required this.color});
-  final String title, subtitle;
-  final IconData icon;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-      decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: _line)),
-      child: Row(children: [
-        Icon(icon, color: color, size: 21),
-        const SizedBox(width: 9),
-        Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title,
-              style: const TextStyle(
-                  color: _ink, fontSize: 11, fontWeight: FontWeight.w800)),
-          Text(subtitle,
-              style: const TextStyle(color: Color(0xFF8392B8), fontSize: 10)),
-        ])),
-        const Icon(Icons.chevron_left_rounded, color: _blue),
-      ]));
-}
 
 class _ProfileFields extends StatefulWidget {
   const _ProfileFields(
@@ -843,8 +918,7 @@ class _ProfileFieldsState extends State<_ProfileFields> {
               onEdit: !loading && canEdit
                   ? edit : null),
           body: ListView(padding: const EdgeInsets.all(16), children: [
-            _ProfileDetailHero(profile: profile, repository: widget.repository,
-                showCode: personal || organization),
+            _ProfileDetailHero(profile: profile, repository: widget.repository),
             const SizedBox(height: 10),
             _ProfileMetricStrip(profile: profile),
             const SizedBox(height: 12),
@@ -926,16 +1000,15 @@ class _ProfileMetricStrip extends StatelessWidget {
 }
 
 class _PersonnelEditorHeading extends StatelessWidget {
-  const _PersonnelEditorHeading(this.profile, this.repository, {this.personalOnly = false});
+  const _PersonnelEditorHeading(this.profile, this.repository);
   final Map<String, dynamic> profile;
   final PersonnelRepository repository;
-  final bool personalOnly;
 
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 14),
         child: Column(children: [
-          _ProfileDetailHero(profile: profile, repository: repository, showCode: personalOnly),
+          _ProfileDetailHero(profile: profile, repository: repository),
           const SizedBox(height: 10),
           _ProfileMetricStrip(profile: profile),
         ]),
@@ -1019,6 +1092,10 @@ class _ProfileEditorState extends State<_ProfileEditor> {
       widget.labels.containsKey(key) &&
       (!chartManaged || (key != 'department' && key != 'job_title')) &&
       (!const {'nationality', 'birth_place', 'residence_country'}.contains(key) ||
+          widget.profile.containsKey(key)) &&
+      (!needsEmployee ||
+          !const {'marital_status', 'blood_group', 'emergency_contact_name',
+            'emergency_phone', 'emergency_relation'}.contains(key) ||
           widget.profile.containsKey(key)) &&
       (!needsEmployee || !_extendedProfileFields.contains(key));
   bool persianDigits = true;
@@ -1326,7 +1403,8 @@ class _ProfileEditorState extends State<_ProfileEditor> {
       if (linkOptions[key] is List) {
         return _linkSelect(key, label, {
           for (final option in (linkOptions[key] as List).whereType<Map>())
-            '${option['name']}': '${option['gender'] ?? option['name']}',
+            '${option['name']}': _genderOptions[option['name']] ??
+                '${option['gender'] ?? option['name']}',
         });
       }
       return _linkSelect(key, label, _genderOptions);
@@ -1550,8 +1628,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
         onSave: save,
         onCancel: confirmDiscard ? _cancelPersonalEdit : null,
         children: [
-          _PersonnelEditorHeading(widget.profile, widget.repository,
-              personalOnly: confirmDiscard),
+          _PersonnelEditorHeading(widget.profile, widget.repository),
           if (organizationOnly)
             _HrInfoCard(title: 'اطلاعات سازمانی', personal: true, values: {
               'سازمان': capText(widget.profile['organization_label']?.toString()),

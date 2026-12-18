@@ -2,6 +2,7 @@ import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:asoud_erp/features/dashboard/presentation/pages/dashboard_page.dart';
+import 'package:asoud_erp/features/dashboard/presentation/pages/operations_page.dart';
 import 'package:asoud_erp/features/dashboard/presentation/pages/settings_dashboard_content.dart';
 import 'package:asoud_erp/features/roles/presentation/access_profiles_page.dart';
 import 'package:asoud_erp/features/base_setup/presentation/pages/base_accounting_setup_page.dart';
@@ -99,12 +100,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(NavigationDestination, 'عملیات'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ListTile, 'گزارش‌ها'));
-      await tester.pumpAndSettle();
       expect(find.byType(SettingsDashboardContent), findsNothing);
-      expect(find.text('گزارش‌ها'), findsOneWidget);
-      expect(find.text('به‌زودی'), findsOneWidget);
-      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(OperationsPage), findsOneWidget);
+      expect(find.text('گزارش‌ها'), findsNothing);
+      final navigation = tester.widget<NavigationBar>(find.byType(NavigationBar));
+      expect(navigation.selectedIndex, 1);
+      expect(navigation.destinations.cast<NavigationDestination>().map((item) => item.label),
+          ['خانه', 'عملیات', 'کارهای من', 'کارتابل', 'بیشتر']);
       expect(tester.takeException(), isNull);
     });
   }

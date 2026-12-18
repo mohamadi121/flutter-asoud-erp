@@ -8,10 +8,12 @@ import '../../../core/widgets/asoud_ui.dart';
 import '../../../core/widgets/states.dart';
 import '../data/secretariat_registers.dart';
 import '../data/secretariat_repository.dart';
+import '../data/secretariat_workflows.dart';
 import 'secretariat_coverage_page.dart';
 import 'secretariat_form_widgets.dart';
 import 'secretariat_members_page.dart';
 import 'secretariat_registers_page.dart';
+import 'secretariat_workflows_page.dart';
 import 'secretariats_page.dart';
 
 class SecretariatSettingsPage extends StatefulWidget {
@@ -64,6 +66,7 @@ class _SecretariatSettingsPageState extends State<SecretariatSettingsPage> {
     final revision = ++_revision;
     final entries = await loadActiveSecretariats(
         widget.repository, widget.company,
+        includeInactive: true,
         isCurrent: () => _inOffice && revision == _revision);
     if (entries == null || !_inOffice || revision != _revision) return null;
     final next = entries.any((row) => row.id == _selected)
@@ -94,10 +97,15 @@ class _SecretariatSettingsPageState extends State<SecretariatSettingsPage> {
 
   Future<void> _open(Widget page) async {
     if (!_inOffice) return;
-    await Navigator.of(context).push<Object?>(MaterialPageRoute(
+    final result = await Navigator.of(context).push<Object?>(MaterialPageRoute(
       builder: (context) =>
           Directionality(textDirection: TextDirection.rtl, child: page),
     ));
+    if (!mounted || !_inOffice) return;
+    if (page is SecretariatCoveragePage && result == 'saved') {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('حوزه فعالیت با موفقیت به‌روزرسانی شد')));
+    }
     _refresh();
   }
 
@@ -131,16 +139,14 @@ class _SecretariatSettingsPageState extends State<SecretariatSettingsPage> {
                                   ConnectionState.done
                               ? detailState.data
                               : null;
-                          final selected = result?.entry.id == _selected &&
-                                  result?.entry.active == true
-                              ? result
-                              : null;
+                          final selected =
+                              result?.entry.id == _selected ? result : null;
                           return SafeArea(
                               top: false,
                               child: ListView(
                                 padding: const EdgeInsets.all(14),
                                 children: [
-                                  secretariatSection('دبیرخانه فعال',
+                                  secretariatSection('دبیرخانه انتخاب‌شده',
                                       Icons.domain_outlined, AsoudColors.cyan, [
                                     if (!settled)
                                       const LinearProgressIndicator()
@@ -166,7 +172,9 @@ class _SecretariatSettingsPageState extends State<SecretariatSettingsPage> {
                                           for (final entry in entries!)
                                             DropdownMenuItem(
                                                 value: entry.id,
-                                                child: Text(entry.title,
+                                                child: Text(entry.active
+                                                    ? entry.title
+                                                    : '${entry.title} (غیرفعال)',
                                                     overflow:
                                                         TextOverflow.ellipsis))
                                         ],
@@ -177,7 +185,7 @@ class _SecretariatSettingsPageState extends State<SecretariatSettingsPage> {
                                       )
                                     else
                                       const Text(
-                                          'دبیرخانهٔ فعال و مجازی در این دفتر یافت نشد.'),
+                                          'دبیرخانه‌ای برای تنظیم انتخاب نشده است. برای ایجاد اولین دبیرخانه، «مدیریت دبیرخانه‌ها» را باز کنید.'),
                                     if (detailState.connectionState ==
                                         ConnectionState.waiting)
                                       const LinearProgressIndicator()
@@ -196,7 +204,6 @@ class _SecretariatSettingsPageState extends State<SecretariatSettingsPage> {
                                             fontSize: 12)),
                                   ]),
                                   SecretariatSettingsCards(
-                                    includeDirectory: true,
                                     actions: {
                                       if (entries != null)
                                         SecretariatSetting.directory: () =>
@@ -265,18 +272,22 @@ Widget? secretariatSettingsDestination(
           title: entry.title,
           currentOffice: office,
           repository: repository),
-    SecretariatSetting.registers ||
-    SecretariatSetting.numbering
-        when repository is SecretariatRegistersRepository &&
-            (setting != SecretariatSetting.numbering ||
-                repository is SecretariatNumberingRepository) =>
+    SecretariatSetting.registers
+        when repository is SecretariatRegistersRepository =>
       SecretariatRegistersPage(
           company: company,
           secretariatId: entry.id,
           title: entry.title,
           currentOffice: office,
-          repository: repository,
-          showNumberingHint: setting == SecretariatSetting.numbering),
+          repository: repository),
+    SecretariatSetting.workflows
+        when repository is SecretariatWorkflowsRepository =>
+      SecretariatWorkflowsPage(
+          company: company,
+          secretariat: entry.id,
+          title: entry.title,
+          currentOffice: office,
+          repository: repository),
     _ => null,
   };
 }

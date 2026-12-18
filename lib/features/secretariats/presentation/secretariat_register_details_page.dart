@@ -69,7 +69,6 @@ class SecretariatRegisterDetailsPage extends StatelessWidget {
                         : const Color(0xFFEFF1F4)),
               ]),
               _info(Icons.layers_outlined, 'نوع دفتر ثبت', register.type.label),
-              _info(Icons.domain_outlined, 'دبیرخانه', owner.title),
               _info(Icons.tag, 'کد دبیرخانه', owner.code),
               _info(Icons.apartment_outlined, 'دفتر کار', owner.office),
               if (!owner.active) const _Notice('دبیرخانه مالک غیرفعال است.'),
@@ -128,7 +127,7 @@ class SecretariatRegisterDetailsPage extends StatelessWidget {
             if (manage && details.canViewHistory)
               _action(
                   'تاریخچه تغییرات',
-                  'مشاهده تغییرات مشخصات دفتر ثبت',
+                  'مشاهده تغییرات مشخصات و تنظیمات دفتر ثبت',
                   Icons.history,
                   AsoudColors.purple,
                   () => Navigator.of(context).push<void>(

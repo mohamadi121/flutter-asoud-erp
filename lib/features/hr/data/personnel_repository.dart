@@ -89,11 +89,20 @@ class PersonnelRepository {
   StreamSubscription<bool>? _session;
   int _epoch = 0;
   Future<void>? _sync;
+  Future<Map<String, dynamic>>? _listInFlight;
+  void _selectCompany(String company) {
+    if (_company == company) return;
+    _company = company;
+    _epoch++;
+    _listInFlight = null;
+  }
+
   void dispose() {
     _session?.cancel();
     _session = null;
     _user = null;
     _epoch++;
+    _listInFlight = null;
   }
 
   bool _offline(Object error) =>
@@ -103,6 +112,7 @@ class PersonnelRepository {
     _session ??= client.authenticationChanges.listen((_) {
       _user = null;
       _epoch++;
+      _listInFlight = null;
     });
     final epoch = _epoch;
     try {
@@ -144,7 +154,7 @@ class PersonnelRepository {
       _sync ??= _replay().whenComplete(() => _sync = null);
 
   Future<void> synchronize(String company) async {
-    _company = company;
+    _selectCompany(company);
     await syncPending();
   }
 
@@ -448,7 +458,9 @@ class PersonnelRepository {
     }
     Map<String, dynamic> result;
     try {
-      result = await _remote(action, data);
+      result = action == 'list_personnel'
+          ? await _readListPages(data, epoch)
+          : await _remote(action, data);
     } catch (error) {
       if (!_offline(error) || epoch != _epoch || !client.isAuthenticated) {
         rethrow;
@@ -572,9 +584,57 @@ class PersonnelRepository {
     return read ? _overlay(action, data, result) : result;
   }
 
-  Future<Map<String, dynamic>> list(String company) async {
-    _company = company;
+  Future<Map<String, dynamic>> _readListPages(
+      Map<String, dynamic> data, int epoch) async {
+    final rows = <String, Map>{};
+    var cursor = '';
+    var canEdit = true;
+    while (true) {
+      final page = await _remote('list_personnel', {
+        ...data,
+        'limit_page_length': 100,
+        if (cursor.isNotEmpty) 'after': cursor,
+      });
+      if (epoch != _epoch || !client.isAuthenticated) {
+        throw StateError('دفتر یا نشست کاربر تغییر کرده است.');
+      }
+      final items = page['rows'];
+      if (items is! List) throw const ApiException.protocol();
+      for (final item in items) {
+        if (item is! Map || item['id'] is! String || item['id'] == '') {
+          throw const ApiException.protocol();
+        }
+        rows[item['id'] as String] = item;
+      }
+      canEdit = canEdit && page['can_edit'] == true;
+      final next = page['next_cursor'];
+      // Older servers omit the cursor and already return the full list.
+      if (next == null) {
+        return {...page, 'can_edit': canEdit, 'rows': rows.values.toList()};
+      }
+      if (next is! String ||
+          next.compareTo(cursor) <= 0 ||
+          !rows.containsKey(next)) {
+        throw const ApiException.protocol();
+      }
+      cursor = next;
+    }
+  }
+
+  Future<Map<String, dynamic>> list(String company) {
+    _selectCompany(company);
+    final running = _listInFlight;
+    if (running != null) return running;
+    late final Future<Map<String, dynamic>> request;
+    request = _loadList(company, _epoch).whenComplete(() {
+      if (identical(_listInFlight, request)) _listInFlight = null;
+    });
+    return _listInFlight = request;
+  }
+
+  Future<Map<String, dynamic>> _loadList(String company, int epoch) async {
     if (!localDemo) await syncPending();
+    if (_epoch != epoch) throw StateError('دفتر یا نشست کاربر تغییر کرده است.');
     return call('list_personnel', {'company': company});
   }
 

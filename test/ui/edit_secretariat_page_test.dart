@@ -207,7 +207,7 @@ void main() {
       await tap(tester, save);
       expect(e.saved.single, ('v1', 'دبیرخانه جدید', 'person-b', true));
       expect(find.text('دبیرخانه جدید'), findsOneWidget);
-      expect(find.text('۲ واحد سازمانی'), findsOneWidget);
+      expect(find.text('پوشش انتخابی'), findsOneWidget);
       await back(tester);
       expect(find.text('دبیرخانه جدید'), findsOneWidget);
       expect(tester.takeException(), isNull);

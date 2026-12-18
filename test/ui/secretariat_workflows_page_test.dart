@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/features/secretariats/data/secretariat_workflows.dart';
-import 'package:asoud_erp/features/secretariats/presentation/secretariat_details_page.dart';
+import 'package:asoud_erp/features/secretariats/presentation/secretariat_settings_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -199,17 +199,16 @@ Future<void> _open(WidgetTester tester, _Fixture repository, double width,
                     onPressed: () => Navigator.push<void>(
                         context,
                         MaterialPageRoute(
-                            builder: (_) => SecretariatDetailsPage(
+                            builder: (_) => SecretariatSettingsPage(
                                 company: details.initialOffice,
-                                id: 'sec',
                                 repository: repository,
-                                currentOffice: office))),
+                                currentOffice: office ?? ValueNotifier(details.initialOffice)))),
                     child: const Text('باز کردن دبیرخانه'))),
           ))));
   await tester.tap(find.text('باز کردن دبیرخانه'));
   await tester.pumpAndSettle();
-  await tester.ensureVisible(find.text('تنظیمات گردش کار'));
-  await tester.tap(find.text('تنظیمات گردش کار'));
+  await tester.ensureVisible(find.text('اتصال گردش‌کارهای مکاتبات'));
+  await tester.tap(find.text('اتصال گردش‌کارهای مکاتبات'));
   await tester.pump();
 }
 
