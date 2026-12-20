@@ -71,11 +71,11 @@ class _PartyFormPageState extends State<PartyFormPage> {
     final displayParts = (p?.displayName ?? '').trim().split(RegExp(r'\s+'));
     for (final entry in {
       'name': p?.displayName,
-      'firstName': p?.kind == PartyKind.individual && displayParts.isNotEmpty
-          ? displayParts.first
+      'firstName': p?.kind == PartyKind.individual
+          ? ((p?.firstName ?? '').trim().isNotEmpty ? p?.firstName : displayParts.firstOrNull)
           : null,
-      'lastName': p?.kind == PartyKind.individual && displayParts.length > 1
-          ? displayParts.skip(1).join(' ')
+      'lastName': p?.kind == PartyKind.individual
+          ? ((p?.lastName ?? '').trim().isNotEmpty ? p?.lastName : displayParts.skip(1).join(' '))
           : null,
       'alias': p?.aliasName,
       'manager': p?.managerName,
@@ -88,8 +88,8 @@ class _PartyFormPageState extends State<PartyFormPage> {
       'secondaryPhone': p?.secondaryPhone,
       'email': p?.email,
       'website': p?.website,
-      'province': p?.province ?? (p == null && !_newPersonnel ? 'تهران' : null),
-      'city': p?.city ?? (p == null && !_newPersonnel ? 'تهران' : null),
+      'province': p?.province,
+      'city': p?.city,
       'address': p?.address,
       'postal': p?.postalCode,
       'region': p?.region,
@@ -279,7 +279,8 @@ class _PartyFormPageState extends State<PartyFormPage> {
         final title = group.title.replaceAll('‌', '').replaceAll(' ', '');
         return title == 'اشخاصوشرکتها' || title == 'اشخاص';
       }).firstOrNull;
-      final preferred = _preferredGroup(active) ?? common;
+      final preferred = _preferredGroup(active) ??
+          (_effectiveRole == PartyRole.employee ? null : common);
       setState(() {
         groups = active;
         if (widget.profile == null && selectedGroups.isEmpty) {
@@ -334,8 +335,9 @@ class _PartyFormPageState extends State<PartyFormPage> {
 
   DetailGroup? _preferredGroup(List<DetailGroup> active) {
     final role = _roleKey(_effectiveRole);
-    return active.where((group) => group.partyRole == role).firstOrNull ??
-        active.where((group) {
+    final exact = active.where((group) => group.partyRole == role).firstOrNull;
+    if (exact != null || _effectiveRole == PartyRole.employee) return exact;
+    return active.where((group) {
           final title = group.title.replaceAll('‌', '').replaceAll(' ', '');
           return (group.partyRole ?? '').isEmpty &&
               (title == 'اشخاصوشرکتها' || title == 'اشخاص');
@@ -367,6 +369,10 @@ class _PartyFormPageState extends State<PartyFormPage> {
           ? '${fields['firstName']!.text.trim()} ${fields['lastName']!.text.trim()}'
               .trim()
           : fields['name']!.text.trim();
+      final sendNameParts = kind == PartyKind.individual &&
+          roles.contains(PartyRole.employee) &&
+          (widget.profile?.firstName != _value('firstName') ||
+              widget.profile?.lastName != _value('lastName'));
       final saved = await context.read<PartyRepository>().save(
           PartyProfile(
             id: widget.profile?.id,
@@ -378,6 +384,8 @@ class _PartyFormPageState extends State<PartyFormPage> {
             company: widget.company,
             kind: kind,
             displayName: displayName,
+            firstName: sendNameParts ? _value('firstName') : null,
+            lastName: sendNameParts ? _value('lastName') : null,
             roles: roles,
             nationalId: _value('national'),
             mobile: _value('mobile'),
@@ -596,7 +604,8 @@ class _PartyFormPageState extends State<PartyFormPage> {
                 _input('alias',
                     kind == PartyKind.individual ? 'نام مستعار' : 'نام تجاری'),
                 if (personnelLayout)
-                  _input('national', 'کد ملی', hint: '۱۰ رقم')
+                  _pair(_input('national', 'کد ملی', hint: '۱۰ رقم'),
+                      _input('mobile', 'شماره موبایل'))
                 else
                   _pair(
                       _input(
@@ -919,6 +928,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
     final value = fields[field]!.text;
     String title(String id) {
       if (source == 'gender') return persianGenderLabel(id);
+      if (source == 'employment_type') return persianEmploymentTypeLabel(id);
       if (source == 'department') {
         final labels = options['department_labels'];
         return organizationLabel(labels is Map ? '${labels[id] ?? id}' : id);

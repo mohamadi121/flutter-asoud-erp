@@ -99,8 +99,9 @@ Future<List<Map<String, dynamic>>> offlineRequestTypes() async {
     for (final item in hrRequestBank)
       if (!taken.contains(item.title))
         {
-          ...systemRequestType('purchase'),
           'name': 'PREVIEW-HR-${hrRequestBank.indexOf(item) + 1}',
+          'template_key': item.templateKey,
+          'module_key': 'HR',
           'workflow_title': item.title,
           'short_title': item.description,
           'request_subgroup': item.subgroup,

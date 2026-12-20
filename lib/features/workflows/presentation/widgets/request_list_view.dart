@@ -110,6 +110,7 @@ class RequestListViewState extends State<RequestListView> {
   String? _priority, _dateFrom, _dateTo;
   List<RequestSummary> _items = const [];
   int _total = 0, _local = 0;
+  RequestListPage? _lastPage;
   Map<String, int> _counts = const {};
   List<Map<String, dynamic>> _filterOptions = const [];
   _PersonalFilters _personal = const _PersonalFilters();
@@ -164,16 +165,17 @@ class RequestListViewState extends State<RequestListView> {
     super.dispose();
   }
 
-  bool get _hasMore => (!widget.personalWorkspace || _error == null) && _items.length < _total;
+  bool get _hasMore => (!widget.personalWorkspace || _error == null) &&
+      (_lastPage?.cursorPagination == true ? _lastPage!.hasMore : _items.length < _total);
   bool get _showLiveCounts => !_loading && _error == null && !_cached;
 
-  Future<RequestListPage> _page({int offset = 0, _PersonalFilters? personal}) {
+  Future<RequestListPage> _page({int offset = 0, String? cursor, _PersonalFilters? personal}) {
     final filter = personal ?? _personal;
     if (widget.personalWorkspace) {
       return widget.repository.workspacePage(
         group: filter.status.isEmpty ? _tab : 'all', search: _search,
         module: filter.module, type: filter.type, status: filter.status,
-        oldest: filter.oldest, offset: offset, limit: widget.pageSize,
+        oldest: filter.oldest, offset: offset, limit: widget.pageSize, cursor: cursor,
         documents: widget.documents, dateFrom: filter.from,
         dateTo: filter.to, validOn: filter.validOn,
       );
@@ -190,12 +192,14 @@ class RequestListViewState extends State<RequestListView> {
     if (!keepItems) setState(() => _loading = true);
     try {
       final page = await _page();
+      var lastPage = page;
       final refreshed = [...page.items];
       final previousLength = _items.length;
       if (widget.personalWorkspace && keepItems) {
         while (mounted && token == _token && refreshed.isNotEmpty &&
-            refreshed.length < previousLength && refreshed.length < page.total) {
-          final next = await _page(offset: refreshed.length);
+            refreshed.length < previousLength && lastPage.hasMore) {
+          final next = await _page(offset: refreshed.length, cursor: lastPage.nextCursor);
+          lastPage = next;
           if (next.items.isEmpty) break;
           refreshed.addAll(next.items);
         }
@@ -203,6 +207,7 @@ class RequestListViewState extends State<RequestListView> {
       if (!mounted || token != _token) return;
       setState(() {
         _items = refreshed;
+        _lastPage = lastPage;
         _total = page.total;
         _local = page.localCount;
         _counts = page.counts;
@@ -222,6 +227,7 @@ class RequestListViewState extends State<RequestListView> {
         (error.kind == ApiFailureKind.forbidden || error.kind == ApiFailureKind.unauthenticated);
     if (widget.documents || (widget.personalWorkspace && lostAccess)) {
       _items = const [];
+      _lastPage = null;
       _counts = const {};
       _total = 0;
       _local = 0;
@@ -240,6 +246,7 @@ class RequestListViewState extends State<RequestListView> {
     if (!widget.documents) return;
     setState(() {
       _items = const [];
+      _lastPage = null;
       _counts = const {};
       _total = 0;
       _filterOptions = const [];
@@ -254,10 +261,11 @@ class RequestListViewState extends State<RequestListView> {
     setState(() => _loadingMore = true);
     try {
       final stored = _items.length - _local;
-      final page = await _page(offset: stored);
+      final page = await _page(offset: stored, cursor: _lastPage?.nextCursor);
       if (!mounted || token != _token) return;
       setState(() {
         final seen = _items.map((item) => item.name).toSet();
+        _lastPage = page;
         _items = [..._items, ...page.items.where((item) =>
             !widget.personalWorkspace || seen.add(item.name))];
         _total = page.total + _local;

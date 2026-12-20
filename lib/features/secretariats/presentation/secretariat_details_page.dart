@@ -10,12 +10,9 @@ import '../../../core/utils/jalali_date.dart';
 import '../../../core/widgets/asoud_ui.dart';
 import '../../../core/widgets/states.dart';
 import '../data/secretariat_repository.dart';
-import '../data/secretariat_registers.dart';
-import '../data/secretariat_workflows.dart';
 import 'edit_secretariat_page.dart';
 import 'secretariat_form_widgets.dart';
 import 'secretariat_settings_page.dart';
-import 'secretariat_workflows_page.dart';
 
 class SecretariatDetailsPage extends StatefulWidget {
   const SecretariatDetailsPage({
@@ -42,25 +39,7 @@ class _SecretariatDetailsPageState extends State<SecretariatDetailsPage> {
   late Future<SecretariatDetails>? _request = _load();
   final messenger = GlobalKey<ScaffoldMessengerState>();
   bool editing = false;
-  bool membersOpen = false;
   bool coverageOpen = false;
-  bool registersOpen = false;
-
-  Future<void> _openRegisters(SecretariatDetails detail, {bool numbering = false}) async {
-    if (registersOpen || !widget.officeIsCurrent) return;
-    final page = secretariatSettingsDestination(
-        numbering ? SecretariatSetting.numbering : SecretariatSetting.registers,
-        widget.repository, widget.company, detail, widget.currentOffice);
-    if (page == null) return;
-    registersOpen = true;
-    try {
-      await Navigator.of(context).push<void>(MaterialPageRoute(
-        builder: (_) => page,
-      ));
-    } finally {
-      registersOpen = false;
-    }
-  }
 
   Future<void> _openCoverage(SecretariatDetails detail) async {
     if (coverageOpen || !widget.officeIsCurrent) return;
@@ -92,25 +71,6 @@ class _SecretariatDetailsPageState extends State<SecretariatDetailsPage> {
       }
     } finally {
       coverageOpen = false;
-    }
-  }
-
-  Future<void> _openMembers(SecretariatDetails detail) async {
-    if (membersOpen || !widget.officeIsCurrent) return;
-    final page = secretariatSettingsDestination(SecretariatSetting.members,
-        widget.repository, widget.company, detail, widget.currentOffice);
-    if (page == null) return;
-    membersOpen = true;
-    try {
-      await Navigator.of(context).push<void>(MaterialPageRoute(
-        builder: (_) => page,
-      ));
-    } finally {
-      membersOpen = false;
-      if (mounted && widget.officeIsCurrent) {
-        setState(() => _request = _load());
-        widget.onUpdated?.call();
-      }
     }
   }
 
@@ -218,39 +178,7 @@ class _SecretariatDetailsPageState extends State<SecretariatDetailsPage> {
                                     'در حال دریافت جزئیات دبیرخانه'))
                         : detail != null
                             ? _DetailsBody(detail,
-                                onEdit: () => unawaited(_openEdit(detail)),
-                                onWorkflows: widget.repository
-                                        is SecretariatWorkflowsRepository
-                                    ? () => Navigator.of(context)
-                                            .push<void>(MaterialPageRoute(
-                                          builder: (_) =>
-                                              SecretariatWorkflowsPage(
-                                            company: widget.company,
-                                            secretariat: widget.id,
-                                            title: detail.entry.title,
-                                            currentOffice: widget.currentOffice,
-                                            repository: widget.repository
-                                                as SecretariatWorkflowsRepository,
-                                          ),
-                                        ))
-                                    : null,
-                                onRegisters: widget.repository
-                                        is SecretariatRegistersRepository
-                                    ? () => unawaited(_openRegisters(detail))
-                                    : null,
-                                onNumbering: widget.repository is SecretariatRegistersRepository &&
-                                        widget.repository is SecretariatNumberingRepository
-                                    ? () => unawaited(_openRegisters(detail, numbering: true))
-                                    : null,
-                                onCoverage: widget.repository
-                                        is SecretariatCoverageRepository
-                                    ? () => unawaited(_openCoverage(detail))
-                                    : null,
-                                onMembers: detail.canEdit &&
-                                        widget.repository
-                                            is SecretariatMembershipRepository
-                                    ? () => unawaited(_openMembers(detail))
-                                    : null)
+                                onEdit: () => unawaited(_openEdit(detail)))
                             : _failure(snapshot.error),
               ),
             ),
@@ -281,20 +209,9 @@ class _SecretariatDetailsPageState extends State<SecretariatDetailsPage> {
 }
 
 class _DetailsBody extends StatelessWidget {
-  const _DetailsBody(this.detail,
-      {required this.onEdit,
-      this.onMembers,
-      this.onCoverage,
-      this.onRegisters,
-      this.onNumbering,
-      this.onWorkflows});
+  const _DetailsBody(this.detail, {required this.onEdit});
   final SecretariatDetails detail;
   final VoidCallback onEdit;
-  final VoidCallback? onMembers;
-  final VoidCallback? onCoverage;
-  final VoidCallback? onRegisters;
-  final VoidCallback? onNumbering;
-  final VoidCallback? onWorkflows;
 
   @override
   Widget build(BuildContext context) {
@@ -335,9 +252,7 @@ class _DetailsBody extends StatelessWidget {
                 Icons.account_tree_outlined,
                 AsoudColors.cyan,
                 'پوشش دبیرخانه',
-                entry.entireCompany
-                    ? 'کل دفتر کار'
-                    : '${toPersianDigits(entry.units.length)} واحد سازمانی'),
+                entry.entireCompany ? 'کل دفتر کار' : 'پوشش انتخابی'),
             if (!entry.entireCompany &&
                 (entry.units.isNotEmpty || detail.branches.isNotEmpty))
               Padding(
@@ -351,8 +266,8 @@ class _DetailsBody extends StatelessWidget {
             _info(Icons.person_outline, AsoudColors.purple, 'مسئول اصلی',
                 entry.primaryContact ?? 'تعیین نشده'),
             const SizedBox(height: 10),
-            _info(Icons.groups_outlined, AsoudColors.purple, 'تعداد اعضای فعال',
-                entry.memberCount == null ? 'در دسترس نیست' : toPersianDigits(entry.memberCount!)),
+            _info(Icons.tag, AsoudColors.warning, 'علامت اختصاری شماره‌گذاری',
+                detail.numberingAbbreviation ?? 'تعریف نشده', ltr: detail.numberingAbbreviation != null),
             const SizedBox(height: 10),
             _info(Icons.apartment_outlined, AsoudColors.primary, 'دفتر کار',
                 detail.officeName),
@@ -376,22 +291,24 @@ class _DetailsBody extends StatelessWidget {
           ]),
         )),
         const SizedBox(height: 14),
-        const AsoudSectionTitle(title: 'مدیریت دبیرخانه'),
-        SecretariatSettingsCards(actions: {
-          if (onMembers != null) SecretariatSetting.members: onMembers!,
-          if (onCoverage != null) SecretariatSetting.coverage: onCoverage!,
-          if (onRegisters != null) SecretariatSetting.registers: onRegisters!,
-          if (onNumbering != null) SecretariatSetting.numbering: onNumbering!,
-        }),
-        const SizedBox(height: 10),
-        _management(
-            context,
-            'تنظیمات گردش کار',
-            'ارتباط با گردش کار موجود آسود',
-            Icons.alt_route_outlined,
-            AsoudColors.primary,
-            onTap: onWorkflows,
-            enabled: onWorkflows != null),
+        const AsoudSectionTitle(title: 'خلاصه وضعیت دبیرخانه'),
+        _summaryRow(
+          ('تعداد اعضای فعال', entry.memberCount, Icons.groups_outlined, AsoudColors.purple),
+          ('واحدهای تحت پوشش', detail.activeUnitCount, Icons.account_tree_outlined, AsoudColors.success),
+        ),
+        const SizedBox(height: 8),
+        _summaryRow(
+          ('دفاتر ثبت فعال', detail.activeRegisterCount, Icons.menu_book_outlined, AsoudColors.warning),
+          ('گردش‌کارهای متصل', detail.linkedWorkflowCount, Icons.alt_route_outlined, AsoudColors.cyan),
+        ),
+        if (DateTime.tryParse(detail.modified ?? '') != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            'آخرین تغییر: ${formatJalaliIso(detail.modified!)}'
+            '${detail.modifier?.isNotEmpty == true ? ' · ${detail.modifier}' : ''}',
+            style: const TextStyle(fontSize: 12, color: AsoudColors.muted),
+          ),
+        ],
       ],
     );
   }
@@ -406,7 +323,8 @@ class _DetailsBody extends StatelessWidget {
         child: Text(label, style: TextStyle(color: foreground, fontSize: 12)),
       );
 
-  Widget _info(IconData icon, Color color, String label, String value) => Row(
+  Widget _info(IconData icon, Color color, String label, String value,
+          {bool ltr = false}) => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           AsoudIconBox(icon: icon, color: color, size: 29),
@@ -419,29 +337,30 @@ class _DetailsBody extends StatelessWidget {
                     style: const TextStyle(
                         color: AsoudColors.muted, fontSize: 11)),
                 Text(value,
+                    textDirection: ltr ? TextDirection.ltr : null,
                     style: const TextStyle(fontWeight: FontWeight.w700)),
               ])),
         ],
       );
 
-  Widget _management(BuildContext context, String title, String subtitle,
-          IconData icon, Color color,
-          {VoidCallback? onTap, bool enabled = true}) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: _card(ListTile(
-          onTap: enabled ? (onTap ?? () => _later(context, title)) : null,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-          leading: AsoudIconBox(icon: icon, color: color, size: 36),
-          title: Text(title,
-              style: const TextStyle(
-                  color: AsoudColors.text, fontWeight: FontWeight.w800)),
-          subtitle: Text(subtitle,
-              style: const TextStyle(color: AsoudColors.muted, fontSize: 12)),
-          trailing: const Icon(Icons.chevron_left, size: 18),
+  Widget _summaryRow((String, int?, IconData, Color) first,
+      (String, int?, IconData, Color) second) => IntrinsicHeight(
+    child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final (index, item) in [first, second].indexed) ...[
+        if (index != 0) const SizedBox(width: 8),
+        Expanded(child: Card(
+          margin: EdgeInsets.zero,
+          elevation: 0,
+          color: Color.alphaBlend(item.$4.withValues(alpha: .10), AsoudColors.surface),
+          child: Padding(
+            padding: const EdgeInsets.all(9),
+            child: _info(item.$3, item.$4, item.$1,
+              item.$2 == null ? 'در دسترس نیست' : toPersianDigits(item.$2!)),
+          ),
         )),
-      );
+      ],
+    ]),
+  );
 
   Widget _card(Widget child) => Card(
         margin: EdgeInsets.zero,
@@ -454,9 +373,4 @@ class _DetailsBody extends StatelessWidget {
         child: child,
       );
 
-  void _later(BuildContext context, String section) =>
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-            SnackBar(content: Text('«$section» در مرحله بعد تکمیل می‌شود.')));
 }

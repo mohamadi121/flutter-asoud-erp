@@ -12,7 +12,7 @@ import '../../../../core/network/frappe_client.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/utils/failure_message.dart';
 import '../../../../core/utils/persian_format.dart';
-import '../../../../core/utils/persian_server_values.dart' show personnelDisplayCode;
+import '../../../../core/utils/persian_server_values.dart' show employmentTypeLabels, personnelDisplayCode;
 import '../../../../core/widgets/app_fields.dart';
 import '../../../../core/widgets/asoud_form.dart';
 import '../../../../core/widgets/asoud_ui.dart';
@@ -30,6 +30,7 @@ import '../../../auth/domain/identity_validators.dart';
 import '../../../parties/presentation/pages/party_form_page.dart';
 import '../../../parties/domain/repositories/party_repository.dart';
 import 'organization_page.dart';
+import 'salary_change_orders_page.dart';
 import 'contracts/hr_contract_issue_page.dart';
 part 'personnel_design.dart';
 part 'personnel_forms.dart';
@@ -320,7 +321,8 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
     );
   }
 
-  Future<bool> _completeProfile(Map<String, dynamic> profile) async {
+  Future<bool> _completeProfile(Map<String, dynamic> profile,
+      {bool employmentCompletion = true}) async {
     if (_completingProfile) return false;
     final company = '${profile['company'] ?? ''}'.trim();
     if (company.isEmpty) return false;
@@ -336,10 +338,13 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
       }
       final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
           builder: (_) => PartyFormPage(
-              initialRole: PartyRole.employee,
+              initialRole: employmentCompletion
+                  ? PartyRole.employee
+                  : (person.roles.contains(PartyRole.employee)
+                      ? PartyRole.employee : person.roles.firstOrNull ?? PartyRole.other),
               company: company,
               profile: person,
-              pageTitle: 'تکمیل پرونده پرسنلی')));
+              pageTitle: employmentCompletion ? 'تکمیل پرونده پرسنلی' : 'ویرایش اطلاعات شخص')));
       if (mounted && saved == true) reload();
       return saved == true;
     } catch (failure) {
@@ -479,18 +484,23 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
           }
           return PopupMenuButton<String>(
             tooltip: 'عملیات مدیریتی پرونده',
-            enabled: !_importing,
-            onSelected: (_) async {
+            enabled: !_importing && !_completingProfile,
+            onSelected: (action) async {
               if (bundle.data['offline'] == true) {
-                _notify('برای انتقال سوابق، اتصال به سرور لازم است.');
+                _notify('برای این عملیات، اتصال به سرور لازم است.');
                 return;
               }
-              await _import(
-                Map<String, dynamic>.from(bundle.data['profile'] as Map),
-              );
+              final profile = Map<String, dynamic>.from(bundle.data['profile'] as Map);
+              if (action == 'edit') {
+                await _completeProfile(profile, employmentCompletion: false);
+              } else {
+                await _import(profile);
+              }
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(
+            itemBuilder: (_) => [
+              if (bundle.data['offline'] != true && context.read<PartyRepository?>() != null)
+                const PopupMenuItem(value: 'edit', child: Text('ویرایش فرم جامع شخص')),
+              const PopupMenuItem(
                 value: 'import',
                 child: Text('انتقال سوابق پرسنل محلی'),
               ),

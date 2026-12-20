@@ -18,6 +18,7 @@ void main() {
     when(() => repo.options()).thenAnswer((_) async => [
           {
             'name': 'one',
+            'template_key': 'leave',
             'workflow_title': 'First',
             'fields': [
               {'key': 'old', 'label': 'Old value', 'type': 'Short Text'}
@@ -25,6 +26,7 @@ void main() {
           },
           {
             'name': 'two',
+            'template_key': 'overtime',
             'workflow_title': 'Second',
             'fields': [
               {
@@ -94,6 +96,7 @@ void main() {
     when(() => repo.options()).thenAnswer((_) async => [
           {
             'name': 'trip',
+            'template_key': 'mission',
             'workflow_title': 'سفر کاری',
             'fields': [
               {

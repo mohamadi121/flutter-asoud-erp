@@ -58,7 +58,7 @@ void main() {
     expect(_submit(tester).onPressed, isNull);
     await _type(tester, 'first_name', 'علی');
     await _type(tester, 'last_name', 'رضایی');
-    expect(_submit(tester).onPressed, isNull);
+    expect(_submit(tester).onPressed, isNotNull);
     await _type(tester, 'mobile', '0812');
     expect(_submit(tester).onPressed, isNull);
     await _type(tester, 'mobile', '۰۹۱۲۳۴۵۶۷۸۹');
@@ -73,6 +73,20 @@ void main() {
     expect(_submit(tester).onPressed, isNull);
     await _type(tester, 'email', 'a@b.com');
     expect(_submit(tester).onPressed, isNotNull);
+  });
+
+  testWidgets('registers with names only', (tester) async {
+    final repo = FakeAccountRepository();
+    await tester.pumpWidget(_wrap(AdminProfilePage(
+        repository: repo, profile: _profile, onCompleted: (_, __) {})));
+    await _type(tester, 'first_name', 'علی');
+    await _type(tester, 'last_name', 'رضایی');
+    await tester.ensureVisible(find.byKey(const Key('profile_submit')));
+    await tester.tap(find.byKey(const Key('profile_submit')));
+    await tester.pumpAndSettle();
+    expect(repo.lastSave['first'], 'علی');
+    expect(repo.lastSave['last'], 'رضایی');
+    expect(repo.lastSave['mobile'], '');
   });
 
   testWidgets('optional card keeps values when collapsed; email keyboard',

@@ -118,8 +118,16 @@ class _Files extends FilePicker {
 }
 
 class _PersonnelFileRepository extends Fake implements PersonnelFileRepository {
+  _PersonnelFileRepository({this.futureAssignment = false});
+
+  final bool futureAssignment;
+
   @override
-  Future<PersonnelFile> file(String id) async => PersonnelFile.fromJson(const {
+  Future<PersonnelFile> file(String id) async => PersonnelFile.fromJson(futureAssignment ? const {
+        'salary': {'visible': true, 'history': [
+          {'name': 'future-assignment', 'from_date': '2040-01-01', 'base': 12345, 'currency': 'IRR'},
+        ]},
+      } : const {
         'salary': {'visible': true, 'current': {
           'from_date': '2026-10-05', 'base': 12345, 'variable': 678, 'currency': 'IRR',
         }},
@@ -165,6 +173,19 @@ Finder _field(String label) => find.descendant(
     matching: find.byType(TextFormField));
 
 void main() {
+  testWidgets('a future salary assignment is not reported as missing or effective',
+      (tester) async {
+    final repo = _Repository();
+    repo.profile['id'] = 'PARTY-42';
+    await _start(tester, repo, id: 'PARTY-42',
+        fileRepository: _PersonnelFileRepository(futureAssignment: true));
+    await _tap(tester, 'اطلاعات پرسنلی');
+    await _tap(tester, 'حقوق و مزایا');
+    expect(find.text('تخصیص ثبت شده؛ هنوز مؤثر نیست'), findsOneWidget);
+    expect(find.text('تخصیص حقوق ثبت نشده'), findsNothing);
+    expect(find.text('سوابق تخصیص حقوق'), findsOneWidget);
+  });
+
   testWidgets('personnel file shows effective payroll amounts without an inline write',
       (tester) async {
     final repo = _Repository();

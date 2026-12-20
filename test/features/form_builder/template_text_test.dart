@@ -3,6 +3,7 @@ import 'package:asoud_erp/core/widgets/template_text.dart';
 import 'package:asoud_erp/features/form_builder/form_repository.dart';
 import 'package:asoud_erp/features/form_builder/form_editor/request_review_editor.dart';
 import 'package:asoud_erp/features/form_builder/form_runtime/form_fields_view.dart';
+import 'package:asoud_erp/features/form_builder/form_runtime/request_review_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,6 +34,46 @@ Widget _ui(Widget child) => MaterialApp(
     );
 
 void main() {
+  test('template uses existing scalar fields but omits sensitive and absent values', () {
+    final schema = <String, dynamic>{
+      'sections': [
+        {'fields': [
+          {'key': 'amount', 'label': 'مبلغ', 'type': 'Money'},
+          {'key': 'secret', 'label': 'محرمانه', 'type': 'Text', 'sensitive': true},
+          {'key': 'date', 'label': 'تاریخ', 'type': 'Date'},
+        ]},
+      ],
+    };
+    final rendered = renderRequestReview(schema, {'amount': 25, 'secret': 'private'},
+        template: '{{form.amount}} / {{form.secret}} / {{form.date}}');
+    expect(rendered.text, '25 / — / —');
+    expect(rendered.missing, {'تاریخ', 'فیلد ناشناخته در متن قالب'});
+  });
+
+  testWidgets('generic text uses the same drawer and cancel does not change it', (tester) async {
+    final field = <String, dynamic>{'template_body': 'قبل '};
+    final schema = <String, dynamic>{
+      'kind': 'Document',
+      'sections': [
+        {'fields': [
+          {'key': 'recipient', 'label': 'مرجع', 'type': 'Text'},
+          {'key': 'secret', 'label': 'محرمانه', 'type': 'Text', 'sensitive': true},
+        ]},
+      ],
+    };
+    await tester.pumpWidget(_ui(RequestReviewEditor(schema: schema, field: field, change: (fn) => fn())));
+    await tester.tap(find.text('ویرایش'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('درج فیلد در متن'));
+    await tester.pumpAndSettle();
+    expect(find.text('محرمانه'), findsNothing);
+    await tester.tap(find.text('مرجع'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('انصراف'));
+    await tester.pumpAndSettle();
+    expect(field['template_body'], 'قبل ');
+  });
+
   testWidgets('request designer opens the shared drawer and saves the raw token',
       (tester) async {
     final schema = <String, dynamic>{

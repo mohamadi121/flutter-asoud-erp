@@ -407,6 +407,17 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+  test('self-view financial filter leaves the HR source documents intact', () {
+    final hr = PersonnelFile.fromJson(Files.json(withRecords: true));
+    final self = hideFinancialDocuments(hr);
+    expect(hr.documents.map((item) => item.category), contains('Financial'));
+    expect(self.documents.map((item) => item.category), isNot(contains('Financial')));
+    expect(self.documents.map((item) => item.id),
+        hr.documents.where((item) => item.category != 'Financial').map((item) => item.id));
+    expect(hr.financialHidden, isFalse);
+    expect(self.financialHidden, isTrue);
+  });
+
   testWidgets('documents entry opens MyInfo documents section', (tester) async {
     await tester
         .pumpWidget(app(MyInfoPage(repository: Files(), showDocuments: true)));

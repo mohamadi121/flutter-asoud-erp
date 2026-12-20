@@ -10,10 +10,12 @@ class RequestReviewEditor extends StatefulWidget {
   const RequestReviewEditor({
     required this.schema,
     required this.change,
+    this.field,
     super.key,
   });
 
   final FormMap schema;
+  final FormMap? field;
   final void Function(VoidCallback fn) change;
 
   @override
@@ -25,6 +27,12 @@ class _RequestReviewEditorState extends State<RequestReviewEditor>
   final _labels = <String, String>{};
   late final _controller = TemplateTextController(_labels);
   bool _editing = false;
+  String get _title => widget.field == null ? 'متن خلاصهٔ بازبینی' : 'متن قالبی';
+  FormMap get _storage => widget.field ?? widget.schema;
+  String get _key => widget.field == null ? 'review_text' : 'template_body';
+  Iterable<FormMap> get _fields => widget.field == null
+      ? reviewFields(widget.schema)
+      : templateFields(widget.schema);
 
   @override
   bool get wantKeepAlive => _editing;
@@ -41,17 +49,17 @@ class _RequestReviewEditorState extends State<RequestReviewEditor>
   }
 
   void _edit() {
-    _controller.loadSource('${widget.schema['review_text'] ?? ''}');
+    _controller.loadSource('${_storage[_key] ?? ''}');
     _setEditing(true);
   }
 
   void _save() {
     widget.change(() {
       final text = _controller.source;
-      if (text.trim().isEmpty) {
-        widget.schema.remove('review_text');
+      if (text.trim().isEmpty && widget.field == null) {
+        _storage.remove(_key);
       } else {
-        widget.schema['review_text'] = text;
+        _storage[_key] = text;
       }
     });
     _setEditing(false);
@@ -59,7 +67,7 @@ class _RequestReviewEditorState extends State<RequestReviewEditor>
 
   Future<void> _insert() async {
     final catalog = <String, List<String>>{};
-    for (final field in reviewFields(widget.schema)) {
+    for (final field in _fields) {
       final source =
           '${field['default_source'] ?? ''}' != '' ? 'system' : 'form';
       (catalog[source] ??= []).add('{{form.${field['key']}}}');
@@ -72,7 +80,8 @@ class _RequestReviewEditorState extends State<RequestReviewEditor>
         catalog: catalog,
         groupLabels: {
           if (catalog.containsKey('system')) 'system': 'اطلاعات سیستمی فرم',
-          if (catalog.containsKey('form')) 'form': 'فیلدهای فرم درخواست',
+          if (catalog.containsKey('form'))
+            'form': widget.field == null ? 'فیلدهای فرم درخواست' : 'فیلدهای همین فرم',
         },
         fieldLabel: (token) => _labels[token] ?? 'فیلد ناشناخته',
         resolveTag: (_, token) => token,
@@ -86,8 +95,9 @@ class _RequestReviewEditorState extends State<RequestReviewEditor>
     super.build(context);
     _labels
       ..clear()
-      ..addAll(requestReviewLabels(widget.schema));
-    final saved = '${widget.schema['review_text'] ?? ''}';
+      ..addEntries(_fields.map((field) =>
+          MapEntry('{{form.${field['key']}}}', '${field['label']}')));
+    final saved = '${_storage[_key] ?? ''}';
     return Card(
       color: Colors.white,
       shape: RoundedRectangleBorder(
@@ -102,9 +112,9 @@ class _RequestReviewEditorState extends State<RequestReviewEditor>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(children: [
-              const Expanded(
-                  child: Text('متن خلاصهٔ بازبینی',
-                      style: TextStyle(fontWeight: FontWeight.bold))),
+              Expanded(
+                  child: Text(_title,
+                      style: const TextStyle(fontWeight: FontWeight.bold))),
               if (!_editing)
                 TextButton.icon(
                   onPressed: _edit,
@@ -114,14 +124,16 @@ class _RequestReviewEditorState extends State<RequestReviewEditor>
             ]),
             if (!_editing)
               Text(saved.trim().isEmpty
-                  ? 'هنوز متنی برای بازبینی درخواست نوشته نشده است.'
+                  ? (widget.field == null
+                      ? 'هنوز متنی برای بازبینی درخواست نوشته نشده است.'
+                      : 'هنوز متن قالبی وارد نشده است.')
                   : displayTemplateText(saved, _labels))
             else ...[
               const SizedBox(height: 8),
               TextField(
                 controller: _controller,
                 decoration:
-                    const InputDecoration(labelText: 'متن خلاصهٔ بازبینی'),
+                    InputDecoration(labelText: _title),
                 minLines: 3,
                 maxLines: 7,
               ),

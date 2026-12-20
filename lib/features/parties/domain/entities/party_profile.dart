@@ -20,6 +20,8 @@ class PartyProfile extends Equatable {
     this.company,
     required this.kind,
     required this.displayName,
+    this.firstName,
+    this.lastName,
     required this.roles,
     this.nationalId,
     this.mobile,
@@ -92,6 +94,7 @@ class PartyProfile extends Equatable {
   final String? id, company;
   final PartyKind kind;
   final String displayName;
+  final String? firstName, lastName;
   final Set<PartyRole> roles;
   final String? nationalId, mobile, phone, email, website;
   final String? province, city, address, postalCode;
@@ -124,6 +127,8 @@ class PartyProfile extends Equatable {
         company,
         kind,
         displayName,
+        firstName,
+        lastName,
         roles,
         nationalId,
         mobile,

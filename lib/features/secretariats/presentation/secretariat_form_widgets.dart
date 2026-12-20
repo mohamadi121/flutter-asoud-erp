@@ -18,8 +18,8 @@ enum SecretariatSetting {
       Icons.account_tree_outlined, AsoudColors.success),
   registers('مدیریت دفاتر ثبت', 'تعریف و تنظیم دفاتر ثبت',
       Icons.menu_book_outlined, AsoudColors.warning),
-  numbering('تنظیم شماره‌گذاری', 'الگوها و شمارنده شماره نامه‌ها',
-      Icons.tag_rounded, AsoudColors.cyan);
+  workflows('اتصال گردش‌کارهای مکاتبات', 'ارتباط با گردش‌کارهای موجود آسود',
+      Icons.alt_route_rounded, AsoudColors.cyan);
 
   const SecretariatSetting(this.title, this.subtitle, this.icon, this.color);
   final String title, subtitle;
@@ -29,11 +29,10 @@ enum SecretariatSetting {
 
 class SecretariatSettingsCards extends StatelessWidget {
   const SecretariatSettingsCards({
-    required this.actions, this.includeDirectory = false, super.key,
+    required this.actions, super.key,
   });
 
   final Map<SecretariatSetting, VoidCallback> actions;
-  final bool includeDirectory;
 
   Widget _tile(SecretariatSetting setting) {
     final selected = actions[setting];
@@ -77,16 +76,12 @@ class SecretariatSettingsCards extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: includeDirectory ? [
+    children: [
       _row(SecretariatSetting.directory, SecretariatSetting.members),
       const SizedBox(height: 8),
       _row(SecretariatSetting.coverage, SecretariatSetting.registers),
       const SizedBox(height: 8),
-      _tile(SecretariatSetting.numbering),
-    ] : [
-      _row(SecretariatSetting.members, SecretariatSetting.coverage),
-      const SizedBox(height: 8),
-      _row(SecretariatSetting.registers, SecretariatSetting.numbering),
+      _tile(SecretariatSetting.workflows),
     ],
   );
 }

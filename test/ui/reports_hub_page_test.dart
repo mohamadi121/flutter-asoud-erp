@@ -13,11 +13,13 @@ import 'package:mocktail/mocktail.dart';
 
 class _Client extends Mock implements FrappeApiClient {}
 
-Widget _app(Widget page, _Client client) => MaterialApp(
-      theme: AsoudTheme.light,
-      home: RepositoryProvider<FrappeApiClient>.value(
-        value: client,
-        child: Directionality(textDirection: TextDirection.rtl, child: page),
+Widget _app(Widget page, _Client client) => RepositoryProvider<FrappeApiClient>.value(
+      value: client,
+      child: MaterialApp(
+        theme: AsoudTheme.light,
+        builder: (_, child) =>
+            Directionality(textDirection: TextDirection.rtl, child: child!),
+        home: page,
       ),
     );
 
@@ -95,7 +97,7 @@ void main() {
     });
   }
 
-  testWidgets('offline preview keeps the coming-soon reports destination',
+  testWidgets('home reports do not offer financial reports in offline preview',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -106,12 +108,17 @@ void main() {
         client));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(NavigationDestination, 'عملیات'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ListTile, 'گزارش‌ها'));
+    final reports = find.text('گزارش‌ها');
+    await tester.scrollUntilVisible(reports, 200,
+        scrollable: find.descendant(
+          of: find.byType(ListView), matching: find.byType(Scrollable),
+        ).first);
+    await tester.tap(reports);
     await tester.pumpAndSettle();
 
-    expect(find.byType(ReportsHubPage), findsNothing);
+    expect(find.byType(ReportsHubPage), findsOneWidget);
     expect(find.byType(ComingSoonState), findsOneWidget);
+    expect(find.text('دفتر کل'), findsNothing);
+    expect(find.text('تراز آزمایشی'), findsNothing);
   });
 }

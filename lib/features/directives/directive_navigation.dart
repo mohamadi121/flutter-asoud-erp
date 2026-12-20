@@ -4,6 +4,7 @@ import '../../core/widgets/asoud_bottom_bar.dart';
 import '../../core/widgets/asoud_ui.dart';
 import '../calendar/calendar_navigation.dart';
 import '../dashboard/presentation/pages/dashboard_page.dart';
+import '../dashboard/presentation/pages/operations_page.dart';
 import '../dashboard/presentation/pages/settings_dashboard_content.dart';
 import '../workflows/presentation/pages/cartable_page.dart';
 
@@ -38,7 +39,10 @@ class DirectiveBottomBar extends StatelessWidget {
           }
           final Widget page = switch (index) {
             0 => const DashboardLandingPage(),
-            1 => DashboardPage(officeName: company, operationsOnly: true),
+            1 => Scaffold(
+                appBar: const AsoudHeader(title: 'عملیات'),
+                body: OperationsPage(company: company),
+              ),
             3 => CartablePage(company: company),
             _ => Scaffold(
                 appBar: const AsoudHeader(title: 'بیشتر'),

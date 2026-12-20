@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/core/widgets/asoud_ui.dart';
 import 'package:asoud_erp/features/workflows/data/generic_request_repository.dart';
@@ -13,6 +14,8 @@ import 'package:flutter/material.dart';
 import 'package:asoud_erp/features/form_builder/form_runtime/request_review_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+
+import '../helpers/request_review_file_picker.dart';
 
 class _Repo extends Mock implements GenericRequestRepository {}
 
@@ -126,6 +129,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(390, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final repo = _Repo();
+    FilePicker.platform = RequestReviewFilePicker();
     when(() => repo.listPage(
             templateKey: any(named: 'templateKey'),
             statusGroup: any(named: 'statusGroup'),
@@ -137,7 +141,9 @@ void main() {
             dateTo: any(named: 'dateTo')))
         .thenAnswer((_) async => const RequestListPage.empty());
     when(() => repo.pending()).thenAnswer((_) async => []);
-    when(() => repo.options()).thenAnswer((_) async => [_type]);
+    final approvedType = {..._type, 'name': 'leave', 'builtin_key': 'leave',
+      'module_key': 'HR', 'workflow_title': 'درخواست مرخصی'};
+    when(() => repo.options()).thenAnswer((_) async => [approvedType]);
     Map<String, dynamic>? sent;
     when(() => repo.create(any(), any())).thenAnswer((call) async {
       sent = Map.from(call.positionalArguments.first as Map);
@@ -148,27 +154,46 @@ void main() {
     await tester.pumpWidget(_app(GenericRequestsPage(
         company: 'شرکت نمونه', repository: repo, createOnOpen: true)));
     await tester.pumpAndSettle();
-    await _tap(tester, find.text('درخواست خرید'));
+    await _tap(tester, find.text('درخواست مرخصی'));
 
-    expect(find.text('فرم درخواست خرید'), findsOneWidget);
+    expect(find.text('فرم درخواست مرخصی'), findsOneWidget);
     expect(find.text('نوع درخواست *'), findsNothing); // chosen beforehand
     expect(find.text('فایل یا فایل‌ها را انتخاب کنید'), findsOneWidget);
     await tester.enterText(
         find.widgetWithText(TextFormField, 'عنوان درخواست *'),
-        'خرید لپ‌تاپ برای واحد طراحی');
+        'خرید لپ‌تاپ');
     await _tap(tester, find.text('دسته‌بندی'));
     await tester.tap(find.text('تجهیزات IT').last);
     await tester.pumpAndSettle();
+    await _tap(tester, find.byKey(const ValueKey('request-attachments-dropzone')));
     await _tap(tester, find.text('ثبت درخواست').last);
+    expect(find.descendant(of: find.byType(Dialog),
+        matching: find.text(RequestReviewFilePicker.filename)), findsOneWidget);
+    await _tap(tester, find.byTooltip('بستن بازبینی'));
+    expect(sent, isNull);
+    expect(find.text('تجهیزات IT'), findsWidgets);
+    expect(find.text(RequestReviewFilePicker.filename), findsOneWidget);
+    await _tap(tester, find.text('ثبت درخواست').last);
+    await _tap(tester, find.text('بازگشت به فرم'));
+    expect(sent, isNull);
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'عنوان درخواست *'),
+        'خرید لپ‌تاپ برای واحد طراحی');
+    await _tap(tester, find.text('ثبت درخواست').last);
+    expect(find.descendant(of: find.byType(Dialog),
+        matching: find.text('خرید لپ‌تاپ برای واحد طراحی')), findsOneWidget);
     await _tap(tester, find.text('ارسال درخواست'));
     await tester.pumpAndSettle();
 
-    expect(sent!['workflow_definition'], 'purchase');
+    expect(sent!['workflow_definition'], 'leave');
     expect(sent!['values'], {'category': 'تجهیزات IT'});
+    expect((sent!['attachments'] as List).single,
+        containsPair('filename', RequestReviewFilePicker.filename));
+    verify(() => repo.create(any(), any())).called(1);
     expect(find.text('درخواست شما با موفقیت ثبت شد'), findsOneWidget);
     expect(
         find.text(
-            'درخواست خرید با شماره PR-1403-025 ثبت و برای بررسی به مدیر مرتبط ارسال شد.'),
+            'درخواست مرخصی با شماره PR-1403-025 ثبت و برای بررسی به مدیر مرتبط ارسال شد.'),
         findsOneWidget);
     expect(find.text('۱ قلم'), findsOneWidget);
     expect(find.text('در انتظار تأیید'), findsOneWidget);

@@ -23,14 +23,12 @@ import '../../../office_setup/domain/repositories/office_repository.dart';
 import '../../../office_setup/presentation/pages/office_type_page.dart';
 import '../../../office_setup/presentation/pages/offices_page.dart';
 import '../../../parties/presentation/pages/party_management_page.dart';
-import '../../../reports/presentation/pages/reports_hub_page.dart';
-import '../../../workflows/presentation/pages/workflow_list_page.dart';
 import '../../../workflows/presentation/pages/cartable_page.dart';
 import '../../../workflows/presentation/pages/generic_request_page.dart';
 import '../../../workflows/presentation/pages/document_templates_page.dart';
-import '../../domain/home_action.dart';
 import '../widgets/dashboard_summary_sections.dart';
 import 'first_office_card.dart';
+import 'operations_page.dart';
 import 'settings_dashboard_content.dart';
 import 'sync_queue_page.dart';
 import 'sync_status_indicator.dart';
@@ -234,76 +232,7 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
-  Future<void> _operations() async {
-    final access =
-        await capabilitiesOf(context, offlinePreview: offlinePreview);
-    if (!mounted) return;
-    final value = await showModalBottomSheet<String>(
-        context: context,
-        showDragHandle: true,
-        builder: (ctx) => SafeArea(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-              ListTile(
-                  title: const Text('همه عملیات'),
-                  leading: const Icon(Icons.apps),
-                  onTap: () => Navigator.pop(ctx, 'all')),
-              if (access.canManageWorkflows)
-                ListTile(
-                    title: const Text('گردش‌کار'),
-                    leading: const Icon(Icons.hub_outlined),
-                    onTap: () => Navigator.pop(ctx, 'workflow')),
-              if (access.canSeeAccounting)
-                ListTile(
-                    title: const Text('حسابداری'),
-                    subtitle: Text(office?.accountingSaved == false
-                        ? 'تنظیمات پایه کامل نیست؛ ادامه راه‌اندازی'
-                        : 'دفتر کل، اسناد و گزارش‌های مالی'),
-                    leading: const Icon(Icons.account_balance_outlined),
-                    onTap: () => Navigator.pop(ctx, 'accounting')),
-              if (access.canSeeAccounting)
-                ListTile(
-                    title: const Text('گزارش‌ها'),
-                    leading: const Icon(Icons.bar_chart),
-                    onTap: () => Navigator.pop(ctx, 'reports')),
-            ])));
-    if (value == null || !mounted) return;
-    if (value == 'all') {
-      await Navigator.push(
-          context,
-          MaterialPageRoute<void>(
-              builder: (_) => DashboardPage(
-                  officeName: officeName,
-                  office: office,
-                  offlinePreview: offlinePreview,
-                  onOfficeCreated: onOfficeCreated,
-                  operationsOnly: true)));
-      return;
-    }
-    if (value == 'accounting') {
-      final action = resolveHomeAction(
-          state: office?.accountingSaved == false
-              ? ModuleState.needsSetup
-              : ModuleState.ready,
-          canUse: access.canSeeAccounting);
-      if (action == HomeActionKind.denied) return;
-      await Navigator.push(
-          context,
-          MaterialPageRoute<void>(
-              builder: (_) => action == HomeActionKind.openSetup
-                  ? BaseAccountingSetupPage(
-                      officeName: officeName, offlinePreview: offlinePreview)
-                  : AccountingHomePage(company: officeName)));
-      return;
-    }
-    await Navigator.push(
-        context,
-        MaterialPageRoute<void>(
-            builder: (_) => value == 'workflow'
-                ? WorkflowListPage(company: officeName)
-                : offlinePreview
-                    ? const _UnavailablePage(title: 'گزارش‌ها')
-                    : const ReportsHubPage()));
-  }
+  void _operations() => setState(() => selectedIndex = 1);
 
   int selectedIndex = 0;
   late final Future<Capabilities> _capabilities;
@@ -325,7 +254,14 @@ class _DashboardPageState extends State<DashboardPage> {
     final hasOffice = officeName?.trim().isNotEmpty == true;
     return Scaffold(
       appBar: widget.operationsOnly ? const AsoudHeader(title: 'عملیات') : null,
-      body: selectedIndex == 4
+      body: selectedIndex == 1 && hasOffice
+          ? OperationsPage(
+              key: ValueKey(officeName),
+              company: officeName!,
+              preview: offlinePreview && !loadError,
+              financeNeedsSetup: office?.accountingSaved == false,
+            )
+          : selectedIndex == 4
           ? SettingsDashboardContent(
               company: officeName, offlinePreview: offlinePreview)
           : hasOffice && !widget.operationsOnly

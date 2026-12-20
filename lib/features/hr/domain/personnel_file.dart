@@ -423,6 +423,7 @@ class AttachmentRef {
 class SalarySummary {
   SalarySummary._(Map<String, dynamic> json)
       : visible = _bool(json['visible']),
+        initialAssignmentState = _string(json['initial_assignment_state']),
         currency = _string(json['currency']),
         current = _optional(json['current'], SalaryAssignment.fromJson),
         history = _list(json['history'], SalaryAssignment.fromJson),
@@ -436,6 +437,7 @@ class SalarySummary {
       SalarySummary._(json);
 
   final bool visible;
+  final String initialAssignmentState;
   final String currency;
   final SalaryAssignment? current;
   final List<SalaryAssignment> history;
@@ -851,6 +853,7 @@ PersonnelFile personnelFileFromLegacy(Map<String, dynamic> detail,
   };
   return PersonnelFile.fromJson({
     'profile_id': id,
+    'legacy_source': true,
     'detail': detail,
     'can_edit': canEdit,
     'revision': _string(detail['revision']),

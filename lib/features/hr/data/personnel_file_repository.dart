@@ -32,15 +32,48 @@ class PersonnelFileRepository {
       .callAsoudMethod('asoud_erp.api.v1.personnel_file.$method', data: data)
       .timeout(const Duration(seconds: 20));
 
+  Future<Map<String, dynamic>> initialSalaryOptions(String company, String employee) async {
+    final result = await client.callAsoudMethod('asoud_erp.api.v1.payroll.payroll_options',
+        data: {'company': company, 'initial_employee': employee}).timeout(const Duration(seconds: 20));
+    if (result is! Map) throw const ApiException.protocol();
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<void> saveInitialSalaryDraft({
+    required String employee, required String structure, required String date, required String base,
+  }) async {
+    final current = client;
+    final scope = current is FrappeClient ? current.queueContext : null;
+    if (!current.isAuthenticated) throw StateError('نشست کاربر در دسترس نیست.');
+    // A native payroll draft always needs a live acknowledgement; never queue.
+    final response = await current.callMethod('asoud_erp.api.v1.payroll.create_salary_structure_assignment',
+        data: {'employee': employee, 'salary_structure': structure, 'from_date': date,
+          'base': base, 'initial_only': 1, 'submit': 0}).timeout(const Duration(seconds: 20));
+    if (current is FrappeClient && current.queueContext != scope) {
+      throw FrappeClient.queueContextChanged;
+    }
+    final message = response['message'];
+    if (message is! Map) throw const ApiException.protocol();
+    final result = AsoudApiResponse<dynamic>.parse(
+        Map<String, dynamic>.from(message), (value) => value).data;
+    if (result is! Map || result['docstatus'] != 0 || result['employee'] != employee) {
+      throw const ApiException.protocol();
+    }
+  }
+
   Future<dynamic> _read(String method, Map<String, dynamic> data,
       {Map<String, dynamic>? cacheData}) async {
     var sessionChanged = false;
     final server = _server;
+    final frappe = client is FrappeClient ? client as FrappeClient : null;
+    final office = frappe?.queueOffice;
+    final generation = frappe?.queueContext;
     final session = client.authenticationChanges.listen((_) {
       sessionChanged = true;
     });
     void checkSession() {
-      if (sessionChanged || !client.isAuthenticated || server != _server) {
+      if (sessionChanged || !client.isAuthenticated || server != _server ||
+          generation != frappe?.queueContext) {
         throw StateError('نشست کاربر تغییر کرده است.');
       }
     }
@@ -48,16 +81,24 @@ class PersonnelFileRepository {
     try {
       final user = await client.getCurrentUser();
       checkSession();
-      final scope = jsonEncode([server, user.userId, method, cacheData ?? data]);
+      final scope = jsonEncode([server, user.userId, office, method, cacheData ?? data]);
       final id = 'personnel-file:${Uri.encodeComponent(scope)}';
       dynamic result;
       try {
         result = await _remote(method, data);
       } catch (error) {
+        if (error is ApiException && (error.statusCode == 403 || error.statusCode == 401 ||
+            error.kind == ApiFailureKind.forbidden || error.isUnauthorized)) {
+          await store.delete(id);
+          rethrow;
+        }
         if (error is! TimeoutException && !isRetryableOfflineFailure(error)) {
           rethrow;
         }
         checkSession();
+        if (frappe != null && (office == null || frappe.offlineSessionUserId != user.userId)) {
+          rethrow;
+        }
         final cached = await store.get(id);
         checkSession();
         if (cached == null) rethrow;

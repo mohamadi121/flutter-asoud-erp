@@ -114,6 +114,24 @@ void main() {
     ],
   };
 
+  testWidgets('پیش‌نمایش چاپ متن قالبی را از مقادیر فرم می‌خواند',
+      (tester) async {
+    final schema = copyForm(testSchema);
+    final sections = formMaps(schema['sections']);
+    (sections.first['fields'] as List).add({
+      'key': 'body', 'label': 'متن قالبی', 'type': 'Display', 'readonly': true,
+      'template_body': 'موضوع: {{form.title}}',
+    });
+    await tester.pumpWidget(_wrap(FormPrintPreviewPage(
+      schema: schema, values: {...testValues, 'body': 'نباید نمایش داده شود'},
+      repository: repo,
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('موضوع: خرید ملزومات اداری دفتر مرکزی'), findsOneWidget);
+    expect(find.textContaining('{{form.title}}'), findsNothing);
+    expect(find.text('نباید نمایش داده شود'), findsNothing);
+  });
+
   testWidgets('نمای چاپ سربرگ، مشخصات، جدول و امضاها را نمایش می‌دهد',
       (tester) async {
     await tester.pumpWidget(_wrap(

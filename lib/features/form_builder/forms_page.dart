@@ -88,18 +88,16 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
     final optionsFuture = classic.authorizedOptions(fresh: true);
     final results = await Future.wait<Object>([versionedFuture, optionsFuture]);
     final versioned = results.first as ({bool allowed, List<FormMap> rows});
-    // Procurement requests stay viewable but are never offered for creation.
     final options = (results.last as List<FormMap>)
-        .where((row) => !const [false, 0, '0'].contains(row['show_in_request_list']))
-        .where((row) => !isProcurementRequestType(row))
+        .where(isApprovedHrRequestType)
         .toList();
-    final declared = versioned.rows
-        .where((row) => row['builtin_key'] != null)
-        .map((row) => row['builtin_key']).toSet();
+    final declared = <String>{};
     return (allowed: versioned.allowed || options.isNotEmpty, rows: [
-      ...versioned.rows,
+      for (final row in versioned.rows)
+        if (row['builtin_key'] != null && isApprovedHrRequestType(row) &&
+            declared.add(approvedHrRequestKey(row)!)) row,
       for (final option in options)
-        if (!declared.contains(option['template_key']))
+        if (declared.add(approvedHrRequestKey(option)!))
           {
             'name': option['name'],
             'title': option['workflow_title'],
@@ -242,7 +240,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
         final classic = (widget.classicRequests ?? _classicRequests)!;
         final choices = await classic.authorizedOptions(fresh: true);
         final current = choices.where((item) => item['name'] == option['name'] &&
-            !const [false, 0, '0'].contains(item['show_in_request_list'])).firstOrNull;
+            isApprovedHrRequestType(item)).firstOrNull;
         if (current == null) {
           throw const ApiException(kind: ApiFailureKind.forbidden, message: 'این درخواست دیگر قابل ثبت نیست.');
         }

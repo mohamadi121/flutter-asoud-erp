@@ -154,6 +154,8 @@ void main() {
     final client = _Client();
     when(() => client.isAuthenticated).thenReturn(true);
     when(() => client.serverIdentity).thenReturn('https://erp.example');
+    when(() => client.queueOffice).thenReturn(hrDemoCompany);
+    when(() => client.queueContext).thenReturn((office: 1, session: 1));
     when(() => client.authenticationChanges)
         .thenAnswer((_) => const Stream<bool>.empty());
     when(() => client.getCurrentUser()).thenAnswer((_) async =>

@@ -16,6 +16,46 @@ class _Client extends Mock implements FrappeApiClient {}
 class _Repository extends Mock implements PersonnelRepository {}
 
 void main() {
+  test('personnel pages share one load and cache only a complete list', () async {
+    final client = _Client();
+    when(() => client.isAuthenticated).thenReturn(true);
+    when(() => client.authenticationChanges).thenAnswer((_) => const Stream.empty());
+    when(() => client.getCurrentUser()).thenAnswer((_) async =>
+        const FrappeUserContext(
+            userId: 'hr', fullName: 'HR', roles: ['HR Manager']));
+    final offsets = <String?>[];
+    var changed = false;
+    when(() => client.callMethod(any(), data: any(named: 'data')))
+        .thenAnswer((call) async {
+      final data = call.namedArguments[#data] as Map;
+      final after = data['after'] as String?;
+      offsets.add(after);
+      if (changed && after != null) throw TimeoutException('offline');
+      return {
+        'message': {
+          'data': {
+            'rows': [
+              {'id': after == null ? 'P1' : 'P2', 'changed': changed},
+            ],
+            'can_edit': true,
+            'next_cursor': after == null ? 'P1' : null,
+          },
+        },
+      };
+    });
+    final repo = PersonnelRepository(client, local: FakeLocalRecordStore());
+    addTearDown(repo.dispose);
+    final first = repo.list('office');
+    expect(identical(repo.list('office'), first), isTrue);
+    final result = await first;
+    expect(offsets, [null, 'P1']);
+    expect((result['rows'] as List).map((row) => row['id']), ['P1', 'P2']);
+    changed = true;
+    final cached = await repo.list('office');
+    expect(cached['offline'], isTrue);
+    expect(cached['rows'], result['rows']);
+  });
+
   test(
       'financial values stay out of shared party cache including legacy entries',
       () async {

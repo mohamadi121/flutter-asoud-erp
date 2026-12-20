@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/features/secretariats/data/secretariat_repository.dart';
-import 'package:asoud_erp/features/secretariats/presentation/secretariat_details_page.dart';
+import 'package:asoud_erp/features/secretariats/presentation/secretariat_settings_page.dart';
 import 'package:asoud_erp/features/secretariats/presentation/secretariat_members_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -157,14 +157,14 @@ void main() {
 
   for (final width in [320.0, 390.0, 430.0]) {
     testWidgets(
-        'membership from details, selection, status and history at $width',
+        'membership from settings, selection, status and history at $width',
         (tester) async {
       final fixture = MembersFixture();
       await mount(
           tester,
-          SecretariatDetailsPage(
+          SecretariatSettingsPage(
             company: directory.initialOffice,
-            id: 'internal-a',
+            currentOffice: ValueNotifier(directory.initialOffice),
             repository: fixture,
           ),
           width);

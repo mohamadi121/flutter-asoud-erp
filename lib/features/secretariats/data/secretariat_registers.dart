@@ -116,6 +116,7 @@ class RegisterNumbering {
         year = value['year'] as int?,
         timezone = value['timezone'] as String?,
         saved = value['saved'] == true,
+        canPrepare = value['can_prepare'] == true || value['can_edit'] == true,
         sharedLocked = value['shared_locked'] == true,
         values = (
           shared: value['shared_abbreviation'] as String,
@@ -127,7 +128,7 @@ class RegisterNumbering {
   final RegisterDetails details;
   final int? year;
   final String? timezone;
-  final bool saved, sharedLocked;
+  final bool saved, sharedLocked, canPrepare;
   final NumberingValues values;
 }
 
@@ -138,6 +139,14 @@ abstract interface class SecretariatNumberingRepository {
   Future<RegisterHistory> numberingHistory(
       String company, String parent, String id,
       {int start = 0});
+}
+
+typedef NumberingDeviceDraft = ({String mark, String separator, int width, String start});
+
+/// Local preparation only, never queued or submitted as a numbering change.
+abstract interface class SecretariatNumberingDraftRepository {
+  Future<NumberingDeviceDraft?> readNumberingDraft(String company, String parent, String register);
+  Future<void> storeNumberingDraft(String company, String parent, String register, NumberingDeviceDraft values);
 }
 
 abstract interface class SecretariatRegistersRepository {

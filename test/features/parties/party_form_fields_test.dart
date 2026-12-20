@@ -154,6 +154,23 @@ Future<void> _expand(WidgetTester tester, String title) async {
 }
 
 void main() {
+  testWidgets('personnel edit loads the stored compound names', (tester) async {
+    await _open(tester, PartyRole.employee, _CapturingPartyRepository(),
+        profile: const PartyProfile(
+          id: 'existing',
+          kind: PartyKind.individual,
+          displayName: 'نام‌نمایشی',
+          firstName: 'محمد رضا',
+          lastName: 'نوری زاده',
+          roles: {PartyRole.employee},
+        ));
+    await _expand(tester, 'اطلاعات اصلی');
+    final inputs = tester.widgetList<TextFormField>(find.byType(TextFormField));
+    final values = inputs.map((field) => field.controller?.text).toList();
+    expect(values, containsAll(['محمد رضا', 'نوری زاده']));
+    expect(values, isNot(contains('رضا نوری زاده')));
+  });
+
   testWidgets(
       'person edit shows missing shared code instead of guessing a detail',
       (tester) async {
@@ -375,7 +392,7 @@ void main() {
               (widget) => widget is AppTextField && widget.label == label),
           matching: find.byType(TextFormField),
         );
-    expect(input('شماره موبایل'), findsNothing);
+    expect(tester.widget<TextFormField>(input('شماره موبایل')).controller!.text, isEmpty);
     await tester.enterText(input('نام'), 'سارا');
     await tester.enterText(input('نام خانوادگی'), 'احمدی');
     repository.failure = StateError('test retry');

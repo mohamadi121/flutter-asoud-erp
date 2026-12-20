@@ -295,6 +295,18 @@ String persianGenderLabel(String? gender) => switch (gender) {
       final value => value ?? '',
     };
 
+const employmentTypeLabels = {
+  'Full-time': 'تمام وقت',
+  'Part-time': 'پاره وقت',
+  'Contract': 'قراردادی',
+  'Intern': 'کارآموز',
+  'Internship': 'کارآموزی',
+  'Temporary': 'موقت',
+  'Permanent': 'دائم',
+};
+
+String persianEmploymentTypeLabel(String id) => employmentTypeLabels[id] ?? id;
+
 String persianRequestFieldTypeLabel(String type) => switch (type) {
       'Short Text' => 'متن کوتاه',
       'Long Text' => 'متن بلند',

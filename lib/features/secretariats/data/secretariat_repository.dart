@@ -29,19 +29,20 @@ enum SecretariatStatus {
 
 Future<List<SecretariatEntry>?> loadActiveSecretariats(
     SecretariatRepository repository, String company,
-    {required bool Function() isCurrent}) async {
+    {required bool Function() isCurrent, bool includeInactive = false}) async {
   final entries = <String, SecretariatEntry>{};
   var start = 0;
   while (isCurrent()) {
     final page = await repository.list(company: company,
-        status: SecretariatStatus.active, search: '', start: start);
+        status: includeInactive ? SecretariatStatus.all : SecretariatStatus.active,
+        search: '', start: start);
     if (!isCurrent()) return null;
     if (page.offline || page.cached) {
       throw const ApiException(kind: ApiFailureKind.network,
           message: 'دسترسی فعلی به دبیرخانه‌ها تأیید نشد. دوباره تلاش کنید.');
     }
     for (final item in page.items) {
-      if (item.active) entries[item.id] = item;
+      if (includeInactive || item.active) entries[item.id] = item;
     }
     final next = page.nextStart;
     if (next == null) return entries.values.toList(growable: false);
@@ -74,11 +75,19 @@ class SecretariatDetails {
       : entry = SecretariatEntry.fromMap(row),
         officeName = row['company_name'] as String,
         branches = (row['branches'] as List).cast<String>(),
+        numberingAbbreviation = row['numbering_abbreviation'] as String?,
+        activeUnitCount = row['active_unit_count'] as int?,
+        activeRegisterCount = row['active_register_count'] as int?,
+        linkedWorkflowCount = row['linked_workflow_count'] as int?,
+        modified = row['modified'] as String?,
+        modifier = row['modified_by_label'] as String?,
         canEdit = row['can_edit'] == true;
 
   final SecretariatEntry entry;
   final String officeName;
   final List<String> branches;
+  final String? numberingAbbreviation, modified, modifier;
+  final int? activeUnitCount, activeRegisterCount, linkedWorkflowCount;
   final bool canEdit;
 }
 
@@ -226,6 +235,7 @@ class ServerSecretariatRepository
         SecretariatCoverageRepository,
         SecretariatRegisterEditRepository,
         SecretariatNumberingRepository,
+        SecretariatNumberingDraftRepository,
         SecretariatRegisterCreateRepository,
         SecretariatWorkflowsRepository,
         SecretariatRecoveryDesignRepository,
@@ -236,6 +246,46 @@ class ServerSecretariatRepository
   final LocalRecordStore? _local;
   LocalRecordStore get _store => _local ?? LocalDatabaseStore.instance;
   static const _cacheType = 'secretariat_list_cache';
+  static const _numberingDraftType = 'secretariat_numbering_device_draft';
+
+  String _numberingDraftId(String scope, String parent, String register) =>
+      '$_numberingDraftType-$scope-${base64Url.encode(utf8.encode(jsonEncode([parent, register])))}';
+
+  @override
+  Future<NumberingDeviceDraft?> readNumberingDraft(
+      String company, String parent, String register) async {
+    final scope = _offlineScope(company);
+    if (!client.isAuthenticated || scope == null) return null;
+    final record = await _store.get(_numberingDraftId(scope.id, parent, register));
+    if (scope != _offlineScope(company) || record?.entityType != _numberingDraftType) return null;
+    final raw = record!.payload;
+    final mark = raw['mark'], separator = raw['separator'], width = raw['width'], start = raw['start'];
+    if (mark is! String || separator is! String || !['/', '-', '.'].contains(separator) ||
+        width is! int || width < 3 || width > 6 || start is! String) {
+      return null;
+    }
+    return (mark: mark, separator: separator, width: width, start: start);
+  }
+
+  @override
+  Future<void> storeNumberingDraft(
+      String company, String parent, String register, NumberingDeviceDraft values) async {
+    final scope = _offlineScope(company);
+    if (!client.isAuthenticated || scope == null) {
+      throw const ApiException(kind: ApiFailureKind.unauthenticated,
+          message: 'نشست معتبری برای ذخیره پیش‌نویس روی دستگاه در دسترس نیست.');
+    }
+    await _store.save(
+      id: _numberingDraftId(scope.id, parent, register),
+      entityType: _numberingDraftType,
+      payload: {'mark': values.mark, 'separator': values.separator,
+        'width': values.width, 'start': values.start},
+    );
+    if (scope != _offlineScope(company)) {
+      throw const ApiException(kind: ApiFailureKind.unauthenticated,
+          message: 'نشست یا دفتر جاری تغییر کرده است.');
+    }
+  }
 
   ({String user, String server, String id, ({int session, int office}) context})? _offlineScope(String company) {
     final api = client;
