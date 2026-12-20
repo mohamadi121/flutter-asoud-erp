@@ -145,6 +145,31 @@ void main() {
       expect(error.code, isNull, reason: '$status');
     }
   });
+  test('a 403 on the session bootstrap calls means the session is gone', () async {
+    // Frappe answers 403 (not 401) when the cookie no longer maps to a user,
+    // for example after the site was reset.
+    for (final method in const [
+      'asoud_erp.api.v1.session.login_state',
+      'asoud_erp.api.v1.auth.current_user',
+    ]) {
+      final client = _client(403, {'exc_type': 'PermissionError'});
+      addTearDown(client.close);
+      try {
+        await client.callMethod(method, data: const {});
+        fail('the call should have failed');
+      } on ApiException catch (error) {
+        expect(error.kind, ApiFailureKind.unauthenticated, reason: method);
+        expect(error.isUnauthorized, isTrue, reason: method);
+      }
+    }
+  });
+
+  test('a 403 on an ordinary call stays a permission refusal', () async {
+    final client = _client(403, {'exc_type': 'PermissionError'});
+    addTearDown(client.close);
+    expect((await _failure(client)).kind, ApiFailureKind.forbidden);
+  });
+
   test('normalizes login server URLs', () {
     expect(FrappeClient.normalizeBaseUrl('91.108.140.180:8080'),
         'http://91.108.140.180:8080');

@@ -61,10 +61,18 @@ class _OfficeRepo extends FakeOfficeRepository {
   }
 }
 
-Widget _app(FakeAccountRepository accounts, _Auth auth, Widget home) =>
+class _ExpiredAccounts extends FakeAccountRepository {
+  @override
+  Future<LoginState> loginState() async => throw const ApiException(
+      kind: ApiFailureKind.unauthenticated,
+      message: 'نشست شما منقضی شده است. دوباره وارد شوید.');
+}
+
+Widget _app(FakeAccountRepository accounts, _Auth auth, Widget home,
+        {FrappeApiClient? client}) =>
     MultiRepositoryProvider(
       providers: [
-        RepositoryProvider<FrappeApiClient>.value(value: _Client()),
+        RepositoryProvider<FrappeApiClient>.value(value: client ?? _Client()),
         RepositoryProvider<AuthRepository>.value(value: auth),
         RepositoryProvider<AccountRepository>.value(value: accounts),
         RepositoryProvider<OfficeRepository>.value(
@@ -124,6 +132,18 @@ void main() {
       }
     });
   }
+
+  testWidgets('an expired session after a server reset goes to the sign-in page',
+      (tester) async {
+    final client = FrappeClient(baseUrl: 'https://erp.example.test');
+    addTearDown(client.close);
+    await tester.pumpWidget(_app(_ExpiredAccounts(), _Auth(), const PostLoginPage(),
+        client: client));
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.text('ارتباط با سرور برقرار نشد. اتصال اینترنت را بررسی کنید.'),
+        findsNothing);
+  });
 
   testWidgets('temporary password forces the change screen without a way back',
       (tester) async {
