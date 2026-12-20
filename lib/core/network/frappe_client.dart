@@ -26,6 +26,11 @@ class FrappeSession {
 
 /// Server method that revokes the current session (`session.logout`).
 const sessionLogoutMethod = 'asoud_erp.api.v1.session.logout';
+
+const _sessionBootstrapPaths = {
+  '/api/method/asoud_erp.api.v1.session.login_state',
+  '/api/method/asoud_erp.api.v1.auth.current_user',
+};
 const secretariatCreateMethod = 'asoud_erp.api.v1.secretariats.create_secretariat';
 
 // Only transports created by representPersonnel may use isolated storage.
@@ -1035,7 +1040,16 @@ class FrappeClient implements FrappeApiClient {
       if (body is! Map) throw const ApiException.protocol();
       return Map<String, dynamic>.from(body);
     } on DioException catch (error) {
-      final exception = _safeException(error, isLoginRequest: isLoginRequest);
+      var exception = _safeException(error, isLoginRequest: isLoginRequest);
+      // Frappe answers 403, not 401, when the session cookie no longer maps to
+      // a user (a reset site). On the bootstrap calls that means signed out.
+      if (exception.statusCode == 403 &&
+          _sessionBootstrapPaths.contains(error.requestOptions.path)) {
+        exception = const ApiException(
+            kind: ApiFailureKind.unauthenticated,
+            message: 'نشست شما منقضی شده است. دوباره وارد شوید.',
+            statusCode: 403);
+      }
       if (session != _sessionGeneration) throw queueContextChanged;
       if (exception.kind == ApiFailureKind.unauthenticated) {
         await _clearSession();

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- وقتی نشست ذخیره‌شده دیگر روی سرور وجود ندارد (مثلاً بعد از ریست سرور)، اپ به‌جای خطای اتصال به صفحهٔ ورود می‌رود.
+
 - Keep financial reports unavailable in offline preview through the home shortcut, without removing the signed-in reports route.
 
 - فهرست «درخواست‌های من» از نشانگر پایدار ادامه استفاده می‌کند و جزئیات پیوست‌های خصوصی مجاز را از مسیر دانلود موجود دریافت می‌کند.

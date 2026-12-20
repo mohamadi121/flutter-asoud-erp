@@ -73,7 +73,7 @@ class _PostLoginPageState extends State<PostLoginPage> {
     } catch (e) {
       if (mounted) {
         final client = _client;
-        if (widget.officeToResume != null && e is ApiException && e.isUnauthorized &&
+        if (e is ApiException && e.isUnauthorized &&
             client is FrappeClient && !isPersonnelRepresentation(client)) {
           _replace(LoginPage(initialServerUrl: client.serverIdentity));
           return;
