@@ -1,9 +1,13 @@
 import '../../../../core/offline/local_database_store.dart';
 import '../../../../core/offline/local_record.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/offline/offline_failure.dart';
 import '../../domain/entities/party_profile.dart';
 import '../../domain/repositories/party_repository.dart';
 import '../demo/party_demo_data.dart';
+
+/// A save that carried bank numbers while the server could not be reached.
+const bankOfflineCode = 'BANK_NEEDS_CONNECTION';
 
 class ServerFirstPartyRepository
     implements PartyRepository, LocalPersonnelSuggestions, PartyIdentityReviewRepository {
@@ -84,11 +88,16 @@ class ServerFirstPartyRepository
     try {
       final remote =
           await _remote.list(company: company, role: role, search: search);
+      final shown = <PartyProfile>[];
       for (final profile in remote) {
         await _cacheProfile(profile);
+        final stored = await _local.get(_profileId(profile));
+        shown.add(_isPending(stored) && _visibleRecord(stored!)
+            ? _profileFromMap(stored.payload)
+            : profile);
       }
       return _filter(
-          _merge(remote, await _localProfiles()), company, role, search);
+          _merge(shown, await _localProfiles()), company, role, search);
     } catch (error) {
       if (!isRetryableOfflineFailure(error)) rethrow;
       return _filter(await _localProfiles(), company, role, search);
@@ -142,6 +151,13 @@ class ServerFirstPartyRepository
       return saved;
     } catch (error) {
       if (!isRetryableOfflineFailure(error)) rethrow;
+      if (profile.bankChanged == true) {
+        throw const ApiException(
+            kind: ApiFailureKind.validation,
+            code: bankOfflineCode,
+            message:
+                'اطلاعات بانکی فقط با اتصال به سرور ذخیره می‌شود و چیزی ثبت نشد. اتصال را بررسی کنید و دوباره ذخیره کنید.');
+      }
       await _saveProfile(draft, LocalSyncStatus.pendingSync);
       return _copyProfile(draft, pendingSync: true);
     }
@@ -299,7 +315,7 @@ class ServerFirstPartyRepository
 
   Future<void> _cacheProfile(PartyProfile value) async {
     final existing = await _local.get(_profileId(value));
-    if (_isPending(existing)) return;
+    if (_isPending(existing) && !_outdated(existing!, value)) return;
     await _saveProfile(value, LocalSyncStatus.synced);
   }
 
@@ -309,18 +325,35 @@ class ServerFirstPartyRepository
     await _saveDetail(value, LocalSyncStatus.synced);
   }
 
+  /// A waiting edit made on an older revision will be refused by the server,
+  /// so it must not be shown in place of the newer server row.
+  bool _outdated(LocalRecord record, PartyProfile remote) {
+    final base = record.payload['profile_revision'];
+    return record.status == LocalSyncStatus.pendingSync &&
+        base != null &&
+        remote.revision != null &&
+        base != remote.revision;
+  }
+
   bool _isPending(LocalRecord? record) =>
       record != null &&
       const {LocalSyncStatus.localOnly, LocalSyncStatus.pendingSync}
           .contains(record.status);
 
-  Future<void> _saveProfile(PartyProfile value, LocalSyncStatus status) =>
-      _local.save(
-        id: _profileId(value),
-        entityType: 'party_profile',
-        payload: _profileToMap(value),
-        status: status,
-      );
+  Future<void> _saveProfile(PartyProfile value, LocalSyncStatus status) {
+    final payload = _profileToMap(value);
+    // Outside the device-only demo, bank numbers are never written to disk.
+    if (status != LocalSyncStatus.localOnly) {
+      const ['iban', 'account_number', 'card_number'].forEach(payload.remove);
+      payload['bank_unavailable'] = true;
+    }
+    return _local.save(
+      id: _profileId(value),
+      entityType: 'party_profile',
+      payload: payload,
+      status: status,
+    );
+  }
 
   Future<void> _saveDetail(FloatingDetail value, LocalSyncStatus status) =>
       _local.save(
@@ -385,7 +418,12 @@ class ServerFirstPartyRepository
       for (final item in remote) _profileKey(item): item
     };
     for (final item in local) {
-      result[_profileKey(item)] = item;
+      final server = result[_profileKey(item)];
+      // A cached copy never replaces a server row; a waiting edit does, unless
+      // the server has moved on since it was made.
+      if (server == null) {
+        result[_profileKey(item)] = item;
+      }
     }
     return result.values.toList(growable: false);
   }
@@ -505,6 +543,10 @@ class ServerFirstPartyRepository
         'detail_groups': value.detailGroups.toList(),
         'floating_details': value.floatingDetails.map(_detailToMap).toList(),
         'employee_roles': value.employeeRoles.toList(),
+        'employee': value.employee,
+        'bank_hidden': value.bankHidden,
+        'profile_revision': value.revision,
+        'operational_roles': value.operationalRoles?.toList(),
         'disabled': value.disabled,
       };
 
@@ -572,6 +614,13 @@ class ServerFirstPartyRepository
             .map((e) => e.toString())
             .toSet(),
         disabled: value['disabled'] == true,
+        employee: value['employee']?.toString(),
+        revision: value['profile_revision']?.toString(),
+        operationalRoles: (value['operational_roles'] as List?)
+            ?.map((e) => e.toString())
+            .toSet(),
+        bankUnavailable: value['bank_unavailable'] == true,
+        bankHidden: value['bank_hidden'] == true,
       );
 
   PartyProfile _copyProfile(PartyProfile value,
@@ -635,6 +684,11 @@ class ServerFirstPartyRepository
         detailGroups: detailGroups ?? value.detailGroups,
         floatingDetails: floatingDetails ?? value.floatingDetails,
         disabled: disabled ?? value.disabled,
+        employee: value.employee,
+        revision: value.revision,
+        operationalRoles: value.operationalRoles,
+        bankUnavailable: value.bankUnavailable,
+        bankHidden: value.bankHidden,
       );
 }
 

@@ -142,6 +142,19 @@ class _PartyDetailPageState extends State<PartyDetailPage> {
       if (profile.kind == PartyKind.organization)
         ('نام مدیر', profile.managerName, _ValueAction.copy),
       ('کد ملی / شناسه ملی', profile.nationalId, _ValueAction.copy),
+      if (profile.kind == PartyKind.individual) ...[
+        (
+          'جنسیت',
+          partyGenderLabel(profile.employeeGender),
+          _ValueAction.none
+        ),
+        ('نام پدر', profile.fatherName, _ValueAction.none),
+        (
+          'شماره شناسنامه',
+          profile.birthCertificateNumber,
+          _ValueAction.copy
+        ),
+      ],
       if (profile.kind == PartyKind.organization)
         ('شماره ثبت', profile.registrationNumber, _ValueAction.copy),
       if (profile.kind == PartyKind.organization)
