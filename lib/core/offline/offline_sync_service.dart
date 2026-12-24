@@ -478,11 +478,12 @@ class OfflineSyncService {
       ..remove('operation')
       ..remove('_asoud_owner')
       ..remove('_asoud_server')
-      ..remove(queuedOfficeKey);
+      ..remove(queuedOfficeKey)
+      ..remove(_replayKey);
     final dynamic response;
     try {
       response = await _client.replayOfflineMutation(
-        mutationId: record.id,
+        mutationId: record.payload[_replayKey] as String? ?? record.id,
         operation: record.payload['operation'] as String,
         target: record.entityType,
         data: payload,
@@ -516,6 +517,9 @@ class OfflineSyncService {
     }
     if (context != _context && !selectsOffice) return _ReplayOutcome.retryLater;
     try {
+      // Before the row is marked sent: if this stops half way, the same key
+      // returns the same response and the rest is done again.
+      await _rebaseLaterPartyEdits(record, response);
       await _local.setStatus(record.id, LocalSyncStatus.synced, attempts: 0);
     } catch (_) {
       // The response was validated but the local update failed. Leave the
@@ -527,6 +531,50 @@ class OfflineSyncService {
           record.entityType, payload, response, context);
     }
     return _ReplayOutcome.synced;
+  }
+
+  /// Set on a queued edit whose revision was moved forward. The server ties a
+  /// key to the payload it first saw, so changed content gets a new key.
+  static const _replayKey = '_asoud_replay_key';
+
+  /// A queued person edit moves the revision of its row, which would refuse the
+  /// edits queued after it on top of it. Those made on the same base take the
+  /// new revision. A refused edit moves nothing, so a change by someone else
+  /// still refuses all of them.
+  Future<void> _rebaseLaterPartyEdits(
+      LocalRecord sent, dynamic response) async {
+    if (!sent.entityType.endsWith('.party.save_party') || response is! Map) {
+      return;
+    }
+    final name = sent.payload['name'];
+    final base = sent.payload['revision'];
+    final next = response['profile_revision'];
+    if (name == null || base is! String || next is! String) return;
+    for (final row in await _local.list(
+        entityType: sent.entityType, statuses: unsentQueueStatuses)) {
+      if (row.id == sent.id ||
+          _queueOrder(row, sent) < 0 ||
+          row.payload['name'] != name ||
+          row.payload['revision'] != base ||
+          const ['_asoud_owner', '_asoud_server', queuedOfficeKey]
+              .any((key) => row.payload[key] != sent.payload[key])) {
+        continue;
+      }
+      // A base it shared with a sent edit cannot have reached the server under
+      // its old key: the server would have refused the edit just sent.
+      final queue = OfflineMutationStore.instance;
+      final key = queue.reserveSend();
+      queue.releaseSend(key);
+      await _local.save(
+          id: row.id,
+          entityType: row.entityType,
+          payload: {...row.payload, 'revision': next, _replayKey: key},
+          status: row.status);
+      // Saving drops the reason and keeps the old deadline; restore the one and
+      // make the row due.
+      await _local.setStatus(row.id, row.status,
+          error: row.lastError, attempts: 0);
+    }
   }
 
   bool _shouldPause(Object error) =>

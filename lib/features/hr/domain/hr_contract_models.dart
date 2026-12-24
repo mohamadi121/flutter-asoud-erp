@@ -373,7 +373,7 @@ class HrContractRecord {
             '${json['employee_code'] ?? json['employeeCode'] ?? 'ثبت نشده'}',
         unit: '${json['department'] ?? json['unit'] ?? ''}',
         jobTitle: '${json['jobTitle'] ?? json['job_title'] ?? json['job'] ?? ''}',
-        kind: '${json['contract_type'] ?? json['kind'] ?? 'مدت‌معین'}',
+        kind: '${json['contract_type'] ?? json['kind'] ?? ''}',
         status: '${json['status'] ?? 'پیش‌نویس'}',
         startDate: '${json['jalali_start_date'] ?? json['startDate'] ?? json['start_date'] ?? json['start'] ?? ''}',
         endDate: json['jalali_end_date'] as String? ?? json['endDate'] as String? ??
@@ -420,7 +420,9 @@ class HrContractRecord {
   final String employeeCode;
   final String unit;
   final String jobTitle;
+  /// Empty when none was recorded.
   final String kind;
+  String get kindLabel => kind.isEmpty ? 'ثبت نشده' : kind;
   final String status;
   final String startDate;
   final String? endDate;

@@ -173,6 +173,19 @@ class PersonnelFileRepository {
         .toList();
   }
 
+  /// The server defaults to the current Jalali month and returns one page.
+  Future<AttendancePage> attendance(String profileId,
+      {String? fromDate, String? toDate, int start = 0}) async {
+    if (_preview) return AttendancePage.fromJson(const {'state': 'unavailable'});
+    return AttendancePage.fromJson(
+        Map<String, dynamic>.from(await _read('get_attendance', {
+      'name': profileId,
+      if (fromDate != null) 'from_date': fromDate,
+      if (toDate != null) 'to_date': toDate,
+      if (start > 0) 'start': start,
+    }) as Map));
+  }
+
   Future<({String filename, String contentBase64})> contractFile(
       String contract) async {
     final sample = _preview ? demoData.contractFile(contract) : null;

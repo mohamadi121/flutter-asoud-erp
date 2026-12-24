@@ -64,68 +64,113 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
   @override
   Future<PartyProfile> save(PartyProfile value,
       {PartyRole? primaryRole, Set<String> detailGroups = const {}}) async {
-    final data = await _client.callAsoudMethod(
-      'asoud_erp.api.v1.party.save_party',
-      data: {
-        'name': value.id,
-        'company': value.company,
-        if (value.id == null && value.kind == PartyKind.individual &&
-            value.company?.trim().isNotEmpty == true)
-          'identity_request_id': value.identityRequestId ??
-              (_creationKeys[value] ??= newIdentityRequestId()),
-        'party_type':
-            value.kind == PartyKind.individual ? 'Individual' : 'Organization',
-        'display_name': value.displayName,
-        'roles': jsonEncode(value.roles.map(_role).toList()),
-        'primary_role': primaryRole == null ? null : _role(primaryRole),
-        'detail_groups': jsonEncode(detailGroups.toList()),
-        'national_id': value.nationalId,
-        'mobile': value.mobile,
-        'phone': value.phone,
-        'email': value.email,
-        'website': value.website,
-        'province': value.province,
-        'city': value.city,
-        'address_line': value.address,
-        'postal_code': value.postalCode,
-        'bank_name': value.bankName,
-        'iban': value.iban,
-        'account_number': value.accountNumber,
-        'birth_date': value.birthDate,
-        'employee_gender': value.employeeGender,
-        'date_of_joining': value.dateOfJoining,
-        'father_name': value.fatherName,
-        'birth_certificate_number': value.birthCertificateNumber,
-        'birth_certificate_issue_place': value.birthCertificateIssuePlace,
-        'employment_type': value.employmentType,
-        'job_title': value.jobTitle,
-        'department': value.department,
-        if (value.positionCode != null) 'position_code': value.positionCode,
-        if (value.firstName != null) 'first_name': value.firstName,
-        if (value.lastName != null) 'last_name': value.lastName,
-        'description': value.description,
-        'alias_name': value.aliasName,
-        'manager_name': value.managerName,
-        'registration_number': value.registrationNumber,
-        'economic_code': value.economicCode,
-        'founding_date': value.foundingDate,
-        'secondary_phone': value.secondaryPhone,
-        'credit_limit': value.creditLimit,
-        'opening_balance': value.openingBalance,
-        'balance_type': value.balanceType,
-        'card_number': value.cardNumber,
-        'account_holder': value.accountHolder,
-        'region': value.region,
-        'neighborhood': value.neighborhood,
-        'plaque': value.plaque,
-        'unit': value.unit,
-        'latitude': value.latitude,
-        'longitude': value.longitude,
-        'employee_roles': jsonEncode(value.employeeRoles.toList()),
-      },
-    );
+    const method = 'asoud_erp.api.v1.party.save_party';
+    final linked = value.employee?.isNotEmpty == true;
+    final payload = <String, dynamic>{
+      'name': value.id,
+      'company': value.company,
+      if (value.id == null && value.kind == PartyKind.individual &&
+          value.company?.trim().isNotEmpty == true)
+        'identity_request_id': value.identityRequestId ??
+            (_creationKeys[value] ??= newIdentityRequestId()),
+      'party_type':
+          value.kind == PartyKind.individual ? 'Individual' : 'Organization',
+      'display_name': value.displayName,
+      'roles': jsonEncode(value.roles.map(_role).toList()),
+      'primary_role': primaryRole == null ? null : _role(primaryRole),
+      'detail_groups': jsonEncode(detailGroups.toList()),
+      'national_id': value.nationalId,
+      'mobile': value.mobile,
+      'phone': value.phone,
+      'email': value.email,
+      'website': value.website,
+      'province': value.province,
+      'city': value.city,
+      'address_line': value.address,
+      'postal_code': value.postalCode,
+      'bank_name': value.bankName,
+      'iban': value.iban,
+      'account_number': value.accountNumber,
+      'birth_date': value.birthDate,
+      'employee_gender': value.employeeGender,
+      'date_of_joining': value.dateOfJoining,
+      'father_name': value.fatherName,
+      'birth_certificate_number': value.birthCertificateNumber,
+      'birth_certificate_issue_place': value.birthCertificateIssuePlace,
+      'employment_type': value.employmentType,
+      'job_title': value.jobTitle,
+      'department': value.department,
+      if (!linked && value.positionCode != null)
+        'position_code': value.positionCode,
+      if (value.firstName != null) 'first_name': value.firstName,
+      if (value.lastName != null) 'last_name': value.lastName,
+      'description': value.description,
+      'alias_name': value.aliasName,
+      'manager_name': value.managerName,
+      'registration_number': value.registrationNumber,
+      'economic_code': value.economicCode,
+      'founding_date': value.foundingDate,
+      'secondary_phone': value.secondaryPhone,
+      'credit_limit': value.creditLimit,
+      'opening_balance': value.openingBalance,
+      'balance_type': value.balanceType,
+      'card_number': value.cardNumber,
+      'account_holder': value.accountHolder,
+      'region': value.region,
+      'neighborhood': value.neighborhood,
+      'plaque': value.plaque,
+      'unit': value.unit,
+      'latitude': value.latitude,
+      'longitude': value.longitude,
+      'employee_roles': jsonEncode(value.employeeRoles.toList()),
+      if (value.operationalRolesChanged)
+        'operational_roles':
+            jsonEncode((value.operationalRoles ?? const {}).toList()),
+      if (value.revision?.isNotEmpty == true &&
+          value.id?.isNotEmpty == true)
+        'revision': value.revision,
+    };
+    if (linked) {
+      // Edited in the personnel file; the server keeps the stored values.
+      const ['department', 'job_title', 'employment_type', 'date_of_joining']
+          .forEach(payload.remove);
+    }
+    const bankKeys = [
+      'bank_name',
+      'iban',
+      'account_number',
+      'card_number',
+      'account_holder'
+    ];
+    if (value.bankChanged == false) {
+      bankKeys.forEach(payload.remove);
+    } else if (value.bankChanged == true) {
+      // An empty string clears a value; null would keep the old one.
+      for (final key in bankKeys) {
+        payload[key] ??= '';
+      }
+    }
+    final data = value.bankChanged == true
+        ? await _saveOnline(method, payload)
+        : await _client.callAsoudMethod(method, data: payload);
     if (data is! Map) throw StateError('Invalid party response');
     return _profile(data);
+  }
+
+  /// Bank numbers never enter the persisted offline queue.
+  Future<Object?> _saveOnline(
+      String method, Map<String, dynamic> payload) async {
+    final client = _client;
+    final scope = client is FrappeClient ? client.queueContext : null;
+    final raw = await client.callMethod(method, data: payload);
+    if (client is FrappeClient && scope != client.queueContext) {
+      throw FrappeClient.queueContextChanged;
+    }
+    final envelope = raw['message'];
+    if (envelope is! Map || envelope['ok'] != true) {
+      throw const ApiException.protocol();
+    }
+    return envelope['data'];
   }
 
   @override
@@ -242,6 +287,16 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
       latitude: _double(item['latitude']),
       longitude: _double(item['longitude']),
       employeeRoles: _strings(item['employee_roles']),
+      employee: item['employee']?.toString(),
+      revision: item['profile_revision']?.toString(),
+      operationalRoles: item['operational_roles'] == null
+          ? null
+          : _strings(item['operational_roles']),
+      bankHidden: !item.containsKey('iban'),
+      ignoredFields: [
+        if (item['ignored_fields'] case final List keys)
+          for (final key in keys) '$key',
+      ],
       detailGroups: details.map((value) => value.groupId).toSet(),
       floatingDetails: details,
       disabled: item['disabled'] == 1 || item['disabled'] == true,

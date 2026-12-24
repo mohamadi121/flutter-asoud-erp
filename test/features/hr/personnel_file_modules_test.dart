@@ -1,0 +1,322 @@
+import 'package:asoud_erp/core/network/api_exception.dart';
+import 'package:asoud_erp/core/network/frappe_client.dart';
+import 'package:asoud_erp/core/theme/asoud_theme.dart';
+import 'package:asoud_erp/core/widgets/app_fields.dart';
+import 'package:asoud_erp/core/widgets/asoud_form.dart';
+import 'package:asoud_erp/features/hr/data/personnel_file_repository.dart';
+import 'package:asoud_erp/features/hr/data/personnel_repository.dart';
+import 'package:asoud_erp/features/hr/domain/hr_contract_models.dart';
+import 'package:asoud_erp/features/hr/domain/personnel_file.dart';
+import 'package:asoud_erp/features/hr/presentation/pages/personnel_page.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+// Shapes copied from the server contract of `get_personnel_file`.
+Map<String, dynamic> _file([Map<String, dynamic> extra = const {}]) => {
+      'profile_id': 'PARTY-1',
+      'can_edit': true,
+      'revision': 'r1',
+      'header': {'name': 'امیر', 'linked': true, 'company': 'دفتر'},
+      'employment': {'status': 'Active', 'missing_fields': <dynamic>[]},
+      'contracts': <dynamic>[],
+      'salary': {'visible': true, 'state': 'not_recorded', 'history': <dynamic>[]},
+      ...extra,
+    };
+
+const _mixedCards = {
+  'tenure': {'state': 'not_recorded', 'reason': 'missing_start_date', 'value': null},
+  'contract_end': {'state': 'unavailable', 'reason': 'error'},
+  'leave': {'state': 'not_configured', 'reason': null},
+  'attendance': {'state': 'not_permitted', 'reason': null},
+  'open_requests': {'state': 'zero', 'count': 0, 'reason': null},
+  'documents_followup': {'state': 'ok', 'count': 3, 'reason': null},
+  'activity': {'state': 'not_permitted', 'reason': null},
+};
+
+class _People extends Fake implements PersonnelRepository {
+  _People({this.linked = true});
+  final bool linked;
+
+  @override
+  void dispose() {}
+  @override
+  bool get localDemo => false;
+  @override
+  FrappeApiClient get client => throw StateError('no client');
+  @override
+  Future<List<Map<String, dynamic>>> localImportCandidates() async => [];
+  @override
+  Future<Map<String, dynamic>> detail(String id) async => {
+        'profile': {
+          'id': id,
+          'display_name': 'امیر',
+          'company': 'دفتر',
+          if (!linked) 'needs_employee_details': true,
+        },
+        'records': <Map<String, dynamic>>[],
+        'revision': 'r1',
+        'can_edit': true,
+      };
+}
+
+class _Files extends Fake implements PersonnelFileRepository {
+  _Files(this.json);
+  final Map<String, dynamic> json;
+  int saves = 0;
+  Object? saveError;
+  List<Map<String, dynamic>> saved = const [];
+
+  @override
+  Future<PersonnelFile> file(String profileId) async => PersonnelFile.fromJson(json);
+
+  @override
+  Future<List<ContractSummary>> saveContract({
+    required String profileId,
+    required String startDate,
+    required String terms,
+    String? endDate,
+    String? contract,
+    bool isSigned = false,
+    String? fileBase64,
+    String? filename,
+    bool submit = false,
+  }) async {
+    saves++;
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    if (saveError != null) throw saveError!;
+    return saved.map(ContractSummary.fromJson).toList();
+  }
+}
+
+Future<void> _pump(WidgetTester tester, _Files files,
+    {double width = 390, bool linked = true}) async {
+  tester.view.physicalSize = Size(width, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(MaterialApp(
+    theme: AsoudTheme.light,
+    builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: const TextScaler.linear(1.3)),
+        child: Directionality(textDirection: TextDirection.rtl, child: child!)),
+    home: PersonnelDetailPage(
+        id: 'PARTY-1',
+        repository: _People(linked: linked),
+        fileRepository: files),
+  ));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tap(WidgetTester tester, String text) async {
+  await tester.ensureVisible(find.text(text).last);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(text).last);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openContracts(WidgetTester tester) async {
+  await _tap(tester, 'اطلاعات پرسنلی');
+  await _tap(tester, 'قراردادها');
+}
+
+Future<void> _fillContract(WidgetTester tester) async {
+  await _tap(tester, 'افزودن قرارداد');
+  tester
+      .widgetList<AsoudFormDateField>(find.byType(AsoudFormDateField))
+      .first
+      .controller
+      .text = '2026-03-21';
+  await tester.enterText(
+      find.descendant(
+          of: find.byWidgetPredicate(
+              (w) => w is AppTextField && w.label == 'شرح قرارداد'),
+          matching: find.byType(TextFormField)),
+      'متن');
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  for (final width in [320.0, 390.0, 430.0]) {
+    testWidgets('every card state has its own text at $width', (tester) async {
+      await _pump(tester, _Files(_file({'cards': _mixedCards})), width: width);
+      for (final text in [
+        'تاریخ شروع ثبت نشده',
+        'دریافت ناموفق',
+        'راه‌اندازی نشده',
+        '۰',
+        '۳',
+      ]) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
+      // The attendance card and the activity feed are both refused.
+      expect(find.text('دسترسی مجاز نیست'), findsNWidgets(2));
+      expect(find.text('فعالیتی ثبت نشده است'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a same-date salary conflict shows no amount and lists the documents',
+      (tester) async {
+    Map<String, dynamic> row(String name, double base) => {
+          'name': name,
+          'salary_structure': 'ساختار نمونه',
+          'from_date': '2026-01-01',
+          'base': base,
+          'variable': 0.0,
+          'conflict': true,
+        };
+    await _pump(
+        tester,
+        _Files(_file({
+          'salary': {
+            'visible': true,
+            'state': 'unavailable',
+            'conflict': true,
+            'conflict_date': '2026-01-01',
+            'conflicts': [row('a1', 200), row('b2', 100)],
+            'current': null,
+            'history': [row('a1', 200), row('b2', 100)],
+          }
+        })));
+    await _tap(tester, 'اطلاعات پرسنلی');
+    await _tap(tester, 'حقوق و مزایا');
+    expect(find.text('تعارض تخصیص حقوق'), findsOneWidget);
+    expect(find.text('سند ۱'), findsOneWidget);
+    expect(find.text('سند ۲'), findsOneWidget);
+    expect(find.text('۲۰۰'), findsNothing);
+    expect(find.text('۱۰۰'), findsNothing);
+    expect(find.textContaining('a1'), findsNothing);
+  });
+
+  testWidgets('history is shown with who, when and a filter; bank numbers never',
+      (tester) async {
+    await _pump(
+        tester,
+        _Files(_file({
+          'history': [
+            {
+              'kind': 'unit',
+              'title': 'تغییر واحد سازمانی',
+              'date': '2026-03-21',
+              'by': 'سارا',
+              'details': '',
+              'changes': [
+                {'field': 'department', 'label': 'واحد سازمانی', 'old': 'فروش', 'new': 'مالی'}
+              ],
+            },
+            {
+              'kind': 'bank',
+              'title': 'تغییر اطلاعات بانکی',
+              'date': '2026-03-21',
+              'by': 'سارا',
+              'details': '998877',
+              'changes': [
+                {'field': 'bank_ac_no', 'label': 'شماره حساب', 'old': '998877', 'new': '112233'}
+              ],
+            },
+          ],
+        })));
+    await _tap(tester, 'سوابق');
+    expect(find.text('تاریخچه تغییرات'), findsOneWidget);
+    expect(find.text('سال ۱۴۰۵'), findsOneWidget);
+    expect(find.text('واحد سازمانی: فروش ← مالی'), findsOneWidget);
+    expect(find.text('۱۴۰۵/۰۱/۰۱ · توسط سارا'), findsNWidgets(2));
+    expect(find.text('شماره حساب تغییر کرد'), findsOneWidget);
+    expect(find.textContaining('998877'), findsNothing);
+    expect(find.textContaining('۹۹۸۸۷۷'), findsNothing);
+    await _tap(tester, 'واحد');
+    expect(find.text('تغییر اطلاعات بانکی'), findsNothing);
+    expect(find.text('تغییر واحد سازمانی'), findsOneWidget);
+  });
+
+  testWidgets('a country in the history is shown in Persian', (tester) async {
+    await _pump(
+        tester,
+        _Files(_file({
+          'history': [
+            {
+              'kind': 'core',
+              'title': 'تغییر اطلاعات اصلی',
+              'date': '2026-03-21',
+              'by': 'سارا',
+              'details': '',
+              'changes': [
+                {'field': 'residence_country', 'label': 'کشور محل سکونت', 'old': '', 'new': 'Iran'}
+              ],
+            },
+          ],
+        })));
+    await _tap(tester, 'سوابق');
+    expect(find.text('کشور محل سکونت: ثبت نشده ← ایران'), findsOneWidget);
+  });
+
+  test('a contract without a recorded type is not given one', () {
+    expect(
+        HrContractRecord.fromJson(
+            {'name': 'C1', 'contract_type': null}).kind,
+        isEmpty);
+  });
+
+  testWidgets('a contract card shows number, type and file as not recorded',
+      (tester) async {
+    await _pump(
+        tester,
+        _Files(_file({
+          'contracts': [
+            {'name': 'C1', 'state': 'active', 'start_date': '2026-03-21', 'contract_type': null}
+          ]
+        })));
+    await _openContracts(tester);
+    expect(find.text('نوع قرارداد'), findsOneWidget);
+    expect(find.text('پیوست نشده'), findsOneWidget);
+    expect(find.text('مدت‌معین'), findsNothing);
+  });
+
+  testWidgets('missing employment fields are named with a way to fill them',
+      (tester) async {
+    await _pump(
+        tester,
+        _Files(_file({
+          'employment': {
+            'status': 'Active',
+            'missing_fields': [
+              {'field': 'national_id', 'label': 'کد ملی', 'section': 'personal', 'blocking': false}
+            ],
+          }
+        })));
+    await _openContracts(tester);
+    expect(find.text('کد ملی'), findsWidgets);
+    expect(find.byKey(const ValueKey('missing-national_id')), findsOneWidget);
+  });
+
+  testWidgets('a double tap saves one contract and warns about an overlap',
+      (tester) async {
+    final files = _Files(_file())
+      ..saved = [
+        {'name': 'NEW', 'overlaps': ['OLD']}
+      ];
+    await _pump(tester, files);
+    await _openContracts(tester);
+    await _fillContract(tester);
+    await tester.ensureVisible(find.text('ذخیره').last);
+    await tester.tap(find.text('ذخیره').last);
+    await tester.tap(find.text('ذخیره').last, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(files.saves, 1);
+    expect(find.textContaining('هم‌پوشانی دارد'), findsOneWidget);
+  });
+
+  testWidgets('a duplicate contract is refused with the server message',
+      (tester) async {
+    const message = 'برای این پرسنل قراردادی با همین تاریخ شروع و پایان ثبت شده است.';
+    final files = _Files(_file())
+      ..saveError = const ApiException(
+          message: message, kind: ApiFailureKind.validation);
+    await _pump(tester, files);
+    await _openContracts(tester);
+    await _fillContract(tester);
+    await _tap(tester, 'ذخیره');
+    expect(find.text(message), findsOneWidget);
+    expect(find.text('اطلاعات قرارداد'), findsOneWidget);
+  });
+}

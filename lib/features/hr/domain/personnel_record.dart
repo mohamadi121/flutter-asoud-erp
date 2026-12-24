@@ -68,7 +68,8 @@ void validatePersonnelRecord(Map<String, dynamic> value) {
       throw const FormatException('امتیاز باید بین صفر و صد باشد.');
     }
   }
-  if (kind == 'photo' || kind == 'document') {
+  // A document payload without `file` edits metadata and keeps the stored one.
+  if (kind == 'photo' || (kind == 'document' && value.containsKey('file'))) {
     final bytes = base64Decode('${value['file'] ?? ''}');
     bool starts(List<int> header) =>
         bytes.length >= header.length &&

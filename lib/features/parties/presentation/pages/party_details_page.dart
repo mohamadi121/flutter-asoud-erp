@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/utils/failure_message.dart';
 import '../../../../core/utils/jalali_date.dart';
+import '../../../../core/utils/organization_labels.dart';
 import '../../../../core/utils/persian_server_values.dart';
 import '../../../../core/widgets/asoud_ui.dart';
 import '../../../../core/widgets/states.dart';
@@ -221,7 +222,7 @@ class _PartyDetailsPageState extends State<PartyDetailsPage> {
                   'تاریخ تولد': profile.birthDate == null
                       ? null
                       : formatJalaliIso(profile.birthDate!),
-                  'جنسیت': persianGenderLabel(profile.employeeGender),
+                  'جنسیت': partyGenderLabel(profile.employeeGender),
                   'نام پدر': profile.fatherName,
                   'شماره شناسنامه': profile.birthCertificateNumber,
                   'محل صدور': profile.birthCertificateIssuePlace,
@@ -252,19 +253,30 @@ class _PartyDetailsPageState extends State<PartyDetailsPage> {
             }),
             if (profile.roles.contains(PartyRole.employee))
               _section('اطلاعات پرسنلی مشترک', Icons.badge_outlined, {
-                'سمت': profile.jobTitle,
-                'واحد سازمانی': profile.department,
-                'نوع همکاری': profile.employmentType,
-                'تاریخ استخدام': profile.dateOfJoining,
-                'نقش‌های پرسنلی': profile.employeeRoles.join('، '),
+                'سمت': organizationLabel(
+                    profile.positionLabel ?? profile.jobTitle),
+                'واحد سازمانی': organizationLabel(profile.department),
+                'نوع همکاری': persianEmploymentTypeLabel(
+                    profile.employmentType ?? ''),
+                'تاریخ شروع همکاری': (profile.dateOfJoining ?? '').isEmpty
+                    ? null
+                    : formatJalaliIso(profile.dateOfJoining!),
+                'نقش‌های پرسنلی': (profile.operationalRoles ??
+                        profile.employeeRoles.where(const {
+                          'صندوق',
+                          'فروشنده',
+                          'تنخواه‌گردان',
+                          'بازاریاب'
+                        }.contains))
+                    .join('، '),
               }),
             if (profile.kind == PartyKind.individual) _identityCard(),
             _section('اطلاعات مالی و بانکی', Icons.account_balance_outlined, {
-              'نام بانک': profile.bankName,
-              'شماره شبا': profile.iban,
-              'شماره حساب': profile.accountNumber,
-              'شماره کارت': profile.cardNumber,
-              'صاحب حساب': profile.accountHolder,
+              'نام بانک': _bank(profile.bankName),
+              'شماره شبا': _bank(profile.iban),
+              'شماره حساب': _bank(profile.accountNumber),
+              'شماره کارت': _bank(profile.cardNumber),
+              'صاحب حساب': _bank(profile.accountHolder),
               'سقف اعتبار': profile.creditLimit,
               'مانده اولیه': profile.openingBalance,
               'نوع مانده': profile.balanceType,
@@ -279,6 +291,15 @@ class _PartyDetailsPageState extends State<PartyDetailsPage> {
           ])),
         ),
       );
+
+  /// Not permitted and not loaded are not the same as not recorded.
+  String? _bank(String? value) {
+    if (profile.bankHidden) return 'دسترسی مجاز نیست';
+    if ((value ?? '').isEmpty && profile.bankUnavailable) {
+      return 'اطلاعات در دسترس نیست';
+    }
+    return value;
+  }
 
   Widget _section(String title, IconData icon, Map<String, Object?> fields,
           {bool expanded = false}) =>

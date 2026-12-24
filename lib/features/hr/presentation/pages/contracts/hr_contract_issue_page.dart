@@ -67,6 +67,8 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
 
   int? openClauseIndex;
 
+  static const _kindRequired = 'نوع قرارداد را انتخاب کنید.';
+
   static const List<String> contractKinds = [
     'مدت‌معین',
     'غیرمدت‌معین',
@@ -197,6 +199,18 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
     return '${toPersianDigits(buffer.toString())} ریال';
   }
 
+  List<String> get _missingLabels {
+    final repository = widget.repository;
+    final staffId = selectedEmployee?.id;
+    return repository is HrContractReadiness && staffId != null
+        ? [
+            for (final field
+                in (repository as HrContractReadiness).missingFieldsOf(staffId))
+              field.label
+          ]
+        : const [];
+  }
+
   bool _isSalaryValid() {
     if (_addendum) return true;
     if (selectedEmployee == null) return false;
@@ -272,7 +286,8 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
   }
 
   bool _validateDates() {
-    final message = _startDateError(startDateController.text) ??
+    final message = (!_addendum && contractKind.isEmpty ? _kindRequired : null) ??
+        _startDateError(startDateController.text) ??
         (!_addendum && (_renewal || contractKind == 'مدت‌معین') ? _endDateError(endDateController.text) : null) ??
         (_addendum && (notesController.text.trim().isEmpty || _changedTerms.isEmpty ||
             _changedTerms.values.any((value) => value.trim().isEmpty))
@@ -544,6 +559,13 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
                                   selectedEmployee?.jobTitle ?? 'پس از انتخاب'),
                               _buildInfoRow(
                                   'کارفرما', 'از تنظیمات سازمان'),
+                              if (_missingLabels case final labels
+                                  when labels.isNotEmpty)
+                                Text(
+                                  'ناقص در پروندهٔ پرسنلی: ${labels.join('، ')}',
+                                  style: const TextStyle(
+                                      fontSize: 11, color: AsoudColors.warning),
+                                ),
                             ],
                           ),
                         ),
@@ -558,7 +580,9 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
                       title: '۲. شرایط قرارداد',
                       children: [
                         DropdownButtonFormField<String>(
-                          initialValue: contractKind,
+                          initialValue: contractKind.isEmpty ? null : contractKind,
+                          hint: const Text('ثبت نشده'),
+                          validator: (v) => v == null ? _kindRequired : null,
                           isExpanded: true,
                           decoration: const InputDecoration(
                             labelText: 'نوع قرارداد',

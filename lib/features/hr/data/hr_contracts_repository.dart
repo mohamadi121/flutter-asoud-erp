@@ -1,6 +1,7 @@
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/utils/jalali_date.dart';
 import 'package:asoud_erp/features/hr/domain/hr_contract_models.dart';
+import 'package:asoud_erp/features/hr/domain/personnel_file.dart';
 
 class EmployeeOption {
   const EmployeeOption({
@@ -258,9 +259,21 @@ class FakeHrContractsRepository implements HrContractsRepository {
   }
 }
 
-class ServerHrContractsRepository implements HrContractsRepository {
+/// Separate from [HrContractsRepository] so its fakes stay as they are.
+abstract class HrContractReadiness {
+  /// Employment values `prepare_contract` reported missing for [staffId].
+  List<MissingField> missingFieldsOf(String staffId);
+}
+
+class ServerHrContractsRepository
+    implements HrContractsRepository, HrContractReadiness {
   ServerHrContractsRepository(this.client);
   final FrappeApiClient client;
+  final _missing = <String, List<MissingField>>{};
+
+  @override
+  List<MissingField> missingFieldsOf(String staffId) =>
+      _missing[staffId] ?? const [];
 
   @override
   Future<Map<String, dynamic>> getPrintPayload({required String company, required String id}) async {
@@ -408,6 +421,10 @@ class ServerHrContractsRepository implements HrContractsRepository {
         final data = res['data'] is Map<String, dynamic>
             ? res['data'] as Map<String, dynamic>
             : res;
+        _missing[staffId] = [
+          for (final row in data['missing_employment_fields'] as List? ?? const [])
+            if (row is Map) MissingField.fromJson(Map<String, dynamic>.from(row)),
+        ];
         final salaryTable = data['salary_rows'] ?? data['salary_table'];
         if (salaryTable is List) {
           final result = <String, int?>{};
