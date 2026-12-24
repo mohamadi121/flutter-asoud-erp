@@ -296,10 +296,14 @@ String persianGenderLabel(String? gender) => switch (gender) {
     };
 
 const employmentTypeLabels = {
-  'Full-time': 'تمام وقت',
-  'Part-time': 'پاره وقت',
+  'Apprentice': 'کارآموز حرفه‌ای',
+  'Commission': 'پورسانتی',
   'Contract': 'قراردادی',
-  'Intern': 'کارآموز',
+  'Full-time': 'تمام‌وقت',
+  'Intern': 'کارورز',
+  'Part-time': 'پاره‌وقت',
+  'Piecework': 'کارمزدی',
+  'Probation': 'دوره آزمایشی',
   'Internship': 'کارآموزی',
   'Temporary': 'موقت',
   'Permanent': 'دائم',
