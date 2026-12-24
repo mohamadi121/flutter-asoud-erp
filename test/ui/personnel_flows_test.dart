@@ -225,7 +225,11 @@ void main() {
         await _tap(
             tester, ['document', 'photo'].contains(e.key) ? 'مدارک' : 'سوابق');
         await _tap(tester, e.value);
-        expect(find.text('هنوز موردی ثبت نشده است.'), findsOneWidget);
+        expect(
+            find.text(e.key == 'attendance'
+                ? 'هنوز سابقه‌ای ثبت نشده است'
+                : 'هنوز موردی ثبت نشده است.'),
+            findsOneWidget);
         await _tap(tester, 'ثبت مورد جدید');
         expect(find.byType(AsoudFormPage), findsOneWidget);
         expect(find.byType(TextFormField), findsNothing);
@@ -306,7 +310,9 @@ void main() {
         expect(repo.recordRevision, '1');
         expect(find.text('سابقه ویرایش‌شده'), findsOneWidget);
         if (['document', 'photo'].contains(e.key)) {
-          expect(repo.values['new']!['file'], _png);
+          // A document keeps its file on the server unless it is replaced.
+          expect(repo.values['new']!['file'],
+              e.key == 'document' ? null : _png);
         }
         await tester.tap(find.byTooltip('بازگشت').last);
         await tester.pumpAndSettle();

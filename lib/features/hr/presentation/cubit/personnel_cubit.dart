@@ -23,7 +23,14 @@ class PersonnelState {
   /// empty-looking list.
   final Object? error;
   final String query, department, status;
-  static String statusOf(Map<String, dynamic> row) =>
+  static String statusOf(Map<String, dynamic> row) => switch (
+          (row['collaboration_status'] as Map?)?['code']) {
+        'active' => 'active',
+        'unlinked' => 'pending',
+        null => _statusOfOlder(row),
+        _ => 'inactive',
+      };
+  static String _statusOfOlder(Map<String, dynamic> row) =>
       row['needs_employee_details'] == true
           ? 'pending'
           : row['disabled'] == true

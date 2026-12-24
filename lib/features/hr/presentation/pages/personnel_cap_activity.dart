@@ -6,6 +6,7 @@ class PersonnelActivityFeedSlot extends StatelessWidget {
     required this.onRecord,
     this.activity,
     this.onActivity,
+    this.state,
     super.key,
   });
 
@@ -13,6 +14,16 @@ class PersonnelActivityFeedSlot extends StatelessWidget {
   final ValueChanged<Map> onRecord;
   final List<ActivityItem>? activity;
   final VoidCallback? onActivity;
+  final OverviewCard? state;
+
+  String get _emptyText => switch (state?.state) {
+        'not_permitted' => 'دسترسی مجاز نیست',
+        'not_configured' => 'راه‌اندازی نشده',
+        'unavailable' => state!.reason == 'error'
+            ? 'دریافت ناموفق'
+            : 'اطلاعات در دسترس نیست',
+        _ => 'فعالیتی ثبت نشده است',
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -53,9 +64,9 @@ class PersonnelActivityFeedSlot extends StatelessWidget {
                   style: const TextStyle(color: AsoudColors.muted, fontSize: 10)),
           ]),
           if (shown.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text('فعالیتی ثبت نشده است', style: TextStyle(fontSize: 11)),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(_emptyText, style: const TextStyle(fontSize: 11)),
             ),
           for (final record in shown)
             _ActivityRow(
@@ -132,5 +143,304 @@ class _ActivityFeedPage extends StatelessWidget {
             if (file.activity.isEmpty) const Text('هنوز فعالیتی ثبت نشده است.'),
             for (final activity in file.activity)
               _CapActivity(activity: activity),
+          ])));
+}
+
+const _historyKinds = {
+  'joining': 'استخدام',
+  'period': 'دوره همکاری',
+  'status': 'وضعیت همکاری',
+  'unit': 'واحد',
+  'position': 'جایگاه',
+  'manager': 'مدیر',
+  'employment_type': 'نوع همکاری',
+  'internal': 'سابقه سازمانی',
+  'promotion': 'ارتقا',
+  'transfer': 'انتقال',
+  'contract': 'قرارداد',
+  'contract_change': 'تغییر قرارداد',
+  'salary': 'حقوق',
+  'bank': 'اطلاعات بانکی',
+  'core': 'اطلاعات اصلی',
+  'planned_exit': 'پایان برنامه‌ریزی‌شده',
+  'relieving': 'پایان همکاری',
+};
+
+/// The history carries the stored country name, not its label.
+String _historyValue(String field, String value) =>
+    value == 'Iran' && const {'nationality', 'residence_country'}.contains(field)
+        ? 'ایران'
+        : _historyText(capText(value));
+
+String _historyText(String value) => toPersianDigits(value.replaceAllMapped(
+    RegExp(r'\d{4}-\d{2}-\d{2}'), (match) => capDate(match[0]!)));
+
+List<String> _historyLines(HistoryEvent event) {
+  if (event.changes.isEmpty) {
+    // A bank entry never falls back to free text, which could hold a number.
+    return event.kind == 'bank' || event.details.isEmpty
+        ? const []
+        : [_historyText(capDetails(event.details))];
+  }
+  return [
+    for (final change in event.changes)
+      // Only the bank's own name is shown; account and card numbers never are.
+      if (event.kind == 'bank' && change.field != 'bank_name')
+        '${change.label} تغییر کرد'
+      else if (change.oldValue.isEmpty && change.newValue.isEmpty)
+        change.label
+      else
+        '${change.label}: ${_historyValue(change.field, change.oldValue)} ← '
+            '${_historyValue(change.field, change.newValue)}',
+  ];
+}
+
+/// Recorded changes of the file, newest first, grouped by Jalali year.
+class _HistorySection extends StatefulWidget {
+  const _HistorySection({required this.file});
+  final PersonnelFile file;
+  @override
+  State<_HistorySection> createState() => _HistorySectionState();
+}
+
+class _HistorySectionState extends State<_HistorySection> {
+  static const _step = 20;
+  String kind = '';
+  int limit = _step;
+
+  @override
+  Widget build(BuildContext context) {
+    final events = widget.file.history;
+    final state = widget.file.sectionStates['history'];
+    final kinds = {for (final event in events) event.kind};
+    final filtered = [
+      for (final event in events)
+        if (kind.isEmpty || event.kind == kind) event
+    ];
+    String? year;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      capSectionTitle('تاریخچه تغییرات'),
+      if (state == 'forbidden')
+        const Text('دسترسی مجاز نیست')
+      else if (state == 'error' || state == 'unavailable')
+        const Text('اطلاعات تاریخچه در دسترس نیست')
+      else if (events.isEmpty)
+        const Text('هنوز تغییری ثبت نشده است'),
+      if (state == 'partial')
+        const Text('بخشی از تاریخچه برای شما قابل مشاهده نیست.',
+            style: TextStyle(fontSize: 11, color: AsoudColors.muted)),
+      if (kinds.length > 1)
+        Wrap(spacing: 6, children: [
+          for (final entry in {
+            '': 'همه',
+            for (final key in kinds) key: _historyKinds[key] ?? 'سایر',
+          }.entries)
+            ChoiceChip(
+                label: Text(entry.value, style: const TextStyle(fontSize: 10)),
+                selected: kind == entry.key,
+                onSelected: (_) => setState(() {
+                      kind = entry.key;
+                      limit = _step;
+                    })),
+        ]),
+      for (final event in filtered.take(limit)) ...[
+        if (_yearOf(event.date) case final next when next != year)
+          Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 4),
+              child: Text(year = next,
+                  style: const TextStyle(
+                      color: _ink, fontWeight: FontWeight.w800, fontSize: 12))),
+        Card(
+          color: Colors.white,
+          margin: const EdgeInsets.only(bottom: 8),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(event.title,
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+              for (final line in _historyLines(event))
+                Text(line, style: const TextStyle(fontSize: 11)),
+              const SizedBox(height: 4),
+              Text(
+                  [
+                    capDate(event.date),
+                    if (event.by.isNotEmpty) 'توسط ${event.by}',
+                  ].join(' · '),
+                  style: const TextStyle(fontSize: 10, color: AsoudColors.muted)),
+            ]),
+          ),
+        ),
+      ],
+      if (filtered.length > limit)
+        TextButton(
+            onPressed: () => setState(() => limit += _step),
+            child: const Text('نمایش بیشتر')),
+      if (widget.file.historyTruncated)
+        const Text('فقط تغییرات اخیر نمایش داده می‌شود.',
+            style: TextStyle(fontSize: 11, color: AsoudColors.muted)),
+    ]);
+  }
+
+  String _yearOf(String date) {
+    final shown = formatJalaliIso(date);
+    return shown.length < 4 ? 'بدون تاریخ' : 'سال ${shown.substring(0, 4)}';
+  }
+}
+
+/// Attendance and check-ins from `get_attendance`, for a date range.
+class _AttendancePage extends StatefulWidget {
+  const _AttendancePage(
+      {required this.profileId, required this.repository, this.onManage});
+  final String profileId;
+  final PersonnelFileRepository repository;
+  final VoidCallback? onManage;
+  @override
+  State<_AttendancePage> createState() => _AttendancePageState();
+}
+
+class _AttendancePageState extends State<_AttendancePage> {
+  final from = TextEditingController(), to = TextEditingController();
+  AttendancePage? page;
+  List<AttendanceDay> rows = const [];
+  String? error;
+  bool loading = false;
+  // The range of the rows on screen; the fields may have been edited since.
+  String? loadedFrom, loadedTo;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    from.dispose();
+    to.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load({bool more = false}) async {
+    if (loading) return;
+    setState(() {
+      loading = true;
+      error = null;
+    });
+    try {
+      final next = await widget.repository.attendance(widget.profileId,
+          fromDate: more ? loadedFrom : from.text.isEmpty ? null : from.text,
+          toDate: more ? loadedTo : to.text.isEmpty ? null : to.text,
+          start: more ? rows.length : 0);
+      if (!mounted) return;
+      setState(() {
+        page = next;
+        rows = more ? [...rows, ...next.rows] : next.rows;
+        loadedFrom = next.fromDate.isEmpty ? null : next.fromDate;
+        loadedTo = next.toDate.isEmpty ? null : next.toDate;
+        if (!more) {
+          from.text = next.fromDate;
+          to.text = next.toDate;
+        }
+      });
+    } catch (failure) {
+      if (mounted) {
+        setState(() {
+          error = failureMessage(failure);
+          if (!more) {
+            page = null;
+            rows = const [];
+          }
+        });
+      }
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  static const _summaryLabels = {
+    'present': 'حاضر',
+    'absent': 'غیبت',
+    'late_entries': 'تأخیر',
+    'early_exits': 'خروج زودهنگام',
+    'on_leave': 'مرخصی',
+    'half_day': 'نیم‌روز',
+    'unprocessed_days': 'روز پردازش‌نشده',
+  };
+
+  String _clock(String value) =>
+      toPersianDigits(RegExp(r'\d{1,2}:\d{2}').firstMatch(value)?.group(0) ?? value);
+
+  String? get _stateText => switch (page?.state) {
+        null || 'ok' => null,
+        'not_recorded' => 'هنوز سابقه‌ای ثبت نشده است',
+        'not_permitted' => 'دسترسی مجاز نیست',
+        'not_configured' => 'حضور و غیاب راه‌اندازی نشده است',
+        _ => 'اطلاعات حضور و غیاب در دسترس نیست',
+      };
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+          backgroundColor: _canvas,
+          appBar: _personnelHeader(context, 'حضور و غیاب'),
+          body: ListView(padding: const EdgeInsets.all(16), children: [
+            AsoudFormDateField(controller: from, label: 'از تاریخ'),
+            const SizedBox(height: 8),
+            AsoudFormDateField(controller: to, label: 'تا تاریخ'),
+            const SizedBox(height: 8),
+            FilledButton.icon(
+                onPressed: loading ? null : _load,
+                icon: const Icon(Icons.search),
+                label: const Text('جست‌وجو')),
+            if (widget.onManage != null)
+              TextButton(
+                  onPressed: widget.onManage,
+                  child: const Text('فهرست سوابق حضور')),
+            if (loading) const LinearProgressIndicator(),
+            if (error != null) ...[
+              Text(error!),
+              TextButton(
+                  onPressed: loading ? null : _load,
+                  child: const Text('تلاش دوباره')),
+            ],
+            if (_stateText case final text?)
+              Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Text(text, textAlign: TextAlign.center)),
+            if (page?.summary case final summary?)
+              CapRows(values: {
+                for (final entry in _summaryLabels.entries)
+                  if (summary.containsKey(entry.key))
+                    entry.value: toPersianDigits(summary[entry.key]!),
+              }),
+            if (page?.overtimeState == 'not_configured')
+              const Padding(
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: Text('اضافه‌کاری: راه‌اندازی نشده',
+                      style: TextStyle(fontSize: 11, color: AsoudColors.muted))),
+            for (final day in rows)
+              Card(
+                color: Colors.white,
+                margin: const EdgeInsets.only(bottom: 8),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Text('${capDate(day.date)} · ${day.statusLabel}',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                    if (day.inTime.isNotEmpty) Text('ورود ${_clock(day.inTime)}'),
+                    if (day.outTime.isNotEmpty) Text('خروج ${_clock(day.outTime)}'),
+                    for (final checkin in day.checkins)
+                      Text('تردد ثبت‌شده: ${checkin.label} ${_clock(checkin.time)}',
+                          style: const TextStyle(fontSize: 11)),
+                    if (day.lateEntry) const Text('تأخیر در ورود'),
+                    if (day.earlyExit) const Text('خروج زودهنگام'),
+                  ]),
+                ),
+              ),
+            if (page != null && rows.length < page!.total)
+              TextButton(
+                  onPressed: loading ? null : () => _load(more: true),
+                  child: const Text('نمایش بیشتر')),
           ])));
 }

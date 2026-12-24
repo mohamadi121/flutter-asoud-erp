@@ -535,6 +535,7 @@ void main() {
           'records': <Map<String, dynamic>>[],
           'revision': '1',
           'can_edit': true,
+          'can_complete_employment': true,
         });
     when(() => repo.profileOptions('party-1')).thenAnswer((_) async => {});
 
@@ -552,7 +553,7 @@ void main() {
       for (final tab in ['نمای کلی', 'اطلاعات پرسنلی', 'سوابق', 'مدارک']) {
         expect(find.text(tab), findsWidgets);
       }
-      final completion = find.text('تکمیل پرونده پرسنلی');
+      final completion = find.text('تکمیل اطلاعات استخدام');
       await tester.scrollUntilVisible(completion, 250);
       expect(completion, findsOneWidget);
       expect(find.textContaining('نیازمند تکمیل:'), findsOneWidget);
