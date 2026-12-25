@@ -498,6 +498,7 @@ class ServerFirstPartyRepository
         'first_name': value.firstName,
         'last_name': value.lastName,
         'shared_person_code': value.sharedPersonCode,
+        'code_review_required': value.codeReviewRequired,
         'identity_review_required': value.identityReviewRequired,
         'identity_verification_status': value.identityVerificationStatus,
         'roles': value.roles.map((e) => e.name).toList(),
@@ -558,6 +559,7 @@ class ServerFirstPartyRepository
         firstName: value['first_name']?.toString(),
         lastName: value['last_name']?.toString(),
         sharedPersonCode: value['shared_person_code']?.toString(),
+        codeReviewRequired: value['code_review_required'] == true,
         identityReviewRequired: value['identity_review_required'] == true,
         identityVerificationStatus: value['identity_verification_status']?.toString(),
         roles: (value['roles'] as List? ?? const [])
@@ -633,6 +635,7 @@ class ServerFirstPartyRepository
         id: id ?? value.id,
         pendingSync: pendingSync ?? value.pendingSync,
         sharedPersonCode: value.sharedPersonCode,
+        codeReviewRequired: value.codeReviewRequired,
         identityReviewRequired: value.identityReviewRequired,
         identityVerificationStatus: value.identityVerificationStatus,
         company: value.company,

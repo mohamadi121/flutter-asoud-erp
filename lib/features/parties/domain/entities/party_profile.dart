@@ -69,6 +69,7 @@ class PartyProfile extends Equatable {
     this.pendingSync = false,
     this.identityRequestId,
     this.sharedPersonCode,
+    this.codeReviewRequired = false,
     this.identityReviewRequired = false,
     this.identityVerificationStatus,
     this.canReviewIdentity = false,
@@ -109,7 +110,7 @@ class PartyProfile extends Equatable {
   final bool pendingSync;
   final String? identityRequestId, sharedPersonCode;
   final String? positionCode, positionLabel;
-  final bool identityReviewRequired;
+  final bool identityReviewRequired, codeReviewRequired;
   final String? identityVerificationStatus;
   final bool canReviewIdentity;
   /// True when everything shown is equal; the save stamp may differ.
@@ -160,6 +161,7 @@ class PartyProfile extends Equatable {
         sharedPersonCode,
         positionCode,
         positionLabel,
+        codeReviewRequired,
         identityReviewRequired,
         identityVerificationStatus,
         canReviewIdentity,

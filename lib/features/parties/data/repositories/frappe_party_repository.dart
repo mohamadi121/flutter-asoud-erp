@@ -234,6 +234,7 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
       id: item['name']?.toString(),
       company: item['company']?.toString(),
       sharedPersonCode: item['shared_person_code']?.toString(),
+      codeReviewRequired: item['code_review_required'] == true,
       identityReviewRequired: item['identity_review_required'] == true,
       identityVerificationStatus: item['identity_verification_status']?.toString(),
       canReviewIdentity: item['can_review_identity'] == true,

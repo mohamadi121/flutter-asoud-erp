@@ -151,7 +151,9 @@ class _PartyDetailsPageState extends State<PartyDetailsPage> {
   }
 
   Widget _identityCard() {
-    final code = personnelDisplayCode(profile.sharedPersonCode);
+    final code = profile.codeReviewRequired
+        ? 'نیازمند بررسی'
+        : personnelDisplayCode(profile.sharedPersonCode);
     return Card(
       color: Colors.white,
       child: ListTile(

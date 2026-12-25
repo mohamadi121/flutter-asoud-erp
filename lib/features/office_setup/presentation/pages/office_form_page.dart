@@ -167,6 +167,8 @@ class _OfficeFormViewState extends State<_OfficeFormView> {
                             icon: const Icon(Icons.auto_awesome_outlined),
                             label: const Text('پیشنهاد اطلاعات نمونه'))),
                   _TypeSelector(value: state.officeType),
+                  if (!widget.editing && _organizations != null)
+                    const Text('برای افزودن شعبه، از جزئیات شرکت محل استخدام استفاده کنید.'),
                   const SizedBox(height: 10),
                   _BaseSection(state: state, organizations: _organizations,
                     onRetryOrganizations: () {

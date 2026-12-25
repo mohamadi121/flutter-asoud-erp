@@ -15,6 +15,11 @@ class Office extends Equatable {
     this.activityType,
     this.companyType,
     this.parentOffice,
+    this.parentCompany,
+    this.isGroup = false,
+    this.branches = const [],
+    this.canCreateBranch = false,
+    this.codingPolicy = const {},
     this.phone,
     this.landline,
     this.email,
@@ -43,7 +48,10 @@ class Office extends Equatable {
   final String? registrationNumber;
   final String? activityType;
   final String? companyType;
-  final String? parentOffice;
+  final String? parentOffice, parentCompany;
+  final bool isGroup, canCreateBranch;
+  final List<String> branches;
+  final Map<String, dynamic> codingPolicy;
   final String? phone, email, website, province, city, address, postalCode;
   final String? landline;
   final String? fiscalYear, chartTemplate, description;
@@ -74,7 +82,7 @@ class Office extends Equatable {
         registrationNumber,
         activityType,
         companyType,
-        parentOffice,
+        parentOffice, parentCompany, isGroup, branches, canCreateBranch, codingPolicy,
         phone,
         landline,
         email,

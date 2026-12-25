@@ -255,7 +255,9 @@ class _PartyCard extends StatelessWidget {
             if (profile.mobile?.isNotEmpty == true)
               toPersianDigits(profile.mobile!),
             if (profile.kind == PartyKind.individual)
-              'کد شخص: ${toPersianDigits(profile.sharedPersonCode ?? 'ثبت نشده')}',
+              profile.codeReviewRequired
+                  ? 'کد جامع نیازمند بررسی است'
+                  : 'کد شخص: ${toPersianDigits(profile.sharedPersonCode ?? 'ثبت نشده')}',
             if (profile.kind == PartyKind.individual)
               'هویت: ${profile.identityStatus.label}',
           ].join(' • ')),

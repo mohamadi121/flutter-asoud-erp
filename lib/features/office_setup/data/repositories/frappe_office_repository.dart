@@ -5,10 +5,23 @@ import '../../domain/repositories/office_repository.dart';
 import '../models/office_model.dart';
 
 class FrappeOfficeRepository
-    implements OfficeRepository, FirstOfficeRepository, OfficeOrganizationOptions {
+    implements BranchRepository, OfficeRepository, FirstOfficeRepository, OfficeOrganizationOptions {
   const FrappeOfficeRepository(this._client);
 
   final FrappeApiClient _client;
+
+  @override
+  Future<String> createBranch(String company, String branch) async {
+    final body = await _client.callMethod('asoud_erp.api.v1.setup.create_branch',
+        data: {'company': company, 'branch': branch});
+    final envelope = body['message'];
+    final data = envelope is Map ? envelope['data'] : null;
+    if (envelope is! Map || envelope['ok'] != true || data is! Map ||
+        data['company'] != company || data['branch'] is! String) {
+      throw const ApiException.protocol();
+    }
+    return data['branch'] as String;
+  }
 
   @override
   Future<List<OfficeOrganization>> officeOrganizations() async {

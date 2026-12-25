@@ -582,12 +582,13 @@ class _PartyFormPageState extends State<PartyFormPage> {
       }
       if (mounted) {
         if (saved.pendingSync) await _queuedNotice();
-        if (mounted && saved.identityReviewRequired) {
+        if (mounted && (saved.identityReviewRequired || saved.codeReviewRequired)) {
           await showDialog<void>(
             context: context,
             builder: (context) => AlertDialog(
-              content: const Text(
-                  'پرونده ذخیره شد؛ تخصیص کد مشترک به بررسی هویت نیاز دارد.'),
+              content: Text(saved.identityReviewRequired
+                  ? 'پرونده ذخیره شد؛ تخصیص کد مشترک به بررسی هویت نیاز دارد.'
+                  : 'پرونده ذخیره شد. کد جامع شخص نیازمند بررسی است.'),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.of(context).pop(),
