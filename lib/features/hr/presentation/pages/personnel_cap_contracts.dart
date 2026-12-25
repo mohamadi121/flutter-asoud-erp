@@ -78,8 +78,10 @@ class PersonnelContractsSlot extends StatelessWidget {
             ));
             if (saved == true && context.mounted && onRefresh != null) await onRefresh!();
           } catch (error) {
-            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(capError(error))));
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(capError(error))));
+            }
           }
         },
         onRenew: !canEdit || !contract.canRenew || personnel == null || company == null
