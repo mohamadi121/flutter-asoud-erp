@@ -1,7 +1,7 @@
 # Graph Report - arch01-flutter  (2026-12-25)
 
 ## Corpus Check
-- 1051 files · ~953,332 words
+- 1051 files · ~953,381 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 20 file(s) not represented in the graph (top: .xml 9, (none) 4, .properties 2)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `124823ee`
+- Built from commit: `0acce492`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -665,16 +665,16 @@
 10. `PartyRepository` - 32 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `_SwitchingClient` --implements--> `FrappeApiClient`  [EXTRACTED]
-  test/core/offline/offline_session_switch_test.dart → lib/core/network/frappe_client.dart
-- `_OwnerClient` --implements--> `FrappeApiClient`  [EXTRACTED]
-  test/core/offline/offline_sync_owner_scope_test.dart → lib/core/network/frappe_client.dart
-- `_ReplayClient` --implements--> `FrappeApiClient`  [EXTRACTED]
-  test/core/offline/offline_sync_service_test.dart → lib/core/network/frappe_client.dart
-- `_OwnerClient` --implements--> `FrappeApiClient`  [EXTRACTED]
-  test/core/offline/queued_request_adapter_test.dart → lib/core/network/frappe_client.dart
-- `_Client` --implements--> `FrappeApiClient`  [EXTRACTED]
-  test/features/auth/login_credentials_test.dart → lib/core/network/frappe_client.dart
+- `Vendored reference (MIT, copied unmodified from TronIsHere/vibafarsiui, license in `frontend/vibefarsi/LICENSE`)` --references--> `toJalali()`  [INFERRED]
+  .claude/skills/software-development/frontend/FRONTEND.md → .claude/skills/software-development/frontend/vibefarsi/jalali.ts
+- `_OfficeRepository` --implements--> `OfficeRepository`  [EXTRACTED]
+  test/features/base_setup/base_setup_page_layout_test.dart → lib/features/office_setup/domain/repositories/office_repository.dart
+- `_MockOfficeRepo` --implements--> `OfficeRepository`  [EXTRACTED]
+  test/features/dashboard/settings_and_workflow_localization_regression_test.dart → lib/features/office_setup/domain/repositories/office_repository.dart
+- `_Remote` --implements--> `OfficeRepository`  [EXTRACTED]
+  test/features/office_setup/office_preview_demo_test.dart → lib/features/office_setup/domain/repositories/office_repository.dart
+- `_OfficeRepository` --implements--> `OfficeRepository`  [EXTRACTED]
+  test/features/office_setup/offices_cubit_test.dart → lib/features/office_setup/domain/repositories/office_repository.dart
 
 ## Import Cycles
 - None detected.
@@ -3126,7 +3126,7 @@ Cohesion: 0.50
 Nodes (3): description, tags, golden
 
 ## Knowledge Gaps
-- **12697 isolated node(s):** `BankWarning`, `BankDetails`, `client`, `_api`, `_banks` (+12692 more)
+- **12697 isolated node(s):** `_PersonnelBundle`, `company`, `repository`, `failed`, `_personal` (+12692 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 14563 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **31 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -3134,16 +3134,16 @@ Nodes (3): description, tags, golden
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `FrappeApiClient` connect `FrappeApiClient` to `personnel_page.dart`, `base_accounting_setup_page.dart`, `frappe_client.dart`, `dashboard_page.dart`, `package:asoud_erp/core/theme/asoud_theme.dart`, `party_form_page.dart`, `workflow_stage_settings_page.dart`, `personnel_repository.dart`, `employee_home_page_test.dart`, `workflow_list_page.dart`, `State`, `hr_home_page.dart`, `workflow_designer_page.dart`, `WorkflowRepository`, `generic_request_page.dart`, `request_list_view_test.dart`, `workflow_task_detail_page.dart`, `party_pages_test.dart`, `generic_request_repository.dart`, `workflow_form_page.dart`, `dart:convert`, `workflow_card_actions_test.dart`, `detail_groups_page.dart`, `StatelessWidget`, `frappe_workflow_repository.dart`, `workflow_check_phase10_test.dart`, `secretariat_repository.dart`, `offline_sync_service.dart`, `form_repository.dart`, `dart:async`, `workflow_task_detail_cubit.dart`, `stage_supplementary_form_test.dart`, `approval_supplementary_form_test.dart`, `change_password_page.dart`, `stage_form_source_picker_modules_test.dart`, `cartable_batch_summaries_test.dart`, `organization_position_form_fields_test.dart`, `workflow_check_sheet.dart`, `post_login_routing_test.dart`, `login_page.dart`, `personnel_file_repository.dart`, `workflow_instance_detail_page.dart`, `stage_access_legacy_test.dart`, `form_builder_golden_test.dart`, `FormState`, `workflow_system_copy_test.dart`, `personnel_insurance_repository.dart`, `stage_settings_page.dart`, `sync_status_indicator_test.dart`, `request_execution_test.dart`, `organization_repository.dart`, `package:asoud_erp/features/form_builder/form_repository.dart`, `document_template_wizard_page.dart`, `package:asoud_erp/features/hr/domain/hr_contract_models.dart`, `roles_page.dart`, `access_profiles_page.dart`, `condition_settings_test.dart`, `stage_settings_page_test.dart`, `bool get`, `workflow_bottom_nav_session_test.dart`, `salary_change_order_repository.dart`, `salary_change_orders_page.dart`, `party_form_fields_test.dart`, `workflow_start_settings_test.dart`, `office_users_page.dart`, `employment_certificates_page.dart`, `role_repository.dart`, `frappe_office_repository.dart`, `post_login_page.dart`, `employee_home_page.dart`, `hiring_orders_page.dart`, `../../../../core/theme/asoud_colors.dart`, `document_templates_page.dart`, `workflow_automation_repository.dart`, `settings_dashboard_content.dart`, `detail_info_card.dart`, `forms_management_page.dart`, `forms_page.dart`, `role_summary_sheet_test.dart`, `dashboard_summary_sections.dart`, `hiring_order_repository.dart`, `directive_pages.dart`, `cartable_page.dart`, `employment_certificate_repository.dart`, `account_repository.dart`, `personnel_introduction_letter_repository.dart`, `dashboard_summary_repository.dart`, `request_type_user_builder_continue_test.dart`, `sync_queue_page.dart`, `frappe_party_repository.dart`, `workflow_details_dialog_test.dart`, `personnel_file_capabilities_test.dart`, `test_support.dart`, `first_office_setup_page.dart`, `organization_page.dart`, `directive_repository.dart`, `_`, `forgot_password_page.dart`, `calendar_repository.dart`, `hr_contracts_repository.dart`, `sync_queue_page_test.dart`, `workflow_list_page_test.dart`, `my_attendance_page.dart`, `workflow_template_picker.dart`, `hr_onboarding_repository.dart`, `workflow_wait_settings_page.dart`, `setup_reset_page.dart`, `record_sources_test.dart`, `workflow_start_section.dart`, `Fake`, `calm_tile_colors_test.dart`, `personnel_introduction_letters_page.dart`, `../../domain/entities/workflow_definition.dart`, `party_general_form_test.dart`, `Map`, `package:flutter/services.dart`, `SalaryChangeOrdersCubit`, `FormMap`, `offline_sync_party_rebase_test.dart`, `splash_page.dart`, `workflow_system_copy_dialog.dart`, `server_first_party_repository_test.dart`, `sign_out.dart`, `hr_contract_template_repository.dart`, `user_picker_test.dart`, `employee_shell.dart`, `../../../core/config/app_config.dart`, `settings_navigation_test.dart`, `bank_repository.dart`, `frappe_hr_repository.dart`, `workflow_manual_start_dialog.dart`, `self_service_repository.dart`, `office_access_profiles_test.dart`, `form_editor_test.dart`, `fx_c_audit_gaps_test.dart`, `first_office_bootstrap_repository.dart`, `user_action_execution.dart`, `package:asoud_erp/core/network/frappe_client.dart`, `hr_document_designs.dart`, `geo_repository.dart`, `package:flutter_test/flutter_test.dart`, `template_text_test.dart`, `String get`, `../../../../core/network/frappe_client.dart`, `hr_leave_mission_overtime_presets_test.dart`, `fiscal_years_cubit.dart`, `personnel_file_modules_test.dart`, `action_result_inline_picker_test.dart`, `package:flutter_bloc/flutter_bloc.dart`, `task_recovery_api.dart`, `_Client`, `form_excel_page_test.dart`, `hr_salary_advance_preset_test.dart`, `_OfficeUsersState`, `static const`, `form_preview_page.dart`, `workflow_notifications_cubit.dart`, `form_excel_repository.dart`?**
-  _High betweenness centrality (0.030) - this node is a cross-community bridge._
-- **What connects `BankWarning`, `BankDetails`, `client` to the rest of the system?**
+  _High betweenness centrality (0.048) - this node is a cross-community bridge._
+- **What connects `_PersonnelBundle`, `company`, `repository` to the rest of the system?**
   _12697 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `personnel_page.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.013457556935817806 - nodes in this community are weakly interconnected._
-- **Why does `_` connect `_` to `request_custom_table.dart`, `List`, `detail_info_card.dart`, `leave_form_page.dart`, `template_form_session.dart`, `Fake`, `Map`, `designer_shell.dart`, `package:flutter/material.dart`?**
-  _High betweenness centrality (0.011) - this node is a cross-community bridge._
+- **Why does `BaseSetupRepository` connect `base_accounting_setup_page.dart` to `base_setup_cubit.dart`, `fiscal_years_page.dart`, `base_setup_repository.dart`, `server_first_base_setup_repository.dart`, `fiscal_years_cubit.dart`?**
+  _High betweenness centrality (0.006) - this node is a cross-community bridge._
 - **Should `base_accounting_setup_page.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.036057692307692304 - nodes in this community are weakly interconnected._
-- **Why does `ChartOfAccountsRepository` connect `accounting_setup_pages_test.dart` to `account_form_page.dart`, `account_form_cubit.dart`, `server_first_chart_of_accounts_repository.dart`, `../../../../core/widgets/asoud_ui.dart`, `chart_of_accounts_page.dart`, `chart_of_accounts_repository.dart`, `../../../../core/theme/asoud_colors.dart`, `chart_of_accounts_cubit.dart`, `chart_excel_import_page.dart`?**
-  _High betweenness centrality (0.007) - this node is a cross-community bridge._
+- **Why does `OfficeRepository` connect `base_accounting_setup_page.dart` to `dashboard_page.dart`, `package:asoud_erp/core/theme/asoud_theme.dart`, `office_form_page.dart`, `employee_home_page_test.dart`, `../../../core/utils/jalali_date.dart`, `office_form_bloc.dart`, `server_first_office_repository.dart`, `workflow_tasks_page.dart`, `dart:async`, `post_login_routing_test.dart`, `bool get`, `office_repository.dart`, `cartable_page.dart`?**
+  _High betweenness centrality (0.003) - this node is a cross-community bridge._
 - **Should `frappe_client.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.019417475728155338 - nodes in this community are weakly interconnected._
