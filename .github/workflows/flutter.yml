@@ -105,9 +105,10 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # Raster baselines cover the form builder, workflow and personnel layouts.
-  # Keep platform-specific pixel diffs visible while the functional job gates
-  # merges. Preserve the existing job key for branch-protection configurations.
+  # Only the baselines rendered on Linux run here. The other golden tests
+  # (test/ui and the introduction designer) keep Windows baselines and would
+  # differ on this runner by font rendering alone. Reported, not blocking;
+  # failures upload the diff images.
   form-builder-goldens:
     runs-on: ubuntu-latest
     continue-on-error: true
@@ -129,7 +130,7 @@ jobs:
           set -o pipefail
           out=/tmp/flutter-golden.log
           for attempt in 1 2 3 4; do
-            if flutter test --tags golden 2>&1 | tee "$out"; then
+            if flutter test test/form_builder_golden_test.dart test/form_builder_golden_s4_test.dart test/form_builder_golden_s7_test.dart test/form_builder_golden_s10_test.dart test/new_request_sheet_golden_test.dart 2>&1 | tee "$out"; then
               exit 0
             fi
             # Retry only on GitHub release download outages, not on real test failures.

@@ -22,11 +22,12 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final types = [
-      for (final item in purchaseRequestBank)
+      for (final item in hrRequestBank)
         {
+          'builtin_key': item.templateKey,
           'workflow_title': item.title,
           'short_title': item.description,
-          'icon_key': 'purchase',
+          'icon_key': 'hr',
         },
     ];
     await tester.pumpWidget(MaterialApp(
@@ -45,7 +46,7 @@ void main() {
     ));
     await tester.tap(find.text('باز کردن'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('new-request-module-خرید')));
+    await tester.tap(find.byKey(const Key('new-request-module-منابع انسانی')));
     await tester.pumpAndSettle();
     await expectLater(find.byType(MaterialApp),
         matchesGoldenFile('goldens/new_request_sheet_360x800.png'));
