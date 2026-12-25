@@ -548,9 +548,35 @@ class _ManualAttendanceDialogState extends State<_ManualAttendanceDialog> {
   String? _reason, _error, _requestId;
   Map<String, dynamic>? _previous;
   bool _overnight = false, _saving = false;
+  String _shiftDate = '';
+  Future<List<AttendanceShift>>? _dayShifts;
+
+  @override
+  void initState() {
+    super.initState();
+    _day.addListener(_loadShifts);
+    _loadShifts();
+  }
+
+  void _loadShifts() {
+    final date = _day.text;
+    if (date == _shiftDate || DateTime.tryParse(date) == null) return;
+    final page = widget.page;
+    final covered = date.compareTo(page.fromDate) >= 0 && date.compareTo(page.toDate) <= 0;
+    final request = covered
+        ? Future.value(page.shifts)
+        : widget.repository.attendance(widget.profileId, fromDate: date, toDate: date)
+            .then((result) => result.shifts);
+    request.ignore();
+    setState(() {
+      _shiftDate = date;
+      _dayShifts = request;
+    });
+  }
 
   @override
   void dispose() {
+    _day.removeListener(_loadShifts);
     for (final controller in [_day, _in, _out, _notes]) {
       controller.dispose();
     }
@@ -589,16 +615,6 @@ class _ManualAttendanceDialogState extends State<_ManualAttendanceDialog> {
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('محل خدمت · ${widget.page.workplace}'),
           if (widget.page.defaultShift.isNotEmpty) Text('شیفت پیش‌فرض · ${widget.page.defaultShift}'),
-          ValueListenableBuilder<TextEditingValue>(
-            valueListenable: _day,
-            builder: (context, date, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              for (final shift in widget.page.shifts)
-                if (shift.fromDate.compareTo(date.text) <= 0 &&
-                    (shift.toDate.isEmpty || date.text.compareTo(shift.toDate) <= 0))
-                  Text(['شیفت تخصیص‌یافته · ${shift.name}', if (shift.location.isNotEmpty) shift.location]
-                      .join('   ')),
-            ]),
-          ),
           DropdownButtonFormField<String>(
             initialValue: _direction, decoration: const InputDecoration(labelText: 'نوع تردد'),
             items: const [
@@ -609,6 +625,21 @@ class _ManualAttendanceDialogState extends State<_ManualAttendanceDialog> {
             onChanged: _saving ? null : (value) => setState(() => _direction = value ?? 'both'),
           ),
           AsoudFormDateField(controller: _day, label: 'تاریخ تردد', required: true, enabled: !_saving),
+          FutureBuilder<List<AttendanceShift>>(
+            future: _dayShifts,
+            builder: (context, snapshot) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (snapshot.connectionState == ConnectionState.waiting)
+                const LinearProgressIndicator()
+              else if (snapshot.hasError)
+                const Text('دریافت شیفت این روز ممکن نشد.')
+              else
+                for (final shift in snapshot.data ?? const <AttendanceShift>[])
+                  if (shift.fromDate.compareTo(_shiftDate) <= 0 &&
+                      (shift.toDate.isEmpty || _shiftDate.compareTo(shift.toDate) <= 0))
+                    Text(['شیفت تخصیص‌یافته · ${shift.name}', if (shift.location.isNotEmpty) shift.location]
+                        .join('   ')),
+            ]),
+          ),
           if (_direction != 'out')
             AsoudFormTimeField(controller: _in, label: 'ساعت ورود', required: true, enabled: !_saving),
           if (_direction != 'in')

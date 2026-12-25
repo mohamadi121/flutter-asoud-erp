@@ -81,7 +81,8 @@ class _OrganizationPositionFormState extends State<_OrganizationPositionForm> {
     final cubit = context.read<OrganizationCubit>();
     try {
       final values = await cubit.repository.designationOptions(cubit.company);
-      if (mounted) setState(() {
+      if (!mounted) return;
+      setState(() {
         _designations = {
           for (final row in (values['designations'] as List? ?? const []).whereType<Map>())
             if (row['name'] is String && row['designation_name'] is String)
@@ -122,10 +123,14 @@ class _OrganizationPositionFormState extends State<_OrganizationPositionForm> {
       )),
     );
     if (!mounted || confirmed != true) return;
-    setState(() { _saving = true; _error = null; });
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       final (id, label) = await cubit.repository.addDesignation(cubit.company, title);
-      if (mounted) setState(() {
+      if (!mounted) return;
+      setState(() {
         _designations[id] = label;
         _designationId = id;
       });
