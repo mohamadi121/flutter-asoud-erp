@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -27,6 +29,8 @@ class SalaryChangeOrdersPage extends StatelessWidget {
     this.canExecutePayroll = false,
     this.initialMode = SalaryChangeOrdersMode.list,
     this.templateOnly = false,
+    this.employee,
+    this.employeeName,
     super.key,
   });
 
@@ -37,6 +41,7 @@ class SalaryChangeOrdersPage extends StatelessWidget {
   final bool canExecutePayroll;
   final SalaryChangeOrdersMode initialMode;
   final bool templateOnly;
+  final String? employee, employeeName;
 
   @override
   Widget build(BuildContext context) {
@@ -44,10 +49,10 @@ class SalaryChangeOrdersPage extends StatelessWidget {
         SalaryChangeOrderRepository(context.read<FrappeApiClient>());
     return BlocProvider(
       create: (_) {
-        final cubit = SalaryChangeOrdersCubit(repository: repo, company: company);
+        final cubit = SalaryChangeOrdersCubit(repository: repo, company: company, employee: employee);
         if (!templateOnly) {
           cubit.load().ignore();
-          cubit.loadPeople().ignore();
+          if (employee == null) cubit.loadPeople().ignore();
         }
         return cubit;
       },
@@ -58,6 +63,8 @@ class SalaryChangeOrdersPage extends StatelessWidget {
         canExecutePayroll: canExecutePayroll,
         initialMode: initialMode,
         templateOnly: templateOnly,
+        employee: employee,
+        employeeName: employeeName,
       ),
     );
   }
@@ -71,6 +78,8 @@ class _SalaryChangeOrdersView extends StatefulWidget {
     required this.canExecutePayroll,
     required this.initialMode,
     required this.templateOnly,
+    this.employee,
+    this.employeeName,
   });
 
   final String company;
@@ -79,6 +88,7 @@ class _SalaryChangeOrdersView extends StatefulWidget {
   final bool canExecutePayroll;
   final SalaryChangeOrdersMode initialMode;
   final bool templateOnly;
+  final String? employee, employeeName;
 
   @override
   State<_SalaryChangeOrdersView> createState() =>
@@ -86,6 +96,31 @@ class _SalaryChangeOrdersView extends StatefulWidget {
 }
 
 class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
+  String? _fromDate, _toDate;
+  String? _amendsOrder;
+  final _draftRequests = <String, String>{};
+
+  String _draftRequest(List<Map<String, dynamic>> rows) {
+    final key = jsonEncode([_orderId, _revision, _personId, _amendsOrder, _effectiveDate, _reason, _description, rows]);
+    return _draftRequests.putIfAbsent(key, () => 'draft_${DateTime.now().microsecondsSinceEpoch}');
+  }
+
+  Future<void> _pickFilterDate(bool beginning) async {
+    final chosen = await showAsoudJalaliPicker(context);
+    if (!mounted || chosen == null) return;
+    final date = chosen.toIso8601String().split('T').first;
+    final from = beginning ? date : _fromDate;
+    final to = beginning ? _toDate : date;
+    if (from != null && to != null && from.compareTo(to) > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('بازهٔ تاریخ معتبر نیست.')));
+      return;
+    }
+    setState(() {
+      _fromDate = from;
+      _toDate = to;
+    });
+    await context.read<SalaryChangeOrdersCubit>().setDates(from, to);
+  }
   late Future<void> _designReady = _loadDesign();
 
   Future<void> _loadDesign() async {
@@ -664,7 +699,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                   },
                 ),
                 const SizedBox(height: 8),
-                if (widget.canDesign) OutlinedButton.icon(
+                if (widget.canDesign && widget.employee == null) OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AsoudColors.primary,
                     side: const BorderSide(color: AsoudColors.primary),
@@ -697,7 +732,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                 TextField(
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search, size: 20),
-                    hintText: 'نام، کد پرسنلی یا شماره حکم...',
+                    hintText: 'شماره، موضوع حکم یا مشخصات پرسنل',
                     hintStyle: const TextStyle(fontSize: 12),
                     contentPadding: const EdgeInsets.symmetric(
                         horizontal: 12, vertical: 10),
@@ -710,6 +745,17 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                       context.read<SalaryChangeOrdersCubit>().setSearch(val),
                 ),
                 const SizedBox(height: 12),
+                Wrap(spacing: 8, runSpacing: 4, children: [
+                  OutlinedButton(onPressed: () => _pickFilterDate(true),
+                    child: Text(_fromDate == null ? 'از تاریخ اجرا' : formatJalaliIso(_fromDate!))),
+                  OutlinedButton(onPressed: () => _pickFilterDate(false),
+                    child: Text(_toDate == null ? 'تا تاریخ اجرا' : formatJalaliIso(_toDate!))),
+                  if (_fromDate != null || _toDate != null)
+                    TextButton(onPressed: () async {
+                      setState(() { _fromDate = null; _toDate = null; });
+                      await context.read<SalaryChangeOrdersCubit>().setDates(null, null);
+                    }, child: const Text('پاک‌کردن بازه')),
+                ]),
                 Column(
                   children: [
                     DropdownButtonFormField<String>(
@@ -943,6 +989,12 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                 label: const Text('▤ چاپ'),
                 onPressed: () => _printOrder(order),
               ),
+              if (widget.canIssue && order.isFinal)
+                TextButton.icon(
+                  icon: const Icon(Icons.edit_note),
+                  label: const Text('ثبت اصلاحیه'),
+                  onPressed: () => _editDraftOrder(order, amendment: true),
+                ),
             ],
           ),
         ],
@@ -954,9 +1006,11 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
     setState(() {
       _mode = _SalaryChangeViewMode.form;
       _orderId = null;
+      _amendsOrder = null;
+      _draftRequests.clear();
       _revision = 0;
-      _personId = '';
-      _employeeName = '';
+      _personId = widget.employee ?? '';
+      _employeeName = widget.employeeName ?? '';
       _employeeNumber = '';
       _unit = '';
       _position = '';
@@ -970,24 +1024,30 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
         _amountControllers[id] = TextEditingController();
       }
     });
+    if (_personId.isNotEmpty) {
+      context.read<SalaryChangeOrdersCubit>()
+          .loadPayroll(employee: _personId, effectiveDate: _effectiveDate).ignore();
+    }
   }
 
-  void _editDraftOrder(SalaryChangeOrderSummary order) async {
+  void _editDraftOrder(SalaryChangeOrderSummary order, {bool amendment = false}) async {
     final cubit = context.read<SalaryChangeOrdersCubit>();
     await cubit.loadOrder(order.name);
     final detail = cubit.state.currentOrder;
     if (detail != null && mounted) {
       setState(() {
         _mode = _SalaryChangeViewMode.form;
-        _orderId = detail.name;
-        _revision = detail.revision;
+        _orderId = amendment ? null : detail.name;
+        _amendsOrder = amendment ? detail.name : detail.amends;
+        _draftRequests.clear();
+        _revision = amendment ? 0 : detail.revision;
         _personId = detail.employee;
         _employeeName = detail.employeeName;
         _employeeNumber = detail.employeeNumber;
         _unit = detail.department;
         _position = detail.designation;
-        _reason = detail.reason;
-        _description = detail.description;
+        _reason = amendment ? 'adjustment' : detail.reason;
+        _description = amendment ? '' : detail.description;
         _effectiveDate = detail.effectiveDate;
         _validationMessage = null;
         _amountControllers.clear();
@@ -1089,7 +1149,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                   child: const Text('دریافت دوباره پرسنل'),
                 ),
               ],
-              DropdownButtonFormField<String>(
+              if (widget.employee == null && _orderId == null && _amendsOrder == null) DropdownButtonFormField<String>(
                 key: const ValueKey('salary-order-personnel'),
                 initialValue: _personId.isNotEmpty ? _personId : null,
                 isExpanded: true,
@@ -1623,7 +1683,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
     final comparisonRows = _buildPayloadRows();
     final cubit = context.read<SalaryChangeOrdersCubit>();
     final saved = await cubit.saveDraft(
-      requestId: 'draft_${DateTime.now().millisecondsSinceEpoch}',
+      requestId: _draftRequest(comparisonRows),
       revision: _revision,
       order: _orderId,
       employee: _personId,
@@ -1633,6 +1693,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
       unit: _unit,
       position: _position,
       comparisonRows: comparisonRows,
+      amends: _amendsOrder,
     );
     if (saved != null && mounted && context.mounted) {
       setState(() {
@@ -1659,7 +1720,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
     final cubit = context.read<SalaryChangeOrdersCubit>();
     cubit
         .saveDraft(
-      requestId: 'draft_${DateTime.now().millisecondsSinceEpoch}',
+      requestId: _draftRequest(comparisonRows),
       revision: _revision,
       order: _orderId,
       employee: _personId,
@@ -1669,6 +1730,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
       unit: _unit,
       position: _position,
       comparisonRows: comparisonRows,
+      amends: _amendsOrder,
     )
         .then((saved) {
       if (saved != null && mounted) {
@@ -1993,7 +2055,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
               if (targetId == null) {
                 final comparisonRows = _buildPayloadRows();
                 final saved = await cubit.saveDraft(
-                  requestId: 'draft_${DateTime.now().millisecondsSinceEpoch}',
+                  requestId: _draftRequest(comparisonRows),
                   revision: _revision,
                   order: _orderId,
                   employee: _personId,
@@ -2003,6 +2065,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                   unit: _unit,
                   position: _position,
                   comparisonRows: comparisonRows,
+                  amends: _amendsOrder,
                 );
                 if (saved != null) {
                   targetId = saved.name;

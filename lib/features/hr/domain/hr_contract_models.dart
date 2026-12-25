@@ -353,6 +353,11 @@ class HrContractRecord {
     this.templateVersion = 1,
     this.snapshotClauses = const [],
     this.snapshotPayrollRows = const [],
+    this.externalRecord = false,
+    this.externalTerms,
+    this.externalRevision,
+    this.signatureMethod,
+    this.signedOn,
   });
 
   factory HrContractRecord.fromJson(Map<String, dynamic> json) =>
@@ -403,6 +408,11 @@ class HrContractRecord {
                 .map(HrPayrollTableRow.fromJson)
                 .toList() ??
             const [],
+        externalRecord: json['external_record'] == true,
+        externalTerms: json['external_terms']?.toString(),
+        externalRevision: json['external_revision']?.toString(),
+        signatureMethod: json['signature_method']?.toString(),
+        signedOn: json['signed_on']?.toString(),
       );
 
   final String id;
@@ -433,6 +443,8 @@ class HrContractRecord {
   final int templateVersion;
   final List<HrContractClause> snapshotClauses;
   final List<HrPayrollTableRow> snapshotPayrollRows;
+  final bool externalRecord;
+  final String? externalTerms, externalRevision, signatureMethod, signedOn;
 
   static String mapStatusToGroup(String raw) {
     final s = raw.trim().toLowerCase();
@@ -451,11 +463,8 @@ class HrContractRecord {
         s == 'ارسال‌شده') {
       return 'نهایی';
     }
-    if (s == 'rejected' ||
-        s == 'cancelled' ||
-        s == 'canceled' ||
-        s == 'ردشده' ||
-        s == 'لغوشده') {
+    if (s == 'cancelled' || s == 'canceled' || s == 'لغوشده') return 'لغوشده';
+    if (s == 'rejected' || s == 'ردشده') {
       return 'ردشده';
     }
     return raw;

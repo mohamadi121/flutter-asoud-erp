@@ -4,6 +4,7 @@ import 'package:asoud_erp/core/theme/asoud_colors.dart';
 import 'package:asoud_erp/core/utils/jalali_date.dart';
 import 'package:asoud_erp/core/utils/failure_message.dart';
 import 'package:asoud_erp/core/widgets/asoud_ui.dart';
+import 'package:asoud_erp/core/widgets/asoud_jalali_picker.dart';
 import 'package:asoud_erp/core/widgets/states.dart';
 import 'package:asoud_erp/features/hr/data/hr_contracts_repository.dart';
 import 'package:asoud_erp/features/hr/data/hr_contract_template_repository.dart';
@@ -19,6 +20,8 @@ class HrContractsPage extends StatefulWidget {
     this.templateRepository,
     this.canManageTemplate = false,
     this.registrationAction,
+    this.scopedEmployee,
+    this.canIssue = true,
     super.key,
   });
 
@@ -27,6 +30,8 @@ class HrContractsPage extends StatefulWidget {
   final HrContractTemplateRepository? templateRepository;
   final bool canManageTemplate;
   final String? registrationAction;
+  final EmployeeOption? scopedEmployee;
+  final bool canIssue;
 
   @override
   State<HrContractsPage> createState() => _HrContractsPageState();
@@ -45,6 +50,9 @@ class _HrContractsPageState extends State<HrContractsPage> {
 
   String searchQuery = '';
   String statusFilter = 'همه';
+  String? _fromDate, _toDate;
+  int _page = 1;
+  bool _hasMore = false;
   final TextEditingController searchController = TextEditingController();
 
   static const List<String> statusOptions = [
@@ -53,6 +61,7 @@ class _HrContractsPageState extends State<HrContractsPage> {
     'در جریان',
     'نهایی',
     'ردشده',
+    'لغوشده',
   ];
 
   @override
@@ -95,7 +104,22 @@ class _HrContractsPageState extends State<HrContractsPage> {
         .trim();
   }
 
-  Future<void> _load() async {
+  Future<void> _pickDate(bool beginning) async {
+    final chosen = await showAsoudJalaliPicker(context);
+    if (!mounted || chosen == null) return;
+    final value = chosen.toIso8601String().split('T').first;
+    final from = beginning ? value : _fromDate;
+    final to = beginning ? _toDate : value;
+    if (from != null && to != null && from.compareTo(to) > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('بازهٔ تاریخ معتبر نیست.')));
+      return;
+    }
+    _fromDate = from;
+    _toDate = to;
+    await _load();
+  }
+
+  Future<void> _load({bool more = false}) async {
     final request = ++loadRequest;
     setState(() {
       loading = true;
@@ -103,14 +127,17 @@ class _HrContractsPageState extends State<HrContractsPage> {
     });
 
     try {
-      final list = await repository.listContracts(
-        company: widget.company,
-        query: searchQuery,
-        statusFilter: statusFilter,
-      );
+      final page = more ? _page + 1 : 1;
+      final repo = repository;
+      final list = repo is ServerHrContractsRepository && widget.scopedEmployee != null
+          ? await repo.listDossierContracts(company: widget.company, employee: widget.scopedEmployee!.id,
+              fromDate: _fromDate, toDate: _toDate, query: searchQuery, statusFilter: statusFilter, page: page)
+          : await repo.listContracts(company: widget.company, query: searchQuery, statusFilter: statusFilter);
       if (mounted && request == loadRequest) {
         setState(() {
-          records = list;
+          records = more ? [...records, ...list] : list;
+          _page = page;
+          _hasMore = widget.scopedEmployee != null && list.length == 20;
           loading = false;
         });
       }
@@ -125,6 +152,7 @@ class _HrContractsPageState extends State<HrContractsPage> {
   }
 
   List<HrContractRecord> get filteredRecords {
+    if (widget.scopedEmployee != null && repository is ServerHrContractsRepository) return records;
     final q = _normalize(searchQuery);
     return records.where((r) {
       if (statusFilter != 'همه' && r.statusGroup != statusFilter) {
@@ -159,6 +187,7 @@ class _HrContractsPageState extends State<HrContractsPage> {
           company: widget.company,
           repository: repository,
           templateRepository: templateRepository,
+          initialEmployee: widget.scopedEmployee,
         ),
       ),
     );
@@ -210,8 +239,8 @@ class _HrContractsPageState extends State<HrContractsPage> {
         builder: (_) => HrContractPrintPage(
           contract: contract,
           loadPayload: () => repository.getPrintPayload(company: widget.company, id: contract.id),
-          onRenew: contract.canRenew ? (context) => _openRenewal(context, contract) : null,
-          onAddendum: contract.canAddendum ? (context) => _openAddendum(context, contract) : null,
+          onRenew: widget.canIssue && contract.canRenew ? (context) => _openRenewal(context, contract) : null,
+          onAddendum: widget.canIssue && contract.canAddendum ? (context) => _openAddendum(context, contract) : null,
         ),
       ),
     );
@@ -355,7 +384,7 @@ class _HrContractsPageState extends State<HrContractsPage> {
                     ),
                     const SizedBox(height: 12),
                     FilledButton(
-                      onPressed: _openNewContract,
+                      onPressed: widget.canIssue ? _openNewContract : null,
                       style: FilledButton.styleFrom(
                         backgroundColor: AsoudColors.primary,
                         shape: RoundedRectangleBorder(
@@ -413,6 +442,20 @@ class _HrContractsPageState extends State<HrContractsPage> {
                       ],
                     ),
                     const SizedBox(height: 10),
+                    if (widget.scopedEmployee != null) Wrap(spacing: 8, runSpacing: 4, children: [
+                      OutlinedButton(onPressed: () => _pickDate(true),
+                        child: Text(_fromDate == null ? 'از تاریخ' : formatJalaliIso(_fromDate!))),
+                      OutlinedButton(onPressed: () => _pickDate(false),
+                        child: Text(_toDate == null ? 'تا تاریخ' : formatJalaliIso(_toDate!))),
+                      if (_fromDate != null || _toDate != null)
+                        TextButton(onPressed: () async {
+                          _fromDate = null;
+                          _toDate = null;
+                          await _load();
+                        }, child: const Text('پاک‌کردن بازه')),
+                      if (_hasMore) TextButton(onPressed: loading ? null : () => _load(more: true),
+                        child: const Text('قراردادهای بیشتر')),
+                    ]),
                     TextField(
                       controller: searchController,
                       decoration: InputDecoration(
@@ -601,7 +644,7 @@ class _HrContractsPageState extends State<HrContractsPage> {
                   ),
                 ),
               ),
-              if (c.isDraft) ...[
+              if (c.isDraft && !c.externalRecord && widget.canIssue) ...[
                 const SizedBox(width: 8),
                 Expanded(
                   child: FilledButton(

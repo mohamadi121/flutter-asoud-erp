@@ -19,11 +19,13 @@ class PersonnelCompensationRepository {
     required String requestId,
     String? name,
     String? revision,
+    String? reason,
   }) => _online('save_employee_compensation_record', {
         'company': company, 'employee': employee, 'values': values,
         'request_id': requestId,
         if (name != null) 'name': name,
         if (revision != null) 'revision': revision,
+        if (reason != null) 'reason': reason,
       });
 
   Future<Map<String, dynamic>> _online(String method, Map<String, dynamic> data) async {

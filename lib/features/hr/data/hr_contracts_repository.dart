@@ -291,12 +291,26 @@ class ServerHrContractsRepository
     String? statusFilter,
     int page = 1,
     int pageSize = 20,
+  }) => listDossierContracts(company: company, query: query, statusFilter: statusFilter,
+      page: page, pageSize: pageSize);
+
+  Future<List<HrContractRecord>> listDossierContracts({
+    required String company,
+    String? employee,
+    String? fromDate,
+    String? toDate,
+    String? query,
+    String? statusFilter,
+    int page = 1,
+    int pageSize = 20,
   }) async {
     final statusMap = {
       'همه': 'all',
       'پیش‌نویس': 'draft',
       'در جریان': 'in_progress',
       'نهایی': 'final',
+      'لغوشده': 'cancelled',
+      'ردشده': 'rejected',
     };
     final res = await client.callAsoudMethod(
       'asoud_erp.api.v1.employment_contracts.list_contracts',
@@ -307,17 +321,22 @@ class ServerHrContractsRepository
           'status': statusMap[statusFilter] ?? statusFilter,
         'start': (page - 1) * pageSize,
         'page_length': pageSize,
+        if (employee != null) 'employee': employee,
+        if (fromDate != null) 'from_date': fromDate,
+        if (toDate != null) 'to_date': toDate,
       },
     );
     if (res is Map<String, dynamic> && res['data'] is List) {
       return (res['data'] as List)
           .whereType<Map<String, dynamic>>()
           .map(HrContractRecord.fromJson)
+          .where((row) => employee == null || row.staffId == employee)
           .toList();
     } else if (res is List) {
       return res
           .whereType<Map<String, dynamic>>()
           .map(HrContractRecord.fromJson)
+          .where((row) => employee == null || row.staffId == employee)
           .toList();
     }
     return const [];

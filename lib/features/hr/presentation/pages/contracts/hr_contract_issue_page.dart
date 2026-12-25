@@ -18,6 +18,7 @@ class HrContractIssuePage extends StatefulWidget {
     required this.templateRepository,
     this.initialDraft,
     this.initialEmployeeId,
+    this.initialEmployee,
     this.renewalOf,
     this.addendumOf,
     super.key,
@@ -28,6 +29,7 @@ class HrContractIssuePage extends StatefulWidget {
   final HrContractTemplateRepository templateRepository;
   final HrContractRecord? initialDraft;
   final String? initialEmployeeId;
+  final EmployeeOption? initialEmployee;
   final HrContractRecord? renewalOf;
   final HrContractRecord? addendumOf;
 
@@ -98,7 +100,9 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
     });
     try {
       final t = await widget.templateRepository.getTemplate(company: widget.company);
-      final staff = await widget.repository.getStaffList(company: widget.company);
+      final staff = widget.initialEmployee != null
+          ? [widget.initialEmployee!]
+          : await widget.repository.getStaffList(company: widget.company);
       final initial = widget.initialDraft;
       final parentId = initial?.addendum?['parent']?.toString();
       if (_addendum) {
@@ -144,8 +148,9 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
           workplaceController.text = parent.workplace;
           final match = staff.where((s) => s.id == parent.staffId).firstOrNull;
           if (match != null) _onEmployeeSelected(match);
-        } else if (widget.initialEmployeeId != null) {
-          final match = staff.where((s) => s.id == widget.initialEmployeeId).firstOrNull;
+        } else if (widget.initialEmployeeId != null || widget.initialEmployee != null) {
+          final match = widget.initialEmployee ??
+              staff.where((s) => s.id == widget.initialEmployeeId).firstOrNull;
           if (match != null) _onEmployeeSelected(match);
         }
       }
@@ -519,7 +524,8 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
                                     ),
                                   ))
                               .toList(),
-                          onChanged: _renewal || _addendum ? null : (id) {
+                          onChanged: _renewal || _addendum || widget.initialEmployee != null ||
+                                  widget.initialEmployeeId != null ? null : (id) {
                             if (id != null) {
                               final staff =
                                   staffList.firstWhere((s) => s.id == id);

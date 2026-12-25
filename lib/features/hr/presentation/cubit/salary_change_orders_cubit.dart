@@ -116,10 +116,13 @@ class SalaryChangeOrdersCubit extends Cubit<SalaryChangeOrdersState> {
   SalaryChangeOrdersCubit({
     required this.repository,
     required this.company,
+    this.employee,
   }) : super(const SalaryChangeOrdersState());
 
   final SalaryChangeOrderRepository repository;
   final String company;
+  final String? employee;
+  String? _fromDate, _toDate;
   int _payrollRequest = 0;
   int _listRequest = 0;
   int _orderRequest = 0;
@@ -138,6 +141,9 @@ class SalaryChangeOrdersCubit extends Cubit<SalaryChangeOrdersState> {
         applicationStatus: state.applicationStatusFilter == 'all'
             ? ''
             : state.applicationStatusFilter,
+        employee: employee,
+        fromDate: _fromDate,
+        toDate: _toDate,
       );
       if (isClosed || request != _listRequest) return;
       emit(state.copyWith(status: SalaryChangeOrdersStatus.loaded, orders: orders));
@@ -168,6 +174,12 @@ class SalaryChangeOrdersCubit extends Cubit<SalaryChangeOrdersState> {
 
   Future<void> setSearch(String query) async {
     emit(state.copyWith(searchQuery: query));
+    await load(refresh: true);
+  }
+
+  Future<void> setDates(String? from, String? to) async {
+    _fromDate = from;
+    _toDate = to;
     await load(refresh: true);
   }
 
@@ -229,6 +241,7 @@ class SalaryChangeOrdersCubit extends Cubit<SalaryChangeOrdersState> {
     String? unit,
     String? position,
     List<Map<String, dynamic>> comparisonRows = const [],
+    String? amends,
   }) async {
     if (state.isSubmitting) return null;
     emit(state.copyWith(isSubmitting: true, clearError: true));
@@ -248,6 +261,8 @@ class SalaryChangeOrdersCubit extends Cubit<SalaryChangeOrdersState> {
           if (location != null) 'location': location,
         },
         comparisonRows: comparisonRows,
+        scopeEmployee: this.employee,
+        amends: amends,
       );
       emit(state.copyWith(
         isSubmitting: false,
@@ -378,7 +393,7 @@ class SalaryChangeOrdersCubit extends Cubit<SalaryChangeOrdersState> {
     final request = ++_orderRequest;
     emit(state.copyWith(isSubmitting: true, clearError: true, clearCurrentOrder: true));
     try {
-      final order = await repository.getOrder(name: name);
+      final order = await repository.getOrder(name: name, employee: employee);
       if (isClosed || request != _orderRequest) return;
       emit(state.copyWith(
         isSubmitting: false,

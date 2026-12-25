@@ -41,12 +41,16 @@ class PersonnelContractsSlot extends StatelessWidget {
     final people = personnel;
 
     final current = currentContract(file);
-    final drafts = file.contracts.where((c) => c.state == 'draft').toList();
-    final upcoming = file.contracts.where((c) => c.state == 'upcoming').toList();
-    final history = file.contracts.where((c) =>
-        c != current && c.state != 'draft' && c.state != 'upcoming' && c.state != 'addendum').toList();
+    final history = file.contracts.where((c) => c != current && c.state != 'addendum').toList();
     final repo = repository;
-    final company = profile?['company']?.toString();
+    final company = file.reference.companyId ?? profile?['company']?.toString();
+    final employeeId = file.reference.employeeId;
+    final staff = employeeId == null ? null : EmployeeOption(
+      id: employeeId, name: profile?['display_name']?.toString() ?? '',
+      code: file.reference.displayPersonnelNumber ?? '',
+      unit: profile?['department_label']?.toString() ?? '',
+      jobTitle: profile?['job_title_label']?.toString() ?? '',
+    );
     Widget card(ContractSummary contract) => _CapContractCard(
         contract: contract, repository: repo,
         renewals: file.contracts.where((row) => row.renewedFrom == contract.name).toList(),
@@ -57,6 +61,27 @@ class PersonnelContractsSlot extends StatelessWidget {
             if (contract.overlaps.contains(row.name))
               row.number.isNotEmpty ? row.number : capDate(row.startDate),
         ],
+        onEdit: !canEdit || repo == null || people == null || company == null ||
+                !contract.externalRecord || contract.docstatus != 0 ? null : () async {
+          try {
+            final detail = await ServerHrContractsRepository(people.client)
+                .getContract(company: company, id: contract.name);
+            if (!context.mounted) return;
+            if (detail.externalTerms == null || detail.staffId != employeeId) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('مجوز ویرایش این پیش‌نویس در دسترس نیست.')));
+              return;
+            }
+            final saved = await Navigator.push<bool>(context, MaterialPageRoute(
+              builder: (_) => ContractFormPage(profileId: profileId, repository: repo, profile: profile,
+                existingContract: contract, existingTerms: detail.externalTerms, existingRevision: detail.externalRevision),
+            ));
+            if (saved == true && context.mounted && onRefresh != null) await onRefresh!();
+          } catch (error) {
+            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(capError(error))));
+          }
+        },
         onRenew: !canEdit || !contract.canRenew || personnel == null || company == null
             ? null : () async {
                 final client = personnel!.client;
@@ -92,8 +117,23 @@ class PersonnelContractsSlot extends StatelessWidget {
                   if (saved && onRefresh != null) await onRefresh!();
                 },
         ),
-      Row(children: [
-        Expanded(child: capSectionTitle('قرارداد فعلی')),
+      capSectionTitle('قرارداد فعلی'),
+      Wrap(spacing: 8, runSpacing: 4, children: [
+        if (company != null && staff != null && people?.client.isAuthenticated == true)
+          OutlinedButton.icon(
+            onPressed: () async {
+              final client = people!.client;
+              await Navigator.push<void>(context, MaterialPageRoute(
+                builder: (_) => HrContractsPage(company: company,
+                  repository: ServerHrContractsRepository(client),
+                  templateRepository: ServerHrContractTemplateRepository(client),
+                  scopedEmployee: staff, canIssue: canEdit && !blocked),
+              ));
+              if (context.mounted && onRefresh != null) await onRefresh!();
+            },
+            icon: const Icon(Icons.manage_search),
+            label: const Text('فهرست و صدور قرارداد'),
+          ),
         if (canEdit && !blocked && repo != null)
           OutlinedButton.icon(
             onPressed: () async {
@@ -109,23 +149,13 @@ class PersonnelContractsSlot extends StatelessWidget {
               if (saved == true && onRefresh != null) await onRefresh!();
             },
             icon: const Icon(Icons.add, size: 18),
-            label: const Text('افزودن قرارداد'),
+            label: const Text('ثبت قرارداد خارجی موجود'),
           ),
       ]),
       if (current == null)
         const Text(capEmpty)
       else
         card(current),
-      if (drafts.isNotEmpty) ...[
-        capSectionTitle('پیش‌نویس قراردادها'),
-        for (final contract in drafts)
-          card(contract),
-      ],
-      if (upcoming.isNotEmpty) ...[
-        capSectionTitle('قراردادهای آینده'),
-        for (final contract in upcoming)
-          card(contract),
-      ],
       capSectionTitle('سوابق قراردادها'),
       if (history.isEmpty)
         const Text(capEmpty)
@@ -170,7 +200,7 @@ class PersonnelMissingFields extends StatelessWidget {
 
 class _CapContractCard extends StatelessWidget {
   const _CapContractCard({required this.contract, this.repository,
-    required this.renewals, required this.addenda, this.parentNumber, this.onRenew,
+    required this.renewals, required this.addenda, this.parentNumber, this.onRenew, this.onEdit,
     this.overlapping = const []});
   final List<String> overlapping;
   final ContractSummary contract;
@@ -179,6 +209,7 @@ class _CapContractCard extends StatelessWidget {
   final List<ContractSummary> addenda;
   final String? parentNumber;
   final VoidCallback? onRenew;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -195,6 +226,8 @@ class _CapContractCard extends StatelessWidget {
           if (contract.renewedFrom.isNotEmpty) 'تمدید قرارداد': capText(parentNumber),
           'تاریخ شروع': capDate(contract.startDate),
           'تاریخ پایان': capDate(contract.endDate),
+          if (contract.signedOn.isNotEmpty) 'تاریخ واقعی امضا': capDate(contract.signedOn.split(' ').first),
+          if (contract.signatureMethod == 'physical') 'روش امضا': 'امضای فیزیکی ثبت‌شده',
           'زمان باقی‌مانده': daysRemainingLabel(contract),
           if (contract.file == null) 'فایل قرارداد': 'پیوست نشده',
         }),
@@ -224,6 +257,8 @@ class _CapContractCard extends StatelessWidget {
         ],
         if (onRenew != null)
           OutlinedButton(onPressed: onRenew, child: const Text('تمدید قرارداد')),
+        if (onEdit != null)
+          OutlinedButton(onPressed: onEdit, child: const Text('ادامهٔ پیش‌نویس موجود')),
         if (contract.file != null && repository != null)
           OutlinedButton.icon(
               onPressed: () => savePersonnelFileAttachment(
@@ -240,6 +275,9 @@ class ContractFormPage extends StatefulWidget {
       this.profile,
       this.personnel,
       this.existing = const {},
+      this.existingContract,
+      this.existingTerms,
+      this.existingRevision,
       super.key});
   final String profileId;
   final PersonnelFileRepository repository;
@@ -248,6 +286,9 @@ class ContractFormPage extends StatefulWidget {
 
   /// Contracts before this save, to tell which row the server added.
   final Set<String> existing;
+  final ContractSummary? existingContract;
+  final String? existingTerms;
+  final String? existingRevision;
   @override
   State<ContractFormPage> createState() => _ContractFormPageState();
 }
@@ -256,10 +297,25 @@ class _ContractFormPageState extends State<ContractFormPage> {
   final formKey = GlobalKey<FormState>();
   final start = TextEditingController(),
       end = TextEditingController(),
-      terms = TextEditingController();
+      terms = TextEditingController(),
+      externalNumber = TextEditingController(),
+      signedOn = TextEditingController();
   bool signed = false, submit = false, saving = false, confirming = false;
   PlatformFile? attachment;
   String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existingContract;
+    if (existing == null) return;
+    start.text = existing.startDate;
+    end.text = existing.endDate;
+    externalNumber.text = existing.number;
+    terms.text = widget.existingTerms ?? '';
+    signed = existing.isSigned;
+    signedOn.text = existing.signedOn.split(' ').first;
+  }
 
   FrappeApiClient? get _contractClient {
     try {
@@ -275,6 +331,8 @@ class _ContractFormPageState extends State<ContractFormPage> {
     start.dispose();
     end.dispose();
     terms.dispose();
+    externalNumber.dispose();
+    signedOn.dispose();
     super.dispose();
   }
 
@@ -318,6 +376,12 @@ class _ContractFormPageState extends State<ContractFormPage> {
     }
     final startText = start.text.trim();
     final endText = end.text.trim();
+    final actualSignature = DateTime.tryParse(signedOn.text);
+    final now = DateTime.now();
+    if (signed && (actualSignature == null || actualSignature.isAfter(DateTime(now.year, now.month, now.day)))) {
+      setState(() => error = 'تاریخ واقعی امضای فیزیکی را وارد کنید.');
+      return;
+    }
     if (startText.isNotEmpty && endText.isNotEmpty) {
       try {
         if (DateTime.parse(endText).isBefore(DateTime.parse(startText))) {
@@ -354,7 +418,11 @@ class _ContractFormPageState extends State<ContractFormPage> {
           startDate: startText,
           endDate: endText.isEmpty ? null : endText,
           terms: terms.text.trim(),
+          contract: widget.existingContract?.name,
+          externalRevision: widget.existingRevision,
           isSigned: signed,
+          externalNumber: externalNumber.text.trim().isEmpty ? null : externalNumber.text.trim(),
+          signedOn: signed ? signedOn.text : null,
           submit: submit,
           filename: attachment?.name,
           fileBase64:
@@ -438,6 +506,8 @@ class _ContractFormPageState extends State<ContractFormPage> {
                       icon: const Icon(Icons.description_outlined),
                       label: const Text('صدور سند قرارداد کار'),
                     ),
+                  AppTextField(controller: externalNumber, label: 'شماره قرارداد خارجی',
+                    labelOutside: true, enabled: !saving, ltr: true),
                   AppTextField(
                       controller: terms,
                       label: 'شرح قرارداد',
@@ -458,6 +528,8 @@ class _ContractFormPageState extends State<ContractFormPage> {
                       onChanged: saving
                           ? null
                           : (value) => setState(() => signed = value)),
+                  if (signed) AsoudFormDateField(controller: signedOn,
+                    label: 'تاریخ واقعی امضای فیزیکی', required: true, enabled: !saving),
                   SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('ثبت نهایی'),
@@ -491,6 +563,7 @@ class PersonnelPromotionSlot extends StatelessWidget {
     this.onPromoted,
     this.profile,
     this.employmentOnly = false,
+    this.changes,
     super.key,
   });
 
@@ -501,20 +574,33 @@ class PersonnelPromotionSlot extends StatelessWidget {
   final VoidCallback? onPromoted;
   final Map<String, dynamic>? profile;
   final bool employmentOnly;
+  final Iterable<Map<String, dynamic>>? changes;
 
   @override
   Widget build(BuildContext context) {
     final repo = repository;
-    if (!canEdit || repo == null) return const SizedBox.shrink();
-
-    return Padding(
+    final events = employmentOnly ? changes ?? const <Map<String, dynamic>>[] : const <Map<String, dynamic>>[];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (events.isNotEmpty) capSectionTitle('سابقهٔ تغییر نوع همکاری'),
+      for (final event in events) Card(child: ListTile(
+        title: Text([
+          capText(event['from']?.toString()), '←', capText(event['to']?.toString()),
+        ].join(' ')),
+        subtitle: Text([
+          capDate(event['effective_date']?.toString() ?? ''),
+          switch (event['docstatus']) { 1 => 'اعمال‌شده', 2 => 'لغوشده', _ => 'پیش‌نویس' },
+          if (event['by'] != null) event['by'].toString(),
+          if (event['reason'] != null) event['reason'].toString(),
+        ].join(' · ')),
+      )),
+      if (canEdit && repo != null) Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Card(
         color: Colors.white,
         child: ListTile(
           leading: const Icon(Icons.trending_up, color: Color(0xFF087B5A)),
           title: Text(employmentOnly ? 'ثبت تغییر نوع همکاری' : 'ثبت تغییرات سازمانی'),
-          subtitle: Text(employmentOnly ? 'با تاریخ اثر و سابقه؛ برای اصلاح اشتباه از ویرایش بالای صفحه استفاده کنید.' : profile?['chart_managed'] == true
+          subtitle: Text(employmentOnly ? 'نوع جدید، تاریخ اثر و دلیل تغییر را ثبت کنید.' : profile?['chart_managed'] == true
               ? 'تغییر انتساب از ساختار سازمانی'
               : 'ارتقا، تغییر جایگاه یا انتقال در همین دفتر'),
           trailing: const Icon(Icons.chevron_left_rounded),
@@ -539,7 +625,8 @@ class PersonnelPromotionSlot extends StatelessWidget {
           },
         ),
       ),
-    );
+      ),
+    ]);
   }
 }
 

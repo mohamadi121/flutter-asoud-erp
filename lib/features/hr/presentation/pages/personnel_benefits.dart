@@ -11,30 +11,62 @@ class _InitialSalaryDraft extends StatefulWidget {
 }
 
 class _InitialSalaryDraftState extends State<_InitialSalaryDraft> {
-  late Future<Map<String, dynamic>> options =
-      widget.repository.initialSalaryOptions(widget.company, widget.employee);
+  late Future<Map<String, dynamic>> options = _load();
   final date = TextEditingController();
   final base = TextEditingController();
-  String? selected, error;
+  final variable = TextEditingController();
+  String? selected, error, draftId, revision, minimumDate;
   bool saving = false;
+
+  Future<void> _openNativeSettings(String doctypeRoute) async {
+    final client = widget.repository.client;
+    if (client is! FrappeClient || !client.isAuthenticated) return;
+    final base = Uri.parse(client.serverIdentity);
+    final opened = await launchUrl(base.resolve('/app/$doctypeRoute'),
+        mode: LaunchMode.externalApplication);
+    if (mounted && !opened) setState(() => error = 'باز کردن تنظیمات حقوق انجام نشد.');
+  }
 
   @override
   void dispose() {
     date.dispose();
     base.dispose();
+    variable.dispose();
     super.dispose();
+  }
+
+  Future<Map<String, dynamic>> _load() async {
+    final data = await widget.repository.initialSalaryOptions(widget.company, widget.employee);
+    if (!mounted) return data;
+    minimumDate = data['minimum_date']?.toString();
+    final draft = data['assignment_draft'];
+    if (draft is Map) {
+      draftId = draft['name']?.toString();
+      revision = draft['revision']?.toString();
+      selected = draft['salary_structure']?.toString();
+      date.text = draft['from_date']?.toString() ?? '';
+      base.text = draft['base']?.toString() ?? '';
+      variable.text = draft['variable']?.toString() ?? '';
+    }
+    return data;
   }
 
   Future<void> save() async {
     final amount = toLatinDigits(base.text.trim()).replaceAll(RegExp(r'[,٬]'), '');
-    if (selected == null || date.text.isEmpty || !RegExp(r'^\d+(\.\d+)?$').hasMatch(amount)) {
+    final variableAmount = toLatinDigits(variable.text.trim()).replaceAll(RegExp(r'[,٬]'), '');
+    final isoDate = DateTime.tryParse(date.text);
+    final minimum = DateTime.tryParse(minimumDate ?? '');
+    if (selected == null || isoDate == null || (minimum != null && isoDate.isBefore(minimum)) ||
+        !RegExp(r'^\d+(\.\d+)?$').hasMatch(amount) ||
+        (variableAmount.isNotEmpty && !RegExp(r'^\d+(\.\d+)?$').hasMatch(variableAmount))) {
       setState(() => error = 'ساختار حقوق، تاریخ اثر و مبلغ پایهٔ معتبر را وارد کنید.');
       return;
     }
     setState(() { saving = true; error = null; });
     try {
       await widget.repository.saveInitialSalaryDraft(
-          employee: widget.employee, structure: selected!, date: date.text, base: amount);
+          employee: widget.employee, structure: selected!, date: date.text, base: amount,
+          variable: variableAmount.isEmpty ? null : variableAmount, draft: draftId, revision: revision);
       if (mounted) Navigator.pop(context, true);
     } catch (failure) {
       if (mounted) setState(() { saving = false; error = failureMessage(failure); });
@@ -60,10 +92,19 @@ class _InitialSalaryDraftState extends State<_InitialSalaryDraft> {
               const LinearProgressIndicator(),
             if (snapshot.error case final failure?)
               ErrorState(failure: failure, onRetry: () => setState(() {
-                options = widget.repository.initialSalaryOptions(widget.company, widget.employee);
+                options = _load();
               })),
             if (data != null && structures.isEmpty)
-              const Text('ساختار حقوق فعال و تأییدشده برای این دفتر در دسترس نیست.'),
+              Text(data['salary_structure_state'] == 'not_permitted'
+                ? 'مجوز مشاهدهٔ ساختار حقوق این دفتر را ندارید.'
+                : 'ساختار حقوق فعال و تأییدشده برای این دفتر ثبت نشده است.'),
+            if (data?['can_manage_structures'] == true)
+              Wrap(spacing: 8, runSpacing: 4, children: [
+                TextButton(onPressed: saving ? null : () => _openNativeSettings('salary-structure'),
+                  child: const Text('تنظیمات ساختار حقوق')),
+                TextButton(onPressed: saving ? null : () => _openNativeSettings('salary-component'),
+                  child: const Text('تنظیمات اقلام حقوق')),
+              ]),
             if (structures.isNotEmpty) ...[
               const Text('این ثبت فقط پیش‌نویس است. تأیید در HRMS انجام می‌شود.'),
               AppSelectField(
@@ -86,6 +127,8 @@ class _InitialSalaryDraftState extends State<_InitialSalaryDraft> {
               if (data?['minimum_date'] case final String minimum)
                 Text('شروع همکاری: ${capDate(minimum)}'),
               AppTextField(controller: base, label: 'حقوق پایه', required: true,
+                  enabled: !saving, keyboardType: const TextInputType.numberWithOptions(decimal: true)),
+              AppTextField(controller: variable, label: 'حقوق متغیر',
                   enabled: !saving, keyboardType: const TextInputType.numberWithOptions(decimal: true)),
               if (currency != null) Text('ارز: $currency'),
             ],
@@ -145,7 +188,7 @@ class _BenefitsCategory extends StatelessWidget {
             : 'تخصیص حقوق ثبت نشده';
     final legacy = <String, String>{
       for (final entry in _benefits.entries)
-        if ('${profile[entry.key] ?? ''}'.trim().isNotEmpty)
+        if ((num.tryParse(toLatinDigits('${profile[entry.key] ?? ''}').replaceAll(RegExp(r'[,٬]'), '')) ?? 0) != 0)
           entry.value: _valueOf(profile, entry.key),
     };
     return Column(children: [

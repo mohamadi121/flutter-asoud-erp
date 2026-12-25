@@ -82,6 +82,7 @@ class _CompensationRecordsState extends State<_CompensationRecords> {
         : capDate(row['payroll_date']);
     final reference = row['reference'];
     final history = rows(row['history']);
+    final versions = rows(row['change_history']);
     return Card(
       child: ListTile(
         title: Text(capText(row['salary_component'])),
@@ -91,7 +92,7 @@ class _CompensationRecordsState extends State<_CompensationRecords> {
           if (reference is Map) capText(reference['label']),
         ].join(' · ')),
         trailing: Wrap(children: [
-          if (history.isNotEmpty)
+          if (history.isNotEmpty || versions.isNotEmpty)
             IconButton(
               tooltip: 'فعالیت اخیر ثبت در آسود', icon: const Icon(Icons.history),
               onPressed: () => showDialog<void>(context: context,
@@ -99,7 +100,18 @@ class _CompensationRecordsState extends State<_CompensationRecords> {
                   title: const Text('فعالیت اخیر ثبت در آسود'),
                   content: SizedBox(width: 360, child: ListView(
                     shrinkWrap: true,
-                    children: [for (final event in history) ListTile(
+                    children: [
+                      for (final event in versions) ListTile(
+                        title: Text(capText(event['reason']?.toString())),
+                        subtitle: Text([
+                          capText(event['by']?.toString()),
+                          toPersianDigits(capText(event['at']?.toString())),
+                          for (final change in (event['changes'] as List? ?? const []).whereType<List>())
+                            if (change.length == 3 && change[0] == 'amount')
+                              'مبلغ قبلی: ${toPersianDigits(change[1]?.toString() ?? capEmpty)}، مبلغ جدید: ${toPersianDigits(change[2]?.toString() ?? capEmpty)}',
+                        ].join('\n')),
+                      ),
+                      for (final event in history) ListTile(
                       title: Text(capText(event['by'])),
                       subtitle: Text(toPersianDigits(capText(event['at']))),
                     )],
@@ -191,17 +203,23 @@ class _CompensationDraftState extends State<_CompensationDraft> {
   String? failure;
   bool busy = false;
   bool referenceChanged = false;
+  final reason = TextEditingController();
 
   @override
   void dispose() {
     amount.dispose();
     start.dispose();
     end.dispose();
+    reason.dispose();
     super.dispose();
   }
 
   Future<void> submit() async {
     final normalized = toLatinDigits(amount.text.trim()).replaceAll(RegExp(r'[,٬]'), '');
+    if (reason.text.trim().isEmpty || reason.text.length > 500) {
+      setState(() => failure = 'دلیل ثبت یا تغییر مبلغ را وارد کنید.');
+      return;
+    }
     if (component == null || !RegExp(r'^\d{1,14}(?:\.\d{1,6})?$').hasMatch(normalized) ||
         start.text.isEmpty || recurring && end.text.isEmpty) {
       setState(() => failure = 'مؤلفه، مبلغ و تاریخ‌های دورهٔ پرداخت را کامل کنید.');
@@ -224,7 +242,8 @@ class _CompensationDraftState extends State<_CompensationDraft> {
     try {
       await widget.repository.save(
         company: widget.company, employee: widget.employee,
-        values: values, requestId: keys.putIfAbsent(jsonEncode(values), newIdentityRequestId),
+        values: values, reason: reason.text.trim(),
+        requestId: keys.putIfAbsent(jsonEncode([values, reason.text.trim()]), newIdentityRequestId),
         name: widget.row?['name'] as String?, revision: widget.row?['revision'] as String?,
       );
       if (mounted) Navigator.pop(context, true);
@@ -265,6 +284,8 @@ class _CompensationDraftState extends State<_CompensationDraft> {
             controller: amount, enabled: !busy,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
           ),
+          AppTextField(label: 'دلیل ثبت یا تغییر', controller: reason,
+              enabled: !busy, required: true, maxLines: 3),
           SwitchListTile(
             value: recurring, title: const Text('پرداخت تکرارشونده'),
             onChanged: busy ? null : (value) => setState(() => recurring = value),

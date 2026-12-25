@@ -207,6 +207,7 @@ class SalaryChangeOrderDetail {
     this.department = '',
     this.designation = '',
     this.description = '',
+    this.amends,
     this.values = const {},
     this.templateSnapshot = const {},
     this.comparisonRows = const [],
@@ -241,6 +242,7 @@ class SalaryChangeOrderDetail {
       department: json['department']?.toString() ?? '',
       designation: json['designation']?.toString() ?? '',
       description: json['description']?.toString() ?? '',
+      amends: json['amends']?.toString(),
       values: (json['values'] as Map?)?.cast<String, dynamic>() ?? const {},
       templateSnapshot: (json['template_snapshot'] as Map?)
               ?.cast<String, dynamic>() ??
@@ -277,6 +279,7 @@ class SalaryChangeOrderDetail {
   final String department;
   final String designation;
   final String description;
+  final String? amends;
   final Map<String, dynamic> values;
   final Map<String, dynamic> templateSnapshot;
   final List<SalaryChangeComparisonRow> comparisonRows;
@@ -405,6 +408,9 @@ class SalaryChangeOrderRepository {
     String applicationStatus = '',
     int limitStart = 0,
     int limitPageLength = 20,
+    String? employee,
+    String? fromDate,
+    String? toDate,
   }) async {
     final result = await _client.callAsoudMethod(
       '${_prefix}list_salary_change_orders',
@@ -415,6 +421,9 @@ class SalaryChangeOrderRepository {
         'application_status': applicationStatus,
         'limit_start': limitStart,
         'limit_page_length': limitPageLength,
+        if (employee != null) 'employee': employee,
+        if (fromDate != null) 'from_date': fromDate,
+        if (toDate != null) 'to_date': toDate,
       },
     ) as Map;
     final items = (result['items'] as List?) ?? [];
@@ -425,10 +434,10 @@ class SalaryChangeOrderRepository {
         .toList();
   }
 
-  Future<SalaryChangeOrderDetail> getOrder({required String name}) async {
+  Future<SalaryChangeOrderDetail> getOrder({required String name, String? employee}) async {
     final result = await _client.callAsoudMethod(
       '${_prefix}get_salary_change_order',
-      data: {'name': name},
+      data: {'name': name, if (employee != null) 'employee': employee},
     ) as Map;
     return SalaryChangeOrderDetail.fromJson(
         Map<String, dynamic>.from(result));
@@ -447,6 +456,8 @@ class SalaryChangeOrderRepository {
     String? draftedOn,
     Map<String, dynamic> values = const {},
     List<Map<String, dynamic>> comparisonRows = const [],
+    String? scopeEmployee,
+    String? amends,
   }) async {
     final result = await _client.callAsoudMethod(
       '${_prefix}save_salary_change_order',
@@ -463,6 +474,8 @@ class SalaryChangeOrderRepository {
         if (draftedOn != null) 'drafted_on': draftedOn,
         'values': values,
         'comparison_rows': comparisonRows,
+        if (scopeEmployee != null) 'scope_employee': scopeEmployee,
+        if (amends != null) 'amends': amends,
       },
     ) as Map;
     return SalaryChangeOrderDetail.fromJson(

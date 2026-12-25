@@ -36,13 +36,14 @@ class PersonnelFileRepository {
 
   Future<Map<String, dynamic>> initialSalaryOptions(String company, String employee) async {
     final result = await client.callAsoudMethod('asoud_erp.api.v1.payroll.payroll_options',
-        data: {'company': company, 'initial_employee': employee}).timeout(const Duration(seconds: 20));
+        data: {'company': company, 'initial_employee': employee, 'resume_draft': 1}).timeout(const Duration(seconds: 20));
     if (result is! Map) throw const ApiException.protocol();
     return Map<String, dynamic>.from(result);
   }
 
   Future<void> saveInitialSalaryDraft({
     required String employee, required String structure, required String date, required String base,
+    String? variable, String? draft, String? revision,
   }) async {
     final current = client;
     final scope = current is FrappeClient ? current.queueContext : null;
@@ -50,7 +51,11 @@ class PersonnelFileRepository {
     // A native payroll draft always needs a live acknowledgement; never queue.
     final response = await current.callMethod('asoud_erp.api.v1.payroll.create_salary_structure_assignment',
         data: {'employee': employee, 'salary_structure': structure, 'from_date': date,
-          'base': base, 'initial_only': 1, 'submit': 0}).timeout(const Duration(seconds: 20));
+          'base': base, 'initial_only': 1, 'submit': 0,
+          if (variable != null) 'variable': variable,
+          if (draft != null) 'draft': draft,
+          if (revision != null) 'revision': revision,
+        }).timeout(const Duration(seconds: 20));
     if (current is FrappeClient && current.queueContext != scope) {
       throw FrappeClient.queueContextChanged;
     }
@@ -227,15 +232,37 @@ class PersonnelFileRepository {
 
   /// The server defaults to the current Jalali month and returns one page.
   Future<AttendancePage> attendance(String profileId,
-      {String? fromDate, String? toDate, int start = 0}) async {
+      {String? fromDate, String? toDate, int start = 0, String? query}) async {
     if (_preview) return AttendancePage.fromJson(const {'state': 'unavailable'});
-    return AttendancePage.fromJson(
-        Map<String, dynamic>.from(await _read('get_attendance', {
+    final scope = sessionScope;
+    final value = await _remote('get_attendance', {
       'name': profileId,
       if (fromDate != null) 'from_date': fromDate,
       if (toDate != null) 'to_date': toDate,
       if (start > 0) 'start': start,
-    }) as Map));
+      if (query != null && query.isNotEmpty) 'query': query,
+    });
+    if (sessionScope != scope || !client.isAuthenticated) throw FrappeClient.queueContextChanged;
+    if (value is! Map) throw const ApiException.protocol();
+    final page = AttendancePage.fromJson(Map<String, dynamic>.from(value));
+    if (scopedCompany != null && page.company.isNotEmpty && page.company != scopedCompany) {
+      throw const ApiException.protocol();
+    }
+    return page;
+  }
+
+  Future<void> createManualCheckins(String profileId,
+      {required Map<String, dynamic> values, required String requestId}) async {
+    final scope = sessionScope;
+    if (!client.isAuthenticated) throw FrappeClient.queueContextChanged;
+    final body = await client.callMethod('asoud_erp.api.v1.personnel_file.create_manual_checkins',
+        data: {'name': profileId, 'values': values, 'request_id': requestId})
+        .timeout(const Duration(seconds: 20));
+    if (sessionScope != scope || !client.isAuthenticated) throw FrappeClient.queueContextChanged;
+    AsoudApiResponse<bool>.fromFrappe(body, (value) {
+      if (value is! Map || value['saved'] != true) throw const ApiException.protocol();
+      return true;
+    });
   }
 
   Future<({String filename, String contentBase64})> contractFile(
@@ -259,6 +286,9 @@ class PersonnelFileRepository {
     bool isSigned = false,
     String? fileBase64,
     String? filename,
+    String? externalNumber,
+    String? signedOn,
+    String? externalRevision,
     bool submit = false,
   }) async =>
       (await _remote('save_contract', {
@@ -270,6 +300,9 @@ class PersonnelFileRepository {
         'is_signed': isSigned ? 1 : 0,
         if (fileBase64 != null) 'file': fileBase64,
         if (filename != null) 'filename': filename,
+        if (externalNumber != null) 'external_number': externalNumber,
+        if (signedOn != null) 'signed_on': signedOn,
+        if (externalRevision != null) 'external_revision': externalRevision,
         'submit': submit ? 1 : 0,
       }) as List)
           .map((row) =>
