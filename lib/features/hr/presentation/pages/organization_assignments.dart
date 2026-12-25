@@ -1,5 +1,163 @@
 part of 'organization_page.dart';
 
+class PersonnelOrganizationAssignmentPage extends StatelessWidget {
+  const PersonnelOrganizationAssignmentPage({
+    required this.company, required this.employeeId, super.key,
+  });
+
+  final String company, employeeId;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Capabilities>(
+    future: capabilitiesOf(context),
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      if (snapshot.data?.canManageOrganization != true) return const AccessDeniedScaffold();
+      return BlocProvider(
+        create: (_) => OrganizationCubit(
+          OrganizationRepository(context.read<FrappeApiClient>()), company)..load(),
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: _OrganizationSessionGuard(
+            child: _PersonnelAssignmentEditor(employee: 'employee:$employeeId'),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _PersonnelAssignmentEditor extends StatefulWidget {
+  const _PersonnelAssignmentEditor({required this.employee});
+  final String employee;
+
+  @override
+  State<_PersonnelAssignmentEditor> createState() => _PersonnelAssignmentEditorState();
+}
+
+class _PersonnelAssignmentEditorState extends State<_PersonnelAssignmentEditor> {
+  String _query = '';
+  String _unit = '';
+  bool _choosing = false;
+
+  Future<void> _select(OrgPosition selected, OrganizationSnapshot original) async {
+    final cubit = context.read<OrganizationCubit>();
+    setState(() => _choosing = true);
+    try {
+      final people = await cubit.repository.employees(cubit.company);
+      if (!mounted) return;
+      final employee = widget.employee;
+      if (!people.any((row) => row.id == employee)) {
+        _orgMessage(context, 'این پرونده در میان پرسنل فعال این دفتر نیست.');
+        return;
+      }
+      final source = original.rows.where((row) => row.activeEmployees.contains(employee)).firstOrNull;
+      final parent = original.rows.where((row) => row.code == selected.parent).firstOrNull;
+      final suggested = people.where((row) => row.id != employee &&
+          (parent?.activeEmployees.contains(row.id) ?? false)).toList();
+      final adding = source?.code != selected.code;
+      final movement = source != null && adding
+          ? await showDialog<Map<String, dynamic>>(
+              context: context,
+              builder: (_) => _OrganizationMovementDialog(destination: selected.displayTitle),
+            )
+          : null;
+      if (!mounted || (source != null && adding && movement == null)) return;
+      final reporting = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (_) => _OrganizationReportingDialog(
+          employee: employee, employees: people, adding: adding,
+          suggestion: suggested.length == 1 ? suggested.single.displayName : 'مدیر معتبر یکتا وجود ندارد',
+        ),
+      );
+      if (!mounted || reporting == null) return;
+      if (cubit.state.snapshot != original) {
+        _orgMessage(context, 'ساختار تغییر کرده است. دوباره جایگاه را انتخاب کنید.');
+        return;
+      }
+      final saved = await cubit.save([
+        for (final row in original.rows)
+          if (row.code == selected.code)
+            row.copyWith(
+              occupants: [...row.activeEmployees, if (adding) employee],
+              reportingChanges: [reporting],
+              assignmentChanges: [if (adding) {
+                'employee': employee, 'kind': 'assign',
+                'effective_date': reporting['effective_date'],
+                'reason': (reporting['reason'] as String).isEmpty
+                    ? 'انتصاب به جایگاه'
+                    : reporting['reason'],
+                ...?movement,
+              }],
+            )
+          else if (adding && row.code == source?.code)
+            row.copyWith(occupants: row.activeEmployees.where((id) => id != employee).toList())
+          else row,
+      ]);
+      if (!mounted || !saved) return;
+      if (cubit.state.snapshot.pending) {
+        _orgMessage(context, 'انتصاب در انتظار همگام‌سازی است.');
+        return;
+      }
+      Navigator.pop(context, true);
+    } catch (error) {
+      if (mounted) _orgMessage(context, failureMessage(error));
+    } finally {
+      if (mounted) setState(() => _choosing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => BlocBuilder<OrganizationCubit, OrganizationState>(
+    builder: (context, state) {
+      final blocked = state.busy || _choosing || state.snapshot.pending || state.snapshot.rejected;
+      final eligible = state.snapshot.rows.where((row) =>
+        row.activeEmployees.contains(widget.employee) ||
+        (row.departmentId.isNotEmpty && row.activeEmployees.length < row.capacity)).toList();
+      final units = {
+        for (final row in eligible)
+          if (row.departmentId.isNotEmpty) row.departmentId: row.displayDepartment,
+      };
+      final rows = eligible.where((row) =>
+        (_unit.isEmpty || row.departmentId == _unit) &&
+        '${row.displayTitle} ${row.displayDepartment} ${row.code}'.contains(_query)).toList();
+      return Scaffold(
+        appBar: AppBar(title: const Text('انتخاب جایگاه سازمانی')),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          AppSelectField(
+            label: 'واحد سازمانی', value: _unit,
+            displayValue: units[_unit] ?? 'همهٔ واحدها',
+            enabled: !blocked && units.isNotEmpty,
+            onPick: () => showAppOptionSheet(context, title: 'واحد سازمانی', searchable: true,
+              current: _unit, options: [
+                const AppOption('', 'همهٔ واحدها'),
+                for (final row in units.entries) AppOption(row.key, row.value),
+              ]),
+            onChanged: (value) => setState(() => _unit = value),
+          ),
+          TextField(
+            decoration: const InputDecoration(labelText: 'جست‌وجوی واحد یا جایگاه',
+                prefixIcon: Icon(Icons.search)),
+            onChanged: (value) => setState(() => _query = value.trim()),
+          ),
+          if (state.busy || _choosing) const LinearProgressIndicator(),
+          if (state.error case final error?) Text(error),
+          if (!blocked && rows.isEmpty) const Text('جایگاه دارای ظرفیت خالی پیدا نشد.'),
+          for (final row in rows)
+            ListTile(
+              title: Text(row.displayTitle),
+              subtitle: Text(row.displayDepartment),
+              trailing: Icon(row.activeEmployees.contains(widget.employee) ? Icons.check : Icons.chevron_left),
+              onTap: blocked ? null : () => _select(row, state.snapshot),
+            ),
+        ]),
+      );
+    },
+  );
+}
+
 class _OrganizationAssignments extends StatefulWidget {
   const _OrganizationAssignments({super.key, required this.code, required this.canManage,
     this.embedded = false, this.onClose, this.onBusy, this.initialHistory = false});

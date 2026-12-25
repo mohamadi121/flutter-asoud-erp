@@ -21,6 +21,9 @@ class Office extends Equatable {
     this.branches = const [],
     this.canCreateBranch = false,
     this.codingPolicy = const {},
+    this.structure = 'independent',
+    this.workplaceSettings = const {},
+    this.structureChanges = const {},
     this.phone,
     this.landline,
     this.email,
@@ -55,6 +58,9 @@ class Office extends Equatable {
   final bool isGroup, canCreateBranch;
   final List<String> branches;
   final Map<String, dynamic> codingPolicy;
+  final String structure;
+  final Map<String, dynamic> workplaceSettings;
+  final Map<String, dynamic> structureChanges;
   final String? phone, email, website, province, city, address, postalCode;
   final String? landline;
   final String? fiscalYear, chartTemplate, description;
@@ -87,6 +93,7 @@ class Office extends Equatable {
         activityType,
         companyType,
         parentOffice, parentCompany, isGroup, branches, canCreateBranch, codingPolicy,
+        structure, workplaceSettings, structureChanges,
         phone,
         landline,
         email,

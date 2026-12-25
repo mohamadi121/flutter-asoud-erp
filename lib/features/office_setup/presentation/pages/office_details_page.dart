@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../../../../core/utils/failure_message.dart';
 import '../../domain/repositories/office_repository.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/utils/persian_server_values.dart';
@@ -26,35 +25,6 @@ class _OfficeDetailsPageState extends State<OfficeDetailsPage> {
   String get type => office.type == OfficeType.legal ? 'حقوقی' : 'حقیقی';
 
   late Map<String, dynamic> policy = office.codingPolicy;
-  final _branch = TextEditingController();
-  final _added = <String>[];
-  bool _saving = false;
-
-  @override
-  void dispose() {
-    _branch.dispose();
-    super.dispose();
-  }
-
-  Future<void> addBranch() async {
-    if (_saving || _branch.text.trim().isEmpty) return;
-    setState(() => _saving = true);
-    try {
-      final repository = context.read<OfficeRepository>() as BranchRepository;
-      final name = await repository.createBranch(office.companyId, _branch.text.trim());
-      if (mounted) {
-        _added.add(name);
-        _branch.clear();
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failureMessage(error))));
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
   Future<void> edit() async {
     final result = await Navigator.of(context).push<Office>(MaterialPageRoute(
         builder: (_) =>
@@ -134,20 +104,17 @@ class _OfficeDetailsPageState extends State<OfficeDetailsPage> {
                   office.branches.isNotEmpty || office.canCreateBranch ||
                   policy.isNotEmpty)
                 section('ساختار سازمانی', Icons.account_tree_outlined, AsoudColors.primary, [
-                  Text(office.isGroup ? 'گروه شرکت‌ها' : 'شرکت'),
+                  Text(switch (office.structure) {
+                    'group' => 'گروه شرکت‌ها',
+                    'member' => 'شرکت عضو گروه',
+                    _ => 'دفتر یا شرکت مستقل',
+                  }),
                   if (office.parentCompany != null)
                     Text('گروه بالادستی  ${widget.parentName ?? office.parentCompany}'),
-                  if (!office.isGroup && office.branches.isEmpty && _added.isEmpty)
+                  if (!office.isGroup && office.branches.isEmpty)
                     const Text('شعبه‌ای برای این شرکت ثبت نشده است.'),
-                  for (final name in {...office.branches, ..._added})
+                  for (final name in office.branches)
                     Text('شعبهٔ $name'),
-                  if (office.canCreateBranch && !office.isGroup) ...[
-                    TextField(controller: _branch, enabled: !_saving, maxLength: 140,
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(labelText: 'نام شعبهٔ جدید')),
-                    TextButton.icon(onPressed: _saving || _branch.text.trim().isEmpty ? null : addBranch,
-                      icon: const Icon(Icons.add_business), label: const Text('ثبت شعبه در همین شرکت')),
-                  ],
                 ]),
               if (policy['source'] == 'floating_detail')
                 section('سیاست کدگذاری', Icons.tag, AsoudColors.primary, [

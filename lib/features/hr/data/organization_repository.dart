@@ -37,13 +37,27 @@ class OrganizationRepository {
   final LocalRecordStore local;
   void invalidateEmployeePhotos() => _photos.clear();
   Future<Map<String, String>> designations(String company) async {
-    final (_, epoch) = await _scope(company);
-    final result = await _call('list_designations', {'company': company});
-    _check(epoch);
+    final result = await designationOptions(company);
     return {
       for (final row in (result['designations'] as List? ?? const []).whereType<Map>())
         '${row['name']}': '${row['designation_name']}',
     };
+  }
+
+  Future<Map<String, dynamic>> designationOptions(String company) async {
+    final (_, epoch) = await _scope(company);
+    final result = await _call('list_designations', {'company': company});
+    _check(epoch);
+    return result;
+  }
+
+  Future<(String, String)> addDesignation(String company, String title) async {
+    final (_, epoch) = await _scope(company, write: true);
+    final result = await _call('save_designation', {'company': company, 'title': title});
+    _check(epoch);
+    final name = result['name'], label = result['designation_name'];
+    if (name is! String || label is! String) throw const ApiException.protocol();
+    return (name, label);
   }
   Future<Map<String, dynamic>> previewImport(
       String company, Map<String, dynamic> payload) async {

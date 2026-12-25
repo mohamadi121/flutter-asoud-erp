@@ -298,6 +298,7 @@ class ServerFirstOfficeRepository
         'parent_office': office.parentOffice,
         'parent_company': office.parentCompany,
         'is_group': office.isGroup,
+        'structure': office.structure,
         'branches': office.branches,
         if (office.codingPolicy.isNotEmpty)
           'coding_policy': {...office.codingPolicy, 'can_edit': false, 'can_assign_manual': false},

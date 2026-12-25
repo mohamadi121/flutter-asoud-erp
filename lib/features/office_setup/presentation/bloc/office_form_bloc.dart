@@ -139,6 +139,10 @@ class OfficeFormBloc extends Bloc<OfficeFormEvent, OfficeFormState> {
       OfficeFormSubmitted event, Emitter<OfficeFormState> emit) async {
     if (state.status == OfficeFormStatus.submitting) return;
     final errors = _validate(state);
+    if (event.structureChanges['is_group'] == false &&
+        event.structureChanges['parent_company'] == null) {
+      errors['structure'] = 'گروه بالادستی را انتخاب کنید.';
+    }
     if (errors.isNotEmpty) {
       emit(state.copyWith(
           status: OfficeFormStatus.invalid,
@@ -151,7 +155,7 @@ class OfficeFormBloc extends Bloc<OfficeFormEvent, OfficeFormState> {
         errors: const {},
         clearMessage: true));
     try {
-      final draft = _draftOffice();
+      final draft = _draftOffice(structureChanges: event.structureChanges);
       final office = _originalOffice == null
           ? await _create(draft)
           : await _repository.updateOffice(_originalOffice.companyId, draft);
@@ -191,7 +195,7 @@ class OfficeFormBloc extends Bloc<OfficeFormEvent, OfficeFormState> {
     }
   }
 
-  Office _draftOffice() => Office(
+  Office _draftOffice({Map<String, dynamic> structureChanges = const {}}) => Office(
         companyId: _originalOffice?.companyId,
         name: state.officeName.trim(),
         type: state.officeType,
@@ -209,6 +213,9 @@ class OfficeFormBloc extends Bloc<OfficeFormEvent, OfficeFormState> {
         branches: _originalOffice?.branches ?? const [],
         canCreateBranch: _originalOffice?.canCreateBranch ?? false,
         codingPolicy: _originalOffice?.codingPolicy ?? const {},
+        structure: _originalOffice?.structure ?? 'independent',
+        workplaceSettings: _originalOffice?.workplaceSettings ?? const {},
+        structureChanges: structureChanges,
         phone: OfficeInputValidation.digits(state.phone),
         landline: OfficeInputValidation.digits(state.landline),
         email: state.email.trim(),

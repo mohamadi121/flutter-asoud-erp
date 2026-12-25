@@ -98,7 +98,13 @@ const organizationLabels = <String, String>{
 String organizationLabel(String? value) {
   final text = value ?? '';
   final key = text.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+  if (key == 'associate') return 'عنوان شغلی قدیمی';
   return organizationLabels[key] ?? text;
+}
+
+String designationDisplayLabel(String? value) {
+  final label = organizationLabel(value);
+  return RegExp(r'[A-Za-z]').hasMatch(label) ? 'عنوان شغلی ثبت‌شده' : label;
 }
 
 String organizationUnitLabel(Map? unit) => organizationLabel(

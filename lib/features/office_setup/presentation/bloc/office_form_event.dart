@@ -30,7 +30,10 @@ final class OfficeLogoChanged extends OfficeFormEvent {
 }
 
 final class OfficeFormSubmitted extends OfficeFormEvent {
-  const OfficeFormSubmitted();
+  const OfficeFormSubmitted({this.structureChanges = const {}});
+  final Map<String, dynamic> structureChanges;
+  @override
+  List<Object?> get props => [structureChanges];
 }
 
 final class OfficeSuggestionRequested extends OfficeFormEvent {

@@ -20,6 +20,8 @@ class _OrganizationPositionFormState extends State<_OrganizationPositionForm> {
   late String _departmentId;
   late String? _designationId = widget.item?.designationId;
   Map<String, String> _designations = {};
+  List<String> _designationTemplates = const [];
+  bool _canAddDesignation = false;
   List<Map<String, dynamic>> _units = [];
   bool _unitsError = false;
   late String _employee;
@@ -78,10 +80,59 @@ class _OrganizationPositionFormState extends State<_OrganizationPositionForm> {
   Future<void> _loadDesignations() async {
     final cubit = context.read<OrganizationCubit>();
     try {
-      final values = await cubit.repository.designations(cubit.company);
-      if (mounted) setState(() => _designations = values);
+      final values = await cubit.repository.designationOptions(cubit.company);
+      if (mounted) setState(() {
+        _designations = {
+          for (final row in (values['designations'] as List? ?? const []).whereType<Map>())
+            if (row['name'] is String && row['designation_name'] is String)
+              row['name'] as String: row['designation_name'] as String,
+        };
+        _designationTemplates = (values['templates'] as List? ?? const []).whereType<String>().toList();
+        _canAddDesignation = values['can_add'] == true;
+      });
     } catch (_) {
       // Keep the existing link if basic data cannot be loaded.
+    }
+  }
+
+  Future<void> _addDesignation() async {
+    final cubit = context.read<OrganizationCubit>();
+    var title = '';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(builder: (context, update) => AlertDialog(
+        title: const Text('تعریف عنوان شغلی برای دفتر'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextFormField(
+            maxLength: 100, decoration: const InputDecoration(labelText: 'عنوان فارسی'),
+            onChanged: (value) => update(() => title = value.trim()),
+          ),
+          if (_designationTemplates.isNotEmpty)
+            Wrap(spacing: 4, children: [
+              for (final item in _designationTemplates)
+                ChoiceChip(label: Text(item), selected: item == title,
+                    onSelected: (_) => update(() => title = item)),
+            ]),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+          FilledButton(onPressed: title.isEmpty ? null : () => Navigator.pop(context, true),
+              child: const Text('ثبت عنوان')),
+        ],
+      )),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() { _saving = true; _error = null; });
+    try {
+      final (id, label) = await cubit.repository.addDesignation(cubit.company, title);
+      if (mounted) setState(() {
+        _designations[id] = label;
+        _designationId = id;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = failureMessage(error));
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -200,7 +251,8 @@ class _OrganizationPositionFormState extends State<_OrganizationPositionForm> {
                               AppSelectField(
                                 label: 'عنوان شغلی پایه',
                                 value: _designationId ?? '',
-                                displayValue: _designations[_designationId],
+                                displayValue: _designations[_designationId] ??
+                                    ((_designationId ?? '').isEmpty ? null : 'عنوان ثبت‌شده'),
                                 enabled: !busy && _designations.isNotEmpty,
                                 onPick: () => showAppOptionSheet(context, title: 'عنوان شغلی پایه',
                                   current: _designationId ?? '', searchable: true, options: [
@@ -209,6 +261,11 @@ class _OrganizationPositionFormState extends State<_OrganizationPositionForm> {
                                   ]),
                                 onChanged: (value) => setState(() => _designationId = value),
                               ),
+                              if (_canAddDesignation)
+                                TextButton.icon(
+                                  onPressed: busy ? null : _addDesignation,
+                                  icon: const Icon(Icons.add), label: const Text('تعریف عنوان شغلی'),
+                                ),
                               const SizedBox(height: 16),
                               if (widget.item == null)
                                 AppTextField(

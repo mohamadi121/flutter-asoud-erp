@@ -72,6 +72,7 @@ class FrappeOfficeRepository
         'parent_office': '',
         if (office.parentCompany case final parent?)
           'parent_company': parent,
+        ...office.structureChanges,
       },
     );
     if (data is! Map) throw const ApiException.protocol();
@@ -92,6 +93,7 @@ class FrappeOfficeRepository
         'economic_code': office.economicCode,
         'auto_generate_detail_code': office.generateDetailCode ? 1 : 0,
         ..._details(office),
+        ...office.structureChanges,
       },
     );
     final envelope = body['message'];
@@ -115,6 +117,7 @@ class FrappeOfficeRepository
         'economic_code': office.economicCode,
         'auto_generate_detail_code': office.generateDetailCode ? 1 : 0,
         ..._details(office),
+        ...office.structureChanges,
       },
     );
     if (data is! Map) throw const ApiException.protocol();

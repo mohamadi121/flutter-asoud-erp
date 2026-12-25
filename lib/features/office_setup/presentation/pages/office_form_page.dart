@@ -40,15 +40,15 @@ class OfficeFormPage extends StatelessWidget {
           firstOffice: firstOffice,
         ),
         child: _OfficeFormView(editing: office != null, firstOffice: firstOffice,
-            parentCompany: office?.parentCompany, onCreated: onCreated),
+            office: office, onCreated: onCreated),
       );
 }
 
 class _OfficeFormView extends StatefulWidget {
-  const _OfficeFormView({required this.editing, required this.firstOffice, this.parentCompany, this.onCreated});
+  const _OfficeFormView({required this.editing, required this.firstOffice, this.office, this.onCreated});
   final bool editing;
   final bool firstOffice;
-  final String? parentCompany;
+  final Office? office;
   final void Function(BuildContext context, Office office)? onCreated;
   @override
   State<_OfficeFormView> createState() => _OfficeFormViewState();
@@ -60,23 +60,189 @@ class _OfficeFormViewState extends State<_OfficeFormView> {
   bool _confirmingClose = false;
   late final OfficeFormState _initialState;
   Future<List<OfficeOrganization>>? _organizations;
+  late String _structure;
+  String? _parent;
+  final _workplaceChanges = <String, String>{};
+  final _branchChanges = <String, Map<String, dynamic>>{};
+
+  bool get _canEditStructure =>
+      widget.office?.workplaceSettings['can_edit_structure'] == true || !widget.editing;
+
+  Map<String, dynamic> get _structureChanges => {
+    if (_structure != (widget.office?.structure ?? 'independent') ||
+        _parent != widget.office?.parentCompany) ...{
+      'is_group': _structure == 'group',
+      'parent_company': _structure == 'member' ? _parent : '',
+    },
+    ..._workplaceChanges,
+    if (_branchChanges.isNotEmpty) 'new_branches': [
+      for (final branch in _branchChanges.values)
+        {for (final key in ['id', 'label', ..._workplaceLabels.keys])
+          if (branch.containsKey(key)) key: branch[key]},
+    ],
+  };
 
   @override
   void initState() {
     super.initState();
     _initialState = context.read<OfficeFormBloc>().state;
+    _structure = widget.office?.structure ?? 'independent';
+    _parent = widget.office?.parentCompany;
     final repository = context.read<OfficeRepository>();
-    if (!widget.editing && !widget.firstOffice && repository is OfficeOrganizationOptions) {
+    if (_canEditStructure && !widget.firstOffice && repository is OfficeOrganizationOptions) {
       _organizations = (repository as OfficeOrganizationOptions).officeOrganizations();
     }
   }
 
   bool _dirty(OfficeFormState state) {
+    if (_structureChanges.isNotEmpty) return true;
     final a = state.inputValues, b = _initialState.inputValues;
     for (var i = 0; i < a.length; i++) {
       if (a[i] != b[i]) return true;
     }
     return false;
+  }
+
+  static const _structureLabels = {
+    'independent': 'دفتر یا شرکت مستقل',
+    'group': 'گروه شرکت‌ها یا هلدینگ',
+    'member': 'شرکت عضو گروه',
+  };
+
+  Widget _structureSection(OfficeFormState state) {
+    final settings = widget.office?.workplaceSettings ?? const {};
+    final branchRows = {
+      for (final row in (settings['branch_settings'] as List? ?? const []).whereType<Map>())
+        if (row['id'] is String) row['id'] as String: Map<String, dynamic>.from(row),
+      ..._branchChanges,
+    };
+    final enabled = state.status != OfficeFormStatus.submitting;
+    return _SectionCard(
+      number: '۲', title: 'ساختار دفتر و محل کار', icon: Icons.account_tree_outlined,
+      children: [
+        if (_canEditStructure)
+          DropdownButtonFormField<String>(
+            initialValue: _structure,
+            decoration: InputDecoration(labelText: 'نوع ساختار', errorText: state.errors['structure']),
+            items: [for (final entry in _structureLabels.entries)
+              if (!widget.firstOffice || entry.key != 'member')
+                DropdownMenuItem(value: entry.key, child: Text(entry.value))],
+            onChanged: !enabled ? null : (value) => setState(() {
+              _structure = value ?? 'independent';
+              _parent = _structure == 'member' ? widget.office?.parentCompany : null;
+            }),
+          )
+        else
+          Text(_structureLabels[_structure] ?? _structureLabels['independent']!),
+        if (_structure == 'member' && _canEditStructure)
+          FutureBuilder<List<OfficeOrganization>>(
+            future: _organizations,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return TextButton.icon(
+                  onPressed: !enabled ? null : () {
+                    final repository = context.read<OfficeRepository>() as OfficeOrganizationOptions;
+                    setState(() => _organizations = repository.officeOrganizations());
+                  },
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('دریافت دوبارهٔ گروه‌ها'),
+                );
+              }
+              if (_organizations != null && !snapshot.hasData) return const LinearProgressIndicator();
+              final options = {
+                if (_parent case final parent?) parent: parent,
+                for (final row in snapshot.data ?? const <OfficeOrganization>[])
+                  if (row.id != widget.office?.companyId) row.id: row.label,
+              };
+              return DropdownButtonFormField<String>(
+                initialValue: _parent, isExpanded: true,
+                decoration: const InputDecoration(labelText: 'گروه بالادستی'),
+                items: [for (final row in options.entries)
+                  DropdownMenuItem(value: row.key, child: Text(row.value))],
+                onChanged: !enabled ? null : (value) => setState(() => _parent = value),
+              );
+            },
+          )
+        else if (_parent case final parent?)
+          Text('گروه بالادستی · $parent'),
+        for (final code in _workplaceLabels.entries)
+          TextFormField(
+            initialValue: settings[code.key] as String?,
+            readOnly: !enabled || (widget.editing && settings['can_edit_workshop'] != true),
+            maxLength: 40,
+            decoration: InputDecoration(labelText: code.value),
+            onChanged: (value) => _workplaceChanges[code.key] = value,
+          ),
+        if (_structure != 'group') ...[
+          const Text('شعبه‌های همین دفتر'),
+          for (final row in branchRows.entries)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(row.value['label'] as String? ?? row.key),
+              subtitle: Text([
+                for (final key in _workplaceLabels.keys)
+                  if ((row.value[key] as String?)?.isNotEmpty == true)
+                    '${_workplaceLabels[key]} · ${row.value[key]}',
+              ].join('   ')),
+              trailing: row.value['id'] == null
+                  ? IconButton(
+                      tooltip: 'حذف شعبهٔ ثبت‌نشده', icon: const Icon(Icons.close),
+                      onPressed: enabled ? () => setState(() => _branchChanges.remove(row.key)) : null)
+                  : null,
+              onTap: enabled && (row.value['can_edit'] == true || row.value['id'] == null)
+                  ? () => _editBranch(row.key, row.value) : null,
+            ),
+          if (!widget.editing || widget.office?.canCreateBranch == true)
+            TextButton.icon(
+              onPressed: enabled ? () => _editBranch() : null,
+              icon: const Icon(Icons.add), label: const Text('افزودن شعبه'),
+            ),
+        ],
+      ],
+    );
+  }
+
+  static const _workplaceLabels = {
+    'workshop_code': 'کد کارگاه بیمه',
+    'insurance_branch_code': 'کد شعبهٔ بیمه‌گر',
+  };
+
+  Future<void> _editBranch([String? key, Map<String, dynamic> existing = const {}]) async {
+    final draft = Map<String, dynamic>.from(existing);
+    final form = GlobalKey<FormState>();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(key == null ? 'افزودن شعبه' : 'ویرایش شعبه'),
+        content: Form(
+          key: form,
+          child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextFormField(
+              initialValue: draft['label'] as String?, maxLength: 140,
+              decoration: const InputDecoration(labelText: 'نام شعبه'),
+              validator: (value) => (value ?? '').trim().isEmpty ? 'نام شعبه را بنویسید.' : null,
+              onSaved: (value) => draft['label'] = value!.trim(),
+            ),
+            for (final code in _workplaceLabels.entries)
+              TextFormField(
+                initialValue: draft[code.key] as String?, maxLength: 40,
+                decoration: InputDecoration(labelText: code.value),
+                onSaved: (value) => draft[code.key] = value?.trim() ?? '',
+              ),
+          ])),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+          FilledButton(onPressed: () {
+            if (!form.currentState!.validate()) return;
+            form.currentState!.save();
+            Navigator.pop(context, true);
+          }, child: const Text('تأیید')),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() => _branchChanges[key ?? 'new-${DateTime.now().microsecondsSinceEpoch}'] = draft);
   }
   static const _locations = {
     'تهران': ['تهران', 'ری', 'شمیرانات'],
@@ -169,15 +335,10 @@ class _OfficeFormViewState extends State<_OfficeFormView> {
                             icon: const Icon(Icons.auto_awesome_outlined),
                             label: const Text('پیشنهاد اطلاعات نمونه'))),
                   _TypeSelector(value: state.officeType),
-                  if (!widget.editing && !widget.firstOffice)
-                    const Text('برای ثبت شعبه، جزئیات شرکت مربوط را باز کنید.'),
                   const SizedBox(height: 10),
-                  _BaseSection(state: state, organizations: _organizations,
-                    parentCompany: widget.parentCompany,
-                    onRetryOrganizations: () {
-                      final repository = context.read<OfficeRepository>() as OfficeOrganizationOptions;
-                      setState(() => _organizations = repository.officeOrganizations());
-                    }),
+                  _BaseSection(state: state),
+                  const SizedBox(height: 10),
+                  _structureSection(state),
                   const SizedBox(height: 10),
                   _ContactSection(state: state, locations: _locations),
                   const SizedBox(height: 10),
@@ -195,7 +356,7 @@ class _OfficeFormViewState extends State<_OfficeFormView> {
                   ? null
                   : () => context
                       .read<OfficeFormBloc>()
-                      .add(const OfficeFormSubmitted()),
+                      .add(OfficeFormSubmitted(structureChanges: _structureChanges)),
               secondaryLabel: 'انصراف',
               onSecondary: state.status == OfficeFormStatus.submitting ? null : _cancel,
             ),
@@ -314,12 +475,8 @@ class _TypeSelector extends StatelessWidget {
 }
 
 class _BaseSection extends StatelessWidget {
-  const _BaseSection({required this.state, this.organizations, this.parentCompany,
-    required this.onRetryOrganizations});
+  const _BaseSection({required this.state});
   final OfficeFormState state;
-  final String? parentCompany;
-  final Future<List<OfficeOrganization>>? organizations;
-  final VoidCallback onRetryOrganizations;
   @override
   Widget build(BuildContext context) {
     final legal = state.officeType == OfficeType.legal;
@@ -356,51 +513,6 @@ class _BaseSection extends StatelessWidget {
               legal
                   ? const ['سهامی خاص', 'مسئولیت محدود', 'تعاونی', 'مؤسسه']
                   : const ['خدماتی', 'بازرگانی', 'تولیدی', 'پیمانکاری']),
-          CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              controlAffinity: ListTileControlAffinity.leading,
-              value: state.hasIndependentPersonality,
-              onChanged: (v) => context
-                  .read<OfficeFormBloc>()
-                  .add(OfficeFieldChanged('independent', v ?? false)),
-              title: Text(
-                  legal
-                      ? 'این دفتر شخصیت حقوقی مستقل دارد'
-                      : 'این دفتر شخصیت مستقل دارد',
-                  style: const TextStyle(
-                      fontSize: 11, fontWeight: FontWeight.w700)),
-              subtitle: const Text(
-                  'در صورت استقلال، اطلاعات مالی دفتر جداگانه نگهداری می‌شود.',
-                  style: TextStyle(fontSize: 9))),
-          if (parentCompany case final parent?)
-            Text('گروه بالادستی: $parent')
-          else if (organizations == null)
-            _select(
-              context,
-              'parentOffice',
-              legal ? 'شرکت بالادستی' : 'دفتر بالادستی',
-              state.parentOffice,
-              const ['ندارد'],
-              required: false),
-          if (organizations != null)
-            FutureBuilder<List<OfficeOrganization>>(
-              future: organizations,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return TextButton.icon(
-                    onPressed: onRetryOrganizations,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('دریافت سازمان‌های بالادستی؛ تلاش دوباره'),
-                  );
-                }
-                if (!snapshot.hasData) return const LinearProgressIndicator();
-                final options = snapshot.data!.map((entry) => entry.id).toList();
-                return _select(context, 'parentOffice', 'گروه شرکت‌های بالادستی',
-                    state.parentOffice, ['ندارد', ...options], required: false,
-                    labels: {for (final entry in snapshot.data!) entry.id: entry.label});
-              },
-            ),
         ]);
   }
 }

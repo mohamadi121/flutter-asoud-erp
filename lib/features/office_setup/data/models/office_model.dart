@@ -17,6 +17,7 @@ class OfficeModel extends Office {
     super.companyType,
     super.parentOffice,
     super.parentCompany, super.isGroup, super.branches, super.canCreateBranch, super.codingPolicy,
+    super.structure, super.workplaceSettings,
     super.phone,
     super.landline,
     super.email,
@@ -51,6 +52,7 @@ class OfficeModel extends Office {
         parentCompany: office.parentCompany, isGroup: office.isGroup,
         branches: office.branches, canCreateBranch: office.canCreateBranch,
         codingPolicy: office.codingPolicy,
+        structure: office.structure, workplaceSettings: office.workplaceSettings,
         phone: office.phone,
         landline: office.landline,
         email: office.email,
@@ -109,6 +111,16 @@ class OfficeModel extends Office {
         canCreateBranch: json.containsKey('can_create_branch')
             ? json['can_create_branch'] == true || json['can_create_branch'] == 1 : existing?.canCreateBranch ?? false,
         codingPolicy: Map<String, dynamic>.from(json['coding_policy'] as Map? ?? existing?.codingPolicy ?? const {}),
+        structure: json['structure'] as String? ?? existing?.structure ??
+            (json['is_group'] == true || json['is_group'] == 1
+                ? 'group' : json['parent_company'] != null ? 'member' : 'independent'),
+        workplaceSettings: json.containsKey('can_edit_workshop')
+            ? {
+                for (final key in ['workshop_code', 'insurance_branch_code',
+                  'branch_settings', 'can_edit_structure', 'can_edit_workshop'])
+                  key: json[key],
+              }
+            : existing?.workplaceSettings ?? const {},
         phone: json['phone'] as String?,
         landline: json['landline'] as String?,
         email: json['email'] as String?,

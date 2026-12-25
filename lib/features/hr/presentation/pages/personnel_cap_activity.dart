@@ -290,22 +290,22 @@ class _HistorySectionState extends State<_HistorySection> {
 /// Attendance and check-ins from `get_attendance`, for a date range.
 class _AttendancePage extends StatefulWidget {
   const _AttendancePage(
-      {required this.profileId, required this.repository, this.onManage});
+      {required this.profileId, required this.repository});
   final String profileId;
   final PersonnelFileRepository repository;
-  final VoidCallback? onManage;
   @override
   State<_AttendancePage> createState() => _AttendancePageState();
 }
 
 class _AttendancePageState extends State<_AttendancePage> {
   final from = TextEditingController(), to = TextEditingController();
+  final search = TextEditingController();
   AttendancePage? page;
   List<AttendanceDay> rows = const [];
   String? error;
   bool loading = false;
   // The range of the rows on screen; the fields may have been edited since.
-  String? loadedFrom, loadedTo;
+  String? loadedFrom, loadedTo, loadedQuery;
 
   @override
   void initState() {
@@ -317,11 +317,13 @@ class _AttendancePageState extends State<_AttendancePage> {
   void dispose() {
     from.dispose();
     to.dispose();
+    search.dispose();
     super.dispose();
   }
 
   Future<void> _load({bool more = false}) async {
     if (loading) return;
+    final requestedQuery = more ? loadedQuery : toLatinDigits(search.text.trim());
     setState(() {
       loading = true;
       error = null;
@@ -330,6 +332,7 @@ class _AttendancePageState extends State<_AttendancePage> {
       final next = await widget.repository.attendance(widget.profileId,
           fromDate: more ? loadedFrom : from.text.isEmpty ? null : from.text,
           toDate: more ? loadedTo : to.text.isEmpty ? null : to.text,
+          query: requestedQuery,
           start: more ? rows.length : 0);
       if (!mounted) return;
       setState(() {
@@ -337,6 +340,7 @@ class _AttendancePageState extends State<_AttendancePage> {
         rows = more ? [...rows, ...next.rows] : next.rows;
         loadedFrom = next.fromDate.isEmpty ? null : next.fromDate;
         loadedTo = next.toDate.isEmpty ? null : next.toDate;
+        if (!more) loadedQuery = requestedQuery;
         if (!more) {
           from.text = next.fromDate;
           to.text = next.toDate;
@@ -355,6 +359,34 @@ class _AttendancePageState extends State<_AttendancePage> {
     } finally {
       if (mounted) setState(() => loading = false);
     }
+  }
+
+  Future<void> _selectMonth(int increment, {bool current = false}) async {
+    final base = JalaliDate.fromDateTime(current
+        ? DateTime.now() : DateTime.tryParse(from.text) ?? DateTime.now());
+    final index = base.year * 12 + base.month - 1 + increment;
+    final first = parseJalaliDate('${index ~/ 12}/${index % 12 + 1}/1');
+    final next = parseJalaliDate('${(index + 1) ~/ 12}/${(index + 1) % 12 + 1}/1');
+    if (first == null || next == null) return;
+    final end = DateTime(next.year, next.month, next.day - 1);
+    final today = DateTime.now();
+    from.text = first.toIso8601String().substring(0, 10);
+    to.text = (current && today.isBefore(end) ? today : end).toIso8601String().substring(0, 10);
+    await _load();
+  }
+
+  Future<void> _manual() async {
+    final current = page;
+    if (current == null || current.manualReasons.isEmpty) return;
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _ManualAttendanceDialog(
+        profileId: widget.profileId, repository: widget.repository, page: current,
+      ),
+    );
+    if (!mounted || saved != true) return;
+    await _load();
   }
 
   static const _summaryLabels = {
@@ -383,20 +415,38 @@ class _AttendancePageState extends State<_AttendancePage> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
           backgroundColor: _canvas,
-          appBar: _personnelHeader(context, 'حضور و غیاب'),
+          appBar: _personnelHeader(context, 'حضور و غیاب و کارکرد'),
           body: ListView(padding: const EdgeInsets.all(16), children: [
+            Wrap(spacing: 4, children: [
+              TextButton(onPressed: loading ? null : () => _selectMonth(-1), child: const Text('ماه قبل')),
+              TextButton(onPressed: loading ? null : () => _selectMonth(0, current: true),
+                  child: const Text('ماه جاری')),
+              TextButton(onPressed: loading ? null : () => _selectMonth(1), child: const Text('ماه بعد')),
+            ]),
             AsoudFormDateField(controller: from, label: 'از تاریخ'),
             const SizedBox(height: 8),
             AsoudFormDateField(controller: to, label: 'تا تاریخ'),
             const SizedBox(height: 8),
+            TextField(controller: search, maxLength: 120,
+                decoration: const InputDecoration(labelText: 'جست‌وجوی روز، وضعیت، شیفت یا تردد'),
+                onSubmitted: (_) => _load()),
             FilledButton.icon(
                 onPressed: loading ? null : _load,
                 icon: const Icon(Icons.search),
-                label: const Text('جست‌وجو')),
-            if (widget.onManage != null)
-              TextButton(
-                  onPressed: widget.onManage,
-                  child: const Text('فهرست سوابق حضور')),
+                label: const Text('اعمال بازه و جست‌وجو')),
+            if (page?.manualReasons.isNotEmpty == true)
+              TextButton.icon(
+                onPressed: loading ? null : _manual, icon: const Icon(Icons.add),
+                label: const Text('ثبت دستی تردد'),
+              ),
+            if (page?.company.isNotEmpty == true)
+              TextButton.icon(
+                onPressed: () => Navigator.push<void>(context, MaterialPageRoute(
+                  builder: (_) => GenericRequestsPage(company: page!.company, createOnOpen: true),
+                )),
+                icon: const Icon(Icons.assignment_outlined),
+                label: const Text('درخواست اصلاح تردد، مرخصی، مأموریت یا اضافه‌کاری'),
+              ),
             if (loading) const LinearProgressIndicator(),
             if (error != null) ...[
               Text(error!),
@@ -408,12 +458,26 @@ class _AttendancePageState extends State<_AttendancePage> {
               Padding(
                   padding: const EdgeInsets.symmetric(vertical: 24),
                   child: Text(text, textAlign: TextAlign.center)),
+            if (!loading && page?.state == 'ok' && rows.isEmpty)
+              const Text('نتیجه‌ای برای این جست‌وجو پیدا نشد.'),
             if (page?.summary case final summary?)
               CapRows(values: {
                 for (final entry in _summaryLabels.entries)
                   if (summary.containsKey(entry.key))
                     entry.value: toPersianDigits(summary[entry.key]!),
               }),
+            if (page?.shifts.isNotEmpty == true)
+              ExpansionTile(
+                title: const Text('شیفت‌ها و محل‌های تخصیص‌یافته'),
+                children: [
+                  for (final shift in page!.shifts)
+                    ListTile(title: Text(shift.name), subtitle: Text([
+                      if (shift.location.isNotEmpty) shift.location,
+                      'از ${capDate(shift.fromDate)}',
+                      if (shift.toDate.isNotEmpty) 'تا ${capDate(shift.toDate)}',
+                    ].join('   '))),
+                ],
+              ),
             if (page?.overtimeState == 'not_configured')
               const Padding(
                   padding: EdgeInsets.only(bottom: 8),
@@ -426,15 +490,34 @@ class _AttendancePageState extends State<_AttendancePage> {
                 child: Padding(
                   padding: const EdgeInsets.all(10),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Text('${capDate(day.date)} · ${day.statusLabel}',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-                    if (day.inTime.isNotEmpty) Text('ورود ${_clock(day.inTime)}'),
-                    if (day.outTime.isNotEmpty) Text('خروج ${_clock(day.outTime)}'),
-                    for (final checkin in day.checkins)
-                      Text('تردد ثبت‌شده: ${checkin.label} ${_clock(checkin.time)}',
-                          style: const TextStyle(fontSize: 11)),
-                    if (day.lateEntry) const Text('تأخیر در ورود'),
-                    if (day.earlyExit) const Text('خروج زودهنگام'),
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: Text('${capDate(day.date)} · ${day.statusLabel}'),
+                      subtitle: Text([
+                        if (day.lateEntry) 'تأخیر در ورود',
+                        if (day.earlyExit) 'خروج زودهنگام',
+                        'ترددهای ثبت‌شده · ${toPersianDigits(day.checkins.length)}',
+                      ].join('   ')),
+                      children: [
+                        if (day.inTime.isNotEmpty) Text('ورود پردازش‌شده · ${_clock(day.inTime)}'),
+                        if (day.outTime.isNotEmpty) Text('خروج پردازش‌شده · ${_clock(day.outTime)}'),
+                        if (day.workingHours case final hours?)
+                          Text('کارکرد ثبت‌شده · ${toPersianDigits(hours)} ساعت'),
+                        for (final checkin in day.checkins)
+                          ListTile(
+                            title: Text('${checkin.label} · ${_clock(checkin.time)}'),
+                            subtitle: Text([
+                              if (checkin.shift.isNotEmpty) 'شیفت · ${checkin.shift}',
+                              if (checkin.source.isNotEmpty) checkin.source,
+                              if (checkin.actor.isNotEmpty) 'ثبت‌کننده · ${checkin.actor}',
+                              if (checkin.reason.isNotEmpty) checkin.reason,
+                              if (checkin.notes.isNotEmpty) checkin.notes,
+                              if (checkin.recordedAt.isNotEmpty)
+                                'زمان ثبت · ${formatJalaliDateTimeIso(checkin.recordedAt)}',
+                            ].join('\n')),
+                          ),
+                      ],
+                    ),
                   ]),
                 ),
               ),
@@ -443,4 +526,120 @@ class _AttendancePageState extends State<_AttendancePage> {
                   onPressed: loading ? null : () => _load(more: true),
                   child: const Text('نمایش بیشتر')),
           ])));
+}
+
+class _ManualAttendanceDialog extends StatefulWidget {
+  const _ManualAttendanceDialog({
+    required this.profileId, required this.repository, required this.page,
+  });
+  final String profileId;
+  final PersonnelFileRepository repository;
+  final AttendancePage page;
+
+  @override
+  State<_ManualAttendanceDialog> createState() => _ManualAttendanceDialogState();
+}
+
+class _ManualAttendanceDialogState extends State<_ManualAttendanceDialog> {
+  final _form = GlobalKey<FormState>();
+  final _day = TextEditingController(text: DateTime.now().toIso8601String().substring(0, 10));
+  final _in = TextEditingController(), _out = TextEditingController(), _notes = TextEditingController();
+  String _direction = 'both';
+  String? _reason, _error, _requestId;
+  Map<String, dynamic>? _previous;
+  bool _overnight = false, _saving = false;
+
+  @override
+  void dispose() {
+    for (final controller in [_day, _in, _out, _notes]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving || !_form.currentState!.validate()) return;
+    final values = <String, dynamic>{
+      'date': _day.text, 'direction': _direction, 'reason': _reason,
+      if (_direction != 'out') 'in_time': _in.text,
+      if (_direction != 'in') 'out_time': _out.text,
+      'next_day': _direction == 'both' && _overnight,
+      'notes': _notes.text.trim(),
+    };
+    if (jsonEncode(values) != jsonEncode(_previous)) _requestId = newIdentityRequestId();
+    _previous = values;
+    setState(() { _saving = true; _error = null; });
+    try {
+      await widget.repository.createManualCheckins(widget.profileId, values: values, requestId: _requestId!);
+      if (mounted) Navigator.pop(context, true);
+    } catch (error) {
+      if (mounted) setState(() => _error = failureMessage(error));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: AlertDialog(
+      title: const Text('ثبت دستی تردد'),
+      content: SingleChildScrollView(child: Form(
+        key: _form,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('محل خدمت · ${widget.page.workplace}'),
+          if (widget.page.defaultShift.isNotEmpty) Text('شیفت پیش‌فرض · ${widget.page.defaultShift}'),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _day,
+            builder: (context, date, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final shift in widget.page.shifts)
+                if (shift.fromDate.compareTo(date.text) <= 0 &&
+                    (shift.toDate.isEmpty || date.text.compareTo(shift.toDate) <= 0))
+                  Text(['شیفت تخصیص‌یافته · ${shift.name}', if (shift.location.isNotEmpty) shift.location]
+                      .join('   ')),
+            ]),
+          ),
+          DropdownButtonFormField<String>(
+            initialValue: _direction, decoration: const InputDecoration(labelText: 'نوع تردد'),
+            items: const [
+              DropdownMenuItem(value: 'both', child: Text('ورود و خروج')),
+              DropdownMenuItem(value: 'in', child: Text('فقط ورود')),
+              DropdownMenuItem(value: 'out', child: Text('فقط خروج')),
+            ],
+            onChanged: _saving ? null : (value) => setState(() => _direction = value ?? 'both'),
+          ),
+          AsoudFormDateField(controller: _day, label: 'تاریخ تردد', required: true, enabled: !_saving),
+          if (_direction != 'out')
+            AsoudFormTimeField(controller: _in, label: 'ساعت ورود', required: true, enabled: !_saving),
+          if (_direction != 'in')
+            AsoudFormTimeField(controller: _out, label: 'ساعت خروج', required: true, enabled: !_saving),
+          if (_direction == 'both')
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('خروج در روز بعد'),
+              value: _overnight, onChanged: _saving ? null : (value) => setState(() => _overnight = value ?? false),
+            ),
+          DropdownButtonFormField<String>(
+            initialValue: _reason, decoration: const InputDecoration(labelText: 'دلیل ثبت دستی'),
+            items: [for (final entry in widget.page.manualReasons.entries)
+              DropdownMenuItem(value: entry.key, child: Text(entry.value))],
+            onChanged: _saving ? null : (value) => setState(() => _reason = value),
+            validator: (value) => value == null ? 'دلیل را انتخاب کنید.' : null,
+          ),
+          TextFormField(controller: _notes, enabled: !_saving, maxLength: 400,
+              decoration: const InputDecoration(labelText: 'توضیحات'), maxLines: 2,
+              validator: (value) => _reason == 'other' && (value ?? '').trim().isEmpty
+                  ? 'برای سایر موارد توضیح بنویسید.' : null),
+          if (_saving) const LinearProgressIndicator(),
+          if (_error case final message?)
+            Text(message, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        ]),
+      )),
+      actions: [
+        TextButton(onPressed: _saving ? null : () => Navigator.pop(context),
+            child: const Text('انصراف')),
+        FilledButton(onPressed: _saving ? null : _save, child: const Text('ثبت تردد')),
+      ],
+    ),
+  );
 }
