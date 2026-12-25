@@ -32,6 +32,13 @@ const _sessionBootstrapPaths = {
   '/api/method/asoud_erp.api.v1.auth.current_user',
 };
 const secretariatCreateMethod = 'asoud_erp.api.v1.secretariats.create_secretariat';
+const _onlinePersonnelMethods = {
+  'asoud_erp.api.v1.hr_onboarding.register_personnel',
+  'asoud_erp.api.v1.hr_onboarding.manage_personnel_account',
+  'asoud_erp.api.v1.hr_onboarding.issue_temporary_password',
+  'asoud_erp.api.v1.party.review_person_identity',
+  'asoud_erp.api.v1.personnel_file.save_insurance',
+};
 
 // Only transports created by representPersonnel may use isolated storage.
 // Keep this metadata on the client instance without calling implementation
@@ -261,6 +268,17 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
   String? get localStorageUserId => isAuthenticated ? _knownUser?.userId : null;
   String? get offlineSessionUserId =>
       _offlineUntil?.isAfter(DateTime.now()) == true ? localStorageUserId : null;
+
+  /// Namespace for private feature caches. A remembered office alone is
+  /// insufficient to read or write a signed-in company's cache.
+  String? officeCacheScope({String? company}) {
+    final owner = localStorageUserId;
+    final office = queueOffice;
+    if (owner == null || office == null || (company != null && company != office)) {
+      return null;
+    }
+    return Uri.encodeComponent(jsonEncode([serverIdentity, owner, office]));
+  }
 
   bool canResumeSecretariatOffline(String office) =>
       !isRepresentingPersonnel && offlineSessionUserId != null &&
@@ -666,6 +684,10 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     // Workbooks, correspondence and bank numbers must stay out of the
     // shared persisted mutation queue.
     if (_isReadOnlyAsoudMethod(method) ||
+        _onlinePersonnelMethods.contains(method) ||
+        (method == 'asoud_erp.api.v1.party.save_party' &&
+            const {'manual_person_code', 'iban', 'account_number', 'card_number'}
+                .any((field) => data?[field] != null)) ||
         method.startsWith('asoud_erp.api.v1.form_excel.') ||
         method == 'asoud_erp.api.v1.hr.create_communication' ||
         method == 'asoud_erp.api.v1.personnel_bank.save_bank_details') {
@@ -938,6 +960,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
 
   static bool isReadOnlyMethod(String method) {
     if (method == 'asoud_erp.api.v1.first_office_setup.status') return true;
+    if (method == 'asoud_erp.api.v1.hr_onboarding.search_verified_personnel') return true;
     if (method == 'asoud_erp.api.v1.employment_contracts.prepare_contract') {
       return true;
     }
@@ -1014,7 +1037,8 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
         payload: payload,
         owner: isAuthenticated ? _knownUser?.userId : null,
         server: serverIdentity,
-        office: boundOffice ?? queueOffice,
+        office: boundOffice ??
+            (target == _selectDefaultOffice ? null : queuedPayloadCompany(payload)) ?? queueOffice,
       );
       return await _completeStagedMutation(
           id, () => request(id, payload), scope);
@@ -1161,6 +1185,17 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
       // written for the user. Nothing is read from any other status. An
       // English-only sentence is replaced by the generic Persian one.
       final server = _serverMessage(error.response?.data);
+      final response = error.response?.data;
+      if ((response is Map && response['exc_type'] == 'TimestampMismatchError') ||
+          server?.code == 'TimestampMismatchError') {
+        return ApiException(
+          kind: ApiFailureKind.conflict,
+          message: persianOrFallback(server?.message ?? '',
+              'اطلاعات تغییر کرده است. پیش از ذخیره دوباره بارگیری کنید.'),
+          statusCode: statusCode,
+          code: 'REVISION_CONFLICT',
+        );
+      }
       if (server != null) {
         return ApiException(
           kind: ApiFailureKind.validation,

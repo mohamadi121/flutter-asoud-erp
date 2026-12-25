@@ -7,6 +7,11 @@ import 'offline_failure.dart';
 
 const queuedOfficeKey = '_asoud_queue_office';
 
+String? queuedPayloadCompany(Map<String, dynamic> payload) {
+  final company = payload['company'];
+  return company is String && company.trim().isNotEmpty ? company.trim() : null;
+}
+
 class OfflineMutationStore {
   OfflineMutationStore._();
   static final instance = OfflineMutationStore._();

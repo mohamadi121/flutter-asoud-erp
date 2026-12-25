@@ -1,10 +1,20 @@
 import 'dart:async';
+import 'dart:convert';
 
+import '../../../core/network/frappe_client.dart';
 import '../../../core/offline/local_database_store.dart';
 import '../../../core/offline/local_record.dart';
 import '../../../core/offline/offline_failure.dart';
 import '../domain/hr_models.dart';
 import '../domain/hr_repository.dart';
+import 'frappe_hr_repository.dart';
+
+typedef _HrCacheScope = ({
+  String prefix,
+  bool cacheable,
+  bool offline,
+  void Function() check,
+});
 
 class ServerFirstHrRepository implements HrRepository {
   ServerFirstHrRepository(
@@ -16,22 +26,52 @@ class ServerFirstHrRepository implements HrRepository {
   final LocalRecordStore local;
   final Duration dashboardTimeout;
 
+  Future<_HrCacheScope> _scope([String? company]) async {
+    final remote = this.remote;
+    final client = remote is FrappeHrRepository ? remote.client : null;
+    if (client is! FrappeClient) {
+      return (prefix: '', cacheable: true, offline: true, check: () {});
+    }
+    final context = client.queueContext;
+    void check() {
+      if (context != client.queueContext || !client.isAuthenticated) {
+        throw FrappeClient.queueContextChanged;
+      }
+    }
+    final owner = client.localStorageUserId ?? (await client.getCurrentUser()).userId;
+    check();
+    final office = client.queueOffice;
+    final target = company ?? office;
+    final cacheable = office != null && target == office;
+    return (
+      prefix: 'hr:${Uri.encodeComponent(jsonEncode([client.serverIdentity, owner, target]))}:',
+      cacheable: cacheable,
+      offline: cacheable && client.offlineSessionUserId == owner,
+      check: check,
+    );
+  }
+
   @override
   Future<HrDashboard> dashboard(String company) async {
+    final scope = await _scope(company);
+    final id = '${scope.prefix}hr-dashboard:${Uri.encodeComponent(company)}';
     try {
       final value = await remote.dashboard(company).timeout(dashboardTimeout);
-      await local.save(
-        id: 'hr-dashboard:${Uri.encodeComponent(company)}',
-        entityType: 'hr_dashboard:$company',
-        payload: _dashboardToJson(value),
-        status: LocalSyncStatus.synced,
-      );
+      scope.check();
+      if (scope.cacheable) {
+        await local.save(
+          id: id,
+          entityType: '${scope.prefix}hr_dashboard:$company',
+          payload: _dashboardToJson(value, scope),
+          status: LocalSyncStatus.synced,
+        );
+      }
+      scope.check();
       return value;
     } catch (error) {
-      if (!_canUseLocalFallback(error)) rethrow;
-      final cached = await local.get(
-        'hr-dashboard:${Uri.encodeComponent(company)}',
-      );
+      if (!_canUseLocalFallback(error) || !scope.offline) rethrow;
+      final cached = await local.get(id);
+      scope.check();
       if (cached != null) {
         return HrDashboard.fromJson({...cached.payload}
           ..remove('unread_notifications')
@@ -48,18 +88,24 @@ class ServerFirstHrRepository implements HrRepository {
 
   @override
   Future<HrEmployee> myProfile() async {
+    final scope = await _scope();
     try {
       final value = await remote.myProfile();
-      await local.save(
-        id: 'hr-profile:me',
-        entityType: 'hr_profile',
-        payload: value.toJson(),
-        status: LocalSyncStatus.synced,
-      );
+      scope.check();
+      if (scope.cacheable) {
+        await local.save(
+          id: '${scope.prefix}hr-profile:me',
+          entityType: '${scope.prefix}hr_profile',
+          payload: _employeeCache(value, scope),
+          status: LocalSyncStatus.synced,
+        );
+      }
+      scope.check();
       return value;
     } catch (error) {
-      if (!isRetryableOfflineFailure(error)) rethrow;
-      final cached = await local.get('hr-profile:me');
+      if (!isRetryableOfflineFailure(error) || !scope.offline) rethrow;
+      final cached = await local.get('${scope.prefix}hr-profile:me');
+      scope.check();
       return cached == null
           ? const HrEmployee(id: '', name: '', company: '')
           : HrEmployee.fromJson(cached.payload);
@@ -68,21 +114,30 @@ class ServerFirstHrRepository implements HrRepository {
 
   @override
   Future<List<HrEmployee>> team({String query = ''}) async {
+    final scope = await _scope();
     try {
       final values = await remote.team(query: query);
+      scope.check();
       for (final value in values) {
+        if (!scope.cacheable) break;
+        scope.check();
         await local.save(
-          id: 'hr-employee:${value.id}',
-          entityType: 'hr_employee',
-          payload: value.toJson(),
+          id: '${scope.prefix}hr-employee:${value.id}',
+          entityType: '${scope.prefix}hr_employee',
+          payload: _employeeCache(value, scope),
           status: LocalSyncStatus.synced,
         );
       }
+      scope.check();
       return values;
     } catch (error) {
-      if (!isRetryableOfflineFailure(error)) rethrow;
-      final values = (await local.list(entityType: 'hr_employee'))
+      if (!isRetryableOfflineFailure(error) || !scope.offline) rethrow;
+      final values = (await local.list(entityType: '${scope.prefix}hr_employee'))
           .map((record) => HrEmployee.fromJson(record.payload));
+      scope.check();
+      if (scope.prefix.isNotEmpty) {
+        return values.where((item) => query.isEmpty || item.name.contains(query)).toList();
+      }
       final partyEmployees = (await local.list(entityType: 'party_profile'))
           .where((record) => (record.payload['roles'] as List? ?? const [])
               .map((role) => role.toString())
@@ -104,20 +159,25 @@ class ServerFirstHrRepository implements HrRepository {
 
   @override
   Future<List<Map<String, dynamic>>> organization(String company) async {
+    final scope = await _scope(company);
+    final id = '${scope.prefix}hr-organization:${Uri.encodeComponent(company)}';
     try {
       final values = await remote.organization(company);
-      await local.save(
-        id: 'hr-organization:${Uri.encodeComponent(company)}',
-        entityType: 'hr_organization:$company',
-        payload: {'items': values},
-        status: LocalSyncStatus.synced,
-      );
+      scope.check();
+      if (scope.cacheable) {
+        await local.save(
+          id: id,
+          entityType: '${scope.prefix}hr_organization:$company',
+          payload: {'items': values},
+          status: LocalSyncStatus.synced,
+        );
+      }
+      scope.check();
       return values;
     } catch (error) {
-      if (!isRetryableOfflineFailure(error)) rethrow;
-      final cached = await local.get(
-        'hr-organization:${Uri.encodeComponent(company)}',
-      );
+      if (!isRetryableOfflineFailure(error) || !scope.offline) rethrow;
+      final cached = await local.get(id);
+      scope.check();
       return (cached?.payload['items'] as List? ?? const [])
           .whereType<Map>()
           .map((item) => Map<String, dynamic>.from(item))
@@ -127,26 +187,30 @@ class ServerFirstHrRepository implements HrRepository {
 
   @override
   Future<List<WorkReport>> reports() async {
+    final scope = await _scope();
     try {
       final values = await remote.reports();
+      scope.check();
       for (final value in values) {
-        await _saveReport(value, LocalSyncStatus.synced);
+        await _saveReport(value, LocalSyncStatus.synced, scope);
       }
-      return _mergeReports(values, await _localReports());
+      return _mergeReports(values, await _localReports(scope));
     } catch (error) {
-      if (!isRetryableOfflineFailure(error)) rethrow;
-      return _localReports();
+      if (!isRetryableOfflineFailure(error) || !scope.offline) rethrow;
+      return _localReports(scope);
     }
   }
 
   @override
   Future<WorkReport> saveReport(WorkReport report) async {
+    final scope = await _scope();
     try {
       final saved = await remote.saveReport(report);
-      await _saveReport(saved, LocalSyncStatus.synced);
+      scope.check();
+      await _saveReport(saved, LocalSyncStatus.synced, scope);
       return saved;
     } catch (error) {
-      if (!isRetryableOfflineFailure(error)) rethrow;
+      if (!isRetryableOfflineFailure(error) || !scope.offline) rethrow;
       final localValue = report.id.isEmpty
           ? WorkReport(
               id: 'local-${DateTime.now().microsecondsSinceEpoch}',
@@ -157,21 +221,34 @@ class ServerFirstHrRepository implements HrRepository {
                   .fold(0, (sum, item) => sum + item.durationMinutes),
               managerComment: report.managerComment)
           : report;
-      await _saveReport(localValue, LocalSyncStatus.pendingSync);
+      await _saveReport(localValue, LocalSyncStatus.pendingSync, scope);
+      if (scope.prefix.isNotEmpty) rethrow;
       return localValue;
     }
   }
 
-  Future<void> _saveReport(WorkReport value, LocalSyncStatus status) =>
-      local.save(
-          id: 'hr-report:${value.id}',
-          entityType: 'hr_work_report',
+  Future<void> _saveReport(WorkReport value, LocalSyncStatus status, _HrCacheScope scope) async {
+    scope.check();
+    if (!scope.cacheable) return;
+    await local.save(
+          id: '${scope.prefix}hr-report:${value.id}',
+          entityType: '${scope.prefix}hr_work_report',
           payload: value.toJson(),
           status: status);
-  Future<List<WorkReport>> _localReports() async =>
-      (await local.list(entityType: 'hr_work_report'))
+  }
+
+  Future<List<WorkReport>> _localReports(_HrCacheScope scope) async {
+    if (!scope.cacheable) return const [];
+    final rows = await local.list(entityType: '${scope.prefix}hr_work_report');
+    scope.check();
+    return rows
           .map((e) => WorkReport.fromJson(e.payload))
           .toList();
+  }
+
+  Map<String, dynamic> _employeeCache(HrEmployee value, _HrCacheScope scope) =>
+      value.toJson()..removeWhere((key, _) => scope.prefix.isNotEmpty &&
+          const {'cell_number', 'personal_email', 'user_id'}.contains(key));
   List<WorkReport> _mergeReports(
           List<WorkReport> remoteValues, List<WorkReport> localValues) =>
       <String, WorkReport>{
@@ -189,8 +266,8 @@ class ServerFirstHrRepository implements HrRepository {
   @override
   Future<List<Map<String, dynamic>>> notifications() => remote.notifications();
 
-  Map<String, dynamic> _dashboardToJson(HrDashboard value) => {
-        'employee': value.employee.toJson(),
+  Map<String, dynamic> _dashboardToJson(HrDashboard value, _HrCacheScope scope) => {
+        'employee': _employeeCache(value.employee, scope),
         'pending_tasks': value.pendingTasks,
         'today_report': value.todayReportStatus == null
             ? null

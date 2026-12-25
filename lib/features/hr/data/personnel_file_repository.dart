@@ -9,16 +9,18 @@ import '../../../core/offline/local_database_store.dart';
 import '../../../core/offline/offline_failure.dart';
 import '../domain/personnel_file.dart';
 import 'demo/hr_demo_data.dart';
+import 'personnel_cache.dart';
 
 class PersonnelFileRepository {
   PersonnelFileRepository(this.client,
-      {LocalRecordStore? store, HrDemoData? demoData})
+      {LocalRecordStore? store, HrDemoData? demoData, this.scopedCompany})
       : store = store ?? localStoreFor(client),
         demoData = demoData ?? HrDemoData.at(DateTime.now());
 
   final FrappeApiClient client;
   final LocalRecordStore store;
   final HrDemoData demoData;
+  final String? scopedCompany;
 
   /// Sample files are only served while nobody is signed in. A real session
   /// always reads the server, never the preview.
@@ -66,7 +68,9 @@ class PersonnelFileRepository {
     var sessionChanged = false;
     final server = _server;
     final frappe = client is FrappeClient ? client as FrappeClient : null;
-    final office = frappe?.queueOffice;
+    final selectedOffice = frappe?.queueOffice;
+    final office = scopedCompany ?? selectedOffice;
+    final canCache = frappe == null || (selectedOffice != null && selectedOffice == office);
     final generation = frappe?.queueContext;
     final session = client.authenticationChanges.listen((_) {
       sessionChanged = true;
@@ -96,13 +100,13 @@ class PersonnelFileRepository {
           rethrow;
         }
         checkSession();
-        if (frappe != null && (office == null || frappe.offlineSessionUserId != user.userId)) {
+        if (!canCache || (frappe != null && frappe.offlineSessionUserId != user.userId)) {
           rethrow;
         }
         final cached = await store.get(id);
         checkSession();
         if (cached == null) rethrow;
-        final value = cached.payload['value'];
+      final value = personnelCacheValue(cached.payload['value']);
         if ((method == 'get_personnel_file' || method == 'get_my_personnel_file') &&
             value is Map && value['detail'] is Map) {
           return {...value, 'detail': {...value['detail'] as Map, 'offline': true}};
@@ -110,10 +114,19 @@ class PersonnelFileRepository {
         return value;
       }
       checkSession();
-      await store.save(
+      if (scopedCompany != null && method == 'get_personnel_file') {
+        final header = result is Map ? result['header'] : null;
+        final company = result is Map && result.containsKey('company_id')
+            ? result['company_id']
+            : header is Map ? header['company'] : null;
+        if (company != scopedCompany) throw const ApiException.protocol();
+      }
+      if (canCache) {
+        await store.save(
           id: id,
           entityType: 'personnel_file_cache',
-          payload: {'value': result});
+          payload: {'value': personnelCacheValue(result)});
+      }
       checkSession();
       return result;
     } finally {

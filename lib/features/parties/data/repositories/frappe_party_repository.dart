@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../../../core/network/frappe_client.dart';
 import '../../../../core/network/api_exception.dart';
+import '../../../../core/network/asoud_api_response.dart';
 import '../../../../core/utils/identity_request_id.dart';
 import '../../domain/entities/party_profile.dart';
 import '../../domain/repositories/party_repository.dart';
@@ -9,6 +10,7 @@ import '../../domain/repositories/party_repository.dart';
 class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepository {
   const FrappePartyRepository(this._client);
   final FrappeApiClient _client;
+  FrappeApiClient get client => _client;
   static final _creationKeys = Expando<String>();
 
   @override
@@ -40,10 +42,10 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
     if (client is FrappeClient && scope != client.queueContext) {
       throw FrappeClient.queueContextChanged;
     }
-    final envelope = raw['message'];
-    if (envelope is! Map || envelope['ok'] != true || envelope['data'] is! Map) {
-      throw const ApiException.protocol();
-    }
+    AsoudApiResponse<Map>.fromFrappe(raw, (value) {
+      if (value is! Map) throw const ApiException.protocol();
+      return value;
+    });
   }
 
   @override
@@ -57,7 +59,7 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
         if (search?.isNotEmpty == true) 'search': search,
       },
     );
-    if (data is! List) return const [];
+    if (data is! List) throw const ApiException.protocol();
     return data.whereType<Map>().map(_profile).toList(growable: false);
   }
 
@@ -152,10 +154,11 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
         payload[key] ??= '';
       }
     }
-    final data = value.bankChanged == true || value.manualPersonCode != null
+    final containsBankValues = bankKeys.any((key) => payload[key] != null);
+    final data = containsBankValues || value.manualPersonCode != null
         ? await _saveOnline(method, payload)
         : await _client.callAsoudMethod(method, data: payload);
-    if (data is! Map) throw StateError('Invalid party response');
+    if (data is! Map) throw const ApiException.protocol();
     return _profile(data);
   }
 
@@ -214,6 +217,10 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
 
   PartyProfile _profile(Map raw) {
     final item = Map<String, dynamic>.from(raw);
+    String? id(String key, [String? legacy]) {
+      final value = item.containsKey(key) ? item[key] : item[legacy];
+      return value is String && value.isNotEmpty ? value : null;
+    }
     final roles = (item['roles'] as List? ?? const [])
         .map((value) => _parseRole(value.toString()))
         .whereType<PartyRole>()
@@ -233,8 +240,12 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
       );
     }).toList(growable: false);
     return PartyProfile(
-      id: item['name']?.toString(),
-      company: item['company']?.toString(),
+      id: id('profile_id', 'name'),
+      company: id('company_id', 'company'),
+      personId: id('person_id'),
+      userId: id('user_id'),
+      branchId: id('branch_id'),
+      personnelNumber: id('personnel_number'),
       sharedPersonCode: item['shared_person_code']?.toString(),
       codeReviewRequired: item['code_review_required'] == true,
       identityReviewRequired: item['identity_review_required'] == true,
@@ -290,8 +301,8 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
       latitude: _double(item['latitude']),
       longitude: _double(item['longitude']),
       employeeRoles: _strings(item['employee_roles']),
-      employee: item['employee']?.toString(),
-      revision: item['profile_revision']?.toString(),
+      employee: id('employee_id', 'employee'),
+      revision: id('revision', 'profile_revision'),
       operationalRoles: item['operational_roles'] == null
           ? null
           : _strings(item['operational_roles']),
