@@ -7,6 +7,7 @@ import '../../../../core/utils/persian_server_values.dart';
 import '../../../../core/widgets/asoud_ui.dart';
 import '../../domain/entities/office.dart';
 import 'office_form_page.dart';
+import 'person_policy_editor.dart';
 
 class OfficeDetailsPage extends StatefulWidget {
   const OfficeDetailsPage(
@@ -23,6 +24,7 @@ class _OfficeDetailsPageState extends State<OfficeDetailsPage> {
       text?.trim().isNotEmpty == true ? text! : 'ثبت نشده';
   String get type => office.type == OfficeType.legal ? 'حقوقی' : 'حقیقی';
 
+  late Map<String, dynamic> policy = office.codingPolicy;
   final _branch = TextEditingController();
   final _added = <String>[];
   bool _saving = false;
@@ -56,7 +58,7 @@ class _OfficeDetailsPageState extends State<OfficeDetailsPage> {
     final result = await Navigator.of(context).push<Office>(MaterialPageRoute(
         builder: (_) =>
             OfficeFormPage(officeType: office.type, office: office)));
-    if (mounted && result != null) setState(() => office = result);
+    if (mounted && result != null) setState(() { office = result; policy = result.codingPolicy; });
   }
 
   @override
@@ -136,15 +138,22 @@ class _OfficeDetailsPageState extends State<OfficeDetailsPage> {
                       icon: const Icon(Icons.add_business), label: const Text('ثبت شعبه در همین شرکت')),
                   ],
                 ]),
-              if (office.codingPolicy['source'] == 'floating_detail')
+              if (policy['source'] == 'floating_detail')
                 section('سیاست کدگذاری', Icons.tag, AsoudColors.primary, [
                   const Text('کد جامع از تفصیلی شخص خوانده می‌شود.'),
-                  if (office.codingPolicy['scope'] == 'site')
+                  if (policy['scope'] == 'site')
                     const Text('کد تفصیلی در کل سامانه یکتا است.'),
-                  if (office.codingPolicy['start'] == 'group_code')
+                  if (policy['start'] == 'group_code')
                     const Text('کد گروه، شمارهٔ آغازین و حداقل تعداد ارقام را تعیین می‌کند.'),
-                  if (office.codingPolicy['allow_override'] == true)
+                  if (policy['allow_override'] == true)
                     const Text('شمارهٔ پرسنلی اختصاصی بر کد جامع اولویت دارد.'),
+                  if (policy['can_edit'] == true)
+                    PersonPolicyEditor(policy: policy, save: (values) async {
+                      final repo = context.read<OfficeRepository>() as PersonPolicyRepository;
+                      final saved = await repo.savePolicy(office.name, values);
+                      if (mounted) setState(() => policy = saved);
+                      return saved;
+                    }),
                 ]),
               section('اطلاعات پایه', Icons.info_outline, AsoudColors.primary, [
                 row([

@@ -69,6 +69,7 @@ class PartyProfile extends Equatable {
     this.pendingSync = false,
     this.identityRequestId,
     this.sharedPersonCode,
+    this.manualPersonCode,
     this.codeReviewRequired = false,
     this.identityReviewRequired = false,
     this.identityVerificationStatus,
@@ -108,7 +109,7 @@ class PartyProfile extends Equatable {
 
   /// Local save result metadata; never sent to the server.
   final bool pendingSync;
-  final String? identityRequestId, sharedPersonCode;
+  final String? identityRequestId, sharedPersonCode, manualPersonCode;
   final String? positionCode, positionLabel;
   final bool identityReviewRequired, codeReviewRequired;
   final String? identityVerificationStatus;

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../../../../core/network/frappe_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../domain/entities/office.dart';
@@ -5,10 +7,27 @@ import '../../domain/repositories/office_repository.dart';
 import '../models/office_model.dart';
 
 class FrappeOfficeRepository
-    implements BranchRepository, OfficeRepository, FirstOfficeRepository, OfficeOrganizationOptions {
+    implements PersonPolicyRepository, BranchRepository, OfficeRepository, FirstOfficeRepository, OfficeOrganizationOptions {
   const FrappeOfficeRepository(this._client);
 
   final FrappeApiClient _client;
+
+  @override
+  Future<Map<String, dynamic>> savePolicy(String company, Map<String, dynamic> values) async {
+    final client = _client;
+    final scope = client is FrappeClient ? client.queueContext : null;
+    final policy = {...values}..remove('revision');
+    final body = await client.callMethod('asoud_erp.api.v1.setup.save_person_code_policy',
+      data: {'company': company, 'revision': values['revision'], 'policy': jsonEncode(policy)});
+    if (client is FrappeClient && scope != client.queueContext) {
+      throw FrappeClient.queueContextChanged;
+    }
+    final envelope = body['message'];
+    if (envelope is! Map || envelope['ok'] != true || envelope['data'] is! Map) {
+      throw const ApiException.protocol();
+    }
+    return Map<String, dynamic>.from(envelope['data'] as Map);
+  }
 
   @override
   Future<String> createBranch(String company, String branch) async {

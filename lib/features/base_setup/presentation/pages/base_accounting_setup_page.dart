@@ -18,6 +18,7 @@ import '../../../parties/domain/entities/party_profile.dart';
 import '../../../hr/presentation/pages/hr_home_page.dart';
 import '../../../workflows/presentation/pages/workflow_list_page.dart';
 import '../../../purchase/presentation/pages/purchase_requests_page.dart';
+import '../../../office_setup/presentation/pages/person_policy_editor.dart';
 import '../../../office_setup/domain/entities/office.dart';
 import '../../../office_setup/domain/repositories/office_repository.dart';
 
@@ -769,6 +770,10 @@ class _BaseAccountingSetupView extends StatelessWidget {
                   const Text('افزودن نقش مشتری یا تأمین‌کننده به شخص، کد او را تغییر نمی‌دهد.'),
                 if (state.codingPolicy['can_change_code'] == false)
                   const Text('ویرایش کدهای قبلی در این فرم مجاز نیست.'),
+                if (state.codingPolicy['can_edit'] == true && officeName != null && !offlinePreview)
+                  PersonPolicyEditor(key: ValueKey(officeName), policy: state.codingPolicy,
+                    save: (values) => (context.read<OfficeRepository>() as PersonPolicyRepository)
+                        .savePolicy(officeName!, values)),
               ],
               const SizedBox(height: 24),
             ]);

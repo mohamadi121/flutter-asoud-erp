@@ -68,6 +68,8 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
     final linked = value.employee?.isNotEmpty == true;
     final payload = <String, dynamic>{
       'name': value.id,
+      if (value.id == null && value.manualPersonCode != null)
+        'manual_person_code': value.manualPersonCode,
       'company': value.company,
       if (value.id == null && value.kind == PartyKind.individual &&
           value.company?.trim().isNotEmpty == true)
@@ -150,7 +152,7 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
         payload[key] ??= '';
       }
     }
-    final data = value.bankChanged == true
+    final data = value.bankChanged == true || value.manualPersonCode != null
         ? await _saveOnline(method, payload)
         : await _client.callAsoudMethod(method, data: payload);
     if (data is! Map) throw StateError('Invalid party response');

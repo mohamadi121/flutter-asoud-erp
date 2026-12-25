@@ -76,6 +76,8 @@ class _PartyFormPageState extends State<PartyFormPage> {
   bool dirty = false, allowLeave = false, confirmingLeave = false;
   Map<String, dynamic> options = {};
   String? optionsError, birthError;
+  Map get _policy => options['coding_policy'] is Map ? options['coding_policy'] as Map : const {};
+  bool get _manual => current == null && kind == PartyKind.individual && _policy['allocation'] == 'manual';
   bool get canEditFinancial => options['can_edit_financial'] == true;
   bool get _newPersonnel =>
       current == null &&
@@ -96,6 +98,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
     _initialOperationalRoles = {...operationalRoles};
     final displayParts = (p?.displayName ?? '').trim().split(RegExp(r'\s+'));
     final values = <String, String?>{
+      'manualCode': null,
       'name': p?.displayName,
       'firstName': p?.kind == PartyKind.individual
           ? ((p?.firstName ?? '').trim().isNotEmpty ? p?.firstName : displayParts.firstOrNull)
@@ -500,6 +503,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
           withBank ? _bankValue(key, stored) : null;
       PartyProfile draft(String? revision) => PartyProfile(
             id: current?.id,
+            manualPersonCode: _manual ? toLatinDigits(fields['manualCode']!.text.trim()).toUpperCase() : null,
             employee: current?.employee,
             revision: revision,
             bankChanged: withBank && bankChanged,
@@ -799,12 +803,23 @@ class _PartyFormPageState extends State<PartyFormPage> {
           error: error,
           onCancel: _createdHere ? () => _leave(true) : null,
           onSave: _save,
+          canSave: !_manual || _policy['can_assign_manual'] == true,
           children: [
             if (optionsError != null)
               TextButton(onPressed: _loadOptions, child: Text(optionsError!)),
             for (final warning in (options['warnings'] as List? ?? []))
               Text('$warning', style: const TextStyle(fontSize: 12)),
-            _AutomaticDetailCode(
+            if (_manual && _policy['can_assign_manual'] != true)
+              const Text('مجوز تخصیص دستی کد شخص را ندارید.')
+            else if (_manual)
+              TextFormField(controller: fields['manualCode'], textDirection: TextDirection.ltr,
+                decoration: AppFieldStyle.decoration(label: 'کد جامع دستی', required: true,
+                  helperText: 'کد کامل را همراه پیشوند و پسوند وارد کنید.'),
+                validator: (value) => (value ?? '').trim().isEmpty ? 'کد جامع شخص را وارد کنید.' : null)
+            else if (current == null && kind == PartyKind.individual && _policy.isNotEmpty)
+              const Text('کد جامع هنگام ثبت توسط سرور تعیین می‌شود.')
+            else
+              _AutomaticDetailCode(
               code: previewCode,
               groups: groups,
               selected: selectedGroups,

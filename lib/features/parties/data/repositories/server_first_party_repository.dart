@@ -151,6 +151,10 @@ class ServerFirstPartyRepository
       return saved;
     } catch (error) {
       if (!isRetryableOfflineFailure(error)) rethrow;
+      if (profile.manualPersonCode != null) {
+        throw const ApiException(kind: ApiFailureKind.validation,
+            message: 'ثبت کد دستی به اتصال سرور نیاز دارد. با همین اطلاعات دوباره تلاش کنید.');
+      }
       if (profile.bankChanged == true) {
         throw const ApiException(
             kind: ApiFailureKind.validation,

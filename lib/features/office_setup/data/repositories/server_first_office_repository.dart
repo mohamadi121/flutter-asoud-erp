@@ -14,6 +14,7 @@ class ServerFirstOfficeRepository
     implements
         OfficeRepository,
         BranchRepository,
+        PersonPolicyRepository,
         LocalPreviewOfficeRepository,
         OfficeOrganizationOptions,
         FirstOfficeRepository {
@@ -29,6 +30,15 @@ class ServerFirstOfficeRepository
   static const _preferenceEntityType = 'office_preference';
   static const _defaultOfficeId = 'office_preference:default';
   final OfficeRepository _remote;
+
+  @override
+  Future<Map<String, dynamic>> savePolicy(String company, Map<String, dynamic> values) async {
+    final remote = _remote;
+    if (isLocalPreview || remote is! PersonPolicyRepository) {
+      throw const ApiException.protocol();
+    }
+    return (remote as PersonPolicyRepository).savePolicy(company, values);
+  }
 
   @override
   Future<String> createBranch(String company, String branch) async {

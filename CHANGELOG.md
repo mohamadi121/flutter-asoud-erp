@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Edit permitted person-code policies online from office details or base settings. Manual registration uses the server policy and preserves leading zeroes.
+
 - Show authorized branches and coding policy, support online branch creation, and evict revoked synced offices for the current account.
 
 - Add bulk Excel download, export, preview, draft creation and receipts for general requests and documents. Workbook operations stay online and never enter the offline mutation queue.
