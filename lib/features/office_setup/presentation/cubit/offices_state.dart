@@ -26,10 +26,11 @@ class OfficesState extends Equatable {
   List<Office> get filteredOffices {
     final normalized = query.trim().toLowerCase();
     return offices
-        .where((office) => office != defaultOffice)
+        .where((office) => office.companyId != defaultOffice?.companyId)
         .where((office) =>
             normalized.isEmpty ||
-            office.name.toLowerCase().contains(normalized))
+            office.name.toLowerCase().contains(normalized) ||
+            office.branches.any((branch) => branch.toLowerCase().contains(normalized)))
         .toList(growable: false);
   }
 

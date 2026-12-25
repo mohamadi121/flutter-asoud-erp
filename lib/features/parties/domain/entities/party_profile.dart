@@ -77,6 +77,10 @@ class PartyProfile extends Equatable {
     this.positionCode,
     this.positionLabel,
     this.employee,
+    this.personId,
+    this.userId,
+    this.branchId,
+    this.personnelNumber,
     this.revision,
     this.operationalRoles,
     this.operationalRolesChanged = false,
@@ -88,6 +92,10 @@ class PartyProfile extends Equatable {
 
   /// The linked Employee; its HR data is edited in the personnel file only.
   final String? employee;
+  final String? personId, userId, branchId, personnelNumber;
+  String? get employeeId => employee;
+  String? get profileId => id;
+  String? get companyId => company;
 
   /// `profile_revision` of the row these values were read from.
   final String? revision;
@@ -153,6 +161,10 @@ class PartyProfile extends Equatable {
   /// Everything shown to the user, without the save stamp.
   List<Object?> get data => [
         employee,
+        personId,
+        userId,
+        branchId,
+        personnelNumber,
         operationalRoles,
         bankUnavailable,
         bankHidden,

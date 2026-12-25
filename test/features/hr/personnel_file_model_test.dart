@@ -184,6 +184,28 @@ const fileJson = <String, dynamic>{
 };
 
 void main() {
+  test('dossier preserves independent ids and treats the legacy number as display only', () {
+    final file = PersonnelFile.fromJson({
+      'employee_id': 'EMP-12',
+      'profile_id': 'PARTY-12',
+      'person_id': 'P-01',
+      'company_id': 'C-02',
+      'branch_id': 'BR-0002',
+      'user_id': 'user-28',
+      'personnel_number': '00012',
+      'employee_number': '0007',
+      'shared_person_code': '0007',
+    });
+    expect([file.employeeId, file.profileId, file.personId], ['EMP-12', 'PARTY-12', 'P-01']);
+    expect([file.companyId, file.branchId, file.userId], ['C-02', 'BR-0002', 'user-28']);
+    expect(file.personnelNumber, '00012');
+    expect(file.sharedPersonCode, '0007');
+    final legacy = PersonnelFile.fromJson({'employee_number': '0007'});
+    expect(legacy.personnelNumber, isNull);
+    expect(legacy.reference.routeId, isNull);
+    expect(legacy.reference.displayPersonnelNumber, '0007');
+  });
+
   test('native file uses its employee id for the fallback detail', () {
     final file = PersonnelFile.fromJson({
       'profile_id': null,

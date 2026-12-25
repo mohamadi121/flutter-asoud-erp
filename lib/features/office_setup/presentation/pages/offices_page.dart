@@ -147,6 +147,7 @@ class _OfficesViewState extends State<_OfficesView> {
           const AsoudSectionTitle(title: 'دفتر پیش‌فرض'),
           _OfficeCard(
             office: office,
+            parentName: _parentName(state, office),
             isActive: true,
             onSelect: null,
             onMenu: () => _showActions(context, office),
@@ -203,10 +204,13 @@ class _OfficesViewState extends State<_OfficesView> {
             ),
           )
         else
-          ...state.filteredOffices.map((office) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
+          ..._hierarchy(state.filteredOffices).map((row) {
+            final (office, depth) = row;
+            return Padding(
+                padding: EdgeInsetsDirectional.only(bottom: 10, start: 12.0 * depth),
                 child: _OfficeCard(
                   office: office,
+                  parentName: _parentName(state, office),
                   isActive: false,
                   onSelect: state.changingDefault
                       ? null
@@ -214,9 +218,46 @@ class _OfficesViewState extends State<_OfficesView> {
                           context.read<OfficesCubit>().selectDefault(office),
                   onMenu: () => _showActions(context, office),
                 ),
-              )),
+              );
+          }),
       ],
     );
+  }
+
+  List<(Office, int)> _hierarchy(List<Office> offices) {
+    final visible = {for (final office in offices) office.companyId: office};
+    final children = <String?, List<Office>>{};
+    for (final office in offices) {
+      final parent = visible[office.parentCompany];
+      final parentId = parent?.isGroup == true && parent!.companyId != office.companyId
+          ? parent.companyId
+          : null;
+      (children[parentId] ??= []).add(office);
+    }
+    final visited = <String>{};
+    final rows = <(Office, int)>[];
+    void add(Office office, int depth) {
+      if (!visited.add(office.companyId)) return;
+      rows.add((office, depth));
+      for (final child in children[office.companyId] ?? const <Office>[]) {
+        add(child, depth < 2 ? depth + 1 : depth);
+      }
+    }
+
+    for (final office in children[null] ?? const <Office>[]) {
+      add(office, 0);
+    }
+    for (final office in offices) {
+      add(office, 0);
+    }
+    return rows;
+  }
+
+  String? _parentName(OfficesState state, Office office) {
+    for (final candidate in state.offices) {
+      if (candidate.companyId == office.parentCompany) return candidate.name;
+    }
+    return null;
   }
 
   Future<void> _enter(BuildContext context, Office office) async {
@@ -225,14 +266,14 @@ class _OfficesViewState extends State<_OfficesView> {
     final client = context.read<FrappeApiClient?>();
     if (!cubit.state.offlinePreview && client is FrappeClient) {
       try {
-        await client.rememberEnteredOffice(office.name);
+        await client.rememberEnteredOffice(office.companyId);
       } catch (_) {
         // Storage failure must not prevent entry to a validated office.
       }
     }
     if (!context.mounted) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => DashboardPage(
-      officeName: office.name, offlinePreview: cubit.state.offlinePreview,
+      office: office, officeName: office.companyId, offlinePreview: cubit.state.offlinePreview,
     )));
   }
 
@@ -271,11 +312,12 @@ class _OfficesViewState extends State<_OfficesView> {
                 onTap: () async {
                   Navigator.pop(sheetContext);
                   final active =
-                      context.read<OfficesCubit>().state.defaultOffice?.name ==
-                          office.name;
+                      context.read<OfficesCubit>().state.defaultOffice?.companyId ==
+                          office.companyId;
                   await Navigator.of(context).push(MaterialPageRoute<void>(
                     builder: (_) =>
-                        OfficeDetailsPage(office: office, isActive: active),
+                        OfficeDetailsPage(office: office, isActive: active,
+                            parentName: _parentName(context.read<OfficesCubit>().state, office)),
                   ));
                   if (context.mounted) context.read<OfficesCubit>().retry();
                 },
@@ -386,14 +428,16 @@ class _OfficeCard extends StatelessWidget {
     required this.onMenu,
     required this.isActive,
     required this.onSelect,
+    this.parentName,
   });
   final Office office;
+  final String? parentName;
   final VoidCallback onMenu;
   final bool isActive;
   final VoidCallback? onSelect;
   @override
   Widget build(BuildContext context) => Material(
-        key: ValueKey('office-card-${office.name}'),
+        key: ValueKey('office-card-${office.companyId}'),
         color: Colors.white,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
@@ -411,7 +455,7 @@ class _OfficeCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         AsoudIconBox(
-                          icon: office.type == OfficeType.legal
+                          icon: office.isGroup ? Icons.account_tree_outlined : office.type == OfficeType.legal
                               ? Icons.apartment_rounded
                               : Icons.person_rounded,
                           color: office.type == OfficeType.legal
@@ -437,8 +481,16 @@ class _OfficeCard extends StatelessWidget {
                                 style: const TextStyle(
                                     color: AsoudColors.muted, fontSize: 10),
                               ),
+                              if (parentName case final parent?)
+                                Text('زیرمجموعهٔ $parent', style: const TextStyle(
+                                    color: AsoudColors.muted, fontSize: 10)),
                               const SizedBox(height: 12),
                               Wrap(spacing: 6, runSpacing: 6, children: [
+                                if (office.isGroup)
+                                  const _Badge(label: 'گروه شرکت‌ها', color: AsoudColors.primary)
+                                else if (office.branches.isNotEmpty)
+                                  _Badge(label: '${toPersianDigits(office.branches.length.toString())} شعبه',
+                                      color: AsoudColors.primary),
                                 _Badge(
                                     label: office.type == OfficeType.legal
                                         ? 'حقوقی'
@@ -465,7 +517,7 @@ class _OfficeCard extends StatelessWidget {
                               ),
                             ])),
                         IconButton(
-                            key: ValueKey('office-menu-${office.name}'),
+                            key: ValueKey('office-menu-${office.companyId}'),
                             onPressed: onMenu,
                             icon: const Icon(Icons.more_vert_rounded)),
                       ]),
@@ -477,7 +529,7 @@ class _OfficeCard extends StatelessWidget {
                   color: AsoudColors.success.withValues(alpha: .22),
                 ),
                 Container(
-                  key: ValueKey('office-active-footer-${office.name}'),
+                  key: ValueKey('office-active-footer-${office.companyId}'),
                   width: double.infinity,
                   height: 38,
                   alignment: Alignment.center,

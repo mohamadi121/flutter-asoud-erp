@@ -139,7 +139,7 @@ class ServerFirstOfficeRepository
       final remote = await _remote.listOffices();
       if (scope != _namespaceOrEmpty) throw const ApiException.protocol();
       if (scope.isNotEmpty) {
-        final allowed = remote.map((office) => office.name).toSet();
+        final allowed = remote.map((office) => office.companyId).toSet();
         final records = await _local.list(entityType: _entityType);
         for (final record in records) {
           if (record.id.startsWith(scope) && record.status == LocalSyncStatus.synced &&
@@ -181,7 +181,7 @@ class ServerFirstOfficeRepository
       if (office != null) await _cacheRemote(office);
       if (scope != _namespaceOrEmpty) throw const ApiException.protocol();
       if (office != null) {
-        await _saveDefaultName(office.name, status: LocalSyncStatus.synced);
+        await _saveDefaultName(office.companyId, status: LocalSyncStatus.synced);
       }
       if (office == null && scope.isNotEmpty) {
         final preference = await _local.get('${scope}default');
@@ -202,7 +202,7 @@ class ServerFirstOfficeRepository
   Future<Office> setDefaultOffice(Office office) async {
     if (isLocalPreview) {
       await _save(office, LocalSyncStatus.localOnly);
-      await _saveDefaultName(office.name, status: LocalSyncStatus.localOnly);
+      await _saveDefaultName(office.companyId, status: LocalSyncStatus.localOnly);
       return office;
     }
     final scope = _namespaceOrEmpty;
@@ -211,7 +211,7 @@ class ServerFirstOfficeRepository
       if (scope != _namespaceOrEmpty) throw const ApiException.protocol();
       await _save(saved, LocalSyncStatus.synced);
       if (scope != _namespaceOrEmpty) throw const ApiException.protocol();
-      await _saveDefaultName(saved.name, status: LocalSyncStatus.synced);
+      await _saveDefaultName(saved.companyId, status: LocalSyncStatus.synced);
       return saved;
     } catch (error) {
       if (scope != _namespaceOrEmpty || !isRetryableOfflineFailure(error)) rethrow;
@@ -234,20 +234,20 @@ class ServerFirstOfficeRepository
     final name = preference?.payload['company']?.toString();
     if (name == null || name.isEmpty) return null;
     final offices = await _localOffices();
-    return offices.where((office) => office.name == name).firstOrNull;
+    return offices.where((office) => office.companyId == name).firstOrNull;
   }
 
   Future<void> _save(Office office, LocalSyncStatus status) => _local.save(
-        id: _id(office.name),
+        id: _id(office.companyId),
         entityType: _entityType,
         payload: _toPayload(office),
         status: status,
       );
 
   Future<void> _cacheRemote(Office office) async {
-    final key = _id(office.name);
+    final key = _id(office.companyId);
     final existing = await _local.get(key);
-    if (key != _id(office.name)) throw const ApiException.protocol();
+    if (key != _id(office.companyId)) throw const ApiException.protocol();
     if (existing != null &&
         const {LocalSyncStatus.localOnly, LocalSyncStatus.pendingSync, LocalSyncStatus.syncFailed}
             .contains(existing.status)) {
@@ -272,10 +272,10 @@ class ServerFirstOfficeRepository
 
   List<Office> _mergePending(List<Office> remote, List<Office> local) {
     final merged = <String, Office>{
-      for (final office in remote) office.name: office,
+      for (final office in remote) office.companyId: office,
     };
     for (final office in local) {
-      merged[office.name] = office;
+      merged[office.companyId] = office;
     }
     return merged.values.toList(growable: false);
   }
@@ -285,7 +285,8 @@ class ServerFirstOfficeRepository
       '${isLocalPreview ? 'preview:' : ''}office:${Uri.encodeComponent(name.trim())}';
 
   Map<String, dynamic> _toPayload(Office office) => {
-        'company': office.name,
+        'company': office.companyId,
+        'company_name': office.name,
         'office_type': office.type == OfficeType.legal ? 'Legal' : 'Personal',
         'national_id': office.nationalId,
         'economic_code': office.economicCode,
@@ -295,6 +296,11 @@ class ServerFirstOfficeRepository
         'activity_type': office.activityType,
         'company_type': office.companyType,
         'parent_office': office.parentOffice,
+        'parent_company': office.parentCompany,
+        'is_group': office.isGroup,
+        'branches': office.branches,
+        if (office.codingPolicy.isNotEmpty)
+          'coding_policy': {...office.codingPolicy, 'can_edit': false, 'can_assign_manual': false},
         'phone': office.phone,
         'landline': office.landline,
         'email': office.email,

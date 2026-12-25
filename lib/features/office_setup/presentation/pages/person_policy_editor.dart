@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+
 import '../../../../core/utils/failure_message.dart';
 import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/widgets/app_fields.dart';
@@ -34,6 +37,25 @@ class _PersonPolicyEditorState extends State<PersonPolicyEditor> {
   bool busy = false;
   String? message;
 
+  String get start => toLatinDigits(fields['start']!.text.trim());
+  String get width => toLatinDigits(fields['width']!.text.trim());
+  String affix(String field) => fields[field]!.text.trim().toUpperCase();
+  bool get validNumbers =>
+      (width.isEmpty || RegExp(r'^(?:[1-9]|1[0-8])$').hasMatch(width)) &&
+      (start.isEmpty || RegExp(r'^[0-9]{1,18}$').hasMatch(start));
+  bool get validAffixes =>
+      ['prefix', 'suffix'].every((field) => RegExp(r'^[A-Z-]{0,8}$').hasMatch(affix(field)));
+
+  String? get preview {
+    if (!validNumbers || !validAffixes) return null;
+    const exampleGroup = '001';
+    final beginning = start.isEmpty ? exampleGroup : start;
+    final digits = math.max(beginning.length,
+        width.isEmpty ? exampleGroup.length : int.parse(width));
+    final number = beginning.padLeft(digits, '0');
+    return affix('prefix') + number + affix('suffix');
+  }
+
   @override
   void dispose() {
     for (final c in fields.values) {
@@ -44,12 +66,14 @@ class _PersonPolicyEditorState extends State<PersonPolicyEditor> {
 
   Future<void> submit() async {
     if (busy) return;
-    final start = toLatinDigits(fields['start']!.text.trim());
-    final width = toLatinDigits(fields['width']!.text.trim());
-    if ((width.isNotEmpty && !RegExp(r'^(?:[1-9]|1[0-8])$').hasMatch(width)) ||
-        (start.isNotEmpty && !RegExp(r'^[0-9]{1,18}$').hasMatch(start))) {
+    if (!validNumbers) {
       setState(() => message =
           'تعداد ارقام از ۱ تا ۱۸ است. شمارهٔ آغازین حداکثر ۱۸ رقم می‌پذیرد.');
+      return;
+    }
+    if (!validAffixes) {
+      setState(() => message =
+          'پیشوند و پسوند حداکثر هشت حرف لاتین یا خط تیره می‌پذیرند.');
       return;
     }
     setState(() {
@@ -60,8 +84,8 @@ class _PersonPolicyEditorState extends State<PersonPolicyEditor> {
       final result = await widget.save({
         'revision': revision,
         'allocation': manual ? 'manual' : 'automatic',
-        'prefix': fields['prefix']!.text.trim().toUpperCase(),
-        'suffix': fields['suffix']!.text.trim().toUpperCase(),
+        'prefix': affix('prefix'),
+        'suffix': affix('suffix'),
         'start': start.isEmpty ? 'group_code' : start,
         'width': width.isEmpty ? 'group_code' : int.parse(width),
         'allow_override': overrideAllowed,
@@ -81,12 +105,24 @@ class _PersonPolicyEditorState extends State<PersonPolicyEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.policy['can_edit'] != true
+  Widget build(BuildContext context) => widget.policy['can_edit'] != true ||
+          widget.policy['revision'] is! String || revision.isEmpty
       ? const SizedBox.shrink()
-      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      : Material(type: MaterialType.transparency,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Divider(),
           const Text('تنظیمات اشخاص جدید',
               style: TextStyle(fontWeight: FontWeight.bold)),
+          const Text('این تنظیمات فقط بر ثبت‌های جدید اثر دارد. شماره‌های قبلی حفظ می‌شوند.'),
+          if (preview case final sample?) ...[
+            const SizedBox(height: 8),
+            const Text('نمونهٔ قالب شماره'),
+            Text(sample, textDirection: TextDirection.ltr,
+                textAlign: TextAlign.end,
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+            if (start.isEmpty || width.isEmpty)
+              const Text('در نمونه، کد گروه ۰۰۱ فرض شده است.'),
+          ],
           const Text(
               'برای استفاده از کد گروه، شمارهٔ آغازین و تعداد ارقام را خالی بگذارید. پیشوند و پسوند حداکثر ۸ حرف لاتین یا خط تیره می‌پذیرند.'),
           for (final entry in labels.entries)
@@ -95,6 +131,7 @@ class _PersonPolicyEditorState extends State<PersonPolicyEditor> {
                 child: TextField(
                     key: Key(entry.key),
                     controller: fields[entry.key],
+                    onChanged: (_) => setState(() => message = null),
                     textDirection: TextDirection.ltr,
                     enabled: !busy,
                     decoration: AppFieldStyle.decoration(label: entry.value))),
@@ -113,6 +150,9 @@ class _PersonPolicyEditorState extends State<PersonPolicyEditor> {
           SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('اجازهٔ شمارهٔ پرسنلی اختصاصی'),
+              subtitle: Text(overrideAllowed
+                  ? 'برای هر کارمند می‌توان شماره‌ای جدا از کد جامع تعیین کرد.'
+                  : 'برای پرسنل جدید، همان کد جامع مبنای نمایش شماره است.'),
               value: overrideAllowed,
               onChanged:
                   busy ? null : (v) => setState(() => overrideAllowed = v)),
@@ -120,5 +160,5 @@ class _PersonPolicyEditorState extends State<PersonPolicyEditor> {
           FilledButton(
               onPressed: busy ? null : submit,
               child: const Text('ذخیرهٔ سیاست')),
-        ]);
+        ]));
 }

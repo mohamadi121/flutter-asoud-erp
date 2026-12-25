@@ -5,6 +5,7 @@ enum OfficeType { personal, legal }
 class Office extends Equatable {
   const Office({
     required this.name,
+    String? companyId,
     required this.type,
     required this.fiscalYearStart,
     this.nationalId,
@@ -36,9 +37,11 @@ class Office extends Equatable {
     this.officeSaved,
     this.accountingSaved,
     this.rolesSaved,
-  });
+  }) : _companyId = companyId;
 
   final String name;
+  final String? _companyId;
+  String get companyId => _companyId ?? name;
   final OfficeType type;
   final DateTime fiscalYearStart;
   final String? nationalId;
@@ -73,6 +76,7 @@ class Office extends Equatable {
   @override
   List<Object?> get props => [
         name,
+        companyId,
         type,
         fiscalYearStart,
         nationalId,

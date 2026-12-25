@@ -31,8 +31,13 @@ class FrappeOfficeRepository
 
   @override
   Future<String> createBranch(String company, String branch) async {
-    final body = await _client.callMethod('asoud_erp.api.v1.setup.create_branch',
+    final client = _client;
+    final scope = client is FrappeClient ? client.queueContext : null;
+    final body = await client.callMethod('asoud_erp.api.v1.setup.create_branch',
         data: {'company': company, 'branch': branch});
+    if (client is FrappeClient && scope != client.queueContext) {
+      throw FrappeClient.queueContextChanged;
+    }
     final envelope = body['message'];
     final data = envelope is Map ? envelope['data'] : null;
     if (envelope is! Map || envelope['ok'] != true || data is! Map ||
@@ -65,8 +70,8 @@ class FrappeOfficeRepository
         'auto_generate_detail_code': office.generateDetailCode ? 1 : 0,
         ..._details(office),
         'parent_office': '',
-        if (office.parentOffice?.isNotEmpty == true && office.parentOffice != 'ندارد')
-          'parent_company': office.parentOffice,
+        if (office.parentCompany case final parent?)
+          'parent_company': parent,
       },
     );
     if (data is! Map) throw const ApiException.protocol();
@@ -113,7 +118,7 @@ class FrappeOfficeRepository
       },
     );
     if (data is! Map) throw const ApiException.protocol();
-    return OfficeModel.fromSetup(Map<String, dynamic>.from(data));
+    return OfficeModel.fromSetup(Map<String, dynamic>.from(data), existing: office);
   }
 
   static Map<String, dynamic> _details(Office office) => {
@@ -171,9 +176,9 @@ class FrappeOfficeRepository
   Future<Office> setDefaultOffice(Office office) async {
     final data = await _client.callAsoudMethod(
       'asoud_erp.api.v1.setup.set_default_office',
-      data: {'company': office.name},
+      data: {'company': office.companyId},
     );
     if (data is! Map) throw const ApiException.protocol();
-    return OfficeModel.fromSetup(Map<String, dynamic>.from(data));
+    return OfficeModel.fromSetup(Map<String, dynamic>.from(data), existing: office);
   }
 }

@@ -5,24 +5,30 @@ import 'dart:convert';
 class PersonnelReference {
   PersonnelReference.fromJson(Map<String, dynamic> json)
       : personId = _text(json['person_id']),
-        profileId = _text(json['profile_id']),
-        employeeId = _text(json['employee_id']),
+        profileId = _text(json['profile_id'] ?? json['party_profile']),
+        employeeId = _text(json['employee_id'] ?? json['employee']),
         sharedPersonCode = _text(json['shared_person_code']),
         personnelNumber = _text(json['personnel_number']),
-        companyId = _text(json['company_id']),
-        branchId = _text(json['branch_id']),
+        companyId = _text(json['company_id'] ?? json['company']),
+        branchId = _text(json['branch_id'] ?? json['branch']),
         userId = _text(json['user_id']),
         recordState = _text(json['record_state']),
-        _id = _text(json['id']);
+        revision = _text(json['revision']),
+        _id = _text(json['id']),
+        _legacyDisplayNumber = _text(json['employee_number']);
 
   final String? personId, profileId, employeeId, sharedPersonCode;
   final String? personnelNumber, companyId, branchId, userId, recordState;
-  final String? _id;
+  final String? revision, _id, _legacyDisplayNumber;
 
   String? get routeId => _id ?? employeeId ?? profileId;
 
+  /// Older list payloads sometimes use employee_number for the shared code.
+  String? get displayPersonnelNumber =>
+      personnelNumber ?? _legacyDisplayNumber ?? sharedPersonCode;
+
   static String? _text(Object? value) =>
-      value is String && value.isNotEmpty ? value : null;
+      value is String && value.trim().isNotEmpty ? value : null;
 }
 
 /// The record kinds the server accepts, in the order the UI offers them.

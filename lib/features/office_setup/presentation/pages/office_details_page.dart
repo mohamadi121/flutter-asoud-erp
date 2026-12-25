@@ -11,9 +11,10 @@ import 'person_policy_editor.dart';
 
 class OfficeDetailsPage extends StatefulWidget {
   const OfficeDetailsPage(
-      {required this.office, this.isActive = false, super.key});
+      {required this.office, this.isActive = false, this.parentName, super.key});
   final Office office;
   final bool isActive;
+  final String? parentName;
   @override
   State<OfficeDetailsPage> createState() => _OfficeDetailsPageState();
 }
@@ -40,7 +41,7 @@ class _OfficeDetailsPageState extends State<OfficeDetailsPage> {
     setState(() => _saving = true);
     try {
       final repository = context.read<OfficeRepository>() as BranchRepository;
-      final name = await repository.createBranch(office.name, _branch.text.trim());
+      final name = await repository.createBranch(office.companyId, _branch.text.trim());
       if (mounted) {
         _added.add(name);
         _branch.clear();
@@ -58,7 +59,12 @@ class _OfficeDetailsPageState extends State<OfficeDetailsPage> {
     final result = await Navigator.of(context).push<Office>(MaterialPageRoute(
         builder: (_) =>
             OfficeFormPage(officeType: office.type, office: office)));
-    if (mounted && result != null) setState(() { office = result; policy = result.codingPolicy; });
+    if (mounted && result != null) {
+      setState(() {
+        office = result;
+        if (result.codingPolicy.isNotEmpty) policy = result.codingPolicy;
+      });
+    }
   }
 
   @override
@@ -124,10 +130,15 @@ class _OfficeDetailsPageState extends State<OfficeDetailsPage> {
                     ]),
                   ]),
                   tinted: true),
-              if (office.codingPolicy.isNotEmpty)
+              if (office.isGroup || office.parentCompany != null ||
+                  office.branches.isNotEmpty || office.canCreateBranch ||
+                  policy.isNotEmpty)
                 section('ساختار سازمانی', Icons.account_tree_outlined, AsoudColors.primary, [
                   Text(office.isGroup ? 'گروه شرکت‌ها' : 'شرکت'),
-                  if (office.parentCompany != null) Text('گروه بالادستی  ${office.parentCompany}'),
+                  if (office.parentCompany != null)
+                    Text('گروه بالادستی  ${widget.parentName ?? office.parentCompany}'),
+                  if (!office.isGroup && office.branches.isEmpty && _added.isEmpty)
+                    const Text('شعبه‌ای برای این شرکت ثبت نشده است.'),
                   for (final name in {...office.branches, ..._added})
                     Text('شعبهٔ $name'),
                   if (office.canCreateBranch && !office.isGroup) ...[
@@ -147,10 +158,12 @@ class _OfficeDetailsPageState extends State<OfficeDetailsPage> {
                     const Text('کد گروه، شمارهٔ آغازین و حداقل تعداد ارقام را تعیین می‌کند.'),
                   if (policy['allow_override'] == true)
                     const Text('شمارهٔ پرسنلی اختصاصی بر کد جامع اولویت دارد.'),
+                  if (policy['allow_override'] == false)
+                    const Text('کد جامع مبنای شمارهٔ پرسنلی جدید است.'),
                   if (policy['can_edit'] == true)
                     PersonPolicyEditor(policy: policy, save: (values) async {
                       final repo = context.read<OfficeRepository>() as PersonPolicyRepository;
-                      final saved = await repo.savePolicy(office.name, values);
+                      final saved = await repo.savePolicy(office.companyId, values);
                       if (mounted) setState(() => policy = saved);
                       return saved;
                     }),

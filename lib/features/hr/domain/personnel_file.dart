@@ -36,6 +36,7 @@ Map<String, dynamic> _selfDisplayDetail(Map<String, dynamic> json) {
       'person_id': reference.personId,
       'profile_id': reference.profileId,
       'personnel_number': reference.personnelNumber,
+      'employee_number': reference.displayPersonnelNumber ?? organization['employee_number'],
       'company_id': reference.companyId,
       'branch_id': reference.branchId,
       'user_id': reference.userId,
@@ -183,6 +184,13 @@ class PersonnelFile {
 
   final String profileId, revision;
   PersonnelReference get reference => PersonnelReference.fromJson(raw);
+  String? get employeeId => reference.employeeId;
+  String? get personId => reference.personId;
+  String? get companyId => reference.companyId;
+  String? get branchId => reference.branchId;
+  String? get userId => reference.userId;
+  String? get sharedPersonCode => reference.sharedPersonCode ?? header.sharedPersonCode;
+  String? get personnelNumber => reference.personnelNumber;
   final Map<String, dynamic> detail, displayDetail;
   final bool canEdit;
   final bool adminIdentity;
