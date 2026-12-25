@@ -64,13 +64,15 @@ Future<void> _launchPersonnelUri(BuildContext context, Uri uri) async {
 Future<void> _copyPersonnelValue(BuildContext context, String value) async {
   try {
     await Clipboard.setData(ClipboardData(text: value));
-    if (context.mounted)
+    if (context.mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('کپی شد.')));
+    }
   } on PlatformException {
-    if (context.mounted)
+    if (context.mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('کپی انجام نشد.')));
+    }
   }
 }
 
