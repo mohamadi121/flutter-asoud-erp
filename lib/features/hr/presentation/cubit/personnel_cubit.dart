@@ -1,6 +1,7 @@
 import '../../../../core/utils/persian_format.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../data/personnel_repository.dart';
+import '../../domain/personnel_record.dart';
 
 class PersonnelState {
   const PersonnelState(
@@ -31,7 +32,8 @@ class PersonnelState {
         _ => 'inactive',
       };
   static String _statusOfOlder(Map<String, dynamic> row) =>
-      row['needs_employee_details'] == true
+      row['record_state'] == 'legacy_incomplete' ||
+              row['needs_employee_details'] == true
           ? 'pending'
           : row['disabled'] == true
               ? 'inactive'
@@ -52,9 +54,16 @@ class PersonnelState {
         _ => 'همکاری ثبت نشده',
       };
   List<Map<String, dynamic>> get visible => rows.where((r) {
-        final haystack =
-            '${r['display_name']} ${r['shared_person_code'] ?? ''} ${r['national_id']} ${r['job_title']} ${r['department']} ${r['department_label']}'
-                .toLowerCase();
+        final reference = PersonnelReference.fromJson(r);
+        final haystack = [
+          r['display_name'],
+          reference.sharedPersonCode,
+          reference.personnelNumber,
+          r['national_id'],
+          r['job_title'],
+          r['department'],
+          r['department_label'],
+        ].whereType<String>().join(' ').toLowerCase();
         return toLatinDigits(haystack).contains(toLatinDigits(query.toLowerCase().trim())) &&
             (department.isEmpty || r['department'] == department) &&
             matchesStatus(r, status);

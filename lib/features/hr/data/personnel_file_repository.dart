@@ -121,12 +121,13 @@ class PersonnelFileRepository {
     }
   }
 
-  Future<PersonnelFile> file(String profileId) async {
-    if (_preview && demoData.isSeeded(profileId)) {
-      return PersonnelFile.fromJson(demoData.file(profileId));
+  /// [personnelId] is a legacy profile route or a native Employee id.
+  Future<PersonnelFile> file(String personnelId) async {
+    if (_preview && demoData.isSeeded(personnelId)) {
+      return PersonnelFile.fromJson(demoData.file(personnelId));
     }
     return PersonnelFile.fromJson(Map<String, dynamic>.from(
-        await _read('get_personnel_file', {'name': profileId}) as Map));
+        await _read('get_personnel_file', {'name': personnelId}) as Map));
   }
 
   Future<PersonnelFile> myFile() async {

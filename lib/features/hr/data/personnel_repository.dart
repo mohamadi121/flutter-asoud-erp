@@ -595,7 +595,8 @@ class PersonnelRepository {
 
   Future<Map<String, dynamic>> _readListPages(
       Map<String, dynamic> data, int epoch) async {
-    final rows = <String, Map>{};
+    final rows = <String, Map<String, dynamic>>{};
+    final cursors = <String>{};
     var cursor = '';
     var canEdit = true;
     while (true) {
@@ -610,10 +611,11 @@ class PersonnelRepository {
       final items = page['rows'];
       if (items is! List) throw const ApiException.protocol();
       for (final item in items) {
-        if (item is! Map || item['id'] is! String || item['id'] == '') {
-          throw const ApiException.protocol();
-        }
-        rows[item['id'] as String] = item;
+        if (item is! Map) throw const ApiException.protocol();
+        final row = Map<String, dynamic>.from(item);
+        final id = PersonnelReference.fromJson(row).routeId;
+        if (id == null) throw const ApiException.protocol();
+        rows[id] = {...row, 'id': id};
       }
       canEdit = canEdit && page['can_edit'] == true;
       final next = page['next_cursor'];
@@ -621,9 +623,7 @@ class PersonnelRepository {
       if (next == null) {
         return {...page, 'can_edit': canEdit, 'rows': rows.values.toList()};
       }
-      if (next is! String ||
-          next.compareTo(cursor) <= 0 ||
-          !rows.containsKey(next)) {
+      if (next is! String || next.isEmpty || !cursors.add(next)) {
         throw const ApiException.protocol();
       }
       cursor = next;

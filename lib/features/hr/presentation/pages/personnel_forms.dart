@@ -73,6 +73,9 @@ const _profileGroups = {
 /// the header and organisation of the file.
 Map<String, dynamic> _fileProfile(Map data, PersonnelFile? file) {
   final profile = Map<String, dynamic>.from(data['profile'] as Map);
+  if (data['editable_fields'] is List) {
+    profile['editable_fields'] = data['editable_fields'];
+  }
   if (file == null || file.raw['legacy_source'] == true) return profile;
   final header = file.raw['header'];
   if (header is Map) {
@@ -1146,8 +1149,14 @@ class _ProfileEditorState extends State<_ProfileEditor> {
   bool get needsEmployee =>
       profile['needs_employee_details'] == true &&
       !widget.repository.localDemo;
+  bool _canEditField(String key) {
+    final allowed = profile['editable_fields'];
+    return allowed is! List || allowed.contains(key);
+  }
+
   bool _hasField(String key) =>
       widget.labels.containsKey(key) &&
+      _canEditField(key) &&
       (!chartManaged || (key != 'department' && key != 'job_title')) &&
       (key != 'reports_to' || !managerReadOnly) &&
       (!_serverGatedFields.contains(key) || profile.containsKey(key)) &&
@@ -1167,7 +1176,8 @@ class _ProfileEditorState extends State<_ProfileEditor> {
         .toList();
     final first = '${source['first_name'] ?? ''}'.trim();
     final last = '${source['last_name'] ?? ''}'.trim();
-    if (first.isNotEmpty && (last.isNotEmpty || first != parts.join(' '))) {
+    if (first.isNotEmpty &&
+        (source['employee_id'] != null || last.isNotEmpty || first != parts.join(' '))) {
       return key == 'first_name' ? first : last;
     }
     return key == 'first_name'
@@ -1319,12 +1329,15 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     }
     final changes = <String, dynamic>{};
     for (final entry in fields.entries) {
-      if (financialPersonnelFields.contains(entry.key) ||
+      if (!_canEditField(entry.key) || financialPersonnelFields.contains(entry.key) ||
           const {'first_name', 'last_name', 'latitude', 'longitude'}
               .contains(entry.key)) {
         continue;
       }
-      if (entry.value.text.trim() != initial[entry.key]?.trim()) {
+      final value = entry.value.text.trim();
+      final untouchedCountryDefault = entry.key == 'residence_country' &&
+          value == opened[entry.key]?.trim();
+      if (value != initial[entry.key]?.trim() && !untouchedCountryDefault) {
         changes[entry.key] = const {
           'national_id',
           'birth_certificate_number',
@@ -1335,11 +1348,12 @@ class _ProfileEditorState extends State<_ProfileEditor> {
           'postal_code',
           'notice_number_of_days',
         }.contains(entry.key)
-            ? toLatinDigits(entry.value.text.trim())
-            : entry.value.text.trim();
+            ? toLatinDigits(value)
+            : value;
       }
     }
-    if (fields.containsKey('latitude') && fields.containsKey('longitude')) {
+    if (_canEditField('latitude') && _canEditField('longitude') &&
+        fields.containsKey('latitude') && fields.containsKey('longitude')) {
       final latitude = _coordinate(fields['latitude']!.text);
       final longitude = _coordinate(fields['longitude']!.text);
       if (latitude != _coordinate(initial['latitude']!) ||
@@ -1348,7 +1362,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
         changes['longitude'] = longitude;
       }
     }
-    if (!setEquals(roles, initialRoles)) {
+    if (_canEditField('operational_roles') && !setEquals(roles, initialRoles)) {
       changes['operational_roles'] = roles.toList();
     }
     if (completion) {
@@ -1440,7 +1454,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     setState(() => saving = true);
     try {
       final data = await widget.repository.detail('${profile['id']}');
-      final next = Map<String, dynamic>.from(data['profile'] as Map);
+      final next = _fileProfile(data, null);
       if (!mounted) return;
       setState(() {
         for (final key in fields.keys) {

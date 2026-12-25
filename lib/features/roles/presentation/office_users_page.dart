@@ -364,7 +364,7 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
             _RepresentationReason(name: '${person['employee_name']}'));
     if (!mounted || reason == null) return;
     try {
-      await launcher.open(context, widget.company, '${person['name']}', reason);
+      await launcher.openForEmployeeRow(context, widget.company, person, reason);
     } catch (failure) {
       if (mounted) {
         ScaffoldMessenger.of(context)

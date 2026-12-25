@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../../core/network/api_exception.dart';
 import '../../../core/offline/offline_failure.dart';
 import '../../../core/utils/jalali_date.dart';
+import 'personnel_record.dart';
 
 Map<String, dynamic> _object(Object? value) =>
     value is Map ? Map<String, dynamic>.from(value) : const {};
@@ -26,10 +27,19 @@ Map<String, dynamic> _selfDisplayDetail(Map<String, dynamic> json) {
   final personal = _object(json['personal']);
   final emergency = _object(personal['emergency']);
   final organization = _object(json['organization']);
+  final reference = PersonnelReference.fromJson(json);
   return {
     'profile': {
       ...personal,
-      'id': json['profile_id'],
+      'id': reference.routeId,
+      'employee_id': reference.employeeId,
+      'person_id': reference.personId,
+      'profile_id': reference.profileId,
+      'personnel_number': reference.personnelNumber,
+      'company_id': reference.companyId,
+      'branch_id': reference.branchId,
+      'user_id': reference.userId,
+      'record_state': reference.recordState,
       'display_name': header['name'],
       'company': header['company'],
       'department_label':
@@ -38,7 +48,8 @@ Map<String, dynamic> _selfDisplayDetail(Map<String, dynamic> json) {
       'employment_type': header['employment_type'],
       'date_of_joining': header['date_of_joining'],
       'employee_status': header['status'],
-      'shared_person_code': header['shared_person_code'],
+      'shared_person_code':
+          reference.sharedPersonCode ?? header['shared_person_code'],
       'photo_record': header['photo_record'],
       'needs_employee_details':
           !_bool(header['linked']) && _string(header['employee_code']).isEmpty,
@@ -171,6 +182,7 @@ class PersonnelFile {
         activity = _list(raw['activity'], ActivityItem.fromJson);
 
   final String profileId, revision;
+  PersonnelReference get reference => PersonnelReference.fromJson(raw);
   final Map<String, dynamic> detail, displayDetail;
   final bool canEdit;
   final bool adminIdentity;
@@ -1016,7 +1028,7 @@ class ActivityItem {
 class EmployeeHome {
   EmployeeHome._(Map<String, dynamic> json)
       : profileId = json['profile_id']?.toString(),
-        employee = _string(json['employee']),
+        employee = _string(json['employee_id'] ?? json['employee']),
         adminIdentity = _bool(json['admin_identity']),
         name = _string(json['name']),
         designation = _string(json['designation']),

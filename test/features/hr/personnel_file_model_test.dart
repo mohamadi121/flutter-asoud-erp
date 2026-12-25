@@ -184,6 +184,27 @@ const fileJson = <String, dynamic>{
 };
 
 void main() {
+  test('native file uses its employee id for the fallback detail', () {
+    final file = PersonnelFile.fromJson({
+      'profile_id': null,
+      'employee_id': 'HR-EMP-00042',
+      'person_id': null,
+      'personnel_number': '0042',
+      'header': fileJson['header'],
+      'revision': '42',
+    });
+    expect(file.profileId, isEmpty);
+    expect(file.displayDetail['profile'], containsPair('id', 'HR-EMP-00042'));
+    expect(file.displayDetail['profile'], containsPair('personnel_number', '0042'));
+    final secondEmployment = PersonnelFile.fromJson({
+      ...file.raw,
+      'profile_id': 'PARTY-0042',
+    });
+    expect(secondEmployment.profileId, 'PARTY-0042');
+    expect(secondEmployment.displayDetail['profile'],
+        containsPair('id', 'HR-EMP-00042'));
+  });
+
   test('parses every section of the personnel file contract', () {
     final file = PersonnelFile.fromJson(fileJson);
     expect([file.profileId, file.canEdit, file.revision],

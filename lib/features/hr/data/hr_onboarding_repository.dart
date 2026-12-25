@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/frappe_client.dart';
 import '../../../core/utils/identity_request_id.dart';
@@ -59,6 +61,8 @@ class PersonnelRegistration {
     this.roles = const [],
     this.activation,
     this.hrLead = false,
+    this.personId,
+    this.branchId,
     this.sharedPersonCode,
     this.identityReviewRequired = false,
   });
@@ -71,10 +75,12 @@ class PersonnelRegistration {
     }
 
     return PersonnelRegistration(
-      person: '${json['person'] ?? ''}',
-      employee: text(json['employee']),
-      user: text(json['user']),
-      company: '${json['company'] ?? ''}',
+      person: text(json['profile_id'] ?? json['person']) ?? '',
+      employee: text(json['employee_id'] ?? json['employee']),
+      user: text(json['user_id'] ?? json['user']),
+      company: text(json['company_id'] ?? json['company']) ?? '',
+      personId: text(json['person_id']),
+      branchId: text(json['branch_id']),
       reusedPerson: json['reused_person'] == true,
       accountCreated: json['account_created'] == true,
       roles: json['roles'] is List
@@ -90,6 +96,8 @@ class PersonnelRegistration {
   }
 
   final String person;
+  String? get profileId => person.isEmpty ? null : person;
+  final String? personId, branchId;
   final String? employee;
   final String? user;
   final String company;
@@ -107,7 +115,7 @@ class PersonnelRegistration {
 class HrOnboardingRepository {
   HrOnboardingRepository(this.client);
   final FrappeApiClient client;
-  final _identityKeys = <(String, String, String?), String>{};
+  final _identityKeys = <String, String>{};
 
   static const _base = 'asoud_erp.api.v1.hr_onboarding';
 
@@ -122,15 +130,14 @@ class HrOnboardingRepository {
     return Map<String, dynamic>.from(result);
   }
 
-  /// `register_personnel`: person -> personnel file -> account -> roles ->
-  /// activation (`invite` needs outgoing e-mail on the server, else the server
-  /// answers with a Persian error).
+  /// Omitting accountMode preserves the legacy registration behavior.
+  /// Use `none` to register an employment with optional contact details.
   Future<PersonnelRegistration> register({
     required String company,
     required String firstName,
     required String lastName,
-    required String mobile,
-    required String email,
+    String? mobile,
+    String? email,
     String? nationalId,
     String? gender,
     String? birthDate,
@@ -141,13 +148,16 @@ class HrOnboardingRepository {
     String activation = 'invite',
     String? requestId,
     String? identityRequestId,
-  }) async =>
-      PersonnelRegistration.fromJson(await _call('register_personnel', {
+    String? accountMode,
+    String? profileId,
+    bool newEmployment = false,
+  }) async {
+    final payload = <String, dynamic>{
         'company': company,
         'first_name': firstName,
         'last_name': lastName,
-        'mobile': mobile,
-        'email': email,
+        if (mobile != null) 'mobile': mobile,
+        if (email != null) 'email': email,
         if (nationalId != null) 'national_id': nationalId,
         if (gender != null) 'gender': gender,
         if (birthDate != null) 'birth_date': birthDate,
@@ -155,10 +165,36 @@ class HrOnboardingRepository {
         if (jobTitle != null) 'job_title': jobTitle,
         if (department != null) 'department': department,
         if (roles.isNotEmpty) 'roles': roles,
-        'activation': activation,
-        'identity_request_id': identityRequestId ?? _identityKeys.putIfAbsent(
-            (company, email.trim().toLowerCase(), requestId), newIdentityRequestId),
+        if (accountMode != 'none') 'activation': activation,
+        if (accountMode != null) 'account_mode': accountMode,
+        if (profileId != null) 'profile_id': profileId,
+        if (newEmployment) 'new_employment': true,
         if (requestId != null) 'request_id': requestId,
+    };
+    final key = jsonEncode(payload);
+    final request = identityRequestId ??
+        _identityKeys.putIfAbsent(key, newIdentityRequestId);
+    return PersonnelRegistration.fromJson(await _call('register_personnel', {
+      ...payload,
+      'identity_request_id': request,
+    }));
+  }
+
+  Future<PersonnelRegistration> manageAccount({
+    required String company,
+    required String employeeId,
+    required String accountMode,
+    String? email,
+    String? userId,
+    String activation = 'invite',
+  }) async => PersonnelRegistration.fromJson(
+      await _call('manage_personnel_account', {
+        'company': company,
+        'employee_id': employeeId,
+        'account_mode': accountMode,
+        if (email != null) 'email': email,
+        if (userId != null) 'user_id': userId,
+        if (accountMode == 'create') 'activation': activation,
       }));
 
   /// `issue_temporary_password(party_profile)`: a new temporary password,

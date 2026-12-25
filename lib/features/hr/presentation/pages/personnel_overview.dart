@@ -53,8 +53,7 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
     if (!_hasServerAttendance) return widget.onRecords('attendance');
     await Navigator.push<void>(context, MaterialPageRoute(
       builder: (_) => _AttendancePage(
-          profileId: widget.file!.profileId.isEmpty
-              ? '${widget.profile['id']}' : widget.file!.profileId,
+          profileId: '${widget.profile['id']}',
           repository: widget.fileRepository!,
           onManage: () => widget.onRecords('attendance')),
     ));

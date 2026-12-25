@@ -605,6 +605,8 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                                       personId: widget.id,
                                       kind: kind,
                                       canEdit: canEdit && linked,
+                                      canAdd: canEdit && linked &&
+                                          data['can_add_records'] != false,
                                       repository: widget.repository,
                                       readDetail: widget.selfFile != null
                                           ? () async => hideFinancialDocuments(

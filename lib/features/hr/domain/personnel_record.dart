@@ -1,5 +1,30 @@
 import 'dart:convert';
 
+/// Identities in the personnel API. The route id preserves the legacy profile
+/// route when the server supplies one, and can represent a native Employee.
+class PersonnelReference {
+  PersonnelReference.fromJson(Map<String, dynamic> json)
+      : personId = _text(json['person_id']),
+        profileId = _text(json['profile_id']),
+        employeeId = _text(json['employee_id']),
+        sharedPersonCode = _text(json['shared_person_code']),
+        personnelNumber = _text(json['personnel_number']),
+        companyId = _text(json['company_id']),
+        branchId = _text(json['branch_id']),
+        userId = _text(json['user_id']),
+        recordState = _text(json['record_state']),
+        _id = _text(json['id']);
+
+  final String? personId, profileId, employeeId, sharedPersonCode;
+  final String? personnelNumber, companyId, branchId, userId, recordState;
+  final String? _id;
+
+  String? get routeId => _id ?? employeeId ?? profileId;
+
+  static String? _text(Object? value) =>
+      value is String && value.isNotEmpty ? value : null;
+}
+
 /// The record kinds the server accepts, in the order the UI offers them.
 ///
 /// `validate_record` in `asoud_erp/services/personnel_contract.py` rejects

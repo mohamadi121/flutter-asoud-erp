@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- نمایش کارکنان استاندارد در فهرست پرسنل و جستجو بر اساس شمارهٔ پرسنلی یا کد مشترک شخص.
+
 - Edit permitted person-code policies online from office details or base settings. Manual registration uses the server policy and preserves leading zeroes.
 
 - Show authorized branches and coding policy, support online branch creation, and evict revoked synced offices for the current account.

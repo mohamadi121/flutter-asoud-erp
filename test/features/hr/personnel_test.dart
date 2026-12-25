@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/offline/local_record.dart';
+import 'package:asoud_erp/features/hr/data/hr_onboarding_repository.dart';
 import 'package:asoud_erp/features/hr/data/personnel_repository.dart';
 import 'package:asoud_erp/features/hr/domain/personnel_record.dart';
 import 'package:asoud_erp/features/hr/presentation/cubit/personnel_cubit.dart';
@@ -16,6 +17,68 @@ class _Client extends Mock implements FrappeApiClient {}
 class _Repository extends Mock implements PersonnelRepository {}
 
 void main() {
+  test('employment-only registration keeps person, profile and employee ids separate', () async {
+    final client = _Client();
+    when(() => client.callMethod(any(), data: any(named: 'data')))
+        .thenAnswer((call) async {
+      expect(call.positionalArguments.single,
+          'asoud_erp.api.v1.hr_onboarding.register_personnel');
+      expect(call.namedArguments[#data], {
+        'company': 'office', 'first_name': 'علی', 'last_name': 'احمدی',
+        'account_mode': 'none', 'profile_id': 'P1', 'new_employment': true,
+        'identity_request_id': 'registration-001',
+      });
+      return {
+        'message': {'ok': true, 'data': {
+          'person': 'P1', 'employee': 'EMP-2', 'user': null,
+          'company': 'office', 'profile_id': 'P1', 'person_id': 'IDENTITY-1',
+          'employee_id': 'EMP-2', 'user_id': null, 'company_id': 'office',
+          'shared_person_code': '0001', 'branch_id': null,
+          'reused_person': true, 'account_created': false, 'roles': [],
+          'activation': null,
+        }},
+      };
+    });
+    final result = await HrOnboardingRepository(client).register(
+        company: 'office', firstName: 'علی', lastName: 'احمدی',
+        accountMode: 'none', profileId: 'P1', newEmployment: true,
+        identityRequestId: 'registration-001');
+    expect(result.profileId, 'P1');
+    expect(result.personId, 'IDENTITY-1');
+    expect(result.employee, 'EMP-2');
+    expect(result.sharedPersonCode, '0001');
+    expect(result.user, isNull);
+  });
+
+  test('account linking uses the Employee id and the existing User id', () async {
+    final client = _Client();
+    when(() => client.callMethod(any(), data: any(named: 'data')))
+        .thenAnswer((call) async {
+      expect(call.positionalArguments.single,
+          'asoud_erp.api.v1.hr_onboarding.manage_personnel_account');
+      expect(call.namedArguments[#data], {
+        'company': 'office', 'employee_id': 'EMP-2',
+        'account_mode': 'link', 'user_id': 'worker@example.test',
+      });
+      return {
+        'message': {'ok': true, 'data': {
+          'person': null, 'employee': 'EMP-2', 'user': 'worker@example.test',
+          'company': 'office', 'profile_id': null, 'person_id': null,
+          'employee_id': 'EMP-2', 'user_id': 'worker@example.test',
+          'company_id': 'office', 'branch_id': null, 'shared_person_code': null,
+          'account_created': false, 'activation': {'method': null},
+        }},
+      };
+    });
+    final result = await HrOnboardingRepository(client).manageAccount(
+        company: 'office', employeeId: 'EMP-2', accountMode: 'link',
+        userId: 'worker@example.test');
+    expect(result.profileId, isNull);
+    expect(result.employee, 'EMP-2');
+    expect(result.user, 'worker@example.test');
+    expect(result.accountCreated, isFalse);
+  });
+
   test('personnel pages share one load and cache only a complete list', () async {
     final client = _Client();
     when(() => client.isAuthenticated).thenReturn(true);
@@ -35,10 +98,11 @@ void main() {
         'message': {
           'data': {
             'rows': [
-              {'id': after == null ? 'P1' : 'P2', 'changed': changed},
+              if (after == null) {'id': 'P1', 'changed': changed}
+              else {'id': 'EMP-2', 'employee_id': 'EMP-2', 'changed': changed},
             ],
             'can_edit': true,
-            'next_cursor': after == null ? 'P1' : null,
+            'next_cursor': after == null ? 'employee:001:opaque' : null,
           },
         },
       };
@@ -48,8 +112,8 @@ void main() {
     final first = repo.list('office');
     expect(identical(repo.list('office'), first), isTrue);
     final result = await first;
-    expect(offsets, [null, 'P1']);
-    expect((result['rows'] as List).map((row) => row['id']), ['P1', 'P2']);
+    expect(offsets, [null, 'employee:001:opaque']);
+    expect((result['rows'] as List).map((row) => row['id']), ['P1', 'EMP-2']);
     changed = true;
     final cached = await repo.list('office');
     expect(cached['offline'], isTrue);

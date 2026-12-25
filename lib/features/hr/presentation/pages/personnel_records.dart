@@ -5,11 +5,12 @@ class _RecordsPage extends StatefulWidget {
       {required this.personId,
       required this.kind,
       required this.canEdit,
+      required this.canAdd,
       required this.repository,
       this.readDetail,
       required this.records});
   final String personId, kind;
-  final bool canEdit;
+  final bool canEdit, canAdd;
   final PersonnelRepository repository;
   final Future<Map<String, dynamic>> Function()? readDetail;
   final List<Map> records;
@@ -20,6 +21,7 @@ class _RecordsPage extends StatefulWidget {
 class _RecordsPageState extends State<_RecordsPage> {
   late List<Map> rows = [...widget.records];
   late bool canEdit = widget.canEdit;
+  late bool canAdd = widget.canAdd;
   String query = '', filter = 'all';
   String? error;
   bool loading = false;
@@ -35,6 +37,7 @@ class _RecordsPageState extends State<_RecordsPage> {
       setState(() {
         rows = (value['records'] as List).cast<Map>();
         canEdit = widget.canEdit && value['can_edit'] == true;
+        canAdd = canEdit && (value['can_add_records'] as bool? ?? widget.canAdd);
       });
     } catch (_) {
       if (mounted) {
@@ -91,7 +94,7 @@ class _RecordsPageState extends State<_RecordsPage> {
         child: Scaffold(
             backgroundColor: _canvas,
             appBar: _personnelHeader(context, _recordTitle(widget.kind)),
-            bottomNavigationBar: canEdit
+            bottomNavigationBar: canAdd
                 ? _HrActionBar(
                     label: 'ثبت مورد جدید',
                     icon: Icons.add,
