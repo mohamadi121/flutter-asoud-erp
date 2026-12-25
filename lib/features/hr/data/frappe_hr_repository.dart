@@ -43,8 +43,18 @@ class FrappeHrRepository implements HrRepository {
   }
 
   @override
-  Future<HrEmployee> myProfile() async => HrEmployee.fromJson(
-      _object(await _call('get_my_profile')));
+  Future<HrEmployee> myProfile() async {
+    final employee = HrEmployee.fromJson(_object(await _call('get_my_profile')));
+    final current = client;
+    if (current is FrappeClient && current.queueOffice != null &&
+        employee.companyId != current.queueOffice) {
+      throw const ApiException(
+        kind: ApiFailureKind.forbidden,
+        message: 'پروندهٔ پرسنلی در دفتر انتخاب‌شده در دسترس نیست.',
+      );
+    }
+    return employee;
+  }
   @override
   Future<List<HrEmployee>> team({String query = ''}) async =>
       _rows(await _call('list_team', {'query': query}))

@@ -198,6 +198,7 @@ class ServerFirstPartyRepository
       }
       if (profile.bankChanged == true || (_transport != null &&
           profile.bankChanged != false &&
+          (profile.id?.isEmpty ?? true) &&
           [profile.iban, profile.accountNumber, profile.cardNumber].any((value) => value != null))) {
         throw const ApiException(
             kind: ApiFailureKind.validation,

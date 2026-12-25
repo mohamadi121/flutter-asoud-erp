@@ -146,7 +146,8 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
       'card_number',
       'account_holder'
     ];
-    if (value.bankChanged == false) {
+    if (value.bankChanged == false ||
+        (value.bankChanged == null && value.id?.isNotEmpty == true)) {
       bankKeys.forEach(payload.remove);
     } else if (value.bankChanged == true) {
       // An empty string clears a value; null would keep the old one.
