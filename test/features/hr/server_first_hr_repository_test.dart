@@ -1,15 +1,35 @@
 import 'dart:async';
 
 import 'package:asoud_erp/core/network/api_exception.dart';
+import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/offline/local_record.dart';
+import 'package:asoud_erp/features/hr/data/frappe_hr_repository.dart';
 import 'package:asoud_erp/features/hr/data/server_first_hr_repository.dart';
 import 'package:asoud_erp/features/hr/domain/hr_models.dart';
 import 'package:asoud_erp/features/hr/domain/hr_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 
 import '../../helpers/fake_local_record_store.dart';
 
+class _FrappeClient extends Mock implements FrappeClient {}
+
 void main() {
+  test('the own-profile read refuses an Employee from the previous office',
+      () async {
+    final client = _FrappeClient();
+    when(() => client.queueOffice).thenReturn('new-office');
+    when(() => client.callAsoudMethod('asoud_erp.api.v1.hr.get_my_profile', data: null))
+        .thenAnswer((_) async => {
+              'id': 'EMP-01', 'name': 'کارمند', 'company': 'previous-office',
+            });
+    final repository = FrappeHrRepository(client);
+    await expectLater(repository.myProfile(), throwsA(isA<ApiException>().having(
+        (error) => error.kind, 'kind', ApiFailureKind.forbidden)));
+    when(() => client.queueOffice).thenReturn('previous-office');
+    expect((await repository.myProfile()).id, 'EMP-01');
+  });
+
   test('داشبورد HR بدون سرور به حالت خالی قابل استفاده برمی‌گردد', () async {
     final repository = ServerFirstHrRepository(_OfflineHrRepository(),
         local: FakeLocalRecordStore());
