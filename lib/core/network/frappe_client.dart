@@ -139,7 +139,12 @@ abstract interface class FrappeApiClient {
   );
 }
 
-class FrappeClient implements FrappeApiClient {
+/// A file the server answers as raw bytes, such as a generated PDF.
+abstract interface class FrappeBinaryDownload {
+  Future<Uint8List> downloadBytes(String method, Map<String, dynamic> query);
+}
+
+class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
   factory FrappeClient({
     String baseUrl = AppConfig.erpNextBaseUrl,
     String apiKey = AppConfig.erpNextApiKey,
@@ -658,10 +663,12 @@ class FrappeClient implements FrappeApiClient {
     final office =
         method == _selectDefaultOffice ? _beginOfficeSelection(data) : null;
     final scope = queueContext;
-    // Workbooks and their live confirmations must never enter the persisted queue.
+    // Workbooks, correspondence and bank numbers must stay out of the
+    // shared persisted mutation queue.
     if (_isReadOnlyAsoudMethod(method) ||
         method.startsWith('asoud_erp.api.v1.form_excel.') ||
-        method == 'asoud_erp.api.v1.hr.create_communication') {
+        method == 'asoud_erp.api.v1.hr.create_communication' ||
+        method == 'asoud_erp.api.v1.personnel_bank.save_bank_details') {
       final body =
           await _requestJson('POST', '/api/method/$method', data: data);
       if (scope != queueContext) throw queueContextChanged;
@@ -677,6 +684,49 @@ class FrappeClient implements FrappeApiClient {
     if (scope != queueContext) throw queueContextChanged;
     if (office != null) _finishOfficeSelection(office);
     return result;
+  }
+
+  /// The largest generated file [downloadBytes] accepts.
+  static const maxFileDownloadBytes = 20 * 1024 * 1024;
+
+  /// Only from the signed-in server: [method] is a method name, never a URL,
+  /// and a redirect is refused. Nothing is cached or queued.
+  @override
+  Future<Uint8List> downloadBytes(
+      String method, Map<String, dynamic> query) async {
+    if (!isAuthenticated) {
+      throw const ApiException(
+          kind: ApiFailureKind.unauthenticated,
+          message: 'برای دریافت فایل وارد حساب شوید.');
+    }
+    if (!RegExp(r'^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$').hasMatch(method)) {
+      throw const ApiException.protocol();
+    }
+    final session = _sessionGeneration;
+    try {
+      final response = await _dio.get<List<int>>(
+        '/api/method/$method',
+        queryParameters: query,
+        options: Options(
+          responseType: ResponseType.bytes,
+          followRedirects: false,
+          extra: {_maxResponseBytesKey: maxFileDownloadBytes},
+        ),
+      );
+      if (session != _sessionGeneration) throw queueContextChanged;
+      final bytes = response.data;
+      if (response.statusCode != 200 || bytes == null || bytes.isEmpty) {
+        throw const ApiException.protocol();
+      }
+      return Uint8List.fromList(bytes);
+    } on DioException catch (error) {
+      final exception = _safeException(error, isLoginRequest: false);
+      if (session != _sessionGeneration) throw queueContextChanged;
+      if (exception.kind == ApiFailureKind.unauthenticated) {
+        await _clearSession();
+      }
+      throw exception;
+    }
   }
 
   @override

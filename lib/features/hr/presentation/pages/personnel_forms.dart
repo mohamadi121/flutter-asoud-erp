@@ -31,25 +31,147 @@ const _profileGroups = {
     'deductions',
     'net_salary'
   ],
-  'راه‌های ارتباطی': ['mobile', 'phone', 'email', 'company_email'],
+  'راه‌های ارتباطی': [
+    'mobile',
+    'phone',
+    'secondary_phone',
+    'email',
+    'company_email',
+    'website'
+  ],
   'تماس اضطراری': [
     'emergency_contact_name',
     'emergency_phone',
     'emergency_relation'
   ],
-  'آدرس و موقعیت': ['province', 'residence_country', 'city', 'postal_code', 'address_line'],
+  'آدرس و موقعیت': [
+    'residence_country',
+    'province',
+    'city',
+    'region',
+    'neighborhood',
+    'address_line',
+    'plaque',
+    'unit',
+    'postal_code',
+    'latitude',
+    'longitude'
+  ],
   'اطلاعات سازمانی': [
-    'job_title',
     'department',
+    'job_title',
     'date_of_joining',
     'employment_type',
     'reports_to',
     'final_confirmation_date',
     'contract_end_date',
     'notice_number_of_days',
+    'operational_roles',
   ],
 };
-const _genderOptions = {'Male': 'مرد', 'Female': 'زن', 'Other': 'سایر'};
+/// The one profile every page of the file shows: the server row, completed by
+/// the header and organisation of the file.
+Map<String, dynamic> _fileProfile(Map data, PersonnelFile? file) {
+  final profile = Map<String, dynamic>.from(data['profile'] as Map);
+  if (file == null || file.raw['legacy_source'] == true) return profile;
+  final header = file.raw['header'];
+  if (header is Map) {
+    String text(Object? value) => '${value ?? ''}'.trim();
+    for (final key in const [
+      'collaboration_status',
+      'employment_type_label',
+      'shared_person_code',
+      'photo_record',
+    ]) {
+      if (header[key] != null && text(header[key]).isNotEmpty) {
+        profile[key] = header[key];
+      }
+    }
+    // Null is an answer here: the server does not know the length.
+    if (header.containsKey('service_length')) {
+      profile['service_length'] = header['service_length'];
+    }
+    if (text(header['name']).isNotEmpty) {
+      profile['display_name'] = header['name'];
+    }
+    if (text(header['job_label']).isNotEmpty) {
+      profile['job_label'] = header['job_label'];
+    } else if (profile['chart_managed'] != true &&
+        text(header['designation_label']).isNotEmpty) {
+      profile['job_title_label'] = header['designation_label'];
+    }
+    if (text(profile['department']).isEmpty &&
+        text(profile['department_label']).isEmpty &&
+        text(header['department_name']).isNotEmpty) {
+      profile['department_label'] = header['department_name'];
+    }
+  }
+  final organization = file.raw['organization'];
+  if (organization is Map) {
+    if (organization.containsKey('manager_assigned_on')) {
+      profile['manager_assigned_on'] = organization['manager_assigned_on'];
+    }
+    final manager = organization['reports_to'];
+    if (manager is Map &&
+        '${profile['reports_to_label'] ?? ''}'.trim().isEmpty) {
+      profile['reports_to_label'] = manager['name'];
+    }
+  }
+  return profile;
+}
+
+const _genderOptions = {
+  'Male': 'مرد',
+  'Female': 'زن',
+  'Other': 'سایر',
+  'Transgender': 'تراجنسیتی',
+  'Genderqueer': 'جنسیت نامتعارف',
+  'Non-Conforming': 'نامنطبق با جنسیت',
+  'Prefer not to say': 'ترجیح می‌دهم نگویم',
+};
+
+String _unitOf(Map profile, [String fallback = '—']) =>
+    _valueOf(profile, 'department', fallback);
+
+/// The job line: the server's label, the job title, else the position title.
+String _jobOf(Map profile, [String fallback = '—']) {
+  final job = '${profile['job_label'] ?? ''}'.trim();
+  if (job.isNotEmpty) return organizationLabel(job);
+  final title = _valueOf(profile, 'job_title', '');
+  if (title.isNotEmpty) return title;
+  final position =
+      '${profile['position_label'] ?? profile['legacy_position_title'] ?? ''}'
+          .trim();
+  return position.isEmpty ? fallback : organizationLabel(position);
+}
+
+String _typeOf(Map profile) => _valueOf(profile, 'employment_type', capEmpty);
+
+String _tenureOf(Map profile, PersonnelFile? file) {
+  final service = profile['service_length'];
+  if (service is Map) {
+    return ServiceLength.fromJson(Map<String, dynamic>.from(service)).label;
+  }
+  // A null from the server means unknown, never a length of the app's own.
+  if (profile.containsKey('service_length') || file == null) return capEmpty;
+  return serviceLengthLabel(file);
+}
+
+Map<String, String> _managerRows(Map profile) => {
+      'مدیر مستقیم': capText(profile['reports_to_label']?.toString(),
+          fallback: 'تخصیص نیافته'),
+      'منبع تعیین مدیر': switch (profile['manager_source']) {
+        'chart' => 'ساختار سازمانی',
+        'manual' => 'انتخاب دستی',
+        _ => switch (profile['manager_mode']) {
+            'automatic' => 'خودکار از چارت',
+            'manual' => 'انتخاب دستی',
+            _ => 'ثبت نشده',
+          },
+      },
+      if ('${profile['manager_assigned_on'] ?? ''}'.isNotEmpty)
+        'تاریخ تخصیص مدیر': capDate('${profile['manager_assigned_on']}'),
+    };
 const _maritalOptions = {
   'Single': 'مجرد',
   'Married': 'متأهل',
@@ -264,11 +386,11 @@ class _ProfileDetailHero extends StatelessWidget {
                       color: Colors.white,
                       fontSize: 19,
                       fontWeight: FontWeight.w900)),
-              Text(_valueOf(profile, 'job_title'),
+              Text(_jobOf(profile),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white, fontSize: 11)),
-              Text(_valueOf(profile, 'department'),
+              Text(_unitOf(profile),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style:
@@ -407,11 +529,12 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
     _ => const {},
   };
 
-  Future<void> _editCategory(Map<String, dynamic> data, Map<String, String> labels) async {
+  Future<void> _editCategory(Map<String, dynamic> data, PersonnelFile? file,
+      Map<String, String> labels) async {
     final saved = await Navigator.push<bool>(context, MaterialPageRoute(
       builder: (_) => _ProfileEditor(
         title: title, labels: labels,
-        profile: Map<String, dynamic>.from(data['profile'] as Map),
+        profile: _fileProfile(data, file),
         revision: '${data['revision']}', repository: widget.repository,
       ),
     ));
@@ -434,7 +557,7 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                     onEdit: labels.isNotEmpty && widget.canEdit &&
                             snapshot.connectionState == ConnectionState.done &&
                             data?['can_edit'] == true
-                        ? () => _editCategory(data!, labels)
+                        ? () => _editCategory(data!, snapshot.data?.file, labels)
                         : null);
               },
             ),
@@ -455,8 +578,7 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                 }
                 final data = snapshot.data!.detail;
                 final file = snapshot.data!.file;
-                final profile =
-                    Map<String, dynamic>.from(data['profile'] as Map);
+                final profile = _fileProfile(data, file);
                 final linked = profile['needs_employee_details'] != true;
                 return ListView(
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
@@ -468,6 +590,24 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                       const SizedBox(height: 12),
                       if (widget.category == 'employment') ...[
                         _EmploymentCategory(profile: profile, file: file),
+                        if (!linked && widget.canEdit && data['can_edit'] == true) ...[
+                          if (data['can_complete_employment'] == true &&
+                              data['offline'] != true)
+                            OutlinedButton.icon(
+                              onPressed: () async {
+                                final saved = await openPersonnelSection(
+                                    context, 'employee_link',
+                                    profileId: '${profile['id']}',
+                                    repository: widget.repository,
+                                    fileRepository: widget.fileRepository);
+                                if (mounted && saved) _reload();
+                              },
+                              icon: const Icon(Icons.person_add_alt_1_outlined),
+                              label: const Text(_completionTitle),
+                            )
+                          else if (profile['identity_review_required'] == true)
+                            const Text(_identityReviewReason),
+                        ],
                         PersonnelPromotionSlot(
                           profileId: '${profile['id']}',
                           canEdit: widget.canEdit && data['can_edit'] == true && profile['needs_employee_details'] != true,
@@ -480,10 +620,7 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                         if ('${profile['contract_end_date'] ?? ''}'.isNotEmpty &&
                             file != null && file.contracts.isEmpty)
                           Text('پایان قرارداد ثبت‌شده در پرونده: ${_valueOf(profile, 'contract_end_date')}'),
-                        if (!linked) ...[
-                          const Text('قراردادی ثبت نشده است. برای ثبت قرارداد، ابتدا اطلاعات استخدامی را تکمیل کنید.'),
-                        ],
-                        if (linked && widget.fileRepository != null && file != null && file.raw['legacy_source'] != true)
+                        if (widget.fileRepository != null && file != null && file.raw['legacy_source'] != true)
                           PersonnelContractsSlot(
                               file: file,
                               profileId: '${widget.profile['id']}',
@@ -493,7 +630,7 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                                   profile['needs_employee_details'] != true,
                               repository: widget.fileRepository,
                               onRefresh: () async => _reload())
-                        else if (linked)
+                        else
                           const Text('اطلاعات قرارداد از سرور در دسترس نیست.'),
                       ],
                       if (widget.category == 'benefits') ...[
@@ -553,38 +690,93 @@ class _EmploymentCategory extends StatelessWidget {
   const _EmploymentCategory({required this.profile, this.file});
   final Map<String, dynamic> profile;
   final PersonnelFile? file;
+
+  Map? _server(String key) {
+    final employment = file?.raw['employment'];
+    return employment is Map && employment[key] is Map
+        ? employment[key] as Map
+        : null;
+  }
+
+  Map<String, String> get _probation {
+    final probation = _server('probation');
+    if (probation != null) {
+      final notApplicable = probation['applicable'] == false ||
+          probation['status'] == 'not_applicable';
+      return {
+        'وضعیت دوره آزمایشی': notApplicable
+            ? _notApplicable
+            : capText(probation['label']?.toString()),
+        'پایان دوره آزمایشی': notApplicable
+            ? _notApplicable
+            : capDate('${probation['end_date'] ?? ''}'),
+      };
+    }
+    final scheduled = file?.employment.scheduledConfirmationDate ?? '';
+    final confirmed = file?.employment.finalConfirmationDate ?? '';
+    return {
+      'وضعیت دوره آزمایشی': confirmed.isNotEmpty
+          ? 'تاریخ تأیید ثبت شده'
+          : scheduled.isNotEmpty ? 'تاریخ برنامه‌ریزی‌شده' : capEmpty,
+      'پایان دوره آزمایشی': confirmed.isNotEmpty
+          ? capDate(confirmed)
+          : scheduled.isNotEmpty
+              ? capDate(scheduled)
+              : _valueOf(profile, 'final_confirmation_date', capEmpty),
+    };
+  }
+
+  String get _notice {
+    final notice = _server('notice');
+    if (notice != null) {
+      return switch (notice['state']) {
+        'ok' => '${toPersianDigits('${notice['days']}')} روز',
+        'not_applicable' => _notApplicable,
+        _ => capEmpty,
+      };
+    }
+    final days = '${profile['notice_number_of_days'] ?? ''}'.trim();
+    return days.isEmpty ? capEmpty : '${toPersianDigits(days)} روز';
+  }
+
+  String get _lastChange {
+    final change = _server('last_status_change');
+    if (change == null) {
+      return capDate(file?.employment.statusChangedAt ?? '');
+    }
+    final date = '${change['date'] ?? ''}';
+    if (change['state'] != 'ok' || date.isEmpty) return capEmpty;
+    final from = '${change['from'] ?? ''}', to = '${change['to'] ?? ''}';
+    return from.isEmpty || to.isEmpty
+        ? capDate(date)
+        : '${capDate(date)} · $from ← $to';
+  }
+
   @override
   Widget build(BuildContext context) {
     final employment = file?.employment;
-    final ended = const {'Left', 'Retired'}.contains(
-        employment?.status.isNotEmpty == true ? employment!.status : profile['employee_status']);
-    final scheduled = employment?.scheduledConfirmationDate ?? '';
-    final confirmed = employment?.finalConfirmationDate ?? '';
-    final notice = '${profile['notice_number_of_days'] ?? ''}'.trim();
+    final status = employment?.status.isNotEmpty == true
+        ? employment!.status
+        : PersonnelState.collaborationOf(profile);
+    final ended = const {'Left', 'Retired'}.contains(status) ||
+        (profile['collaboration_status'] as Map?)?['code'] == 'ended';
     return Column(children: [
         _HrInfoCard(
             title: 'اطلاعات استخدامی',
             personal: true,
             values: {
-              'نوع همکاری': _valueOf(profile, 'employment_type', capEmpty),
+              'نوع همکاری': _typeOf(profile),
               'تاریخ شروع همکاری': _valueOf(profile, 'date_of_joining', capEmpty),
-              'سابقه همکاری': file == null ? capEmpty : serviceLengthLabel(file!),
-              'وضعیت دوره آزمایشی': confirmed.isNotEmpty
-                  ? 'تاریخ تأیید ثبت شده' : scheduled.isNotEmpty ? 'تاریخ برنامه‌ریزی‌شده' : capEmpty,
-              'پایان دوره آزمایشی': confirmed.isNotEmpty
-                  ? capDate(confirmed)
-                  : scheduled.isNotEmpty ? capDate(scheduled)
-                  : _valueOf(profile, 'final_confirmation_date', capEmpty),
-              'مهلت اعلام قطع همکاری': notice.isEmpty ? capEmpty : '${toPersianDigits(notice)} روز',
+              'سابقه همکاری': _tenureOf(profile, file),
+              ..._probation,
+              'مهلت اعلام قطع همکاری': _notice,
             }),
         _HrInfoCard(
             title: 'وضعیت همکاری',
             personal: true,
             values: {
-              'وضعیت': PersonnelState.collaborationLabel(
-                  employment?.status.isNotEmpty == true
-                      ? employment!.status : PersonnelState.collaborationOf(profile)),
-              'آخرین تغییر وضعیت': capDate(employment?.statusChangedAt ?? ''),
+              'وضعیت': _statusLabel(profile, status),
+              'آخرین تغییر وضعیت': _lastChange,
               if (ended || employment?.relievingDate.isNotEmpty == true)
                 (ended ? 'تاریخ پایان همکاری' : 'تاریخ برنامه‌ریزی‌شدهٔ پایان'): capDate(employment?.relievingDate ?? ''),
               if (ended)
@@ -605,186 +797,12 @@ class _EmploymentCategory extends StatelessWidget {
   }
 }
 
-class _InitialSalaryDraft extends StatefulWidget {
-  const _InitialSalaryDraft({required this.repository, required this.company,
-    required this.employee});
-  final PersonnelFileRepository repository;
-  final String company, employee;
+const _notApplicable = 'موضوعیت ندارد';
 
-  @override
-  State<_InitialSalaryDraft> createState() => _InitialSalaryDraftState();
-}
-
-class _InitialSalaryDraftState extends State<_InitialSalaryDraft> {
-  late Future<Map<String, dynamic>> options =
-      widget.repository.initialSalaryOptions(widget.company, widget.employee);
-  final date = TextEditingController();
-  final base = TextEditingController();
-  String? selected, error;
-  bool saving = false;
-
-  @override
-  void dispose() {
-    date.dispose();
-    base.dispose();
-    super.dispose();
-  }
-
-  Future<void> save() async {
-    final amount = toLatinDigits(base.text.trim()).replaceAll(RegExp(r'[,٬]'), '');
-    if (selected == null || date.text.isEmpty || !RegExp(r'^\d+(\.\d+)?$').hasMatch(amount)) {
-      setState(() => error = 'ساختار حقوق، تاریخ اثر و مبلغ پایهٔ معتبر را وارد کنید.');
-      return;
-    }
-    setState(() { saving = true; error = null; });
-    try {
-      await widget.repository.saveInitialSalaryDraft(
-          employee: widget.employee, structure: selected!, date: date.text, base: amount);
-      if (mounted) Navigator.pop(context, true);
-    } catch (failure) {
-      if (mounted) setState(() { saving = false; error = failureMessage(failure); });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !saving,
-    child: FutureBuilder<Map<String, dynamic>>(
-      future: options,
-      builder: (context, snapshot) {
-        final data = snapshot.data;
-        final structures = (data?['salary_structures'] as List? ?? const [])
-            .whereType<Map>().where((row) => row['name'] is String).toList();
-        final currency = structures.where((row) => row['name'] == selected)
-            .firstOrNull?['currency'] ?? data?['currency'];
-        return AlertDialog(
-          title: const Text('تخصیص اولیه حقوق'),
-          scrollable: true,
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (snapshot.connectionState != ConnectionState.done)
-              const LinearProgressIndicator(),
-            if (snapshot.error case final failure?)
-              ErrorState(failure: failure, onRetry: () => setState(() {
-                options = widget.repository.initialSalaryOptions(widget.company, widget.employee);
-              })),
-            if (data != null && structures.isEmpty)
-              const Text('ساختار حقوق فعال و تأییدشده برای این دفتر در دسترس نیست.'),
-            if (structures.isNotEmpty) ...[
-              const Text('این ثبت فقط پیش‌نویس است. تأیید در HRMS انجام می‌شود.'),
-              AppSelectField(
-                label: 'ساختار حقوق', value: selected, enabled: !saving,
-                onPick: () => showDialog<String>(
-                  context: context,
-                  builder: (_) => SimpleDialog(
-                    title: const Text('ساختار حقوق'),
-                    children: [for (final row in structures)
-                      SimpleDialogOption(
-                        onPressed: () => Navigator.pop(context, row['name'] as String),
-                        child: Text(row['name'] as String),
-                      )],
-                  ),
-                ),
-                onChanged: (value) => setState(() => selected = value),
-              ),
-              AsoudFormDateField(controller: date, required: true,
-                  label: 'تاریخ اثر', enabled: !saving),
-              if (data?['minimum_date'] case final String minimum)
-                Text('شروع همکاری: ${capDate(minimum)}'),
-              AppTextField(controller: base, label: 'حقوق پایه', required: true,
-                  enabled: !saving, keyboardType: const TextInputType.numberWithOptions(decimal: true)),
-              if (currency != null) Text('ارز: $currency'),
-            ],
-            if (error != null) Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          ]),
-          actions: [
-            TextButton(onPressed: saving ? null : () => Navigator.pop(context), child: const Text('انصراف')),
-            FilledButton(onPressed: saving || structures.isEmpty ? null : save,
-                child: Text(saving ? 'در حال ذخیره...' : 'ذخیره پیش‌نویس')),
-          ],
-        );
-      },
-    ),
-  );
-}
-
-class _BenefitsCategory extends StatelessWidget {
-  const _BenefitsCategory({required this.profile, this.salary});
-  final Map<String, dynamic> profile;
-  final SalarySummary? salary;
-  @override
-  Widget build(BuildContext context) {
-    if (salary?.visible == false) return const Text('مجوز مشاهده اطلاعات حقوق را ندارید.');
-    final current = salary?.current;
-    final slip = salary?.latestSlip;
-    final noCurrentLabel = salary == null
-        ? 'وضعیت تخصیص در دسترس نیست'
-        : salary!.initialAssignmentState == 'draft'
-            ? 'پیش‌نویس تخصیص ثبت شده؛ تأیید نشده'
-            : salary!.history.isNotEmpty
-            ? 'تخصیص ثبت شده؛ هنوز مؤثر نیست'
-            : 'تخصیص حقوق ثبت نشده';
-    final legacy = <String, String>{
-      for (final entry in _benefits.entries)
-        if ('${profile[entry.key] ?? ''}'.trim().isNotEmpty)
-          entry.value: _valueOf(profile, entry.key),
-    };
-    return Column(children: [
-      _CategoryCard(
-        title: 'ساختار حقوق مؤثر',
-        icon: Icons.account_balance_wallet_outlined,
-        color: const Color(0xFFF2485B),
-        values: current == null ? {'وضعیت': noCurrentLabel} : {
-          'تاریخ اثر': capDate(current.fromDate),
-          'حقوق پایه': formatNumber(current.base),
-          'حقوق متغیر': formatNumber(current.variable),
-          'واحد پول': capText(current.currency),
-        },
-      ),
-      if (slip != null) ...[
-        const SizedBox(height: 10),
-        _CategoryCard(
-          title: 'آخرین فیش حقوقی صادرشده',
-          icon: Icons.receipt_long_outlined,
-          color: const Color(0xFFF2485B),
-          values: {
-            'دوره': '${capDate(slip.startDate)} تا ${capDate(slip.endDate)}',
-            'ناخالص': formatNumber(slip.grossPay),
-            'کسورات': formatNumber(slip.totalDeduction),
-            'خالص': formatNumber(slip.netPay),
-            for (final (index, line) in slip.earnings.indexed)
-              'مزایا و دریافتی ${toPersianDigits(index + 1)} ـ ${line.component}': formatNumber(line.amount),
-            for (final (index, line) in slip.deductions.indexed)
-              'کسورات ${toPersianDigits(index + 1)} ـ ${line.component}': formatNumber(line.amount),
-            'پرداخت': 'صدور فیش به معنی تأیید پرداخت نیست.',
-          },
-        ),
-      ],
-      for (final assignment in (salary?.history ?? const <SalaryAssignment>[]))
-        if (assignment.name != current?.name) ...[
-          const SizedBox(height: 10),
-          _CategoryCard(
-            title: 'سوابق تخصیص حقوق',
-            icon: Icons.history,
-            color: const Color(0xFFF2485B),
-            values: {
-              'تاریخ اثر': capDate(assignment.fromDate),
-              'حقوق پایه': formatNumber(assignment.base),
-              'حقوق متغیر': formatNumber(assignment.variable),
-              'واحد پول': capText(assignment.currency),
-            },
-          ),
-        ],
-      if (legacy.isNotEmpty) ...[
-        const SizedBox(height: 10),
-        _CategoryCard(
-          title: 'مقادیر قدیمی پرونده (نه پرداخت)',
-          icon: Icons.history,
-          color: const Color(0xFFF2485B),
-          values: legacy,
-        ),
-      ],
-    ]);
-  }
+String _statusLabel(Map profile, String status) {
+  final server = profile['collaboration_status'];
+  final label = server is Map ? '${server['label'] ?? ''}' : '';
+  return label.isNotEmpty ? label : PersonnelState.collaborationLabel(status);
 }
 
 class _CategoryCard extends StatelessWidget {
@@ -865,6 +883,10 @@ class _ProfileFieldsState extends State<_ProfileFields> {
       widget.labels.containsKey(key) &&
       (key == 'reports_to' ||
           !_extendedProfileFields.contains(key) ||
+          profile.containsKey(key)) &&
+      // Keys an older server does not send are not shown as empty.
+      (!_serverGatedFields.contains(key) ||
+          const {'nationality', 'birth_place', 'residence_country'}.contains(key) ||
           profile.containsKey(key));
   Future<void> edit() async {
     final saved = await Navigator.push<bool>(
@@ -895,7 +917,7 @@ class _ProfileFieldsState extends State<_ProfileFields> {
           : await widget.repository.detail(id);
       if (!mounted) return;
       setState(() {
-        profile = Map<String, dynamic>.from(data['profile'] as Map);
+        profile = _fileProfile(data, file);
         revision = '${data['revision']}';
         canEdit = widget.canEdit && data['can_edit'] == true;
       });
@@ -930,28 +952,27 @@ class _ProfileFieldsState extends State<_ProfileFields> {
                 'سازمان': capText(profile['organization_label']?.toString()),
                 'دفتر کار': capText(profile['office_label']?.toString()),
                 'واحد سازمانی': _valueOf(profile, 'department', capEmpty),
-                'عنوان شغلی': _valueOf(profile, 'job_title', capEmpty),
-                'جایگاه سازمانی': capText(profile['position_label']?.toString()),
-                'مدیر مستقیم': capText(profile['reports_to_label']?.toString(),
-                    fallback: 'تخصیص نیافته'),
-                'روش تعیین مدیر': switch (profile['manager_mode']) {
-                  'automatic' => 'خودکار از چارت',
-                  'manual' => 'انتخاب دستی',
-                  _ => 'ثبت نشده',
-                },
-                'تاریخ تخصیص': capDate('${profile['assignment_date'] ?? ''}'),
+                'عنوان شغلی': _jobOf(profile, capEmpty),
+                // The job above is saved on the person; the position comes from the chart.
+                'جایگاه سازمانی': capText(profile['position_label']?.toString(),
+                    fallback: 'در ساختار سازمانی تخصیص نیافته'),
+                ..._managerRows(profile),
+                if ('${profile['assignment_date'] ?? ''}'.isNotEmpty)
+                  'تاریخ تخصیص جایگاه': capDate('${profile['assignment_date']}'),
+                if (profile.containsKey('operational_roles'))
+                  'نقش‌های عملیاتی': _rolesOf(profile).isEmpty
+                      ? capEmpty
+                      : _rolesOf(profile).join('، '),
               })
             else for (final group in _profileGroups.entries)
               if (group.value.any(visibleField))
                 _HrInfoCard(title: group.key, personal: personal, values: {
                   for (final key in group.value.where(visibleField))
-                    widget.labels[key]!: key == 'employee_gender'
-                        ? (_genderOptions[profile[key]] ??
-                            _valueOf(profile, key))
-                        : _valueOf(profile, key, personal ? capEmpty : '—'),
+                    if (key != 'latitude' && key != 'longitude')
+                      widget.labels[key]!: _valueOf(profile, key, personal ? capEmpty : '—'),
                   if (personal && group.key == 'آدرس و موقعیت')
                     'موقعیت مکانی': profile['latitude'] != null && profile['longitude'] != null
-                        ? '${profile['latitude']}, ${profile['longitude']}'
+                        ? toPersianDigits('${profile['latitude']}, ${profile['longitude']}')
                         : capEmpty,
                 }),
             if (organization)
@@ -972,10 +993,6 @@ class _ProfileMetricStrip extends StatelessWidget {
   final PersonnelFile? file;
   @override
   Widget build(BuildContext context) {
-    final service = profile['service_length'];
-    final tenure = service is Map
-        ? ServiceLength.fromJson(Map<String, dynamic>.from(service)).label
-        : file == null ? capEmpty : serviceLengthLabel(file!);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 11),
       decoration: BoxDecoration(
@@ -985,11 +1002,11 @@ class _ProfileMetricStrip extends StatelessWidget {
       child: Row(textDirection: TextDirection.rtl, children: [
         _ProfileMetric(
             icon: Icons.verified_outlined,
-            title: _valueOf(profile, 'employment_type', capEmpty),
+            title: _typeOf(profile),
             subtitle: 'نوع همکاری'),
         _ProfileMetric(
             icon: Icons.calendar_month_outlined,
-            title: tenure,
+            title: _tenureOf(profile, file),
             subtitle: 'سابقه همکاری'),
         _ProfileMetric(
             icon: Icons.badge_outlined,
@@ -1067,75 +1084,143 @@ class _ProfileEditor extends StatefulWidget {
       required this.labels,
       required this.profile,
       required this.revision,
-      required this.repository});
+      required this.repository,
+      this.completion = false});
   final String title, revision;
   final Map<String, String> labels;
   final Map<String, dynamic> profile;
   final PersonnelRepository repository;
+
+  /// Sends gender, birth date and joining date together, changed or not.
+  final bool completion;
   @override
   State<_ProfileEditor> createState() => _ProfileEditorState();
 }
 
+/// Keys an older server does not return; they are offered only when it does.
+const _serverGatedFields = {
+  'nationality',
+  'birth_place',
+  'residence_country',
+  'secondary_phone',
+  'website',
+  'region',
+  'neighborhood',
+  'plaque',
+  'unit',
+  'latitude',
+  'longitude',
+  'operational_roles',
+};
+
+const _operationalRoleChoices = ['صندوق', 'فروشنده', 'تنخواه‌گردان', 'بازاریاب'];
+
+const _staleProfileMessage =
+    'این پرونده پس از باز شدن فرم تغییر کرده است. نسخهٔ تازه را دریافت کنید؛ نوشته‌های شما می‌ماند.';
+
+double? _coordinate(String text) =>
+    double.tryParse(toLatinDigits(text).replaceAll('٫', '.').trim());
+
+Set<String> _rolesOf(Map profile) => {
+      if (profile['operational_roles'] case final List roles)
+        for (final role in roles) '$role'
+    };
+
 class _ProfileEditorState extends State<_ProfileEditor> {
   final formKey = GlobalKey<FormState>();
+  late Map<String, dynamic> profile = widget.profile;
+  late String revision = widget.revision;
+  bool stale = false;
+  bool get completion => widget.completion;
   bool get personal => widget.labels.containsKey('display_name');
   bool get wages => widget.labels.containsKey('net_salary');
   bool get personalOnly => personal && !widget.labels.containsKey('department');
   bool get organizationOnly => !personal && widget.labels.containsKey('department');
   bool get employmentOnly => !personal && !organizationOnly && widget.labels.containsKey('employment_type');
-  bool get chartManaged => organizationOnly && widget.profile['chart_managed'] == true;
-  bool get confirmDiscard => personalOnly || organizationOnly || employmentOnly;
+  bool get chartManaged => organizationOnly && profile['chart_managed'] == true;
+  bool get managerReadOnly =>
+      organizationOnly && (chartManaged || profile['manager_editable'] == false);
+  bool get linked => profile['needs_employee_details'] == false;
+  bool get confirmDiscard =>
+      completion || personalOnly || organizationOnly || employmentOnly;
   bool get needsEmployee =>
-      widget.profile['needs_employee_details'] == true &&
+      profile['needs_employee_details'] == true &&
       !widget.repository.localDemo;
   bool _hasField(String key) =>
       widget.labels.containsKey(key) &&
       (!chartManaged || (key != 'department' && key != 'job_title')) &&
-      (!const {'nationality', 'birth_place', 'residence_country'}.contains(key) ||
-          widget.profile.containsKey(key)) &&
-      (!needsEmployee ||
+      (key != 'reports_to' || !managerReadOnly) &&
+      (!_serverGatedFields.contains(key) || profile.containsKey(key)) &&
+      (completion ||
+          !needsEmployee ||
           !const {'marital_status', 'blood_group', 'emergency_contact_name',
             'emergency_phone', 'emergency_relation'}.contains(key) ||
-          widget.profile.containsKey(key)) &&
+          profile.containsKey(key)) &&
       (!needsEmployee || !_extendedProfileFields.contains(key));
   bool persianDigits = true;
-  late final nameParts = _valueOf(widget.profile, 'display_name')
-      .trim()
-      .split(RegExp(r'\s+'))
-      .where((part) => part.isNotEmpty && part != '—')
-      .toList();
-  String _initialName(String key) {
-    final first = '${widget.profile['first_name'] ?? ''}'.trim();
-    final last = '${widget.profile['last_name'] ?? ''}'.trim();
-    if (first.isNotEmpty && (last.isNotEmpty || first != nameParts.join(' '))) {
+
+  String _initialName(String key, Map source) {
+    final parts = _valueOf(source, 'display_name')
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty && part != '—')
+        .toList();
+    final first = '${source['first_name'] ?? ''}'.trim();
+    final last = '${source['last_name'] ?? ''}'.trim();
+    if (first.isNotEmpty && (last.isNotEmpty || first != parts.join(' '))) {
       return key == 'first_name' ? first : last;
     }
     return key == 'first_name'
-        ? (nameParts.firstOrNull ?? '')
-        : nameParts.skip(1).join(' ');
+        ? (parts.firstOrNull ?? '')
+        : parts.skip(1).join(' ');
   }
 
-  late final fields = {
-    for (final key in widget.labels.keys)
-      if (key != 'display_name')
-        key: TextEditingController(
-            text: financialPersonnelFields.contains(key)
-                ? _salaryDisplay('${widget.profile[key] ?? ''}', true)
-                : '${widget.profile[key] ?? ''}'),
-    if (personal) ...{
-      'first_name': TextEditingController(text: _initialName('first_name')),
-      'last_name': TextEditingController(text: _initialName('last_name')),
-    },
-  };
-  late final initial = fields.map((key, value) => MapEntry(key, value.text));
+  String _stored(String key, Map source) {
+    if (key == 'first_name' || key == 'last_name') {
+      return _initialName(key, source);
+    }
+    if (financialPersonnelFields.contains(key)) {
+      return _salaryDisplay('${source[key] ?? ''}', true);
+    }
+    return '${source[key] ?? ''}';
+  }
+
+  late final Map<String, TextEditingController> fields;
+
+  /// [initial] is what the server holds; [opened] what the form showed, which
+  /// differs only for the Iran default of an empty residence country.
+  final initial = <String, String>{};
+  final opened = <String, String>{};
+  late Set<String> roles = _rolesOf(profile);
+  late Set<String> initialRoles = _rolesOf(profile);
   bool saving = false;
   Map<String, dynamic> linkOptions = {};
   bool loadingOptions = false;
+  String? error, positionNote;
+
+  bool get _dirty =>
+      fields.entries.any((item) => item.value.text != opened[item.key]) ||
+      !setEquals(roles, initialRoles);
 
   @override
   void initState() {
     super.initState();
+    fields = {
+      for (final key in [
+        ...widget.labels.keys
+            .where((key) => key != 'display_name' && key != 'operational_roles'),
+        if (personal) ...['first_name', 'last_name'],
+      ])
+        key: TextEditingController(text: _stored(key, profile)),
+    };
     // Capture the API values before the first keystroke, not on submit.
+    initial.addAll(fields.map((key, value) => MapEntry(key, value.text)));
+    if (personal &&
+        _hasField('residence_country') &&
+        fields['residence_country']!.text.trim().isEmpty) {
+      fields['residence_country']!.text = 'Iran';
+    }
+    opened.addAll(fields.map((key, value) => MapEntry(key, value.text)));
     for (final key in initial.keys) {
       if (_salaryInputs.contains(key)) fields[key]!.addListener(_refreshNet);
     }
@@ -1152,19 +1237,19 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     setState(() => loadingOptions = true);
     try {
       final result =
-          await widget.repository.profileOptions('${widget.profile['id']}');
+          await widget.repository.profileOptions('${profile['id']}');
       if (mounted) setState(() => linkOptions = result);
-    } catch (_) {
+    } catch (failure) {
       if (mounted) {
-        setState(() => error =
-            'دریافت فهرست اطلاعات پایه ممکن نشد؛ دوباره فرم را باز کنید.');
+        setState(() => error = failureIsForbidden(failure)
+            ? 'اجازهٔ دریافت واحدها، جایگاه‌ها و فهرست‌های این فرم را ندارید.'
+            : 'دریافت فهرست اطلاعات پایه ممکن نشد؛ دوباره فرم را باز کنید.');
       }
     } finally {
       if (mounted) setState(() => loadingOptions = false);
     }
   }
 
-  String? error;
   num get _net => _salaryInputs.indexed.fold<num>(0, (total, item) {
         final amount = num.tryParse(_plainAmount(fields[item.$2]!.text)) ?? 0;
         return total + (item.$1 == 4 ? -amount : amount);
@@ -1216,6 +1301,10 @@ class _ProfileEditorState extends State<_ProfileEditor> {
       setState(() => error = 'برای تماس اضطراری، نام شخص و شماره تماس را با هم وارد کنید.');
       return;
     }
+    if (completion && _completionFields.any((key) => contactValue(key).isEmpty)) {
+      setState(() => error = 'جنسیت، تاریخ تولد و تاریخ شروع همکاری را هر سه وارد کنید.');
+      return;
+    }
     if (wages && _net < 0) {
       setState(
           () => error = 'کسورات نباید از مجموع حقوق پایه و مزایا بیشتر باشد.');
@@ -1231,8 +1320,8 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     final changes = <String, dynamic>{};
     for (final entry in fields.entries) {
       if (financialPersonnelFields.contains(entry.key) ||
-          entry.key == 'first_name' ||
-          entry.key == 'last_name') {
+          const {'first_name', 'last_name', 'latitude', 'longitude'}
+              .contains(entry.key)) {
         continue;
       }
       if (entry.value.text.trim() != initial[entry.key]?.trim()) {
@@ -1241,12 +1330,30 @@ class _ProfileEditorState extends State<_ProfileEditor> {
           'birth_certificate_number',
           'mobile',
           'phone',
+          'secondary_phone',
           'emergency_phone',
           'postal_code',
           'notice_number_of_days',
         }.contains(entry.key)
             ? toLatinDigits(entry.value.text.trim())
             : entry.value.text.trim();
+      }
+    }
+    if (fields.containsKey('latitude') && fields.containsKey('longitude')) {
+      final latitude = _coordinate(fields['latitude']!.text);
+      final longitude = _coordinate(fields['longitude']!.text);
+      if (latitude != _coordinate(initial['latitude']!) ||
+          longitude != _coordinate(initial['longitude']!)) {
+        changes['latitude'] = latitude;
+        changes['longitude'] = longitude;
+      }
+    }
+    if (!setEquals(roles, initialRoles)) {
+      changes['operational_roles'] = roles.toList();
+    }
+    if (completion) {
+      for (final key in _completionFields) {
+        changes[key] = fields[key]!.text.trim();
       }
     }
     if (personal &&
@@ -1274,10 +1381,15 @@ class _ProfileEditorState extends State<_ProfileEditor> {
       error = null;
     });
     try {
-      final result = await widget.repository
-          .update('${widget.profile['id']}', changes, widget.revision);
+      final id = '${profile['id']}';
+      Map<String, dynamic>? result;
+      if (completion) {
+        await widget.repository.completeEmployment(id, changes, revision);
+      } else {
+        result = await widget.repository.update(id, changes, revision);
+      }
       if (mounted &&
-          (result['offline'] == true || result['pending_sync'] == true)) {
+          (result?['offline'] == true || result?['pending_sync'] == true)) {
         await showDialog<void>(
             context: context,
             builder: (context) => AlertDialog(
@@ -1292,19 +1404,74 @@ class _ProfileEditorState extends State<_ProfileEditor> {
       }
       if (mounted) Navigator.pop(context, true);
     } catch (failure) {
+      final changed = await _changedOnServer(failure);
       if (mounted) {
         setState(() {
           saving = false;
-          error = failureMessage(failure);
+          stale = changed;
+          error = changed
+              ? _staleProfileMessage
+              : failure is StateError
+                  ? failure.message
+                  : failureMessage(failure);
         });
       }
+    }
+  }
+
+  /// The server words a stale revision in English, so compare revisions.
+  Future<bool> _changedOnServer(Object failure) async {
+    if (failure is! ApiException ||
+        (failure.kind != ApiFailureKind.validation &&
+            failure.kind != ApiFailureKind.conflict)) {
+      return false;
+    }
+    try {
+      final latest = await widget.repository.detail('${profile['id']}');
+      return '${latest['revision']}' != revision;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Takes the new server values for everything the user has not touched.
+  Future<void> _reload() async {
+    if (saving) return;
+    setState(() => saving = true);
+    try {
+      final data = await widget.repository.detail('${profile['id']}');
+      final next = Map<String, dynamic>.from(data['profile'] as Map);
+      if (!mounted) return;
+      setState(() {
+        for (final key in fields.keys) {
+          final value = _stored(key, next);
+          if (fields[key]!.text == opened[key]) {
+            final shown = value.isEmpty && key == 'residence_country'
+                ? opened[key]!
+                : value;
+            fields[key]!.text = shown;
+            opened[key] = shown;
+          }
+          initial[key] = value;
+        }
+        if (setEquals(roles, initialRoles)) roles = _rolesOf(next);
+        initialRoles = _rolesOf(next);
+        profile = {...profile, ...next}..remove('job_label');
+        revision = '${data['revision']}';
+        stale = false;
+        error = null;
+      });
+    } catch (failure) {
+      if (mounted) setState(() => error = failureMessage(failure));
+    } finally {
+      if (mounted) setState(() => saving = false);
     }
   }
 
   bool _confirmingCancel = false;
   Future<void> _cancelPersonalEdit() async {
     if (saving || _confirmingCancel) return;
-    if (fields.entries.any((item) => item.value.text != initial[item.key])) {
+    if (_dirty) {
       _confirmingCancel = true;
       final discard = await showDialog<bool>(
         context: context,
@@ -1325,30 +1492,144 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     if (mounted) Navigator.pop(context);
   }
 
-  List<Widget> _personalFields(Iterable<String> keys, bool compact) {
-    final visible = keys.toSet();
-    final groups = switch (keys.first) {
-      'display_name' => const [
-        ['first_name', 'last_name'], ['alias_name'], ['national_id', 'birth_date'],
+  List<Widget> _personalFields(
+      String title, Iterable<String> keys, bool compact) {
+    final visible = {
+      ...keys,
+      if (keys.contains('display_name')) ...['first_name', 'last_name'],
+    }..remove('display_name');
+    final groups = switch (title) {
+      'اطلاعات اصلی' => const [
+        ['first_name', 'last_name'], ['alias_name'], ['national_id'], ['birth_date'],
         ['employee_gender', 'marital_status'], ['father_name', 'birth_certificate_number'],
         ['nationality', 'blood_group'], ['birth_place', 'birth_certificate_issue_place'],
       ],
-      'mobile' => const [['mobile', 'phone'], ['email'], ['company_email']],
-      'province' => const [['residence_country', 'province'], ['city', 'postal_code'], ['address_line']],
-      _ => [for (final key in keys) [key]],
+      'راه‌های ارتباطی' => const [
+        ['mobile', 'phone'], ['secondary_phone'], ['email'], ['company_email'], ['website'],
+      ],
+      'آدرس و موقعیت' => const [
+        ['residence_country'], ['province'], ['city'], ['region', 'neighborhood'],
+        ['address_line'], ['plaque', 'unit'], ['postal_code'], ['latitude'],
+      ],
+      _ => [for (final key in visible) [key]],
     };
+    final location = visible.contains('province') && visible.contains('city');
+    Widget build(String key) {
+      if (location && key == 'province') return _provinceCity();
+      if (key == 'latitude') {
+        return CoordinateFields(
+            latitude: fields['latitude']!,
+            longitude: fields['longitude']!,
+            enabled: !saving);
+      }
+      return field(key);
+    }
+
     return [
       for (final group in groups)
-        if (group.where((key) => visible.contains(key) ||
-            (visible.contains('display_name') && (key == 'first_name' || key == 'last_name'))).toList()
+        if (group
+                .where((key) =>
+                    visible.contains(key) && !(location && key == 'city'))
+                .toList()
             case final shown when shown.isNotEmpty)
-          if (compact || shown.length == 1) ...shown.map(field)
+          if (compact || shown.length == 1) ...shown.map(build)
           else Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12,
-            children: [for (final key in shown) Expanded(child: field(key))]),
+            children: [for (final key in shown) Expanded(child: build(key))]),
     ];
   }
 
+  Widget _provinceCity() {
+    final country = fields['residence_country']?.text.trim() ?? '';
+    return IranProvinceCityFields(
+        province: fields['province']!,
+        city: fields['city']!,
+        iran: country.isEmpty || country == 'Iran',
+        enabled: !saving,
+        load: () async => GeoRepository(widget.repository.client).provinces());
+  }
+
+  /// The chart positions of the chosen unit, as job titles that can be stored.
+  /// Null when the server does not send the chart.
+  Map<String, String>? _unitPositions() {
+    final chart = linkOptions['chart_jobs'];
+    if (chart is! List) return null;
+    final unit = fields['department']?.text ?? '';
+    final choices = <String, String>{};
+    for (final row in chart.whereType<Map>()) {
+      if (unit.isEmpty || row['department'] != unit) continue;
+      final designation = '${row['designation'] ?? ''}';
+      // Without a job title only an unlinked person can keep the position text.
+      final value = designation.isNotEmpty
+          ? designation
+          : needsEmployee ? '${row['title'] ?? ''}' : '';
+      if (value.isEmpty) continue;
+      choices.putIfAbsent(
+          value, () => organizationLabel('${row['title'] ?? value}'));
+    }
+    return choices;
+  }
+
+  String? _positionHint(Map<String, String> choices) {
+    final chart = linkOptions['chart_jobs'] as List;
+    final unit = fields['department']?.text ?? '';
+    if (chart.isEmpty) return 'ساختار سازمانی این دفتر هنوز تعریف نشده است.';
+    if (unit.isEmpty) return 'ابتدا واحد سازمانی را انتخاب کنید.';
+    if (!chart.whereType<Map>().any((row) => row['department'] == unit)) {
+      return 'برای این واحد جایگاهی تعریف نشده است.';
+    }
+    if (choices.isEmpty) {
+      return 'جایگاه‌های این واحد عنوان شغلی ندارند؛ انتساب را از «ثبت تغییرات سازمانی» انجام دهید.';
+    }
+    return null;
+  }
+
+  void _unitChanged() {
+    final job = fields['job_title'];
+    if (job == null || job.text.isEmpty) return;
+    final chart = linkOptions['chart_jobs'];
+    bool valid;
+    if (chart is List) {
+      valid = chart.isEmpty || _unitPositions()!.containsKey(job.text);
+    } else {
+      final units = linkOptions['job_departments'];
+      final departments = units is Map ? units[job.text] : null;
+      valid = departments is! List ||
+          departments.isEmpty ||
+          departments.contains(fields['department']!.text);
+    }
+    if (!valid) {
+      job.text = '';
+      positionNote = 'جایگاه قبلی در این واحد تعریف نشده بود و پاک شد.';
+    }
+  }
+
+  Widget _operationalRoles() {
+    final offered = linkOptions['operational_roles'] is List
+        ? [for (final role in linkOptions['operational_roles'] as List) '$role']
+        : _operationalRoleChoices;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(widget.labels['operational_roles']!,
+          style: const TextStyle(fontSize: 14, color: AsoudColors.muted)),
+      const Text('این نقش‌ها جایگاه سازمانی یا مجوز دسترسی نیستند.',
+          style: TextStyle(fontSize: 11, color: AsoudColors.muted)),
+      for (final role in offered)
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: Text(role),
+          value: roles.contains(role),
+          onChanged: saving
+              ? null
+              : (selected) => setState(() {
+                    roles = {...roles};
+                    selected == true ? roles.add(role) : roles.remove(role);
+                  }),
+        ),
+    ]);
+  }
+
   Widget field(String key) {
+    if (key == 'operational_roles') return _operationalRoles();
     final label = key == 'first_name'
         ? 'نام'
         : key == 'last_name'
@@ -1358,22 +1639,34 @@ class _ProfileEditorState extends State<_ProfileEditor> {
         ['department', 'job_title', 'employment_type', 'reports_to']
             .contains(key)) {
       final current = fields[key]!.text;
-      final options = _personnelLinkOptions(linkOptions, key,
-          exclude: key == 'reports_to' ? '${widget.profile['employee_code']}' : null);
+      var options = _personnelLinkOptions(linkOptions, key,
+          exclude: key == 'reports_to' ? '${profile['employee_code']}' : null);
+      if (key == 'department' || key == 'job_title') {
+        options = options.map(
+            (name, title) => MapEntry(name, organizationLabel(title)));
+      }
+      String? helper;
       if (organizationOnly && key == 'job_title') {
-        final units = linkOptions['job_departments'];
-        if (units is Map) {
-          options.removeWhere((name, _) {
-            final departments = units[name];
-            return departments is List && departments.isNotEmpty &&
-                !departments.contains(fields['department']?.text);
-          });
+        final positions = _unitPositions();
+        if (positions != null) {
+          options = positions;
+          helper = positionNote ?? _positionHint(positions);
+        } else {
+          final units = linkOptions['job_departments'];
+          if (units is Map) {
+            options.removeWhere((name, _) {
+              final departments = units[name];
+              return departments is List && departments.isNotEmpty &&
+                  !departments.contains(fields['department']?.text);
+            });
+          }
+          helper = positionNote;
         }
       }
       return _linkSelect(key, label, {
         if (current.isNotEmpty && !organizationOnly) current: current,
         ...options,
-      });
+      }, helper: helper);
     }
     if (financialPersonnelFields.contains(key)) {
       return Padding(
@@ -1400,14 +1693,21 @@ class _ProfileEditorState extends State<_ProfileEditor> {
               }));
     }
     if (key == 'employee_gender') {
-      if (linkOptions[key] is List) {
-        return _linkSelect(key, label, {
-          for (final option in (linkOptions[key] as List).whereType<Map>())
-            '${option['name']}': _genderOptions[option['name']] ??
-                '${option['gender'] ?? option['name']}',
-        });
-      }
-      return _linkSelect(key, label, _genderOptions);
+      final rows = linkOptions[key];
+      return _linkSelect(
+          key,
+          label,
+          rows is List
+              ? {
+                  for (final option in rows.whereType<Map>())
+                    '${option['name']}': _genderOptions[option['name']] ??
+                        '${option['gender'] ?? option['name']}',
+                }
+              : _genderOptions,
+          clearable: !linked && !completion,
+          helper: rows is List && rows.isEmpty
+              ? 'فهرست جنسیت روی سرور تعریف نشده است.'
+              : null);
     }
     if (key == 'marital_status' || key == 'blood_group') {
       if (linkOptions[key] is List) {
@@ -1439,8 +1739,9 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     if (key == 'nationality' || key == 'residence_country') {
       return _linkSelect(key, label, {
         for (final option in (linkOptions['countries'] as List? ?? const []).whereType<Map>())
-          '${option['name']}': '${option['country_name'] ?? option['name']}',
-      });
+          '${option['name']}':
+              '${option['label'] ?? option['country_name'] ?? option['name']}',
+      }, searchable: true);
     }
     if (key == 'reports_to') {
       return _linkSelect(key, label, _personnelLinkOptions(linkOptions, key));
@@ -1475,7 +1776,9 @@ class _ProfileEditorState extends State<_ProfileEditor> {
           label: label,
           enabled: !saving,
           labelOutside: true,
-          clearable: key != 'date_of_joining',
+          clearable: key != 'date_of_joining' &&
+              !completion &&
+              !(linked && key == 'birth_date'),
           errorText: key == 'birth_date' &&
                   (DateTime.tryParse(fields[key]!.text)
                           ?.isAfter(DateTime.now()) ??
@@ -1501,7 +1804,9 @@ class _ProfileEditorState extends State<_ProfileEditor> {
             labelOutside: true,
             required: key == 'first_name' || key == 'last_name',
             enabled: !saving,
-            ltr: digitLimit != null || key == 'email' || key == 'company_email',
+            ltr: digitLimit != null ||
+                const {'email', 'company_email', 'website', 'secondary_phone'}
+                    .contains(key),
             inputFormatters: digitLimit == null
                 ? null
                 : [
@@ -1511,15 +1816,17 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                     LengthLimitingTextInputFormatter(digitLimit),
                   ],
             maxLines: key == 'address_line' ? 3 : 1,
-            keyboardType: ['mobile', 'phone', 'emergency_phone'].contains(key)
+            keyboardType: isPhone || key == 'secondary_phone'
                 ? TextInputType.phone
                 : key == 'email' || key == 'company_email'
                     ? TextInputType.emailAddress
-                    : digitLimit != null
-                        ? TextInputType.number
-                        : key == 'address_line'
-                            ? TextInputType.multiline
-                            : TextInputType.name,
+                    : key == 'website'
+                        ? TextInputType.url
+                        : digitLimit != null
+                            ? TextInputType.number
+                            : key == 'address_line'
+                                ? TextInputType.multiline
+                                : TextInputType.text,
             validator: (v) {
               final value = (v ?? '').trim();
               if (key == 'first_name' || key == 'last_name') {
@@ -1547,6 +1854,10 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                 'phone' => RegExp(r'^0[1-8][0-9]{9}$').hasMatch(digits)
                     ? null
                     : 'تلفن ثابت باید ۱۱ رقم و با پیش‌شمارهٔ ۰ وارد شود.',
+                'secondary_phone' =>
+                  RegExp(r'^\+?[0-9][0-9 -]{2,19}$').hasMatch(digits)
+                      ? null
+                      : 'تلفن دوم معتبر نیست.',
                 'emergency_phone' =>
                   RegExp(r'^0[1-9][0-9]{9}$').hasMatch(digits)
                       ? null
@@ -1568,22 +1879,28 @@ class _ProfileEditorState extends State<_ProfileEditor> {
   /// A value box in the shared form language ([AppSelectField]) that keeps its
   /// selection in `fields[key]` exactly as [AsoudFormDropdown] did, so the
   /// saved payloads do not change.
-  Widget _linkSelect(String key, String label, Map<String, String> options) {
+  Widget _linkSelect(String key, String label, Map<String, String> options,
+      {String? helper, bool clearable = true, bool searchable = false}) {
     final current = fields[key]!.text;
-    final savedLabel = widget.profile['${key}_label']?.toString().trim() ?? '';
+    final savedLabel = profile['${key}_label']?.toString().trim() ?? '';
     final displayValue = options[current] ??
         (current.isNotEmpty &&
-                current == widget.profile[key]?.toString() &&
+                current == profile[key]?.toString() &&
                 savedLabel.isNotEmpty
-            ? savedLabel
+            ? (key == 'department' || key == 'job_title'
+                ? organizationLabel(savedLabel)
+                : savedLabel)
             : current);
     return Padding(
         padding: const EdgeInsets.only(bottom: 2),
         child: AppSelectField(
+          // The stored value can change from outside: a cleared position, a reload.
+          key: ValueKey(('select', key, current)),
           label: label,
           labelOutside: true,
           value: current,
           displayValue: displayValue,
+          helperText: helper,
           hint: 'انتخاب کنید',
           enabled: !saving && !loadingOptions,
           onPick: saving || loadingOptions
@@ -1591,75 +1908,84 @@ class _ProfileEditorState extends State<_ProfileEditor> {
               : () => showAppOptionSheet(context,
                       title: label,
                       current: current,
-                      searchable: organizationOnly,
+                      searchable: searchable || organizationOnly,
                       options: [
-                        if (current.isNotEmpty)
+                        if (clearable && current.isNotEmpty)
                           const AppOption('', 'بدون مقدار'),
                         for (final entry in options.entries)
                           AppOption(entry.key, entry.value)
                       ]),
           onChanged: (value) => setState(() {
+            final previous = fields[key]!.text;
             fields[key]!.text = value;
-            if (organizationOnly && key == 'department') {
-              final units = linkOptions['job_departments'];
-              final selection = fields['job_title']?.text;
-              final departments = units is Map ? units[selection] : null;
-              if (departments is List && departments.isNotEmpty && !departments.contains(value)) {
-                error = 'جایگاه فعلی برای واحد جدید تعریف نشده است؛ جایگاه را بازبینی کنید.';
-              }
+            if (key == 'job_title') positionNote = null;
+            if (organizationOnly && key == 'department' && previous != value) {
+              positionNote = null;
+              _unitChanged();
             }
           }),
         ));
   }
 
+  Map<String, String> get _organizationRows => {
+        'سازمان': capText(profile['organization_label']?.toString()),
+        'دفتر کار': capText(profile['office_label']?.toString()),
+        if (chartManaged) ...{
+          'واحد سازمانی': _valueOf(profile, 'department', capEmpty),
+          'جایگاه شغلی': _jobOf(profile, capEmpty),
+          if ('${profile['assignment_date'] ?? ''}'.isNotEmpty)
+            'تاریخ تخصیص جایگاه': capDate('${profile['assignment_date']}'),
+        },
+        if (managerReadOnly && !needsEmployee) ..._managerRows(profile),
+      };
+
   @override
   Widget build(BuildContext context) {
-    final title = widget.title.startsWith('ویرایش')
+    final title = completion || widget.title.startsWith('ویرایش')
         ? widget.title
         : 'ویرایش ${widget.title}';
+    final compact = MediaQuery.sizeOf(context).width < 380 ||
+        MediaQuery.textScalerOf(context).scale(12) > 15;
     final form = AsoudFormPage(
         title: title,
         header: _personnelHeader(context, title),
       keepSectionsMounted: true,
-        subtitle: _valueOf(widget.profile, 'display_name'),
+        subtitle: _valueOf(profile, 'display_name'),
         formKey: formKey,
         saving: saving,
         error: error,
-        onSave: save,
+        saveLabel: stale ? 'دریافت نسخه تازه' : 'ذخیره',
+        onSave: stale ? _reload : save,
         onCancel: confirmDiscard ? _cancelPersonalEdit : null,
         children: [
-          _PersonnelEditorHeading(widget.profile, widget.repository),
+          _PersonnelEditorHeading(profile, widget.repository),
           if (organizationOnly)
-            _HrInfoCard(title: 'اطلاعات سازمانی', personal: true, values: {
-              'سازمان': capText(widget.profile['organization_label']?.toString()),
-              'دفتر کار': capText(widget.profile['office_label']?.toString()),
-              if (chartManaged) ...{
-                'واحد سازمانی': _valueOf(widget.profile, 'department', capEmpty),
-                'جایگاه شغلی': _valueOf(widget.profile, 'job_title', capEmpty),
-                'تاریخ تخصیص': capDate('${widget.profile['assignment_date'] ?? ''}'),
-              },
-            }),
+            _HrInfoCard(
+                title: 'اطلاعات سازمانی',
+                personal: true,
+                values: _organizationRows),
           if (chartManaged)
             TextButton(
               onPressed: saving ? null : () async {
-                if (fields.entries.any((item) => item.value.text != initial[item.key])) {
+                if (_dirty) {
                   setState(() => error =
                       'پیش از ورود به ساختار سازمانی، تغییرات این فرم را ذخیره یا لغو کنید.');
                   return;
                 }
                 await Navigator.push<void>(context, MaterialPageRoute(
-                  builder: (_) => OrganizationPage(company: '${widget.profile['company']}'),
+                  builder: (_) => OrganizationPage(company: '${profile['company']}'),
                 ));
                 if (context.mounted) Navigator.pop(context, true);
               },
               child: const Text('مدیریت انتساب در ساختار سازمانی'),
             ),
           if (needsEmployee &&
+              !completion &&
               widget.labels.keys.any(_extendedProfileFields.contains))
             const Padding(
               padding: EdgeInsets.only(bottom: 12),
               child: Text(
-                  'برای تکمیل پرونده استخدامی، از «تکمیل پرونده پرسنلی» جنسیت، تاریخ تولد و تاریخ شروع همکاری را ثبت کنید.'),
+                  'برای اتصال پرونده به پرسنل، در «اطلاعات استخدامی» گزینهٔ «تکمیل اطلاعات استخدام» را بزنید.'),
             ),
           if (wages)
             Padding(
@@ -1675,33 +2001,44 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                     onSelected: saving ? null : (_) => _digits(false)),
               ]),
             ),
-          for (final group in _profileGroups.entries)
-            if (group.value.any(_hasField))
-              AsoudFormSection(
-                  title: group.key,
-                  collapsible: false,
-                  leading: !personalOnly ? null : Icon(
-                    _HrInfoCard(title: group.key, values: const {}, personal: true).icon,
-                    color: _personalAccent(group.key), size: 20,
-                  ),
-                  fieldGap: confirmDiscard ? 12 : 4,
-                  children: personalOnly
-                      ? _personalFields(group.value.where(_hasField),
-                          MediaQuery.sizeOf(context).width < 380 ||
-                          MediaQuery.textScalerOf(context).scale(12) > 15)
-                      : [
-                    for (final key in group.value.where(_hasField))
-                      if (key == 'display_name')
-                        Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(child: field('first_name')),
-                              const SizedBox(width: 8),
-                              Expanded(child: field('last_name')),
-                            ])
-                      else
-                        field(key),
-                  ]),
+          if (completion)
+            AsoudFormSection(
+                title: widget.title,
+                collapsible: false,
+                fieldGap: 12,
+                children: [
+                  const Text(
+                      'با ثبت هر سه مورد، پرونده به اطلاعات استخدامی متصل می‌شود.',
+                      style: TextStyle(fontSize: 12, color: AsoudColors.muted)),
+                  for (final key in widget.labels.keys) field(key),
+                ])
+          else
+            for (final group in _profileGroups.entries)
+              if (group.value.any(_hasField))
+                AsoudFormSection(
+                    title: group.key,
+                    collapsible: false,
+                    leading: !personalOnly ? null : Icon(
+                      _HrInfoCard(title: group.key, values: const {}, personal: true).icon,
+                      color: _personalAccent(group.key), size: 20,
+                    ),
+                    fieldGap: confirmDiscard ? 12 : 4,
+                    children: personalOnly
+                        ? _personalFields(group.key,
+                            group.value.where(_hasField), compact)
+                        : [
+                      for (final key in group.value.where(_hasField))
+                        if (key == 'display_name')
+                          Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: field('first_name')),
+                                const SizedBox(width: 8),
+                                Expanded(child: field('last_name')),
+                              ])
+                        else
+                          field(key),
+                    ]),
         ]);
     return !confirmDiscard ? form : PopScope<bool>(
       canPop: false,
@@ -1712,839 +2049,3 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     );
   }
 }
-
-class _RecordsPage extends StatefulWidget {
-  const _RecordsPage(
-      {required this.personId,
-      required this.kind,
-      required this.canEdit,
-      required this.repository,
-      this.readDetail,
-      required this.records});
-  final String personId, kind;
-  final bool canEdit;
-  final PersonnelRepository repository;
-  final Future<Map<String, dynamic>> Function()? readDetail;
-  final List<Map> records;
-  @override
-  State<_RecordsPage> createState() => _RecordsPageState();
-}
-
-class _RecordsPageState extends State<_RecordsPage> {
-  late List<Map> rows = [...widget.records];
-  late bool canEdit = widget.canEdit;
-  String query = '', filter = 'all';
-  String? error;
-  bool loading = false;
-  Future<void> reload() async {
-    setState(() {
-      loading = true;
-      error = null;
-    });
-    try {
-      final value = await (widget.readDetail?.call() ??
-          widget.repository.detail(widget.personId));
-      if (!mounted) return;
-      setState(() {
-        rows = (value['records'] as List).cast<Map>();
-        canEdit = widget.canEdit && value['can_edit'] == true;
-      });
-    } catch (_) {
-      if (mounted) {
-        setState(() => error = 'دریافت سوابق ممکن نشد؛ دوباره تلاش کنید.');
-      }
-    } finally {
-      if (mounted) setState(() => loading = false);
-    }
-  }
-
-  Future<void> create() async {
-    String? kind = widget.kind;
-    if (kind == 'all') {
-      kind = await showModalBottomSheet<String>(
-          context: context,
-          builder: (ctx) => Directionality(
-              textDirection: TextDirection.rtl,
-              child: SafeArea(
-                  child: ListView(shrinkWrap: true, children: [
-                const ListTile(
-                    title: Text('نوع سابقه جدید',
-                        style: TextStyle(fontWeight: FontWeight.w900))),
-                for (final e in personnelRecordKindLabels.entries)
-                  ListTile(
-                      leading:
-                          Icon(_recordIcon(e.key), color: _recordColor(e.key)),
-                      title: Text(e.value),
-                      trailing: const Icon(Icons.chevron_left_rounded),
-                      onTap: () => Navigator.pop(ctx, e.key)),
-              ]))));
-    }
-    if (kind == null || !mounted) return;
-    final saved = await Navigator.push<bool>(
-        context,
-        MaterialPageRoute(
-            builder: (_) => _RecordForm(
-                personId: widget.personId,
-                kind: kind!,
-                repository: widget.repository)));
-    if (saved == true && mounted) await reload();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final items = rows
-        .where((r) =>
-            (widget.kind == 'all' || r['kind'] == widget.kind) &&
-            (filter == 'all' || r['kind'] == filter) &&
-            '${r['title']} ${r['record_date']}'.contains(query.trim()))
-        .toList()
-      ..sort((a, b) => '${b['record_date']}'.compareTo('${a['record_date']}'));
-    return Directionality(
-        textDirection: TextDirection.rtl,
-        child: Scaffold(
-            backgroundColor: _canvas,
-            appBar: _personnelHeader(context, _recordTitle(widget.kind)),
-            bottomNavigationBar: canEdit
-                ? _HrActionBar(
-                    label: 'ثبت مورد جدید',
-                    icon: Icons.add,
-                    onPressed: loading ? null : create)
-                : null,
-            body: RefreshIndicator(
-                onRefresh: reload,
-                child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      _HrSummary(
-                          title: _recordTitle(widget.kind),
-                          subtitle: formatCount(items.length, 'مورد ثبت‌شده'),
-                          icon: _recordIcon(widget.kind),
-                          color: _recordColor(widget.kind)),
-                      TextField(
-                          onChanged: (v) => setState(() => query = v),
-                          decoration: const InputDecoration(
-                              hintText: 'جستجوی عنوان یا تاریخ',
-                              prefixIcon: Icon(Icons.search, color: _blue))),
-                      const SizedBox(height: 12),
-                      if (widget.kind == 'all')
-                        SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(children: [
-                              for (final e in {
-                                'all': 'همه',
-                                ...personnelRecordKindLabels
-                              }.entries)
-                                Padding(
-                                    padding: const EdgeInsets.only(left: 6),
-                                    child: ChoiceChip(
-                                        label: Text(e.value,
-                                            style:
-                                                const TextStyle(fontSize: 10)),
-                                        selected: filter == e.key,
-                                        onSelected: (_) =>
-                                            setState(() => filter = e.key))),
-                            ])),
-                      if (loading) const LinearProgressIndicator(),
-                      if (error != null)
-                        ListTile(
-                            title: Text(error!),
-                            trailing: IconButton(
-                                onPressed: reload,
-                                icon: const Icon(Icons.refresh))),
-                      if (!loading && items.isEmpty)
-                        Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 35),
-                            child: Column(children: [
-                              Icon(_recordIcon(widget.kind),
-                                  size: 50, color: const Color(0xFFAFBEDA)),
-                              const SizedBox(height: 12),
-                              Text(
-                                  query.isEmpty
-                                      ? 'هنوز موردی ثبت نشده است.'
-                                      : 'سابقه‌ای با این مشخصات پیدا نشد.',
-                                  style: const TextStyle(
-                                      color: _ink, fontSize: 12)),
-                            ])),
-                      for (final record in items)
-                        Padding(
-                            padding: const EdgeInsets.only(top: 9),
-                            child: _SummaryTile(
-                                title:
-                                    '${formatDateJalali(record['record_date'])}${record['pending_sync'] == true ? ' • در انتظار همگام‌سازی' : ''}',
-                                value: '${record['title']}',
-                                icon: _recordIcon('${record['kind']}'),
-                                color: _recordColor('${record['kind']}'),
-                                onTap: () async {
-                                  final changed = await Navigator.push<bool>(
-                                      context,
-                                      MaterialPageRoute(
-                                          builder: (_) => _RecordDetailPage(
-                                              personId: widget.personId,
-                                              recordId: '${record['name']}',
-                                              canEdit: canEdit,
-                                              repository: widget.repository)));
-                                  if (changed == true && mounted) {
-                                    await reload();
-                                  }
-                                })),
-                    ]))));
-  }
-}
-
-class _RecordDetailPage extends StatefulWidget {
-  const _RecordDetailPage(
-      {required this.personId,
-      required this.recordId,
-      required this.canEdit,
-      required this.repository});
-  final String personId, recordId;
-  final bool canEdit;
-  final PersonnelRepository repository;
-  @override
-  State<_RecordDetailPage> createState() => _RecordDetailPageState();
-}
-
-class _RecordDetailPageState extends State<_RecordDetailPage> {
-  late Future<Map<String, dynamic>> future =
-      widget.repository.record(widget.recordId);
-  bool changed = false;
-  void reload() => setState(() {
-        future = widget.repository.record(widget.recordId);
-      });
-  Future<void> edit(Map<String, dynamic> value) async {
-    final saved = await Navigator.push<bool>(
-        context,
-        MaterialPageRoute(
-            builder: (_) => _RecordForm(
-                personId: widget.personId,
-                kind: '${value['kind']}',
-                repository: widget.repository,
-                recordId: widget.recordId,
-                initial: value)));
-    if (saved == true && mounted) {
-      changed = true;
-      reload();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Directionality(
-      textDirection: TextDirection.rtl,
-      child: PopScope(
-          canPop: !changed,
-          onPopInvokedWithResult: (didPop, result) {
-            if (!didPop) {
-              setState(() => changed = false);
-              Navigator.pop(context, true);
-            }
-          },
-          child: FutureBuilder<Map<String, dynamic>>(
-              future: future,
-              builder: (context, snapshot) {
-                final value = snapshot.data;
-                final ready = value != null &&
-                    snapshot.connectionState != ConnectionState.waiting;
-                return Scaffold(
-                    backgroundColor: _canvas,
-                    appBar: _personnelHeader(context, 'جزئیات سابقه',
-                      editLabel: 'ویرایش سابقه',
-                      onEdit: ready &&
-                            widget.canEdit &&
-                            value['_can_edit'] == true &&
-                            value['pending_sync'] != true
-                        ? () => edit(value)
-                        : null),
-                    body: !ready
-                        ? Center(
-                            child: snapshot.hasError
-                                ? TextButton(
-                                    onPressed: reload,
-                                    child: const Text(
-                                        'دریافت سابقه ممکن نشد؛ تلاش دوباره'))
-                                : const CircularProgressIndicator())
-                        : ListView(
-                            padding: const EdgeInsets.all(16),
-                            children: [
-                                _HrSummary(
-                                    title: '${value['title']}',
-                                    subtitle: _recordTitle('${value['kind']}'),
-                                    icon: _recordIcon('${value['kind']}'),
-                                    color: _recordColor('${value['kind']}')),
-                                if (value['offline'] == true ||
-                                    value['pending_sync'] == true)
-                                  _SyncNotice(
-                                      offline: value['offline'] == true,
-                                      pending: value['pending_sync'] == true,
-                                      failed: value['sync_failed'] == true),
-                                if (value['_legacy'] == true)
-                                  const _HrInfoCard(
-                                      title: 'سابقه قبلی',
-                                      values: {
-                                        'وضعیت':
-                                            'اطلاعات محفوظ است؛ ویرایش پس از انتقال به منابع انسانی فعال می‌شود.'
-                                      }),
-                                _HrInfoCard(title: 'اطلاعات سابقه', values: {
-                                  for (final key in [
-                                    'date',
-                                    if (value['kind'] == 'attendance') ...[
-                                      'start',
-                                      'end'
-                                    ],
-                                    if (value['kind'] == 'evaluation') ...[
-                                      'score',
-                                      'appraisal_cycle'
-                                    ]
-                                  ])
-                                    _recordLabels[key]!: _valueOf(value, key)
-                                }),
-                                if (_valueOf(value, 'notes', '').isNotEmpty)
-                                  _HrInfoCard(
-                                      title: 'توضیحات',
-                                      values: {'شرح': '${value['notes']}'}),
-                                if (value['file'] is String)
-                                  _RecordAttachment(value: value),
-                              ]));
-              })));
-}
-
-class _RecordAttachment extends StatelessWidget {
-  const _RecordAttachment({required this.value});
-  final Map<String, dynamic> value;
-  @override
-  Widget build(BuildContext context) {
-    Uint8List bytes;
-    try {
-      bytes = base64Decode('${value['file']}');
-    } catch (_) {
-      return const Text('فایل قابل نمایش نیست.');
-    }
-    final pdf = bytes.length >= 4 &&
-        bytes[0] == 37 &&
-        bytes[1] == 80 &&
-        bytes[2] == 68 &&
-        bytes[3] == 70;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (!pdf)
-        InkWell(
-            onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                    builder: (_) => Scaffold(
-                        backgroundColor: _canvas,
-                        appBar: _personnelHeader(context, 'نمایش تصویر'),
-                        body: Center(
-                            child: InteractiveViewer(
-                                child: Image.memory(bytes,
-                                    errorBuilder: (_, e, s) => const Text(
-                                        'تصویر قابل نمایش نیست.'))))))),
-            child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Image.memory(bytes,
-                    height: 220,
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, e, s) =>
-                        const Text('تصویر قابل نمایش نیست.')))),
-      if (pdf)
-        _HrSummary(
-            title: _valueOf(value, 'filename', 'سند PDF'),
-            subtitle: 'سند پیوست',
-            icon: Icons.picture_as_pdf_outlined),
-      const SizedBox(height: 12),
-      OutlinedButton.icon(
-          icon: const Icon(Icons.download_outlined),
-          label: const Text('ذخیره فایل'),
-          onPressed: () async {
-            try {
-              final filename = _valueOf(
-                      value, 'filename', pdf ? 'document.pdf' : 'image.png')
-                  .split(RegExp(r'[/\\]'))
-                  .last;
-              await FilePicker.platform
-                  .saveFile(fileName: filename, bytes: bytes);
-            } catch (_) {
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                    content: Text('ذخیره فایل انجام نشد؛ دوباره تلاش کنید.')));
-              }
-            }
-          }),
-    ]);
-  }
-}
-
-class _RecordForm extends StatefulWidget {
-  const _RecordForm(
-      {required this.personId,
-      required this.kind,
-      required this.repository,
-      this.recordId,
-      this.initial});
-  final String personId, kind;
-  final String? recordId;
-  final Map<String, dynamic>? initial;
-  final PersonnelRepository repository;
-  @override
-  State<_RecordForm> createState() => _RecordFormState();
-}
-
-class _RecordFormState extends State<_RecordForm> {
-  bool get editing => widget.recordId != null;
-  final formKey = GlobalKey<FormState>();
-  late final Future<Map<String, dynamic>> profile =
-      widget.repository.detail(widget.personId);
-  late final fields = {
-    for (final key in [
-      ..._recordLabels.keys,
-      'document_category',
-      'document_number',
-      'expiry_date'
-    ])
-      key: TextEditingController(
-          text:
-              '${widget.initial?[key] ?? (key == 'date' ? DateTime.now().toIso8601String().substring(0, 10) : '')}')
-  };
-  final requestId = 'record-${DateTime.now().microsecondsSinceEpoch}';
-  PlatformFile? file;
-  bool saving = false;
-  Map<String, String> appraisalCycles = {};
-  bool loadingCycles = false;
-  String? cycleError;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.kind == 'evaluation' && !widget.repository.localDemo) {
-      loadCycles();
-    }
-  }
-
-  Future<void> loadCycles() async {
-    setState(() {
-      loadingCycles = true;
-      cycleError = null;
-    });
-    try {
-      final result = await widget.repository.recordOptions(widget.personId);
-      if (!mounted) return;
-      setState(() {
-        appraisalCycles = {
-          for (final row in result['appraisal_cycles'] as List? ?? [])
-            '${row['name']}': '${row['name']}'
-        };
-        if (widget.initial?['appraisal_cycle'] case final String cycle) {
-          appraisalCycles.putIfAbsent(cycle, () => cycle);
-        }
-      });
-    } catch (_) {
-      if (mounted) {
-        setState(() => cycleError = 'دریافت دوره‌های ارزیابی ممکن نشد.');
-      }
-    } finally {
-      if (mounted) setState(() => loadingCycles = false);
-    }
-  }
-
-  String? error;
-  @override
-  void dispose() {
-    for (final c in fields.values) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  Future<void> save() async {
-    if (saving) return;
-    final value = <String, dynamic>{
-      'kind': widget.kind,
-      'title': fields['title']!.text.trim(),
-      'date': fields['date']!.text.trim(),
-      'notes': fields['notes']!.text.trim(),
-      if (widget.kind == 'attendance') ...{
-        'start': fields['start']!.text.trim(),
-        'end': fields['end']!.text.trim()
-      },
-      if (widget.kind == 'evaluation') ...{
-        'score': num.tryParse(fields['score']!.text),
-        if (!widget.repository.localDemo)
-          'appraisal_cycle': fields['appraisal_cycle']!.text,
-      },
-      if (widget.kind == 'document')
-        for (final key in [
-          'document_category',
-          'document_number',
-          'expiry_date'
-        ])
-          if (fields[key]!.text.trim().isNotEmpty)
-            key: fields[key]!.text.trim(),
-      if (file?.bytes != null) ...{
-        'file': base64Encode(file!.bytes!),
-        'filename': file!.name
-      } else if (widget.initial?['file'] != null) ...{
-        'file': widget.initial!['file'],
-        'filename': widget.initial!['filename']
-      },
-    };
-    try {
-      validatePersonnelRecord(value);
-    } on FormatException catch (e) {
-      setState(() => error = e.message);
-      formKey.currentState!.validate();
-      return;
-    }
-    if (!formKey.currentState!.validate()) {
-      setState(() => error = 'فیلدهای مشخص‌شده در بخش‌های فرم را بررسی کنید.');
-      return;
-    }
-    if (widget.kind == 'document' &&
-        fields['expiry_date']!.text.trim().isNotEmpty &&
-        DateTime.parse(fields['expiry_date']!.text.trim())
-            .isBefore(DateTime.parse(fields['date']!.text.trim()))) {
-      setState(() => error = 'تاریخ انقضا نباید پیش از تاریخ مدرک باشد.');
-      return;
-    }
-    setState(() {
-      saving = true;
-      error = null;
-    });
-    try {
-      if (widget.recordId == null) {
-        await widget.repository.add(widget.personId, value, requestId);
-      } else {
-        await widget.repository.updateRecord(widget.personId, widget.recordId!,
-            value, '${widget.initial!['_revision']}', requestId);
-      }
-      if (mounted) Navigator.pop(context, true);
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          saving = false;
-          error = e is StateError
-              ? e.message
-              : 'ذخیره انجام نشد؛ اتصال یا تغییر هم‌زمان سابقه را بررسی کنید. اطلاعات فرم حفظ شده است.';
-        });
-      }
-    }
-  }
-
-  Widget time(String key) => Padding(
-      padding: AsoudFormStyle.fieldPadding,
-      child: AppTextField(
-          controller: fields[key]!,
-          label: _recordLabels[key]!,
-          enabled: !saving,
-          keyboardType: TextInputType.datetime,
-          hint: 'HH:mm',
-          validator: (v) =>
-              !RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(v ?? '')
-                  ? 'ساعت معتبر وارد کنید.'
-                  : null,
-          suffixIcon: IconButton(
-              tooltip: 'انتخاب ساعت',
-              icon: const Icon(Icons.schedule),
-              onPressed: saving
-                  ? null
-                  : () async {
-                      final parts = fields[key]!.text.split(':');
-                      final hour = int.tryParse(parts.first) ?? 8,
-                          minute = parts.length > 1
-                              ? int.tryParse(parts[1]) ?? 0
-                              : 0;
-                      final selected = await showTimePicker(
-                          context: context,
-                          initialTime: TimeOfDay(
-                              hour: hour.clamp(0, 23),
-                              minute: minute.clamp(0, 59)));
-                      if (selected != null) {
-                        fields[key]!.text =
-                            '${selected.hour.toString().padLeft(2, '0')}:${selected.minute.toString().padLeft(2, '0')}';
-                      }
-                    })));
-  @override
-  Widget build(BuildContext context) => AsoudFormPage(
-          title:
-              '${widget.recordId == null ? 'ثبت' : 'ویرایش'} ${_recordTitle(widget.kind)}',
-          subtitle: 'پرونده پرسنلی',
-          header: editing ? _personnelHeader(context, 'ویرایش ${_recordTitle(widget.kind)}') : null,
-          keepSectionsMounted: editing,
-          formKey: formKey,
-          saving: saving,
-          error: error,
-          onSave: save,
-          children: [
-            if (widget.recordId != null)
-              FutureBuilder<Map<String, dynamic>>(
-                  future: profile,
-                  builder: (context, snapshot) {
-                    final data = snapshot.data?['profile'];
-                    return data is Map
-                        ? _PersonnelEditorHeading(
-                            Map<String, dynamic>.from(data), widget.repository)
-                        : const SizedBox.shrink();
-                  }),
-            AsoudFormSection(
-                title: 'اطلاعات اصلی',
-                collapsible: !editing,
-                fieldGap: editing ? 5 : 0,
-                children: [
-                  Padding(
-                      padding: AsoudFormStyle.fieldPadding,
-                      child: AppTextField(
-                          controller: fields['title']!,
-                          label: 'عنوان',
-                          labelOutside: editing,
-                          required: true,
-                          enabled: !saving,
-                          validator: (v) => v == null ||
-                                  v.trim().isEmpty ||
-                                  v.trim().length > 140
-                              ? 'عنوان بین ۱ تا ۱۴۰ نویسه وارد کنید.'
-                              : null)),
-                  AsoudFormDateField(
-                      controller: fields['date']!,
-                      label: editing ? 'تاریخ' : 'تاریخ *',
-                      labelOutside: editing,
-                      required: true,
-                      enabled: !saving),
-                ]),
-            if (widget.kind == 'attendance')
-              AsoudFormSection(
-                  title: 'ساعات حضور',
-                  collapsible: !editing,
-                  children: [
-                    Row(children: [
-                      Expanded(child: time('start')),
-                      const SizedBox(width: 8),
-                      Expanded(child: time('end'))
-                    ]),
-                  ]),
-            if (widget.kind == 'document')
-              AsoudFormSection(
-                  title: 'اطلاعات مدرک',
-                  collapsible: !editing,
-                  fieldGap: editing ? 5 : 0,
-                  children: [
-                    Builder(builder: (context) {
-                      final current = fields['document_category']!.text;
-                      final options = {
-                        for (final category in personnelDocumentCategories)
-                          category: documentCategoryLabel(category)
-                      };
-                      return Padding(
-                          padding: AsoudFormStyle.fieldPadding,
-                          child: AppSelectField(
-                            label: 'نوع مدرک',
-                            labelOutside: editing,
-                            value: current,
-                            displayValue: options[current] ?? current,
-                            hint: 'انتخاب کنید',
-                            enabled: !saving,
-                            onPick: saving
-                                ? null
-                                : () => showAppOptionSheet(context,
-                                        title: 'نوع مدرک',
-                                        current: options[current] ?? current,
-                                        options: [
-                                          for (final e in options.entries)
-                                            AppOption(e.key, e.value)
-                                        ]),
-                            onChanged: (value) => setState(() =>
-                                fields['document_category']!.text = value),
-                          ));
-                    }),
-                    Padding(
-                        padding: AsoudFormStyle.fieldPadding,
-                        child: AppTextField(
-                            controller: fields['document_number']!,
-                            label: 'شماره مدرک',
-                            labelOutside: editing,
-                            enabled: !saving)),
-                    AsoudFormDateField(
-                        controller: fields['expiry_date']!,
-                        label: 'تاریخ انقضا',
-                        labelOutside: editing,
-                        enabled: !saving),
-                  ]),
-            if (widget.kind == 'evaluation')
-              AsoudFormSection(
-                  title: 'نتیجه ارزیابی',
-                  collapsible: !editing,
-                  fieldGap: editing ? 5 : 0,
-                  children: [
-                    if (!widget.repository.localDemo) ...[
-                      if (loadingCycles) const LinearProgressIndicator(),
-                      if (cycleError != null)
-                        TextButton(
-                            onPressed: loadCycles, child: Text(cycleError!)),
-                      Builder(builder: (context) {
-                        final current = fields['appraisal_cycle']!.text;
-                        final cyclesEnabled = !saving &&
-                            !loadingCycles &&
-                            widget.recordId == null;
-                        return Padding(
-                            padding: AsoudFormStyle.fieldPadding,
-                            child: AppSelectField(
-                              label: 'دوره ارزیابی',
-                              labelOutside: editing,
-                              required: true,
-                              value: current,
-                              displayValue: appraisalCycles[current] ?? current,
-                              hint: 'انتخاب کنید',
-                              enabled: cyclesEnabled,
-                              validator: (v) => !cyclesEnabled
-                                  ? null
-                                  : v == null || v.isEmpty
-                                      ? 'این فیلد الزامی است.'
-                                      : null,
-                              onPick: !cyclesEnabled
-                                  ? null
-                                  : () => showAppOptionSheet(context,
-                                          title: 'دوره ارزیابی',
-                                          current: appraisalCycles[current] ??
-                                              current,
-                                          options: [
-                                            for (final e
-                                                in appraisalCycles.entries)
-                                              AppOption(e.key, e.value)
-                                          ]),
-                              onChanged: (value) => setState(() =>
-                                  fields['appraisal_cycle']!.text = value),
-                            ));
-                      }),
-                      const Text(
-                          'این فرم برای دوره‌های دارای یک معیار با وزن ۱۰۰٪ است. دوره و الگو باید در منابع انسانی تعریف و به پرسنل اختصاص داده شوند.',
-                          style: TextStyle(fontSize: 11)),
-                      const SizedBox(height: 12),
-                    ],
-                    Padding(
-                        padding: AsoudFormStyle.fieldPadding,
-                        child: AppTextField(
-                            controller: fields['score']!,
-                            label: 'امتیاز هدف از ۱۰۰',
-                            labelOutside: editing,
-                            required: true,
-                            keyboardType: TextInputType.number,
-                            enabled: !saving,
-                            validator: (v) {
-                              final score = num.tryParse(v ?? '');
-                              return score == null ||
-                                      !score.isFinite ||
-                                      score < 0 ||
-                                      score > 100
-                                  ? 'امتیاز بین صفر و صد وارد کنید.'
-                                  : null;
-                            })),
-                  ]),
-            if (widget.kind == 'document' || widget.kind == 'photo')
-              AsoudFormSection(
-                  title: 'فایل پیوست',
-                  collapsible: !editing,
-                  children: [
-                    if (widget.initial?['file'] != null && file == null)
-                      Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Text(
-                              'فایل فعلی: ${widget.initial!['filename'] ?? 'پیوست'}',
-                              style: const TextStyle(fontSize: 11))),
-                    OutlinedButton.icon(
-                        icon: const Icon(Icons.upload_file_outlined),
-                        label: Text(file?.name ?? 'انتخاب فایل'),
-                        onPressed: saving
-                            ? null
-                            : () async {
-                                try {
-                                  final result = await FilePicker.platform
-                                      .pickFiles(
-                                          withData: true,
-                                          type: FileType.custom,
-                                          allowedExtensions: widget.kind ==
-                                                  'photo'
-                                              ? ['jpg', 'jpeg', 'png']
-                                              : ['pdf', 'jpg', 'jpeg', 'png']);
-                                  if (result == null || !mounted) return;
-                                  final selected = result.files.single;
-                                  if (selected.bytes == null ||
-                                      selected.size > 5 * 1024 * 1024) {
-                                    setState(() => error =
-                                        'فایل تا ۵ مگابایت انتخاب کنید.');
-                                    return;
-                                  }
-                                  setState(() {
-                                    file = selected;
-                                    error = null;
-                                  });
-                                } catch (_) {
-                                  if (mounted) {
-                                    setState(() => error =
-                                        'انتخاب فایل انجام نشد؛ دوباره تلاش کنید.');
-                                  }
-                                }
-                              }),
-                    const SizedBox(height: 8),
-                    Text(
-                        widget.kind == 'photo'
-                            ? 'JPG یا PNG، حداکثر ۵ مگابایت'
-                            : 'PDF، JPG یا PNG، حداکثر ۵ مگابایت',
-                        style: const TextStyle(
-                            fontSize: 10, color: Color(0xFF8392B8))),
-                  ]),
-            AsoudFormSection(title: 'توضیحات', collapsible: !editing, children: [
-              Padding(
-                  padding: AsoudFormStyle.fieldPadding,
-                  child: AppTextField(
-                      controller: fields['notes']!,
-                      label: 'شرح و توضیحات',
-                      labelOutside: editing,
-                      maxLines: 4,
-                      enabled: !saving,
-                      validator: (v) => (v?.length ?? 0) > 5000
-                          ? 'حداکثر ۵۰۰۰ نویسه وارد کنید.'
-                          : null))
-            ]),
-          ]);
-}
-
-String _fileValue(String? value) =>
-    value == null || value.trim().isEmpty ? '—' : value;
-
-String _fileLabel(String value) =>
-    const {
-      'Male': 'مرد',
-      'Female': 'زن',
-      'Other': 'سایر',
-      'Single': 'مجرد',
-      'Married': 'متأهل',
-      'Divorced': 'مطلقه',
-      'Widowed': 'همسر فوت‌شده',
-      'Active': 'فعال',
-      'Inactive': 'غیرفعال',
-      'Left': 'پایان همکاری',
-      'Suspended': 'تعلیق',
-      ...employmentTypeLabels,
-      'Graduate': 'کارشناسی',
-      'Post Graduate': 'کارشناسی ارشد',
-      'Under Graduate': 'دانشجو',
-      'Casual Leave': 'مرخصی استحقاقی',
-      'Sick Leave': 'مرخصی استعلاجی',
-      'Privilege Leave': 'مرخصی استحقاقی',
-      'Leave Without Pay': 'مرخصی بدون حقوق',
-    }[value] ??
-    _fileValue(value);
-
-Map<String, String> _personnelLinkOptions(
-        Map<String, dynamic> options, String key,
-        {String? exclude}) =>
-    {
-      for (final row in options[key] as List? ?? [])
-        if (exclude == null || row is! Map || row['name'] != exclude)
-          if (row is Map)
-            '${row['name']}': key == 'reports_to'
-                ? [row['employee_name'], row['designation'],
-                    row['department_label'], row['shared_person_code']]
-                    .where((v) => v != null && '$v'.isNotEmpty)
-                    .join(' — ')
-                : '${row['label'] ?? row['department_name'] ?? row['name']}'
-          else
-            '$row': _fileLabel('$row'),
-    };

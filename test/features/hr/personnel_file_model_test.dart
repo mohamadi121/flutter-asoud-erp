@@ -575,6 +575,7 @@ void main() {
     const categories = {
       'Identity': 'هویتی',
       'Education': 'تحصیلی',
+      'Training': 'آموزشی',
       'Employment': 'استخدامی',
       'Medical': 'پزشکی',
       'Financial': 'مالی',
@@ -584,6 +585,7 @@ void main() {
     expect(personnelDocumentCategories, [
       'Identity',
       'Education',
+      'Training',
       'Employment',
       'Medical',
       'Financial',

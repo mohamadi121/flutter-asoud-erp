@@ -93,7 +93,8 @@ void main() {
         await _tap(tester, 'اطلاعات پرسنلی');
         _filled(tester, '$code sections');
         await _tap(tester, 'اطلاعات فردی');
-        expect(find.text(profile['national_id'] as String), findsOneWidget);
+        expect(find.text(toPersianDigits(profile['national_id'] as String)),
+            findsOneWidget);
         expect(find.text(formatJalaliIso(profile['birth_date'] as String)),
             findsOneWidget);
         expect(find.text(toPersianDigits(profile['mobile'] as String)), findsOneWidget);

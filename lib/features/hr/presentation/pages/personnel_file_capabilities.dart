@@ -70,6 +70,40 @@ String daysRemainingLabel(ContractSummary contract) =>
                 ? 'منقضی'
                 : '${toPersianDigits(contract.daysRemaining!)} روز مانده';
 
+/// A missing score is not zero.
+String personnelScoreLabel(Object? score) {
+  final value = num.tryParse('${score ?? ''}');
+  if (value == null) return 'امتیاز ثبت نشده';
+  return toPersianDigits(
+      value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), ''));
+}
+
+/// One text per server state, so that none of them stands in for another.
+String cardStateText(OverviewCard card,
+        {required String Function(Map<String, dynamic> values) ok,
+        String zero = '۰',
+        String notRecorded = capEmpty}) =>
+    switch (card.state) {
+      'ok' => ok(card.values),
+      'zero' => zero,
+      'not_recorded' => switch (card.reason) {
+          'missing_start_date' => 'تاریخ شروع ثبت نشده',
+          'missing_end_date' => 'تاریخ پایان ثبت نشده',
+          'invalid_dates' => 'تاریخ‌ها معتبر نیست',
+          'no_final_contract' => 'قرارداد نهایی ثبت نشده',
+          'no_allocation' => 'مرخصی تخصیص نیافته',
+          'unprocessed_checkins' => 'تردد پردازش نشده',
+          _ => notRecorded,
+        },
+      'not_permitted' => 'دسترسی مجاز نیست',
+      'not_configured' => 'راه‌اندازی نشده',
+      _ => switch (card.reason) {
+          'error' => 'دریافت ناموفق',
+          'not_linked' => 'در دسترس نیست (اتصال استخدامی ندارد)',
+          _ => 'اطلاعات در دسترس نیست',
+        },
+    };
+
 String serviceLengthLabel(PersonnelFile file) =>
     file.employment.serviceLength?.label ??
     file.header.serviceLength?.label ??

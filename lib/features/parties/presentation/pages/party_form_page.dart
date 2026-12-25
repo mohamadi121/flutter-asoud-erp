@@ -1,8 +1,15 @@
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/data/bank_repository.dart';
+import '../../../../core/data/geo_repository.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/asoud_colors.dart';
+import '../../../../core/utils/jalali_date.dart';
+import '../../../../core/widgets/bank_fields.dart';
+import '../../../../core/widgets/iran_address_fields.dart';
 import '../../../../core/network/frappe_client.dart';
 import '../../../../core/utils/persian_server_values.dart';
 import '../../../../core/utils/failure_message.dart';
@@ -17,6 +24,8 @@ import '../../../accounting/domain/entities/detail_group.dart';
 import '../../../accounting/domain/repositories/detail_group_repository.dart';
 import '../../domain/entities/party_profile.dart';
 import '../../domain/repositories/party_repository.dart';
+import '../../data/repositories/server_first_party_repository.dart'
+    show bankOfflineCode;
 import '../../../office_setup/domain/office_input_validation.dart';
 import '../../../auth/domain/identity_validators.dart';
 import '../../../hr/presentation/pages/personnel_page.dart';
@@ -46,6 +55,19 @@ class _PartyFormPageState extends State<PartyFormPage> {
   late Set<PartyRole> roles;
   late Set<String> selectedGroups;
   late Set<String> employeeRoles;
+  late Set<String> operationalRoles, _initialOperationalRoles;
+
+  /// The row being edited; replaced when fresh values are read.
+  PartyProfile? current;
+  Map<String, String> _initialBank = const {};
+  List<BankOption> _banks = const [];
+  BankRepository? _bankRepository;
+  bool stale = false, reloading = false;
+
+  /// A new person was saved but the bank data was not: the form stays on it.
+  bool _createdHere = false;
+  bool get linked => current?.employee?.isNotEmpty == true;
+  bool get _bankUnavailable => current?.bankUnavailable == true;
   List<DetailGroup> groups = const [];
   String? previewCode, error;
   String? _selectedPosition;
@@ -56,20 +78,24 @@ class _PartyFormPageState extends State<PartyFormPage> {
   String? optionsError, birthError;
   bool get canEditFinancial => options['can_edit_financial'] == true;
   bool get _newPersonnel =>
-      widget.profile == null &&
+      current == null &&
       widget.initialRole == PartyRole.employee &&
       roles.contains(PartyRole.employee);
 
-  @override
-  void initState() {
-    super.initState();
-    final p = widget.profile;
+  /// Takes the values of [p] into the state and returns the text of each field.
+  Map<String, String> _apply(PartyProfile? p) {
     kind = p?.kind ?? widget.initialKind ?? PartyKind.individual;
     roles = {...?p?.roles, widget.initialRole};
     selectedGroups = {...?p?.detailGroups};
     employeeRoles = {...?p?.employeeRoles};
+    if (p?.employee?.isNotEmpty == true) roles.add(PartyRole.employee);
+    operationalRoles = {
+      ...p?.operationalRoles ??
+          employeeRoles.where(_operationalRoleNames.contains),
+    };
+    _initialOperationalRoles = {...operationalRoles};
     final displayParts = (p?.displayName ?? '').trim().split(RegExp(r'\s+'));
-    for (final entry in {
+    final values = <String, String?>{
       'name': p?.displayName,
       'firstName': p?.kind == PartyKind.individual
           ? ((p?.firstName ?? '').trim().isNotEmpty ? p?.firstName : displayParts.firstOrNull)
@@ -99,9 +125,9 @@ class _PartyFormPageState extends State<PartyFormPage> {
       'latitude': p?.latitude?.toString(),
       'longitude': p?.longitude?.toString(),
       'bank': p?.bankName,
-      'iban': p?.iban,
+      'iban': ibanDigits(p?.iban ?? ''),
       'account': p?.accountNumber,
-      'card': p?.cardNumber,
+      'card': normalizeCard(p?.cardNumber ?? ''),
       'accountHolder': p?.accountHolder,
       'credit': p?.creditLimit?.toString(),
       'opening': p?.openingBalance?.toString(),
@@ -116,7 +142,19 @@ class _PartyFormPageState extends State<PartyFormPage> {
       'job': p?.jobTitle,
       'department': p?.department,
       'description': p?.description,
-    }.entries) {
+    };
+    final texts = {
+      for (final entry in values.entries) entry.key: entry.value ?? ''
+    };
+    _initialBank = {for (final key in _bankKeys) key: texts[key]!};
+    return texts;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    current = widget.profile;
+    for (final entry in _apply(current).entries) {
       fields[entry.key] = TextEditingController(text: entry.value);
     }
     for (final controller in fields.values) {
@@ -143,6 +181,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
           options = Map<String, dynamic>.from(result);
           optionsError = null;
         });
+        if (canEditFinancial) await _loadBanks(client);
       }
     } catch (e) {
       if (mounted) {
@@ -150,6 +189,74 @@ class _PartyFormPageState extends State<PartyFormPage> {
             optionsError = 'فهرست‌های فرم دریافت نشدند؛ برای تلاش مجدد بزنید.');
       }
     }
+  }
+
+  /// Only for the mismatch warnings; the picker reports a failure itself.
+  Future<void> _loadBanks(FrappeApiClient client) async {
+    try {
+      final banks =
+          await (_bankRepository ??= BankRepository(client)).banks();
+      if (mounted) setState(() => _banks = banks);
+    } catch (_) {}
+  }
+
+  Future<PartyProfile?> _freshRow() async {
+    final id = current?.id;
+    if (id == null) return null;
+    final repository = context.read<PartyRepository>();
+    final company = current!.company ?? widget.company;
+    for (final search in [current!.displayName, null]) {
+      final rows = await repository.list(company: company, search: search);
+      final found = rows.where((row) => row.id == id).firstOrNull;
+      if (found != null) return found;
+    }
+    return null;
+  }
+
+  Future<void> _reload() async {
+    if (reloading || saving) return;
+    setState(() => reloading = true);
+    try {
+      final fresh = await _freshRow();
+      if (!mounted) return;
+      if (fresh == null || fresh.revision == current?.revision) {
+        setState(() => error =
+            'دریافت اطلاعات تازه ممکن نشد. اتصال را بررسی کنید و دوباره تلاش کنید.');
+        return;
+      }
+      setState(() {
+        current = fresh;
+        for (final entry in _apply(fresh).entries) {
+          fields[entry.key]!.text = entry.value;
+        }
+        _selectedPosition = null;
+        stale = false;
+        error = null;
+        dirty = false;
+      });
+    } catch (failure) {
+      if (mounted) setState(() => error = failureMessage(failure));
+    } finally {
+      if (mounted) setState(() => reloading = false);
+    }
+  }
+
+  Future<void> _offerReload(String message) async {
+    final reload = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+              content: Text(
+                  '$message\n\nبا دریافت اطلاعات تازه، مقادیر واردشده در این فرم جایگزین می‌شوند.'),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('ادامه ویرایش')),
+                TextButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('دریافت اطلاعات تازه')),
+              ],
+            ));
+    if (reload == true && mounted) await _reload();
   }
 
   Future<void> _existingPerson() async {
@@ -264,6 +371,8 @@ class _PartyFormPageState extends State<PartyFormPage> {
   }
 
   void _leave(bool? result) {
+    // The list behind must reload even when the user gives up on the rest.
+    if (_createdHere) result = true;
     setState(() => allowLeave = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) Navigator.of(context).pop(result);
@@ -295,10 +404,10 @@ class _PartyFormPageState extends State<PartyFormPage> {
   }
 
   Future<void> _preview() async {
-    if (widget.profile != null) {
-      setState(() => previewCode = widget.profile!.kind == PartyKind.individual
-          ? personnelDisplayCode(widget.profile!.sharedPersonCode)
-          : widget.profile!.floatingDetails.firstOrNull?.code);
+    if (current != null) {
+      setState(() => previewCode = current!.kind == PartyKind.individual
+          ? personnelDisplayCode(current!.sharedPersonCode)
+          : current!.floatingDetails.firstOrNull?.code);
       return;
     }
     if (selectedGroups.isEmpty) return;
@@ -320,7 +429,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
       roles = value;
       dirty = true;
       if (value.contains(PartyRole.employee)) kind = PartyKind.individual;
-      if (widget.profile == null && kind == PartyKind.individual) {
+      if (current == null && kind == PartyKind.individual) {
         final preferred = _preferredGroup(groups);
         selectedGroups = {if (preferred != null) preferred.id};
         previewCode = null;
@@ -353,7 +462,12 @@ class _PartyFormPageState extends State<PartyFormPage> {
       return;
     }
     birthError = null;
-    if (widget.profile == null &&
+    final problem = _inputProblem();
+    if (problem != null) {
+      setState(() => error = problem);
+      return;
+    }
+    if (current == null &&
         (loadingGroups || selectedGroups.isEmpty) &&
         !(roles.length == 1 && roles.contains(PartyRole.employee))) {
       setState(() => error =
@@ -371,12 +485,29 @@ class _PartyFormPageState extends State<PartyFormPage> {
           : fields['name']!.text.trim();
       final sendNameParts = kind == PartyKind.individual &&
           roles.contains(PartyRole.employee) &&
-          (widget.profile?.firstName != _value('firstName') ||
-              widget.profile?.lastName != _value('lastName'));
-      final saved = await context.read<PartyRepository>().save(
-          PartyProfile(
-            id: widget.profile?.id,
-            identityRequestId: widget.profile == null &&
+          (current?.firstName != _value('firstName') ||
+              current?.lastName != _value('lastName'));
+      final bankChanged = canEditFinancial &&
+          !_bankUnavailable &&
+          _bankKeys.any(_bankEdited);
+      final rolesChanged =
+          !setEquals(operationalRoles, _initialOperationalRoles);
+      // A new person goes first without bank numbers: that save can be queued
+      // and replayed safely, the numbers cannot.
+      final twoSteps = current == null && bankChanged;
+      var withBank = !twoSteps;
+      String? bank(String key, String? stored) =>
+          withBank ? _bankValue(key, stored) : null;
+      PartyProfile draft(String? revision) => PartyProfile(
+            id: current?.id,
+            employee: current?.employee,
+            revision: revision,
+            bankChanged: withBank && bankChanged,
+            bankUnavailable: _bankUnavailable,
+            operationalRoles:
+                rolesChanged ? operationalRoles : current?.operationalRoles,
+            operationalRolesChanged: rolesChanged,
+            identityRequestId: current == null &&
                     widget.company?.isNotEmpty == true &&
                     kind == PartyKind.individual
                 ? _identityRequestId
@@ -387,7 +518,10 @@ class _PartyFormPageState extends State<PartyFormPage> {
             firstName: sendNameParts ? _value('firstName') : null,
             lastName: sendNameParts ? _value('lastName') : null,
             roles: roles,
-            nationalId: _value('national'),
+            // A new row under identity review was stored without it.
+            nationalId: _createdHere && current!.identityReviewRequired
+                ? current!.nationalId
+                : _value('national'),
             mobile: _value('mobile'),
             phone: _value('phone'),
             email: _value('email'),
@@ -396,9 +530,9 @@ class _PartyFormPageState extends State<PartyFormPage> {
             city: _value('city'),
             address: _value('address'),
             postalCode: _value('postal'),
-            bankName: _value('bank'),
-            iban: _value('iban'),
-            accountNumber: _value('account'),
+            bankName: bank('bank', current?.bankName),
+            iban: bank('iban', current?.iban),
+            accountNumber: bank('account', current?.accountNumber),
             birthDate: _value('birth'),
             employeeGender: _value('employeeGender'),
             dateOfJoining: _value('joiningDate'),
@@ -419,19 +553,33 @@ class _PartyFormPageState extends State<PartyFormPage> {
             creditLimit: _number('credit'),
             openingBalance: _number('opening'),
             balanceType: _value('balanceType'),
-            cardNumber: _value('card'),
-            accountHolder: _value('accountHolder'),
+            cardNumber: bank('card', current?.cardNumber),
+            accountHolder: bank('accountHolder', current?.accountHolder),
             region: _value('region'),
             neighborhood: _value('neighborhood'),
             plaque: _value('plaque'),
             unit: _value('unit'),
-            latitude: _number('latitude'),
-            longitude: _number('longitude'),
+            latitude: coordinateValue(fields['latitude']!),
+            longitude: coordinateValue(fields['longitude']!),
             employeeRoles: employeeRoles,
             detailGroups: selectedGroups,
-          ),
-          primaryRole: _effectiveRole,
-          detailGroups: selectedGroups);
+          );
+      var saved = await _send(draft);
+      if (twoSteps) {
+        if (!mounted) return;
+        if (saved.pendingSync) {
+          await _queuedNotice(bankLeftOut: true);
+          if (mounted) _leave(true);
+          return;
+        }
+        setState(() {
+          current = saved;
+          _createdHere = true;
+          _selectedPosition = null;
+        });
+        withBank = true;
+        saved = await _send(draft);
+      }
       if (mounted) {
         if (saved.pendingSync) await _queuedNotice();
         if (mounted && saved.identityReviewRequired) {
@@ -449,27 +597,145 @@ class _PartyFormPageState extends State<PartyFormPage> {
             ),
           );
         }
+        if (mounted && saved.ignoredFields.isNotEmpty) {
+          await _ignoredNotice(saved.ignoredFields);
+        }
         if (mounted) _leave(true);
       }
     } on QueuedOfflineException {
-      await _queuedNotice();
+      // Only a save without bank numbers can be queued.
+      await _queuedNotice(
+          bankLeftOut: current == null &&
+              canEditFinancial &&
+              _bankKeys.any(_bankEdited));
       if (mounted) Navigator.of(context).pop(true);
     } catch (failure) {
       if (mounted) {
-        setState(() => error = failureMessage(failure));
+        final message = _createdHere ? _bankFailed(failure) : failureMessage(failure);
+        setState(() {
+          error = message;
+          saving = false;
+          if (_isStale(failure)) stale = true;
+        });
+        if (_isStale(failure)) await _offerReload(message);
       }
     } finally {
       if (mounted) setState(() => saving = false);
     }
   }
 
-  Future<void> _queuedNotice() async {
+  Future<PartyProfile> _send(PartyProfile Function(String?) draft) async {
+    final repository = context.read<PartyRepository>();
+    Future<PartyProfile> send(String? revision) => repository.save(
+        draft(revision),
+        primaryRole: _effectiveRole,
+        detailGroups: selectedGroups);
+    try {
+      return await send(current?.revision);
+    } catch (failure) {
+      // Changing the photo on this form moves the revision. It is safe to send
+      // again only when nothing this form shows has changed on the server.
+      if (!_isStale(failure) || !_showsPortrait || !mounted) rethrow;
+      final fresh = await _freshRow();
+      if (fresh == null ||
+          fresh.revision == current!.revision ||
+          !fresh.sameData(current!)) {
+        rethrow;
+      }
+      current = fresh;
+      return send(fresh.revision);
+    }
+  }
+
+  static String _bankFailed(Object failure) {
+    final reason = failure is ApiException && failure.code == bankOfflineCode
+        ? 'اتصال را بررسی کنید و دوباره ذخیره کنید.'
+        : failureMessage(failure);
+    return 'پرونده شخص ذخیره شد، اما اطلاعات بانکی ذخیره نشد. $reason';
+  }
+
+  bool get _showsPortrait =>
+      roles.contains(PartyRole.employee) && current?.id != null;
+
+  static bool _isStale(Object failure) =>
+      failure is ApiException &&
+      (failure.kind == ApiFailureKind.conflict ||
+          failure.message.contains('پس از باز شدن فرم'));
+
+  bool _bankEdited(String key) =>
+      fields[key]!.text.trim() != _initialBank[key];
+
+  /// An untouched bank value goes back exactly as it was stored.
+  String? _bankValue(String key, String? stored) {
+    if (!_bankEdited(key)) return stored;
+    final text = fields[key]!.text.trim();
+    if (text.isEmpty) return null;
+    return key == 'iban' ? normalizeIban(text) : text;
+  }
+
+  /// Checks that must hold even for fields that are scrolled out of the form.
+  String? _inputProblem() {
+    if (linked &&
+        ((_value('employeeGender') == null &&
+                (current?.employeeGender?.isNotEmpty ?? false)) ||
+            (_value('birth') == null &&
+                (current?.birthDate?.isNotEmpty ?? false)))) {
+      return 'جنسیت و تاریخ تولد پرسنل را نمی‌توان خالی کرد.';
+    }
+    final latitude = fields['latitude']!.text.trim();
+    final longitude = fields['longitude']!.text.trim();
+    if ((latitude.isNotEmpty || longitude.isNotEmpty) &&
+        ((coordinateValue(fields['latitude']!)?.abs() ?? 999) > 90 ||
+            (coordinateValue(fields['longitude']!)?.abs() ?? 999) > 180)) {
+      return 'عرض و طول جغرافیایی را هر دو و درست وارد کنید، یا هر دو را خالی بگذارید.';
+    }
+    if (!canEditFinancial) return null;
+    if (_bankEdited('iban') && fields['iban']!.text.isNotEmpty) {
+      final problem = ibanError(normalizeIban(fields['iban']!.text));
+      if (problem != null) return problem;
+      if (!normalizeIban(fields['iban']!.text).startsWith('IR')) {
+        return ibanErrorMessage;
+      }
+    }
+    if (_bankEdited('card')) {
+      final problem = cardError(fields['card']!.text);
+      if (problem != null) return problem;
+    }
+    if (_bankEdited('account')) {
+      return accountError(fields['account']!.text, bank: _selectedBank);
+    }
+    return null;
+  }
+
+  BankOption? get _selectedBank =>
+      _banks.where((bank) => bank.id == fields['bank']!.text).firstOrNull;
+
+  Future<void> _ignoredNotice(List<String> keys) async {
+    final names = {
+      for (final key in keys) _ignoredFieldLabels[key] ?? 'بخشی از اطلاعات شغلی'
+    }.join('، ');
+    await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+              content: Text(
+                  'بقیه تغییرات ذخیره شد، اما این موارد اعمال نشد: $names. این موارد در پرونده پرسنلی ویرایش می‌شوند.'),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('باشه')),
+              ],
+            ));
+  }
+
+
+  Future<void> _queuedNotice({bool bankLeftOut = false}) async {
     if (!mounted) return;
     await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-              content: const Text(
-                  'ذخیره روی گوشی انجام شد و هنوز به سرور ارسال نشده است'),
+              content: Text(bankLeftOut
+                  ? 'ذخیره روی گوشی انجام شد و هنوز به سرور ارسال نشده است. اطلاعات بانکی ذخیره نشد؛ پس از همگام‌سازی آن را در همین پرونده وارد کنید.'
+                  : 'ذخیره روی گوشی انجام شد و هنوز به سرور ارسال نشده است'),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(context),
@@ -493,10 +759,6 @@ class _PartyFormPageState extends State<PartyFormPage> {
       'secondaryPhone'
     }.contains(key)) {
       value = toLatinDigits(value);
-    }
-    if (key == 'card') value = value.replaceAll(RegExp(r'[\\s-]'), '');
-    if (key == 'iban') {
-      value = toLatinDigits(value).replaceAll(' ', '').toUpperCase();
     }
     if (key == 'website' && value.isNotEmpty) {
       value = OfficeInputValidation.website(value) ?? value;
@@ -527,13 +789,14 @@ class _PartyFormPageState extends State<PartyFormPage> {
         },
         child: AsoudFormPage(
           title: widget.pageTitle ??
-              (widget.profile == null
+              (current == null
                   ? 'ایجاد ${_roleLabel(widget.initialRole)}'
                   : 'ویرایش ${_roleLabel(widget.initialRole)}'),
           subtitle: 'فرم مشخصات و گروه تفصیلی',
           formKey: formKey,
           saving: saving,
           error: error,
+          onCancel: _createdHere ? () => _leave(true) : null,
           onSave: _save,
           children: [
             if (optionsError != null)
@@ -546,13 +809,13 @@ class _PartyFormPageState extends State<PartyFormPage> {
               selected: selectedGroups,
               loading: loadingGroups,
               existingPerson:
-                  widget.profile != null && kind == PartyKind.individual,
+                  current != null && kind == PartyKind.individual,
             ),
             const SizedBox(height: 12),
-            if (employee && widget.profile?.id != null)
+            if (_showsPortrait)
               PersonnelPortraitFormSection(
-                key: ValueKey(widget.profile!.id!),
-                id: widget.profile!.id!,
+                key: ValueKey(current!.id!),
+                id: current!.id!,
               ),
             const AsoudSectionTitle(title: 'تکمیل اطلاعات'),
             AsoudSegmentedControl<PartyKind>(
@@ -576,18 +839,26 @@ class _PartyFormPageState extends State<PartyFormPage> {
               },
             ),
             const SizedBox(height: 12),
-            _PrimaryRoleGrid(value: roles, onChanged: _changeRoles),
+            _PrimaryRoleGrid(
+                value: roles,
+                locked: linked ? const {PartyRole.employee} : const {},
+                onChanged: _changeRoles),
+            if (linked)
+              const Text(
+                  'نقش پرسنل برای شخصی که پرونده پرسنلی دارد برداشته نمی‌شود.',
+                  style: TextStyle(fontSize: 12, color: AsoudColors.muted)),
             const SizedBox(height: 10),
             if (employee)
               _AdditionalRoleSelector(
-                value: employeeRoles,
+                value: operationalRoles,
                 onChanged: (value) => setState(() {
-                  employeeRoles = value;
+                  operationalRoles = value;
                   dirty = true;
                 }),
               ),
             const SizedBox(height: 14),
             AsoudFormSection(
+              key: const ValueKey('main'),
               title: personnelLayout ? 'اطلاعات اصلی و هویتی' : 'اطلاعات اصلی',
               fieldGap: 14,
               children: [
@@ -614,7 +885,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
                               ? 'کد ملی'
                               : 'شناسه ملی'),
                       _input('mobile', 'شماره موبایل')),
-                if (widget.profile == null)
+                if (current == null)
                   TextButton.icon(
                     onPressed:
                         saving || searchingExisting ? null : _existingPerson,
@@ -629,8 +900,8 @@ class _PartyFormPageState extends State<PartyFormPage> {
                 if (kind == PartyKind.organization)
                   _dateInput('founding', 'تاریخ تأسیس'),
                 if (kind == PartyKind.individual) ...[
-                  _choice('employeeGender', 'gender', 'جنسیت'),
-                  _dateInput('birth', 'تاریخ تولد'),
+                  _choice('employeeGender', 'gender', 'جنسیت', required: linked),
+                  _dateInput('birth', 'تاریخ تولد', required: linked),
                   if (personnelLayout)
                     _pair(_input('birthCertificate', 'شماره شناسنامه'),
                         _input('fatherName', 'نام پدر'))
@@ -643,6 +914,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
               ],
             ),
             AsoudFormSection(
+              key: const ValueKey('راه‌های ارتباطی'),
               title: 'راه‌های ارتباطی',
               fieldGap: 14,
               children: [
@@ -653,52 +925,66 @@ class _PartyFormPageState extends State<PartyFormPage> {
               ],
             ),
             AsoudFormSection(
+              key: const ValueKey('آدرس و موقعیت'),
               title: 'آدرس و موقعیت',
               fieldGap: 14,
               children: [
-                _pair(_input('province', 'استان'), _input('city', 'شهر')),
+                IranProvinceCityFields(
+                  province: fields['province']!,
+                  city: fields['city']!,
+                  iran: true,
+                  enabled: !saving,
+                  load: () =>
+                      GeoRepository(context.read<FrappeApiClient>()).provinces(),
+                ),
                 _input('address', 'نشانی کامل', lines: 2),
                 _pair(
                     _input('region', 'منطقه'), _input('neighborhood', 'محله')),
                 _pair(_input('plaque', 'پلاک'), _input('unit', 'واحد')),
                 _input('postal', 'کد پستی'),
-                _pair(_input('latitude', 'عرض جغرافیایی'),
-                    _input('longitude', 'طول جغرافیایی')),
+                CoordinateFields(
+                    latitude: fields['latitude']!,
+                    longitude: fields['longitude']!,
+                    enabled: !saving),
               ],
             ),
             if (employee && kind == PartyKind.individual)
               AsoudFormSection(
+              key: const ValueKey('اطلاعات شغلی و سازمانی'),
                   title: 'اطلاعات شغلی و سازمانی',
                   fieldGap: 14,
                   children: [
-                    _choice('employment', 'employment_type', 'نوع همکاری'),
-                    _dateInput('joiningDate', 'تاریخ شروع همکاری'),
-                    if (widget.profile?.positionCode == null) ...[
-                      _choice('department', 'department', 'واحد سازمانی'),
-                      _positionField(),
-                      if (_selectedPosition == null &&
-                          fields['job']!.text.isNotEmpty)
+                    if (linked) ..._readOnlyEmployment() else ...[
+                      _choice('employment', 'employment_type', 'نوع همکاری'),
+                      _dateInput('joiningDate', 'تاریخ شروع همکاری'),
+                      if (current?.positionCode == null) ...[
+                        _choice('department', 'department', 'واحد سازمانی'),
+                        _positionField(),
+                        if (_selectedPosition == null &&
+                            fields['job']!.text.isNotEmpty)
+                          Text(
+                              'عنوان فعلی: ${organizationLabel(fields['job']!.text)}'),
+                      ] else ...[
                         Text(
-                            'عنوان فعلی: ${organizationLabel(fields['job']!.text)}'),
-                    ] else ...[
-                      Text(
-                          'واحد سازمانی: ${_departmentLabel(fields['department']!.text)}'),
-                      Text('جایگاه: ${widget.profile!.positionLabel ?? ''}'),
+                            'واحد سازمانی: ${_departmentLabel(fields['department']!.text)}'),
+                        Text('جایگاه: ${current!.positionLabel ?? ''}'),
+                        const Text(
+                            'تغییر انتساب موجود از مسیر ثبت تغییرات سازمانی انجام می‌شود.'),
+                      ],
                       const Text(
-                          'تغییر انتساب موجود از مسیر ثبت تغییرات سازمانی انجام می‌شود.'),
+                          'ثبت اولیه بدون جایگاه امکان‌پذیر است. برای انتساب جایگاه، جنسیت، تاریخ تولد و تاریخ شروع همکاری را تکمیل کنید.',
+                          style:
+                              TextStyle(fontSize: 12, color: AsoudColors.muted)),
                     ],
-                    const Text(
-                        'ثبت اولیه بدون جایگاه امکان‌پذیر است. برای انتساب جایگاه، جنسیت، تاریخ تولد و تاریخ شروع همکاری را تکمیل کنید.',
-                        style:
-                            TextStyle(fontSize: 12, color: AsoudColors.muted)),
                   ]),
             if (canEditFinancial &&
                 (personnelLayout ||
                     roles.contains(PartyRole.customer) ||
                     roles.contains(PartyRole.supplier) ||
-                    (widget.profile?.openingBalance ?? 0) != 0 ||
-                    (widget.profile?.creditLimit ?? 0) != 0))
-              AsoudFormSection(title: 'اطلاعات مالی', fieldGap: 14, children: [
+                    (current?.openingBalance ?? 0) != 0 ||
+                    (current?.creditLimit ?? 0) != 0))
+              AsoudFormSection(
+              key: const ValueKey('اطلاعات مالی'),title: 'اطلاعات مالی', fieldGap: 14, children: [
                 _input('credit', 'سقف اعتبار (ریال)'),
                 IgnorePointer(
                     child: _BalanceSection(
@@ -711,16 +997,13 @@ class _PartyFormPageState extends State<PartyFormPage> {
                     style: TextStyle(fontSize: 12, color: AsoudColors.muted)),
               ]),
             if (canEditFinancial)
-              AsoudFormSection(title: 'اطلاعات بانکی', fieldGap: 14, children: [
-                _choice('bank', 'bank', 'نام بانک'),
-                _input('accountHolder', 'نام صاحب حساب'),
-                _input('iban', 'شماره شبا',
-                    hint: personnelLayout ? 'IR و ۲۴ رقم' : null),
-                _input('account', 'شماره حساب'),
-                _input('card', 'شماره کارت',
-                    hint: personnelLayout ? '۱۶ رقم' : null),
-              ]),
-            AsoudFormSection(title: 'توضیحات', children: [
+              AsoudFormSection(
+              key: const ValueKey('اطلاعات بانکی'),
+                  title: 'اطلاعات بانکی',
+                  fieldGap: 14,
+                  children: _bankFields()),
+            AsoudFormSection(
+              key: const ValueKey('توضیحات'),title: 'توضیحات', children: [
               _input(
                   'description',
                   personnelLayout
@@ -728,14 +1011,93 @@ class _PartyFormPageState extends State<PartyFormPage> {
                       : 'توضیحات تکمیلی',
                   lines: 3)
             ]),
+            // Last, so that showing it does not collapse the sections above.
+            if (stale)
+              TextButton.icon(
+                  onPressed: reloading || saving ? null : _reload,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: Text(reloading
+                      ? 'در حال دریافت...'
+                      : 'دریافت اطلاعات تازه (جایگزین مقادیر فرم)')),
           ],
         ));
+  }
+
+  List<Widget> _readOnlyEmployment() {
+    String known(String text) => text.trim().isEmpty ? 'ثبت نشده' : text;
+    final type = fields['employment']!.text;
+    final joined = fields['joiningDate']!.text;
+    final position = current?.positionLabel ?? fields['job']!.text;
+    return [
+      Text(
+          'واحد سازمانی: ${known(_departmentLabel(fields['department']!.text))}'),
+      Text('جایگاه: ${known(organizationLabel(position))}'),
+      Text('نوع همکاری: ${known(_employmentLabel(type))}'),
+      Text(
+          'تاریخ شروع همکاری: ${known(joined.isEmpty ? '' : formatJalaliIso(joined))}'),
+      const Text('این اطلاعات در پرونده پرسنلی ویرایش می‌شوند.',
+          style: TextStyle(fontSize: 12, color: AsoudColors.muted)),
+    ];
+  }
+
+  List<Widget> _bankFields() {
+    final enabled = !saving && !_bankUnavailable;
+    final warnings = bankMismatchWarnings(
+        banks: _banks,
+        bankName: fields['bank']!.text,
+        iban: fields['iban']!.text,
+        cardNumber: fields['card']!.text);
+    final client = context.read<FrappeApiClient>();
+    String? untouched(String key, String? Function() check) =>
+        _bankEdited(key) ? check() : null;
+    return [
+      if (_bankUnavailable)
+        const Text(
+            'شماره‌های بانکی این پرونده در دسترس نیست؛ با اتصال به سرور پرونده را دوباره باز کنید.',
+            style: TextStyle(fontSize: 12, color: AsoudColors.muted)),
+      if (linked)
+        const Text(
+            'حساب بانکی پرسنلی در پرونده پرسنلی ثبت می‌شود؛ این فیلدها اطلاعات مالی همین شخص در حسابداری است.',
+            style: TextStyle(fontSize: 12, color: AsoudColors.muted)),
+      BankPickerField(
+          controller: fields['bank']!,
+          label: 'نام بانک',
+          enabled: enabled,
+          load: () => (_bankRepository ??= BankRepository(client)).banks()),
+      _input('accountHolder', 'نام صاحب حساب'),
+      IbanField(
+          controller: fields['iban']!,
+          enabled: enabled,
+          onChanged: (_) => setState(() {}),
+          validator: (value) => untouched(
+              'iban',
+              () => (value ?? '').isEmpty
+                  ? null
+                  : ibanError('IR$value') ??
+                      (value!.length == 24 ? null : ibanErrorMessage))),
+      AccountNumberField(
+          controller: fields['account']!,
+          bank: _selectedBank,
+          enabled: enabled,
+          validator: (value) => untouched('account',
+              () => accountError(value ?? '', bank: _selectedBank))),
+      CardNumberField(
+          controller: fields['card']!,
+          enabled: enabled,
+          onChanged: (_) => setState(() {}),
+          validator: (value) =>
+              untouched('card', () => cardError(value ?? ''))),
+      for (final warning in warnings)
+        Text(warning.message,
+            style: const TextStyle(fontSize: 12, color: AsoudColors.warning)),
+    ];
   }
 
   Widget _pair(Widget first, Widget second) => LayoutBuilder(
         builder: (context, constraints) {
           final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-          if (constraints.maxWidth < 248 * scale) {
+          // An eleven-digit mobile number needs half of this width.
+          if (constraints.maxWidth < 300 * scale) {
             return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -757,8 +1119,6 @@ class _PartyFormPageState extends State<PartyFormPage> {
     final identifier = const {
       'national',
       'postal',
-      'account',
-      'card',
       'birthCertificate',
       'registration',
       'economic',
@@ -770,13 +1130,10 @@ class _PartyFormPageState extends State<PartyFormPage> {
     final latin = identifier ||
         phone ||
         money ||
-        const {'iban', 'email', 'website', 'latitude', 'longitude'}
-            .contains(key);
+        const {'email', 'website'}.contains(key);
     final limit = switch (key) {
       'national' => kind == PartyKind.individual ? 10 : 11,
       'postal' => 10,
-      'card' => 19,
-      'iban' => 26,
       _ => null,
     };
     return AppTextField(
@@ -787,7 +1144,9 @@ class _PartyFormPageState extends State<PartyFormPage> {
       inputMinHeight: AsoudFormStyle.uniformInputHeight,
       required: required,
       maxLines: lines,
-      enabled: !saving && (!money || canEditFinancial),
+      enabled: !saving &&
+          (!money || canEditFinancial) &&
+          (key != 'accountHolder' || !_bankUnavailable),
       ltr: latin,
       maxLength: limit,
       counterText: limit == null ? null : '',
@@ -802,26 +1161,11 @@ class _PartyFormPageState extends State<PartyFormPage> {
                       ? TextInputType.multiline
                       : TextInputType.text,
       inputFormatters: [
-        if (key == 'iban')
-          TextInputFormatter.withFunction((oldValue, value) {
-            String clean(String text) => toLatinDigits(text)
-                .replaceAll(RegExp(r'\\s'), '')
-                .toUpperCase();
-            final text = clean(value.text);
-            final offset =
-                value.selection.baseOffset.clamp(0, value.text.length);
-            return value.copyWith(
-                text: text,
-                selection: TextSelection.collapsed(
-                    offset: clean(value.text.substring(0, offset)).length),
-                composing: TextRange.empty);
-          }),
         if (identifier)
           TextInputFormatter.withFunction((oldValue, value) =>
               value.copyWith(text: toLatinDigits(value.text))),
         if (identifier) FilteringTextInputFormatter.digitsOnly,
         if (money) _AmountFormatter(),
-        if (key == 'card') _CardFormatter(),
         if (limit != null) LengthLimitingTextInputFormatter(limit),
       ],
       validator: (value) {
@@ -829,23 +1173,13 @@ class _PartyFormPageState extends State<PartyFormPage> {
         if (required && text.isEmpty) return 'این فیلد الزامی است.';
         if (text.isEmpty) return null;
         if (key == 'national') {
-          if (kind == widget.profile?.kind &&
+          if (kind == current?.kind &&
               toLatinDigits(text) ==
-                  toLatinDigits(widget.profile?.nationalId ?? '')) {
+                  toLatinDigits(current?.nationalId ?? '')) {
             return null;
           }
           return OfficeInputValidation.nationalId(text,
               legal: kind == PartyKind.organization);
-        }
-        if (key == 'iban' &&
-            text != (widget.profile?.iban ?? '') &&
-            !_validIban(text)) {
-          return 'شماره شبا و رقم کنترل آن معتبر نیست.';
-        }
-        if (key == 'card' &&
-            text.replaceAll(' ', '') != (widget.profile?.cardNumber ?? '') &&
-            !_validCard(text)) {
-          return 'شماره کارت ۱۶ رقمی معتبر وارد کنید.';
         }
         if (money && !_validAmount(text)) {
           return 'مبلغ معتبر و غیرمنفی وارد کنید.';
@@ -854,7 +1188,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
         if (key == 'mobile') return IdentityValidators.mobile(text);
         if (key == 'email') return IdentityValidators.email(text);
         if (key == 'website' &&
-            text != (widget.profile?.website ?? '') &&
+            text != (current?.website ?? '') &&
             OfficeInputValidation.website(text) == null) {
           return 'نشانی وب‌سایت معتبر نیست.';
         }
@@ -878,6 +1212,33 @@ class _PartyFormPageState extends State<PartyFormPage> {
     return organizationLabel(labels is Map ? '${labels[id] ?? id}' : id);
   }
 
+  /// Why there is nothing to pick, or what the list leaves out.
+  String? _chartMessage(String department, bool empty) {
+    final state = options['chart_jobs_state'];
+    if (options.isEmpty) return 'اطلاعات در دسترس نیست';
+    if (state == 'not_permitted') {
+      return 'دسترسی مجاز نیست: حساب شما جایگاه‌های سازمانی را نمی‌بیند.';
+    }
+    if (state == 'empty') {
+      return 'هنوز جایگاهی در ساختار سازمانی تعریف نشده است.';
+    }
+    if (empty && department.isNotEmpty) {
+      return 'برای این واحد جایگاهی تعریف نشده است';
+    }
+    final unlinked = options['chart_jobs_unlinked'];
+    if (unlinked is int && unlinked > 0) {
+      return '${toPersianDigits('$unlinked')} جایگاه بدون واحد است و در این فهرست نمی‌آید.';
+    }
+    return null;
+  }
+
+  String _employmentLabel(String id) {
+    final labels = options['employment_type_labels'];
+    return labels is Map && labels[id] != null
+        ? '${labels[id]}'
+        : persianEmploymentTypeLabel(id);
+  }
+
   Widget _positionField() {
     final department = fields['department']!.text;
     final rows = <String, String>{
@@ -896,8 +1257,9 @@ class _PartyFormPageState extends State<PartyFormPage> {
       hint: department.isEmpty
           ? 'ابتدا واحد سازمانی را انتخاب کنید'
           : rows.isEmpty
-              ? 'جایگاه معتبری در این واحد تعریف نشده است'
+              ? 'جایگاهی برای انتخاب نیست'
               : 'انتخاب جایگاه',
+      helperText: _chartMessage(department, rows.isEmpty),
       onPick: () => showAppOptionSheet(context,
           title: 'جایگاه سازمانی',
           current: _selectedPosition ?? '',
@@ -927,8 +1289,8 @@ class _PartyFormPageState extends State<PartyFormPage> {
         : (options[source] as List? ?? []).map((v) => '$v').toList();
     final value = fields[field]!.text;
     String title(String id) {
-      if (source == 'gender') return persianGenderLabel(id);
-      if (source == 'employment_type') return persianEmploymentTypeLabel(id);
+      if (source == 'gender') return partyGenderLabel(id);
+      if (source == 'employment_type') return _employmentLabel(id);
       if (source == 'department') {
         final labels = options['department_labels'];
         return organizationLabel(labels is Map ? '${labels[id] ?? id}' : id);
@@ -970,28 +1332,21 @@ class _PartyFormPageState extends State<PartyFormPage> {
   }
 }
 
-bool _validIban(String value) {
-  final code = toLatinDigits(value).replaceAll(RegExp(r'\s'), '').toUpperCase();
-  if (!RegExp(r'^IR[0-9]{24}$').hasMatch(code)) return false;
-  return BigInt.parse('${code.substring(4)}1827${code.substring(2, 4)}') %
-          BigInt.from(97) ==
-      BigInt.one;
-}
-
-bool _validCard(String value) {
-  final code = toLatinDigits(value).replaceAll(RegExp(r'[\s-]'), '');
-  if (!RegExp(r'^[0-9]{16}$').hasMatch(code) ||
-      code.split('').toSet().length == 1) {
-    return false;
-  }
-  var sum = 0;
-  for (var i = 0; i < code.length; i++) {
-    var digit = int.parse(code[i]) * (i.isEven ? 2 : 1);
-    if (digit > 9) digit -= 9;
-    sum += digit;
-  }
-  return sum % 10 == 0;
-}
+const _bankKeys = ['bank', 'accountHolder', 'iban', 'account', 'card'];
+const _operationalRoleNames = {
+  'صندوق',
+  'فروشنده',
+  'تنخواه‌گردان',
+  'بازاریاب'
+};
+const _ignoredFieldLabels = {
+  'roles': 'نقش پرسنل',
+  'department': 'واحد سازمانی',
+  'job_title': 'سمت',
+  'employment_type': 'نوع همکاری',
+  'date_of_joining': 'تاریخ شروع همکاری',
+  'position_code': 'جایگاه سازمانی',
+};
 
 bool _validAmount(String value) {
   final text = toLatinDigits(value)
@@ -1034,28 +1389,15 @@ class _AmountFormatter extends TextInputFormatter {
   }
 }
 
-class _CardFormatter extends TextInputFormatter {
-  @override
-  TextEditingValue formatEditUpdate(
-      TextEditingValue oldValue, TextEditingValue value) {
-    final digits = toLatinDigits(value.text).replaceAll(RegExp(r'\D'), '');
-    if (digits.length > 16) return oldValue;
-    final grouped = [
-      for (var i = 0; i < digits.length; i += 4)
-        digits.substring(i, (i + 4).clamp(0, digits.length))
-    ].join(' ');
-    final before = toLatinDigits(value.text.substring(
-            0, value.selection.baseOffset.clamp(0, value.text.length)))
-        .replaceAll(RegExp(r'\D'), '')
-        .length;
-    return value.copyWith(
-        text: grouped,
-        selection: TextSelection.collapsed(
-            offset: (before + (before == 0 ? 0 : (before - 1) ~/ 4))
-                .clamp(0, grouped.length)),
-        composing: TextRange.empty);
-  }
-}
+/// Gender ids are the server's records; only their labels are translated.
+String partyGenderLabel(String? id) =>
+    const {
+      'Genderqueer': 'غیردودویی',
+      'Non-Conforming': 'نامنطبق با جنسیت',
+      'Prefer not to say': 'ترجیح می‌دهم نگویم',
+      'Transgender': 'تراجنسیتی',
+    }[id] ??
+    persianGenderLabel(id);
 
 String? _roleKey(PartyRole role) => switch (role) {
       PartyRole.customer => 'Customer',
@@ -1159,7 +1501,7 @@ class _AdditionalRoleSelector extends StatelessWidget {
           crossAxisCount: 4,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          mainAxisExtent: 94,
+          mainAxisExtent: MediaQuery.textScalerOf(context).scale(94),
           crossAxisSpacing: 6,
           children: roles.map((role) {
             final selected = value.contains(role.$1);
@@ -1184,10 +1526,13 @@ class _AdditionalRoleSelector extends StatelessWidget {
                     children: [
                       Icon(role.$2, size: 20, color: role.$3),
                       const SizedBox(height: 5),
-                      Text(role.$1,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                              fontSize: 10, fontWeight: FontWeight.w800)),
+                      // One line: a long name shrinks instead of breaking.
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(role.$1,
+                            style: const TextStyle(
+                                fontSize: 10, fontWeight: FontWeight.w800)),
+                      ),
                       const SizedBox(height: 3),
                       Icon(
                           selected
@@ -1206,8 +1551,11 @@ class _AdditionalRoleSelector extends StatelessWidget {
 }
 
 class _PrimaryRoleGrid extends StatelessWidget {
-  const _PrimaryRoleGrid({required this.value, required this.onChanged});
-  final Set<PartyRole> value;
+  const _PrimaryRoleGrid(
+      {required this.value,
+      required this.onChanged,
+      this.locked = const {}});
+  final Set<PartyRole> value, locked;
   final ValueChanged<Set<PartyRole>> onChanged;
   @override
   Widget build(BuildContext context) {
@@ -1237,6 +1585,7 @@ class _PrimaryRoleGrid extends StatelessWidget {
         final selected = value.contains(item.$1);
         return InkWell(
           onTap: () {
+            if (selected && locked.contains(item.$1)) return;
             final next = {...value};
             selected ? next.remove(item.$1) : next.add(item.$1);
             if (next.isNotEmpty) onChanged(next);

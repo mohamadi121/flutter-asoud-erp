@@ -567,7 +567,7 @@ class _HrContractsPageState extends State<HrContractsPage> {
           ),
           const SizedBox(height: 4),
           Text(
-            '${c.displayNumber} · ${c.employeeCode}\n${c.addendum == null ? c.kind : 'الحاقیه'} · ${c.addendum == null ? 'شروع' : 'تاریخ اثر'} ${c.startDate}',
+            '${c.displayNumber} · ${c.employeeCode}\n${c.addendum == null ? 'نوع: ${c.kindLabel}' : 'الحاقیه'} · ${c.addendum == null ? 'شروع' : 'تاریخ اثر'} ${c.startDate}',
             style: const TextStyle(
               fontSize: 11,
               height: 1.5,

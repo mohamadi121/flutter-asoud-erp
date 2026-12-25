@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ui' as ui;
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -9,14 +10,23 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../core/auth/capabilities.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/frappe_client.dart';
+import '../../../../core/data/bank_repository.dart';
+import '../../../../core/widgets/bank_fields.dart';
+import '../widgets/hr_document_print.dart';
+import 'package:printing/printing.dart';
 import '../../../../core/theme/asoud_colors.dart';
+import '../../../../core/offline/queued_offline_exception.dart';
 import '../../../../core/utils/failure_message.dart';
+import '../../../../core/utils/identity_request_id.dart';
+import '../../../../core/utils/organization_labels.dart';
 import '../../../../core/utils/persian_format.dart';
 import '../../../../core/utils/persian_server_values.dart' show employmentTypeLabels, personnelDisplayCode;
 import '../../../../core/widgets/app_fields.dart';
 import '../../../../core/widgets/asoud_form.dart';
 import '../../../../core/widgets/asoud_ui.dart';
 import '../../../../core/widgets/states.dart';
+import '../../../../core/widgets/iran_address_fields.dart';
+import '../../../../core/data/geo_repository.dart';
 import '../../domain/personnel_file.dart';
 import '../../domain/personnel_record.dart';
 import '../../data/personnel_file_repository.dart';
@@ -25,20 +35,25 @@ import '../../data/hr_contracts_repository.dart';
 import '../../data/hr_contract_template_repository.dart';
 import '../cubit/personnel_cubit.dart';
 
+import '../../../accounting/domain/repositories/detail_group_repository.dart';
 import '../../../parties/domain/entities/party_profile.dart';
 import '../../../auth/domain/identity_validators.dart';
-import '../../../parties/presentation/pages/party_form_page.dart';
 import '../../../parties/domain/repositories/party_repository.dart';
 import 'organization_page.dart';
 import 'salary_change_orders_page.dart';
 import 'contracts/hr_contract_issue_page.dart';
 part 'personnel_design.dart';
 part 'personnel_forms.dart';
+part 'personnel_overview.dart';
+part 'personnel_benefits.dart';
+part 'personnel_records.dart';
 part 'personnel_file_capabilities.dart';
 part 'personnel_cap_contracts.dart';
 part 'personnel_cap_documents.dart';
 part 'personnel_cap_activity.dart';
 part 'personnel_photo_editor.dart';
+part 'personnel_create.dart';
+part 'personnel_bank.dart';
 
 class PersonnelPage extends StatelessWidget {
   const PersonnelPage({required this.company, this.repository, super.key});
@@ -99,12 +114,21 @@ const _personal = {
   'province': 'استان',
   'city': 'شهر',
   'address_line': 'نشانی کامل',
-  'postal_code': 'کد پستی'
+  'postal_code': 'کد پستی',
+  'secondary_phone': 'تلفن دوم',
+  'website': 'وب‌سایت',
+  'region': 'منطقه',
+  'neighborhood': 'محله',
+  'plaque': 'پلاک',
+  'unit': 'واحد',
+  'latitude': 'عرض جغرافیایی',
+  'longitude': 'طول جغرافیایی'
 };
 const _organization = {
   'department': 'واحد سازمانی',
   'job_title': 'جایگاه شغلی',
   'reports_to': 'مدیر مستقیم',
+  'operational_roles': 'نقش‌های عملیاتی',
 };
 const _employmentEdit = {
   'date_of_joining': 'تاریخ استخدام',
@@ -240,7 +264,7 @@ class PersonnelDetailPage extends StatefulWidget {
       required this.repository,
       this.fileRepository,
       this.imagePicker,
-      this.allowProfileCompletion = false,
+      @Deprecated('Completion follows the server flag') this.allowProfileCompletion = false,
       this.selfFile,
       this.readOnly = false,
       this.onRefreshSelf,
@@ -263,7 +287,6 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
   late int _selectedTab = widget.showDocuments ? 3 : 0;
   void _selectTab(int value) => setState(() => _selectedTab = value);
   bool _importing = false;
-  bool _completingProfile = false;
   PersonnelFileRepository? _fileRepository;
   late Future<_PersonnelBundle> future;
   late Future<Capabilities> _capabilities;
@@ -319,45 +342,6 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
       allowedPhotoRemove: livePortrait &&
           data['can_remove_portrait'] == true,
     );
-  }
-
-  Future<bool> _completeProfile(Map<String, dynamic> profile,
-      {bool employmentCompletion = true}) async {
-    if (_completingProfile) return false;
-    final company = '${profile['company'] ?? ''}'.trim();
-    if (company.isEmpty) return false;
-    setState(() => _completingProfile = true);
-    try {
-      final people = await context.read<PartyRepository>().list(
-          company: company,
-          search: '${profile['display_name'] ?? ''}');
-      if (!mounted) return false;
-      final person = people.where((row) => row.id == widget.id).firstOrNull;
-      if (person == null) {
-        throw const FormatException('پرونده برای تکمیل در دسترس نیست.');
-      }
-      final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
-          builder: (_) => PartyFormPage(
-              initialRole: employmentCompletion
-                  ? PartyRole.employee
-                  : (person.roles.contains(PartyRole.employee)
-                      ? PartyRole.employee : person.roles.firstOrNull ?? PartyRole.other),
-              company: company,
-              profile: person,
-              pageTitle: employmentCompletion ? 'تکمیل پرونده پرسنلی' : 'ویرایش اطلاعات شخص')));
-      if (mounted && saved == true) reload();
-      return saved == true;
-    } catch (failure) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(failure is FormatException
-                ? failure.message
-                : failureMessage(failure))));
-      }
-      return false;
-    } finally {
-      if (mounted) setState(() => _completingProfile = false);
-    }
   }
 
   Future<void> _import(Map<String, dynamic> target) async {
@@ -484,22 +468,16 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
           }
           return PopupMenuButton<String>(
             tooltip: 'عملیات مدیریتی پرونده',
-            enabled: !_importing && !_completingProfile,
-            onSelected: (action) async {
+            enabled: !_importing,
+            onSelected: (_) async {
               if (bundle.data['offline'] == true) {
                 _notify('برای این عملیات، اتصال به سرور لازم است.');
                 return;
               }
               final profile = Map<String, dynamic>.from(bundle.data['profile'] as Map);
-              if (action == 'edit') {
-                await _completeProfile(profile, employmentCompletion: false);
-              } else {
-                await _import(profile);
-              }
+              await _import(profile);
             },
             itemBuilder: (_) => [
-              if (bundle.data['offline'] != true && context.read<PartyRepository?>() != null)
-                const PopupMenuItem(value: 'edit', child: Text('ویرایش فرم جامع شخص')),
               const PopupMenuItem(
                 value: 'import',
                 child: Text('انتقال سوابق پرسنل محلی'),
@@ -531,7 +509,7 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
               }
               final bundle = snapshot.data!;
               final data = bundle.data;
-              final profile = Map<String, dynamic>.from(data['profile'] as Map);
+              final profile = _fileProfile(data, bundle.file);
               final manager = bundle.file?.organization.reportsTo;
               if (!profile.containsKey('reports_to_label') && manager != null) {
                 profile['reports_to_label'] = manager.name;
@@ -540,7 +518,8 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
               final canEdit = bundle.allowedEdit;
               final linked = profile['needs_employee_details'] != true;
               final canComplete = canEdit &&
-                  (widget.allowProfileCompletion || data['can_complete_employment'] == true);
+                  data['offline'] != true &&
+                  data['can_complete_employment'] == true;
               final missing = [
                 for (final key in (profile['completion_missing'] as List? ?? const []))
                   if (_completionLabels[key] case final label?) label,
@@ -572,6 +551,7 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                         repository: widget.repository,
                         file: bundle.file,
                         fileRepository: _fileRepository,
+                        canEdit: canEdit,
                         canEditPhoto: bundle.allowedPhotoEdit,
                         canRemovePhoto: bundle.allowedPhotoRemove,
                         onPhotoSaved: reload,
@@ -643,18 +623,114 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                       Text(missing.isEmpty
                           ? 'نیازمند تکمیل: اطلاعات استخدامی'
                           : 'نیازمند تکمیل: ${missing.join('، ')}'),
-                    if (_selectedTab == 0 && canComplete && incomplete &&
-                        '${profile['company'] ?? ''}'.trim().isNotEmpty)
+                    if (_selectedTab == 0 && canComplete && !linked)
                       OutlinedButton.icon(
-                          onPressed: _completingProfile
-                              ? null
-                              : () => _completeProfile(profile),
+                          onPressed: () async {
+                            final saved = await openPersonnelSection(
+                                context, 'employee_link',
+                                profileId: widget.id,
+                                repository: widget.repository,
+                                fileRepository: _fileRepository);
+                            if (mounted && saved) reload();
+                          },
                           icon: const Icon(Icons.person_add_alt_1_outlined),
-                          label: const Text('تکمیل پرونده پرسنلی')),
+                          label: const Text(_completionTitle))
+                    else if (_selectedTab == 0 &&
+                        canEdit &&
+                        !linked &&
+                        profile['identity_review_required'] == true)
+                      const Text(_identityReviewReason),
                   ]);
             }),
       ));
 }
+
+const _completionFields = {
+  'employee_gender',
+  'birth_date',
+  'date_of_joining',
+};
+
+/// Opens the editor of the section that holds [field], a `missing_fields[].field`
+/// of the server. Returns true when something was saved.
+Future<bool> openPersonnelSection(
+  BuildContext context,
+  String field, {
+  required String profileId,
+  required PersonnelRepository repository,
+  PersonnelFileRepository? fileRepository,
+}) async {
+  void refuse(String reason) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(reason)));
+    }
+  }
+
+  final Map<String, dynamic> data;
+  final PersonnelFile? file;
+  try {
+    file = await loadPersonnelFile(
+        id: profileId, repository: repository, fileRepository: fileRepository);
+    data = file != null && file.detail.isNotEmpty
+        ? file.detail
+        : await repository.detail(profileId);
+  } catch (failure) {
+    refuse(failureMessage(failure));
+    return false;
+  }
+  if (!context.mounted) return false;
+  if (data['can_edit'] != true) {
+    refuse('اجازهٔ ویرایش این پرونده را ندارید.');
+    return false;
+  }
+  final profile = _fileProfile(data, file);
+  final key = field == 'joining_date' ? 'date_of_joining' : field;
+  final linked = profile['needs_employee_details'] != true;
+  final completion =
+      !linked && (key == 'employee_link' || _completionFields.contains(key));
+  if (completion && data['can_complete_employment'] != true) {
+    refuse(profile['identity_review_required'] == true
+        ? _identityReviewReason
+        : 'اتصال این پرونده به اطلاعات استخدامی مجاز نیست.');
+    return false;
+  }
+  final (String title, Map<String, String> labels)? section = completion
+      ? (_completionTitle, _completionEdit)
+      : _personal.containsKey(key)
+          ? ('اطلاعات فردی', _personal)
+          : _organization.containsKey(key)
+              ? ('اطلاعات سازمانی', _organization)
+              : _employmentEdit.containsKey(key) || key == 'employee_link'
+                  ? ('اطلاعات استخدامی', _employmentEdit)
+                  : _legacyContractEdit.containsKey(key)
+                      ? ('قراردادها', _legacyContractEdit)
+                      : null;
+  if (section == null) {
+    refuse('این مورد از پروندهٔ پرسنلی قابل ویرایش نیست.');
+    return false;
+  }
+  final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+          builder: (_) => _ProfileEditor(
+              title: section.$1,
+              labels: section.$2,
+              profile: profile,
+              revision: '${data['revision']}',
+              repository: repository,
+              completion: completion)));
+  return saved == true;
+}
+
+const _completionTitle = 'تکمیل اطلاعات استخدام';
+const _completionEdit = {
+  'employee_gender': 'جنسیت',
+  'birth_date': 'تاریخ تولد',
+  'date_of_joining': 'تاریخ شروع همکاری',
+};
+const _identityReviewReason =
+    'هویت این شخص نیازمند بررسی است؛ پیش از بررسی به اطلاعات استخدامی متصل نمی‌شود.';
 
 const _completionLabels = {
   'office': 'دفتر کار',

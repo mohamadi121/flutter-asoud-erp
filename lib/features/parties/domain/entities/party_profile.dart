@@ -74,7 +74,36 @@ class PartyProfile extends Equatable {
     this.canReviewIdentity = false,
     this.positionCode,
     this.positionLabel,
+    this.employee,
+    this.revision,
+    this.operationalRoles,
+    this.operationalRolesChanged = false,
+    this.bankChanged,
+    this.bankUnavailable = false,
+    this.bankHidden = false,
+    this.ignoredFields = const [],
   });
+
+  /// The linked Employee; its HR data is edited in the personnel file only.
+  final String? employee;
+
+  /// `profile_revision` of the row these values were read from.
+  final String? revision;
+  final Set<String>? operationalRoles;
+
+  /// Request metadata. `bankChanged`: false leaves the stored bank data alone,
+  /// true sends it (online only), null sends the values as they are.
+  final bool operationalRolesChanged;
+  final bool? bankChanged;
+
+  /// True for a row read from the device, which never holds bank numbers.
+  final bool bankUnavailable;
+
+  /// The server left the bank data out: this account may not see it.
+  final bool bankHidden;
+
+  /// Keys the server did not apply in the last save.
+  final List<String> ignoredFields;
 
   /// Local save result metadata; never sent to the server.
   final bool pendingSync;
@@ -83,6 +112,9 @@ class PartyProfile extends Equatable {
   final bool identityReviewRequired;
   final String? identityVerificationStatus;
   final bool canReviewIdentity;
+  /// True when everything shown is equal; the save stamp may differ.
+  bool sameData(PartyProfile other) => _Snapshot(data) == _Snapshot(other.data);
+
   PersonIdentityStatus get identityStatus {
     if (identityReviewRequired) return PersonIdentityStatus.review;
     return switch (identityVerificationStatus) {
@@ -114,7 +146,14 @@ class PartyProfile extends Equatable {
   final bool disabled;
 
   @override
-  List<Object?> get props => [
+  List<Object?> get props => [...data, revision];
+
+  /// Everything shown to the user, without the save stamp.
+  List<Object?> get data => [
+        employee,
+        operationalRoles,
+        bankUnavailable,
+        bankHidden,
         id,
         pendingSync,
         identityRequestId,
@@ -174,6 +213,12 @@ class PartyProfile extends Equatable {
         floatingDetails,
         disabled,
       ];
+}
+
+class _Snapshot extends Equatable {
+  const _Snapshot(this.props);
+  @override
+  final List<Object?> props;
 }
 
 class FloatingDetail extends Equatable {

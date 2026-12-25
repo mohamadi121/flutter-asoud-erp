@@ -345,7 +345,7 @@ class HrContractPrintLayout extends StatelessWidget {
                         fontSize: 12, fontWeight: FontWeight.w600)),
                 Text('کد پرسنلی: ${contract.employeeCode}',
                     style: const TextStyle(fontSize: 12)),
-                Text('نوع قرارداد: ${contract.kind}',
+                Text('نوع قرارداد: ${contract.kindLabel}',
                     style: const TextStyle(fontSize: 12)),
                 if (contract.endDate != null && contract.endDate!.isNotEmpty)
                   Text('تاریخ پایان: ${contract.endDate}',

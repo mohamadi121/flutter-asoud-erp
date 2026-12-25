@@ -25,7 +25,20 @@ class PersonnelContractsSlot extends StatelessWidget {
   Widget build(BuildContext context) {
     final file = this.file;
     if (file == null) return const SizedBox.shrink();
-    if (!file.contractsVisible) return const Text('مجوز مشاهدهٔ قرارداد در این دفتر وجود ندارد.');
+    final section = file.sectionStates['contracts'];
+    if (!file.contractsVisible || section == 'forbidden') {
+      return const Text('مجوز مشاهدهٔ قرارداد در این دفتر وجود ندارد.');
+    }
+    if (section == 'error' || section == 'unavailable' && file.header.linked) {
+      return Column(children: [
+        const Text('اطلاعات قرارداد در دسترس نیست.'),
+        if (onRefresh != null)
+          TextButton(onPressed: onRefresh, child: const Text('تلاش دوباره')),
+      ]);
+    }
+    final missing = file.employment.missingFields;
+    final blocked = missing.any((field) => field.blocking);
+    final people = personnel;
 
     final current = currentContract(file);
     final drafts = file.contracts.where((c) => c.state == 'draft').toList();
@@ -39,6 +52,11 @@ class PersonnelContractsSlot extends StatelessWidget {
         renewals: file.contracts.where((row) => row.renewedFrom == contract.name).toList(),
         addenda: file.contracts.where((row) => row.addendumOf == contract.name).toList(),
         parentNumber: file.contracts.where((row) => row.name == contract.renewedFrom).firstOrNull?.number,
+        overlapping: [
+          for (final row in file.contracts)
+            if (contract.overlaps.contains(row.name))
+              row.number.isNotEmpty ? row.number : capDate(row.startDate),
+        ],
         onRenew: !canEdit || !contract.canRenew || personnel == null || company == null
             ? null : () async {
                 final client = personnel!.client;
@@ -58,9 +76,25 @@ class PersonnelContractsSlot extends StatelessWidget {
               });
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      // An older server names no field, so the reason is still given in words.
+      if (missing.isEmpty && profile?['needs_employee_details'] == true)
+        const Text('قراردادی ثبت نشده است. برای ثبت قرارداد، ابتدا اطلاعات استخدامی را تکمیل کنید.'),
+      if (missing.isNotEmpty)
+        PersonnelMissingFields(
+          fields: missing,
+          // An unlinked person has no edit rights yet; the opener checks them.
+          onOpen: people == null || !(canEdit || blocked)
+              ? null
+              : (field) async {
+                  final saved = await openPersonnelSection(context, field,
+                      profileId: profileId, repository: people,
+                      fileRepository: repo);
+                  if (saved && onRefresh != null) await onRefresh!();
+                },
+        ),
       Row(children: [
         Expanded(child: capSectionTitle('قرارداد فعلی')),
-        if (canEdit && repo != null)
+        if (canEdit && !blocked && repo != null)
           OutlinedButton.icon(
             onPressed: () async {
               final saved = await Navigator.push<bool>(
@@ -70,7 +104,8 @@ class PersonnelContractsSlot extends StatelessWidget {
                           profileId: profileId,
                           repository: repo,
                           profile: profile,
-                          personnel: personnel)));
+                          personnel: personnel,
+                          existing: {for (final row in file.contracts) row.name})));
               if (saved == true && onRefresh != null) await onRefresh!();
             },
             icon: const Icon(Icons.add, size: 18),
@@ -102,9 +137,42 @@ class PersonnelContractsSlot extends StatelessWidget {
   }
 }
 
+/// The missing employment values by name, each with a way to its section.
+class PersonnelMissingFields extends StatelessWidget {
+  const PersonnelMissingFields({required this.fields, this.onOpen, super.key});
+  final List<MissingField> fields;
+  final Future<void> Function(String field)? onOpen;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        color: Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(
+                fields.any((field) => field.blocking)
+                    ? 'برای ثبت قرارداد، ابتدا این موارد را تکمیل کنید:'
+                    : 'اطلاعات استخدامی ناقص:',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+            for (final field in fields)
+              Row(children: [
+                Expanded(child: Text(field.label, style: const TextStyle(fontSize: 12))),
+                if (onOpen != null)
+                  TextButton(
+                      key: ValueKey('missing-${field.field}'),
+                      onPressed: () => onOpen!(field.field),
+                      child: const Text('تکمیل')),
+              ]),
+          ]),
+        ),
+      );
+}
+
 class _CapContractCard extends StatelessWidget {
   const _CapContractCard({required this.contract, this.repository,
-    required this.renewals, required this.addenda, this.parentNumber, this.onRenew});
+    required this.renewals, required this.addenda, this.parentNumber, this.onRenew,
+    this.overlapping = const []});
+  final List<String> overlapping;
   final ContractSummary contract;
   final PersonnelFileRepository? repository;
   final List<ContractSummary> renewals;
@@ -122,12 +190,17 @@ class _CapContractCard extends StatelessWidget {
                 color: contractStateColor(contract))),
         const SizedBox(height: 6),
         CapRows(values: {
-          if (contract.number.isNotEmpty) 'شماره قرارداد': contract.number,
+          'شماره قرارداد': capText(contract.number),
+          'نوع قرارداد': capText(contract.contractType),
           if (contract.renewedFrom.isNotEmpty) 'تمدید قرارداد': capText(parentNumber),
           'تاریخ شروع': capDate(contract.startDate),
           'تاریخ پایان': capDate(contract.endDate),
           'زمان باقی‌مانده': daysRemainingLabel(contract),
+          if (contract.file == null) 'فایل قرارداد': 'پیوست نشده',
         }),
+        if (overlapping.isNotEmpty)
+          Text('هم‌پوشانی بازه با قرارداد: ${overlapping.join('، ')}',
+              style: const TextStyle(fontSize: 11, color: AsoudColors.warning)),
         if (renewals.isNotEmpty) ...[
           capSectionTitle('تمدیدهای مرتبط'),
           for (final renewal in renewals)
@@ -166,11 +239,15 @@ class ContractFormPage extends StatefulWidget {
       required this.repository,
       this.profile,
       this.personnel,
+      this.existing = const {},
       super.key});
   final String profileId;
   final PersonnelFileRepository repository;
   final Map<String, dynamic>? profile;
   final PersonnelRepository? personnel;
+
+  /// Contracts before this save, to tell which row the server added.
+  final Set<String> existing;
   @override
   State<ContractFormPage> createState() => _ContractFormPageState();
 }
@@ -180,7 +257,7 @@ class _ContractFormPageState extends State<ContractFormPage> {
   final start = TextEditingController(),
       end = TextEditingController(),
       terms = TextEditingController();
-  bool signed = false, submit = false, saving = false;
+  bool signed = false, submit = false, saving = false, confirming = false;
   PlatformFile? attachment;
   String? error;
 
@@ -230,7 +307,7 @@ class _ContractFormPageState extends State<ContractFormPage> {
   }
 
   Future<void> save() async {
-    if (saving) return;
+    if (saving || confirming) return;
     if (widget.profile?['needs_employee_details'] == true) {
       setState(() => error = 'ابتدا پرونده پرسنلی را تکمیل کنید؛ سپس قرارداد را ثبت کنید.');
       return;
@@ -250,6 +327,7 @@ class _ContractFormPageState extends State<ContractFormPage> {
       } catch (_) {}
     }
     if (submit) {
+      confirming = true;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
@@ -263,6 +341,7 @@ class _ContractFormPageState extends State<ContractFormPage> {
           ],
         ),
       );
+      confirming = false;
       if (!mounted || confirmed != true || saving) return;
     }
     setState(() {
@@ -270,7 +349,7 @@ class _ContractFormPageState extends State<ContractFormPage> {
       error = null;
     });
     try {
-      await widget.repository.saveContract(
+      final contracts = await widget.repository.saveContract(
           profileId: widget.profileId,
           startDate: startText,
           endDate: endText.isEmpty ? null : endText,
@@ -280,7 +359,13 @@ class _ContractFormPageState extends State<ContractFormPage> {
           filename: attachment?.name,
           fileBase64:
               attachment == null ? null : base64Encode(attachment!.bytes!));
-      if (mounted) Navigator.pop(context, true);
+      if (!mounted) return;
+      if (contracts.any((row) =>
+          !widget.existing.contains(row.name) && row.overlaps.isNotEmpty)) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('ثبت شد. بازهٔ این قرارداد با قرارداد دیگری هم‌پوشانی دارد.')));
+      }
+      Navigator.pop(context, true);
     } catch (e) {
       if (mounted) setState(() => error = capError(e));
     } finally {

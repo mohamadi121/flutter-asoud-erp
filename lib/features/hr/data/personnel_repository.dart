@@ -69,7 +69,16 @@ const personnelFields = [
   'transport_allowance',
   'other_allowances',
   'deductions',
-  'net_salary'
+  'net_salary',
+  'secondary_phone',
+  'website',
+  'region',
+  'neighborhood',
+  'plaque',
+  'unit',
+  'latitude',
+  'longitude',
+  'operational_roles'
 ];
 
 class PersonnelRepository {
@@ -654,6 +663,22 @@ class PersonnelRepository {
         'revision': revision,
         'request_id': 'profile-${DateTime.now().microsecondsSinceEpoch}'
       });
+  /// Gender, birth date and joining date go together: the server then creates and
+  /// links the Employee. That is never queued for later.
+  Future<void> completeEmployment(
+      String id, Map<String, dynamic> values, String revision) async {
+    if (!client.isAuthenticated || isLocalPersonnelId(id)) {
+      throw StateError('برای تکمیل اطلاعات استخدام به حساب سازمانی متصل شوید.');
+    }
+    await _identify();
+    await _remote('update_personnel', {
+      'name': id,
+      'values': values,
+      'revision': revision,
+      'request_id': _requestId(),
+    });
+  }
+
   Future<void> add(
       String id, Map<String, dynamic> payload, String requestId) async {
     validatePersonnelRecord(payload);

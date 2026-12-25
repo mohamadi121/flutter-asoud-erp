@@ -53,6 +53,61 @@ Map<String, dynamic> _selfDisplayDetail(Map<String, dynamic> json) {
   };
 }
 
+/// Server state of an overview card. `error` is a section that failed.
+class OverviewCard {
+  const OverviewCard(this.state, {this.reason, this.values = const {}});
+
+  factory OverviewCard.fromJson(Object? json) {
+    final map = _object(json);
+    final state = _string(map['state']);
+    final reason = map['reason']?.toString();
+    return OverviewCard(state.isEmpty ? 'unavailable' : state,
+        reason: state.isEmpty ? 'error' : reason, values: map);
+  }
+
+  /// ok, zero, not_recorded, unavailable, not_permitted or not_configured.
+  final String state;
+  final String? reason;
+  final Map<String, dynamic> values;
+}
+
+Map<String, OverviewCard> _cards(Object? value) => Map.unmodifiable({
+      for (final entry in _object(value).entries)
+        entry.key: OverviewCard.fromJson(entry.value)
+    });
+
+class CollaborationStatus {
+  const CollaborationStatus({this.code = '', this.label = ''});
+
+  static CollaborationStatus? fromJson(Object? json) {
+    final map = _object(json);
+    final label = _string(map['label']);
+    return label.isEmpty
+        ? null
+        : CollaborationStatus(code: _string(map['code']), label: label);
+  }
+
+  final String code, label;
+}
+
+/// A value the server names as still missing, and the section that holds it.
+class MissingField {
+  const MissingField(
+      {this.field = '',
+      this.label = '',
+      this.section = '',
+      this.blocking = false});
+
+  factory MissingField.fromJson(Map<String, dynamic> json) => MissingField(
+      field: _string(json['field']),
+      label: _string(json['label']),
+      section: _string(json['section']),
+      blocking: _bool(json['blocking']));
+
+  final String field, label, section;
+  final bool blocking;
+}
+
 class PersonnelFile {
   PersonnelFile._(Map<String, dynamic> json)
       : raw = Map<String, dynamic>.unmodifiable(json),
@@ -80,7 +135,9 @@ class PersonnelFile {
         history = _list(json['history'], HistoryEvent.fromJson),
         attendance = _optional(json['attendance'], AttendanceSummary.fromJson),
         leave = _list(json['leave'], LeaveBalance.fromJson),
-        activity = _list(json['activity'], ActivityItem.fromJson);
+        activity = _list(json['activity'], ActivityItem.fromJson),
+        cards = _cards(json['cards']),
+        historyTruncated = _bool(json['history_truncated']);
 
   factory PersonnelFile.fromJson(Map<String, dynamic> json) =>
       PersonnelFile._(json);
@@ -91,6 +148,8 @@ class PersonnelFile {
       required Map<String, dynamic> detail,
       required Map<String, dynamic> displayDetail})
       : financialHidden = true,
+        cards = _ownCards(_cards(raw['cards']), documentFollowupCount),
+        historyTruncated = _bool(raw['history_truncated']),
         profileId = _string(raw['profile_id']),
         canEdit = _bool(raw['can_edit']),
         adminIdentity = _bool(raw['admin_identity']),
@@ -131,12 +190,30 @@ class PersonnelFile {
   final List<LeaveBalance> leave;
   final List<ActivityItem> activity;
 
+  /// Empty from an older server.
+  final Map<String, OverviewCard> cards;
+  final bool historyTruncated;
+
   /// The payload this file was parsed from; [hideFinancialDocuments] rebuilds
   /// it with the own-view rules applied.
   final Map<String, dynamic> raw;
 
   /// True in the own view, where «مالی» documents are removed.
   final bool financialHidden;
+}
+
+// The own view hides financial documents, so their follow-up count follows.
+Map<String, OverviewCard> _ownCards(
+    Map<String, OverviewCard> cards, int? followUp) {
+  final card = cards['documents_followup'];
+  if (card == null || followUp == null || !const {'ok', 'zero'}.contains(card.state)) {
+    return cards;
+  }
+  return Map.unmodifiable({
+    ...cards,
+    'documents_followup': OverviewCard(followUp == 0 ? 'zero' : 'ok',
+        values: {...card.values, 'count': followUp}),
+  });
 }
 
 class PersonnelHeader {
@@ -155,7 +232,12 @@ class PersonnelHeader {
         dateOfJoining = _string(json['date_of_joining']),
         serviceLength =
             _optional(json['service_length'], ServiceLength.fromJson),
-        linked = _bool(json['linked']);
+        linked = _bool(json['linked']),
+        collaborationStatus =
+            CollaborationStatus.fromJson(json['collaboration_status']),
+        jobLabel = _string(json['job_label']),
+        employmentTypeLabel = _string(json['employment_type_label']),
+        positionLabel = _string(json['position_label']);
 
   factory PersonnelHeader.fromJson(Map<String, dynamic> json) =>
       PersonnelHeader._(json);
@@ -171,6 +253,8 @@ class PersonnelHeader {
   final String? employeeCode, sharedPersonCode, photoRecord, designationLabel;
   final ServiceLength? serviceLength;
   final bool linked;
+  final CollaborationStatus? collaborationStatus;
+  final String jobLabel, employmentTypeLabel, positionLabel;
 
   bool get isActive => status == 'Active';
 }
@@ -296,7 +380,12 @@ class OrganizationInfo {
         branch = _string(json['branch']),
         employeeNumber = _string(json['employee_number']),
         directReports = _int(json['direct_reports']),
-        reportsTo = _optional(json['reports_to'], ManagerSummary.fromJson);
+        reportsTo = _optional(json['reports_to'], ManagerSummary.fromJson),
+        managerSource = json['manager_source']?.toString(),
+        managerEditable = json['manager_editable'] != false,
+        managerAssignedOn = _string(json['manager_assigned_on']),
+        managerHistory =
+            _list(json['manager_history'], ManagerChange.fromJson);
 
   factory OrganizationInfo.fromJson(Map<String, dynamic> json) =>
       OrganizationInfo._(json);
@@ -310,6 +399,30 @@ class OrganizationInfo {
   final List<String> departmentPath;
   final int directReports;
   final ManagerSummary? reportsTo;
+
+  /// `chart`, `manual` or null.
+  final String? managerSource;
+  final bool managerEditable;
+  final String managerAssignedOn;
+  final List<ManagerChange> managerHistory;
+}
+
+class ManagerChange {
+  const ManagerChange(
+      {this.date = '',
+      this.managerName = '',
+      this.previousName = '',
+      this.by = '',
+      this.reason = ''});
+
+  factory ManagerChange.fromJson(Map<String, dynamic> json) => ManagerChange(
+      date: _string(json['date']),
+      managerName: _string(json['manager_name']),
+      previousName: _string(json['previous_name']),
+      by: _string(json['by']),
+      reason: _string(json['reason']));
+
+  final String date, managerName, previousName, by, reason;
 }
 
 class ManagerSummary {
@@ -346,7 +459,18 @@ class EmploymentInfo {
         settlementStatus = _string(_object(json['settlement'])['status']),
         settlementState = _string(_object(json['settlement'])['state']),
         holidayList = _string(json['holiday_list']),
-        defaultShift = _string(json['default_shift']);
+        defaultShift = _string(json['default_shift']),
+        employmentTypeLabel = _string(json['employment_type_label']),
+        collaborationStatus =
+            CollaborationStatus.fromJson(json['collaboration_status']),
+        missingFields = _list(json['missing_fields'], MissingField.fromJson),
+        probationStatus = _string(_object(json['probation'])['status']),
+        probationLabel = _string(_object(json['probation'])['label']),
+        probationEndDate = _string(_object(json['probation'])['end_date']),
+        probationApplicable = _object(json['probation'])['applicable'] as bool?,
+        noticeState = _string(_object(json['notice'])['state']),
+        lastStatusChange =
+            Map<String, dynamic>.unmodifiable(_object(json['last_status_change']));
 
   factory EmploymentInfo.fromJson(Map<String, dynamic> json) =>
       EmploymentInfo._(json);
@@ -366,6 +490,17 @@ class EmploymentInfo {
       defaultShift;
   final ServiceLength? serviceLength;
   final int noticeDays;
+  final String employmentTypeLabel,
+      probationStatus,
+      probationLabel,
+      probationEndDate,
+      noticeState;
+  final bool? probationApplicable;
+  final CollaborationStatus? collaborationStatus;
+  final List<MissingField> missingFields;
+
+  /// `{state, date, from, to}`; empty from an older server.
+  final Map<String, dynamic> lastStatusChange;
 }
 
 class ContractSummary {
@@ -388,6 +523,11 @@ class ContractSummary {
             ? null
             : _int(json['days_remaining']),
         terms = _string(json['terms']),
+        contractType = _string(json['contract_type']),
+        statusLabel = _string(json['status_label']),
+        overlaps = json['overlaps'] is List
+            ? List<String>.unmodifiable((json['overlaps'] as List).map(_string))
+            : const [],
         file = _optional(json['file'], AttachmentRef.fromJson);
 
   factory ContractSummary.fromJson(Map<String, dynamic> json) =>
@@ -400,6 +540,10 @@ class ContractSummary {
   final int docstatus;
   final int? daysRemaining;
   final AttachmentRef? file;
+
+  /// Empty when none was recorded.
+  final String contractType, statusLabel;
+  final List<String> overlaps;
 
   String get stateLabel => switch (state) {
         'draft' => 'پیش‌نویس',
@@ -428,6 +572,12 @@ class SalarySummary {
         current = _optional(json['current'], SalaryAssignment.fromJson),
         history = _list(json['history'], SalaryAssignment.fromJson),
         latestSlip = _optional(json['latest_slip'], SalarySlipSummary.fromJson),
+        state = _string(json['state']),
+        conflict = _bool(json['conflict']),
+        conflictDate = _string(json['conflict_date']),
+        conflicts = _list(json['conflicts'], SalaryAssignment.fromJson),
+        employmentStatus =
+            CollaborationStatus.fromJson(json['employment_status']),
         legacy = json['legacy'] == null
             ? null
             : Map<String, String>.unmodifiable(_object(json['legacy'])
@@ -443,6 +593,12 @@ class SalarySummary {
   final List<SalaryAssignment> history;
   final SalarySlipSummary? latestSlip;
   final Map<String, String>? legacy;
+
+  /// Empty from an older server.
+  final String state, conflictDate;
+  final bool conflict;
+  final List<SalaryAssignment> conflicts;
+  final CollaborationStatus? employmentStatus;
 }
 
 class SalaryAssignment {
@@ -452,7 +608,8 @@ class SalaryAssignment {
       this.fromDate = '',
       this.base = 0,
       this.variable = 0,
-      this.currency = ''});
+      this.currency = '',
+      this.conflict = false});
 
   factory SalaryAssignment.fromJson(Map<String, dynamic> json) =>
       SalaryAssignment(
@@ -461,8 +618,10 @@ class SalaryAssignment {
           fromDate: _string(json['from_date']),
           base: _double(json['base']),
           variable: _double(json['variable']),
-          currency: _string(json['currency']));
+          currency: _string(json['currency']),
+          conflict: _bool(json['conflict']));
 
+  final bool conflict;
   final String name, salaryStructure, fromDate, currency;
   final double base, variable;
 }
@@ -499,6 +658,7 @@ class SalaryLine {
 const personnelDocumentCategories = [
   'Identity',
   'Education',
+  'Training',
   'Employment',
   'Medical',
   'Financial',
@@ -508,6 +668,7 @@ const personnelDocumentCategories = [
 String documentCategoryLabel(String key) => switch (key) {
       'Identity' => 'هویتی',
       'Education' => 'تحصیلی',
+      'Training' => 'آموزشی',
       'Employment' => 'استخدامی',
       'Medical' => 'پزشکی',
       'Financial' => 'مالی',
@@ -587,7 +748,19 @@ class PersonnelDocument {
       this.issueDate = '',
       this.expiryDate = '',
       this.status = '',
-      this.filename = ''});
+      this.filename = '',
+      this.documentType = '',
+      this.expiryState = '',
+      this.notes = '',
+      this.uploadedBy = '',
+      this.uploadedOn = '',
+      this.created = '',
+      this.accessLevel = '',
+      this.source = '',
+      this.sourceLabel = '',
+      this.readOnly = false,
+      this.versions = const [],
+      this.download});
 
   factory PersonnelDocument.fromJson(Map<String, dynamic> json) =>
       PersonnelDocument(
@@ -598,7 +771,38 @@ class PersonnelDocument {
           issueDate: _string(json['issue_date']),
           expiryDate: _string(json['expiry_date']),
           status: _string(json['status']),
-          filename: _string(json['filename']));
+          filename: _string(json['filename']),
+          documentType: _string(json['document_type']),
+          expiryState: _string(json['expiry_state']),
+          notes: _string(json['notes']),
+          uploadedBy: _string(json['uploaded_by']),
+          uploadedOn: _string(json['uploaded_on']),
+          created: _string(json['created']),
+          accessLevel: _string(json['access_level']),
+          source: _string(json['source']),
+          sourceLabel: _string(json['source_label']),
+          readOnly: _bool(json['read_only']),
+          versions: _list(json['versions'], DocumentVersion.fromJson),
+          download: _optional(json['download'], DocumentDownload.fromJson));
+
+  final String documentType,
+      expiryState,
+      notes,
+      uploadedBy,
+      uploadedOn,
+      created,
+      accessLevel,
+      source,
+      sourceLabel;
+
+  /// A reference to a document of another module: never edited here.
+  final bool readOnly;
+
+  /// Replaced files, as the server lists them.
+  final List<DocumentVersion> versions;
+
+  /// Null when there is no file, or from an older server.
+  final DocumentDownload? download;
 
   final String id,
       title,
@@ -620,23 +824,75 @@ class PersonnelDocument {
       };
 }
 
+class DocumentVersion {
+  const DocumentVersion(
+      {this.id = '',
+      this.filename = '',
+      this.uploadedBy = '',
+      this.uploadedOn = '',
+      this.replacedOn = '',
+      this.replacedBy = ''});
+
+  factory DocumentVersion.fromJson(Map<String, dynamic> json) =>
+      DocumentVersion(
+          id: _string(json['id']),
+          filename: _string(json['filename']),
+          uploadedBy: _string(json['uploaded_by']),
+          uploadedOn: _string(json['uploaded_on']),
+          replacedOn: _string(json['replaced_on']),
+          replacedBy: _string(json['replaced_by']));
+
+  final String id, filename, uploadedBy, uploadedOn, replacedOn, replacedBy;
+}
+
+/// The server call that returns the file of a document row.
+class DocumentDownload {
+  const DocumentDownload({this.method = '', this.args = const {}});
+
+  factory DocumentDownload.fromJson(Map<String, dynamic> json) =>
+      DocumentDownload(
+          method: _string(json['method']),
+          args: Map<String, dynamic>.unmodifiable(_object(json['args'])));
+
+  final String method;
+  final Map<String, dynamic> args;
+}
+
 class HistoryEvent {
   const HistoryEvent(
       {this.kind = '',
       this.title = '',
       this.date = '',
       this.details = '',
-      this.reference});
+      this.reference,
+      this.by = '',
+      this.changes = const []});
 
   factory HistoryEvent.fromJson(Map<String, dynamic> json) => HistoryEvent(
       kind: _string(json['kind']),
       title: _string(json['title']),
       date: _string(json['date']),
       details: _string(json['details']),
-      reference: json['reference']?.toString());
+      reference: json['reference']?.toString(),
+      by: _string(json['by']),
+      changes: _list(json['changes'], HistoryChange.fromJson));
 
-  final String kind, title, date, details;
+  final String kind, title, date, details, by;
   final String? reference;
+  final List<HistoryChange> changes;
+}
+
+class HistoryChange {
+  const HistoryChange(
+      {this.field = '', this.label = '', this.oldValue = '', this.newValue = ''});
+
+  factory HistoryChange.fromJson(Map<String, dynamic> json) => HistoryChange(
+      field: _string(json['field']),
+      label: _string(json['label']),
+      oldValue: _string(json['old']),
+      newValue: _string(json['new']));
+
+  final String field, label, oldValue, newValue;
 }
 
 class AttendanceSummary {
@@ -666,6 +922,52 @@ class CheckinSummary {
       time: _string(json['time']), logType: _string(json['log_type']));
 
   final String time, logType;
+}
+
+/// One page of `get_attendance`.
+class AttendancePage {
+  AttendancePage.fromJson(Map<String, dynamic> json)
+      : state = _string(json['state']),
+        fromDate = _string(json['from_date']),
+        toDate = _string(json['to_date']),
+        rows = _list(json['rows'], AttendanceDay.fromJson),
+        total = _int(json['total']),
+        summary = json['summary'] is Map
+            ? Map<String, int>.unmodifiable(_object(json['summary'])
+                .map((key, value) => MapEntry(key, _int(value))))
+            : null,
+        overtimeState = _string(_object(json['overtime'])['state']);
+
+  final String state, fromDate, toDate, overtimeState;
+  final List<AttendanceDay> rows;
+  final int total;
+  final Map<String, int>? summary;
+}
+
+class AttendanceDay {
+  AttendanceDay.fromJson(Map<String, dynamic> json)
+      : date = _string(json['date']),
+        statusLabel = _string(json['status_label']),
+        inTime = _string(json['in_time']),
+        outTime = _string(json['out_time']),
+        lateEntry = _bool(json['late_entry']),
+        earlyExit = _bool(json['early_exit']),
+        checkins = _list(json['checkins'], AttendanceCheckin.fromJson);
+
+  final String date, statusLabel, inTime, outTime;
+  final bool lateEntry, earlyExit;
+  final List<AttendanceCheckin> checkins;
+}
+
+class AttendanceCheckin {
+  const AttendanceCheckin({this.time = '', this.label = ''});
+
+  factory AttendanceCheckin.fromJson(Map<String, dynamic> json) =>
+      AttendanceCheckin(
+          time: _string(json['time']),
+          label: _string(json['log_type_label']));
+
+  final String time, label;
 }
 
 class LeaveBalance {
@@ -919,7 +1221,30 @@ PersonnelFile personnelFileFromLegacy(Map<String, dynamic> detail,
       'notice_number_of_days': int.tryParse(value('notice_number_of_days')),
     },
     'salary': {
+      'visible': true,
+      'state': 'unavailable',
       if (canEdit && legacy.isNotEmpty) 'legacy': legacy,
+    },
+    // The older payload cannot tell these apart, so none of them reads as zero.
+    'cards': {
+      'tenure': service == null
+          ? {'state': 'not_recorded', 'reason': 'missing_start_date'}
+          : {'state': 'ok', 'value': service},
+      'contract_end': value('contract_end_date').isEmpty
+          ? {'state': 'unavailable'}
+          : {
+              'state': 'ok',
+              'end_date': value('contract_end_date'),
+              'source': 'employee'
+            },
+      for (final name in [
+        'leave',
+        'attendance',
+        'open_requests',
+        'documents_followup',
+        'activity'
+      ])
+        name: {'state': 'unavailable'},
     },
     'documents': [
       for (final row in records)
