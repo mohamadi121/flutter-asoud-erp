@@ -30,6 +30,8 @@ class PersonnelIdentityCandidate {
 class PersonnelRegistrationOptions {
   PersonnelRegistrationOptions.fromJson(Map<String, dynamic> json)
       : supportsRegistration = json['personnel_registration'] == true,
+        version = json['personnel_registration_version'] is int
+            ? json['personnel_registration_version'] as int : 1,
         genders = _ids(json['gender']),
         employmentTypes = _ids(json['employment_type']),
         employmentTypeLabels = Map.unmodifiable(
@@ -49,10 +51,16 @@ class PersonnelRegistrationOptions {
       ? List.unmodifiable(value.whereType<String>()) : const [];
 
   final bool supportsRegistration;
+  final int version;
   final List<String> genders, employmentTypes;
   final Map<String, String> employmentTypeLabels;
   final Map<String, dynamic> codingPolicy;
-  bool get canSetPersonnelNumber => codingPolicy['allow_override'] == true;
+  bool get requiresDedicatedAdditionalNumber => version >= 2;
+  bool get canCreateAdditionalEmployment =>
+      !requiresDedicatedAdditionalNumber || codingPolicy['allow_override'] == true;
+  bool get canSetPersonnelNumber =>
+      codingPolicy['allow_override'] == true &&
+      (!requiresDedicatedAdditionalNumber || canAssignManualPersonCode);
   bool get requiresManualPersonCode => codingPolicy['allocation'] == 'manual';
   bool get canAssignManualPersonCode => codingPolicy['can_assign_manual'] == true;
 }
@@ -118,6 +126,7 @@ class PersonnelRegistration {
     this.branchId,
     this.sharedPersonCode,
     this.personnelNumber,
+    this.effectivePersonnelNumber,
     this.identityReviewRequired = false,
   });
 
@@ -142,6 +151,9 @@ class PersonnelRegistration {
       hrLead: json['hr_lead'] == true,
       sharedPersonCode: _text(json['shared_person_code']),
       personnelNumber: _text(json['personnel_number']),
+      effectivePersonnelNumber: _text(json.containsKey('effective_personnel_number')
+          ? json['effective_personnel_number']
+          : json['personnel_number'] ?? json['shared_person_code']),
       identityReviewRequired: json['identity_review_required'] == true,
     );
   }
@@ -160,7 +172,7 @@ class PersonnelRegistration {
   final List<String> roles;
   final PersonnelActivation? activation;
   final bool hrLead;
-  final String? sharedPersonCode, personnelNumber;
+  final String? sharedPersonCode, personnelNumber, effectivePersonnelNumber;
   final bool identityReviewRequired;
 }
 
@@ -290,7 +302,7 @@ class HrOnboardingRepository {
   /// Use `none` to register an employment with optional contact details.
   Future<PersonnelRegistration> register({
     required String company,
-    required String firstName,
+    required String? firstName,
     String? lastName,
     String? mobile,
     String? email,
@@ -315,7 +327,7 @@ class HrOnboardingRepository {
   }) async {
     final payload = <String, dynamic>{
         'company': company,
-        'first_name': firstName,
+        if (firstName != null) 'first_name': firstName,
         if (lastName != null) 'last_name': lastName,
         if (mobile != null) 'mobile': mobile,
         if (email != null) 'email': email,

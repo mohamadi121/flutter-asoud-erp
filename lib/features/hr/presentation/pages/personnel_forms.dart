@@ -89,6 +89,21 @@ Map<String, String> _personalSection(List<String> groups) => {
 /// the header and organisation of the file.
 Map<String, dynamic> _fileProfile(Map data, PersonnelFile? file) {
   final profile = Map<String, dynamic>.from(data['profile'] as Map);
+  final reference = file?.reference;
+  if (!profile.containsKey('effective_personnel_number') &&
+      reference?.hasEffectivePersonnelNumber == true) {
+    profile['effective_personnel_number'] = reference?.displayPersonnelNumber;
+  }
+  final identityConflict = profile['identity_link_conflict'] == true ||
+      data['identity_link_conflict'] == true || reference?.identityLinkConflict == true;
+  if (identityConflict) {
+    profile['identity_link_conflict'] = true;
+    final employeeId = profile['employee_id'] ?? reference?.employeeId;
+    for (final key in const ['profile_id', 'party_profile', 'person_id', 'shared_person_code']) {
+      profile.remove(key);
+    }
+    if (employeeId != null) profile['id'] = employeeId;
+  }
   if (data['editable_fields'] is List) {
     profile['editable_fields'] = data['editable_fields'];
   }
@@ -102,6 +117,7 @@ Map<String, dynamic> _fileProfile(Map data, PersonnelFile? file) {
       'shared_person_code',
       'photo_record',
     ]) {
+      if (identityConflict && key == 'shared_person_code') continue;
       if (header[key] != null && text(header[key]).isNotEmpty) {
         profile[key] = header[key];
       }

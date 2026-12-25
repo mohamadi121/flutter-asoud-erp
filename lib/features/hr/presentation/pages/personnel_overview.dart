@@ -147,6 +147,9 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
           capValueText('کد پرسنلی: ${_valueOf(profile, 'employee_code')}',
               maxLines: 2,
               style: const TextStyle(color: Color(0xFF536B8D), fontSize: 10)),
+          if (profile['identity_link_conflict'] == true)
+            const Text('پیوند هویت این پرونده نیازمند بررسی است.',
+                style: TextStyle(color: Color(0xFF536B8D), fontSize: 10)),
           Text('نوع همکاری: ${_typeOf(profile)}',
               style: const TextStyle(color: Color(0xFF536B8D), fontSize: 10)),
           Text('سابقه همکاری: ${_tenureOf(profile, widget.file)}',

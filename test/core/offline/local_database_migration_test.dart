@@ -224,6 +224,53 @@ void main() {
     await db.close();
   });
 
+  test('unexpected Preferences type is preserved instead of blocking SQLite',
+      () async {
+    SharedPreferences.setMockInitialValues({'asoud_offline_mutations_v1': 42});
+    final store = LocalDatabaseStore.forPath(databasePath);
+    final db = await store.database;
+    expect(await store.migrationIssueCounts(), {'invalid_shape': 1});
+    expect((await db.query('local_queue_migration')).single['original_json'],
+        '42');
+    expect(await store.list(), isEmpty);
+    await db.close();
+  });
+
+  test('legacy office creation and selection preserve their original scope',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      'asoud_offline_mutations_v1': jsonEncode([
+        for (final (id, method, values) in [
+          ('create', 'save_office', {'company_name': 'New office'}),
+          (
+            'select',
+            'set_default_office',
+            {'company': 'Target', '_asoud_queue_office': 'Source'}
+          ),
+        ])
+          {
+            'id': id,
+            'target': 'asoud_erp.api.v1.setup.$method',
+            'operation': 'asoud_method',
+            'created_at': '2026-03-01T10:00:00Z',
+            'payload': {
+              ...values,
+              '_asoud_owner': 'qa@example.test',
+              '_asoud_server': 'https://erp.example.test'
+            }
+          },
+      ]),
+    });
+    final store = LocalDatabaseStore.forPath(databasePath);
+    final db = await store.database;
+    expect(await store.migrationIssueCounts(), isEmpty);
+    expect((await store.get('create'))?.payload['company_name'], 'New office');
+    final selected = await store.get('select');
+    expect(selected?.payload['company'], 'Target');
+    expect(selected?.payload['_asoud_queue_office'], 'Source');
+    await db.close();
+  });
+
   test('an unreadable v2 SQLite row survives as an exact recovery record',
       () async {
     await createV1Database(

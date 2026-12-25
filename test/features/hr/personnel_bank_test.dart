@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:asoud_erp/core/data/bank_repository.dart';
 import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
@@ -83,6 +85,7 @@ const _empty = {
 class _Client extends Fake implements FrappeApiClient {
   Object details = _stored();
   Object? saveFailure;
+  Completer<void>? revealGate;
   final calls = <(String, Map<String, dynamic>)>[];
 
   @override
@@ -97,6 +100,7 @@ class _Client extends Fake implements FrappeApiClient {
         if (details is ApiException) throw details;
         return details;
       case 'get_full_bank_details':
+        await revealGate?.future;
         return {
           'profile_id': 'P-1',
           'masked': false,
@@ -273,6 +277,33 @@ void main() {
     await _open(tester, _Client(), canEdit: false);
     expect(find.text('ویرایش اطلاعات بانکی'), findsNothing);
     expect(find.text('نمایش کامل'), findsOneWidget);
+  });
+
+  testWidgets('a normal bank response never renders a raw number even if marked masked',
+      (tester) async {
+    final client = _Client()..details = {..._stored(), 'iban': 'IR$_iban'};
+    await _open(tester, client);
+    expect(find.text('IR$_iban'), findsNothing);
+    expect(find.text('****'), findsOneWidget);
+    expect(find.text('نمایش کامل'), findsOneWidget);
+  });
+
+  testWidgets('an audited response arriving after backgrounding must be revealed again',
+      (tester) async {
+    final client = _Client()..revealGate = Completer<void>();
+    await _open(tester, client);
+    await tester.tap(find.text('نمایش کامل'));
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    client.revealGate!.complete();
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('IR$_iban'), findsNothing);
+    expect(find.text('IR********************0123'), findsOneWidget);
+    await _tap(tester, 'نمایش کامل');
+    expect(find.text('IR$_iban'), findsOneWidget);
+    expect(client.calls.where((entry) => entry.$1 == 'get_full_bank_details'), hasLength(2));
   });
 
   testWidgets('saves only what changed, with the revision, and no masked value',

@@ -9,6 +9,7 @@ class BankRepository {
 
   final FrappeApiClient client;
   static const _api = 'asoud_erp.api.v1.personnel_bank';
+  static final _maskedNumber = RegExp(r'^(?:IR)?\*+[0-9]{0,4}$');
   List<BankOption>? _banks;
 
   Future<List<BankOption>> banks() async {
@@ -44,7 +45,20 @@ class BankRepository {
     }
     // The body is never put in an error: it can hold account numbers.
     if (result is! Map) throw const ApiException.protocol();
-    return BankDetails.fromJson(Map<String, dynamic>.from(result));
+    final values = Map<String, dynamic>.from(result);
+    if (method == 'get_full_bank_details') {
+      if (values['masked'] != false) throw const ApiException.protocol();
+    } else {
+      if (values['masked'] == false) throw const ApiException.protocol();
+      for (final field in const ['iban', 'account_number', 'card_number']) {
+        final value = values[field];
+        if (value != null && value != '' &&
+            (value is! String || !_maskedNumber.hasMatch(value))) {
+          values[field] = '****';
+        }
+      }
+    }
+    return BankDetails.fromJson(values);
   }
 }
 

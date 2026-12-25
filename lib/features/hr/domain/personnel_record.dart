@@ -4,11 +4,15 @@ import 'dart:convert';
 /// route when the server supplies one, and can represent a native Employee.
 class PersonnelReference {
   PersonnelReference.fromJson(Map<String, dynamic> json)
-      : personId = _text(json['person_id']),
-        profileId = _text(json['profile_id'] ?? json['party_profile']),
+      : identityLinkConflict = json['identity_link_conflict'] == true,
+        personId = json['identity_link_conflict'] == true ? null : _text(json['person_id']),
+        profileId = json['identity_link_conflict'] == true
+            ? null : _text(json.containsKey('profile_id') ? json['profile_id'] : json['party_profile']),
         employeeId = _text(json['employee_id'] ?? json['employee']),
-        sharedPersonCode = _text(json['shared_person_code']),
+        sharedPersonCode = json['identity_link_conflict'] == true ? null : _text(json['shared_person_code']),
         personnelNumber = _text(json['personnel_number']),
+        effectivePersonnelNumber = _text(json['effective_personnel_number']),
+        hasEffectivePersonnelNumber = json.containsKey('effective_personnel_number'),
         companyId = _text(json['company_id'] ?? json['company']),
         branchId = _text(json['branch_id'] ?? json['branch']),
         userId = _text(json['user_id']),
@@ -19,13 +23,18 @@ class PersonnelReference {
 
   final String? personId, profileId, employeeId, sharedPersonCode;
   final String? personnelNumber, companyId, branchId, userId, recordState;
+  final String? effectivePersonnelNumber;
+  final bool identityLinkConflict, hasEffectivePersonnelNumber;
   final String? revision, _id, _legacyDisplayNumber;
 
-  String? get routeId => _id ?? employeeId ?? profileId;
+  String? get routeId => identityLinkConflict ? employeeId : _id ?? employeeId ?? profileId;
 
   /// Older list payloads sometimes use employee_number for the shared code.
-  String? get displayPersonnelNumber =>
-      personnelNumber ?? _legacyDisplayNumber ?? sharedPersonCode;
+  String? get displayPersonnelNumber => identityLinkConflict
+      ? personnelNumber
+      : hasEffectivePersonnelNumber
+          ? effectivePersonnelNumber
+          : personnelNumber ?? _legacyDisplayNumber ?? sharedPersonCode;
 
   static String? _text(Object? value) =>
       value is String && value.trim().isNotEmpty ? value : null;

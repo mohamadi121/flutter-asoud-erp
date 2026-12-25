@@ -13,9 +13,11 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/fake_local_record_store.dart';
 
 class _Client extends Fake implements FrappeApiClient {
-  _Client({this.modern = false});
+  _Client({this.modern = false, this.allowOverride = true,
+    this.canAssignManual = true, this.candidateFirstName = 'رضا'});
 
-  final bool modern;
+  final bool modern, allowOverride, canAssignManual;
+  final String? candidateFirstName;
   final registrations = <Map<String, dynamic>>[];
   final searches = <Map<String, dynamic>>[];
   final accountRequests = <Map<String, dynamic>>[];
@@ -35,9 +37,13 @@ class _Client extends Fake implements FrappeApiClient {
       'gender': ['Female', 'Male'],
       if (modern) ...{
         'personnel_registration': true,
+        'personnel_registration_version': 2,
         'employment_type': ['Full-time'],
         'employment_type_labels': {'Full-time': 'تمام‌وقت'},
-        'coding_policy': {'allow_override': true},
+        'coding_policy': {
+          'allow_override': allowOverride,
+          'can_assign_manual': canAssignManual,
+        },
       },
     };
   }
@@ -49,7 +55,8 @@ class _Client extends Fake implements FrappeApiClient {
       searches.add(data!);
       return {'message': {'ok': true, 'data': [
         {'profile_id': 'PARTY-12', 'display_name': 'رضا تأییدشده',
-          'first_name': 'رضا', 'employee_id': 'EMP-12',
+          if (candidateFirstName != null) 'first_name': candidateFirstName,
+          'employee_id': 'EMP-12',
           'gender': 'Male', 'birth_date': '1990-01-01'},
       ]}};
     }
@@ -66,10 +73,11 @@ class _Client extends Fake implements FrappeApiClient {
     }
     expect(method, 'asoud_erp.api.v1.hr_onboarding.register_personnel');
     registrations.add(data!);
+    final number = data['personnel_number'] ?? 'EMP-TEST-0007';
     return {'message': {'ok': true, 'data': {
       'profile_id': 'PARTY-12', 'person_id': 'PERSON-12', 'shared_person_code': '0004',
-      'employee_id': 'EMP-14', 'company_id': 'office-2', 'branch_id': 'شعبه نمونه',
-      'personnel_number': '0007', 'user_id': null,
+      'employee_id': 'EMP-14', 'company_id': data['company'], 'branch_id': data['branch'],
+      'personnel_number': number, 'effective_personnel_number': number, 'user_id': null,
     }}};
   }
 }
@@ -135,9 +143,49 @@ Finder _input(String label) => find.descendant(
     matching: find.byType(TextFormField));
 
 void main() {
+  testWidgets(
+      'a prior employment needs a dedicated number policy, and manual input needs permission',
+      (tester) async {
+    final client = _Client(modern: true, canAssignManual: false);
+    await _open(tester, _People(), height: 1900, client: client);
+    expect(_input('شماره پرسنلی اختصاصی'), findsNothing);
+    await tester.enterText(_input('کد ملی'), '۰۴۹۹۳۷۰۸۹۹');
+    await _tap(tester, find.text('جست‌وجوی شخص موجود'));
+    await _tap(tester, find.textContaining('رضا تأییدشده').last);
+    expect(
+        find.text('سرور برای همکاری جدید شمارهٔ پرسنلی مستقل اختصاص می‌دهد.'),
+        findsOneWidget);
+    expect(_input('شماره پرسنلی اختصاصی'), findsNothing);
+    final joining = find.byWidgetPredicate(
+        (w) => w is AsoudFormDateField && w.label == 'تاریخ شروع همکاری');
+    tester.widget<AsoudFormDateField>(joining).controller.text = '2026-03-21';
+    await _tap(tester, find.text('ثبت همکاری'));
+    expect(client.registrations.single, isNot(contains('personnel_number')));
+    expect(find.text('همکاری ثبت شد'), findsOneWidget);
+    expect(find.textContaining('EMP-TEST-'), findsOneWidget);
+  });
+
+  testWidgets(
+      'a company that disallows dedicated numbers retains the prior file and blocks a second employment',
+      (tester) async {
+    final client = _Client(modern: true, allowOverride: false);
+    await _open(tester, _People(), height: 1900, client: client);
+    await tester.enterText(_input('کد ملی'), '۰۴۹۹۳۷۰۸۹۹');
+    await _tap(tester, find.text('جست‌وجوی شخص موجود'));
+    await _tap(tester, find.textContaining('رضا تأییدشده').last);
+    expect(
+        find.text(
+            'سیاست شرکت برای این شخص اجازهٔ ثبت همکاری دیگری را نمی‌دهد.'),
+        findsOneWidget);
+    expect(find.text('بازکردن پروندهٔ همکاری قبلی'), findsOneWidget);
+    expect(tester.widget<AsoudFormPage>(find.byType(AsoudFormPage)).canSave,
+        isFalse);
+    expect(client.registrations, isEmpty);
+  });
+
   testWidgets('a verified identity can register in a selected company and branch without a User',
       (tester) async {
-    final client = _Client(modern: true);
+    final client = _Client(modern: true, candidateFirstName: null);
     final fallback = _People();
     await _open(tester, fallback, height: 1900, client: client);
     Future<void> pick(String label, String value) async {
@@ -168,6 +216,7 @@ void main() {
     expect(input, containsPair('personnel_number', '0007'));
     expect(input, containsPair('profile_id', 'PARTY-12'));
     expect(input, containsPair('new_employment', true));
+    expect(input, isNot(contains('first_name')));
     expect(input, containsPair('account_mode', 'none'));
     expect(input, isNot(contains('national_id')));
     expect(input, isNot(contains('email')));

@@ -40,6 +40,7 @@ class _PersonnelBankPageState extends State<PersonnelBankPage>
   Object? failure;
   String? error;
   bool loading = true, editing = false, busy = false, stale = false;
+  int _revealGeneration = 0;
 
   @override
   void initState() {
@@ -59,7 +60,9 @@ class _PersonnelBankPageState extends State<PersonnelBankPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && revealed != null) {
+    if (state == AppLifecycleState.resumed) return;
+    _revealGeneration++;
+    if (revealed != null) {
       setState(() => revealed = null);
     }
   }
@@ -71,6 +74,7 @@ class _PersonnelBankPageState extends State<PersonnelBankPage>
   }
 
   Future<void> load() async {
+    _revealGeneration++;
     setState(() {
       loading = true;
       failure = null;
@@ -104,13 +108,16 @@ class _PersonnelBankPageState extends State<PersonnelBankPage>
 
   Future<void> _reveal() async {
     if (busy) return;
+    final requestGeneration = _revealGeneration;
     setState(() {
       busy = true;
       error = null;
     });
     try {
       final value = await bankData.reveal(widget.profileId);
-      if (mounted) setState(() => revealed = value);
+      if (mounted && requestGeneration == _revealGeneration) {
+        setState(() => revealed = value);
+      }
     } catch (e) {
       if (mounted) setState(() => error = failureDetail(e));
     } finally {

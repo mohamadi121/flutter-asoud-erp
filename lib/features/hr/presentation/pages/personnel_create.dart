@@ -45,6 +45,8 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
   bool get modern => options?.supportsRegistration == true;
   bool get needsManualCode => modern && candidate == null &&
       options?.requiresManualPersonCode == true;
+  bool get additionalEmploymentBlocked => candidate?.hasEmployee == true &&
+      options?.canCreateAdditionalEmployment != true;
   bool get dirty => candidate != null || branchId != null || employmentType != null ||
       fields.values.any((field) => field.text.isNotEmpty);
   bool get canSaveInitialProfile => modern && candidate == null && branchId == null &&
@@ -221,8 +223,8 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
   }
 
   Future<void> save({bool initialProfileOnly = false}) async {
-    if (saving || searching || loadingOptions || !_scopeIsCurrent() ||
-        !formKey.currentState!.validate()) {
+    if (saving || searching || loadingOptions || additionalEmploymentBlocked ||
+        !_scopeIsCurrent() || !formKey.currentState!.validate()) {
       return;
     }
     if (initialProfileOnly && !canSaveInitialProfile) return;
@@ -287,7 +289,9 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
       if (!_scopeIsCurrent()) return;
       final result = await _onboarding.register(
         company: company,
-        firstName: selected?.firstName ?? selected?.displayName ?? text('first'),
+        firstName: selected == null
+            ? text('first')
+            : selected.firstName ?? ((options?.version ?? 1) < 2 ? selected.displayName : null),
         lastName: selected == null ? value('last') : selected.lastName,
         nationalId: selected == null ? digits('national') : null,
         mobile: selected == null ? digits('mobile') : null,
@@ -501,8 +505,11 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
             _text('personnelNumber', 'شماره پرسنلی اختصاصی', ltr: true,
               check: (value) => RegExp(r'^[A-Za-z0-9_-]{1,40}$').hasMatch(toLatinDigits(value))
                 ? null : 'شماره پرسنلی باید حداکثر ۴۰ نویسه و شامل حرف لاتین، رقم، خط تیره یا زیرخط باشد.'),
-          const Text('شمارهٔ اختصاصی خالی بماند، کد مشترک شخص برای نمایش شمارهٔ پرسنلی به کار می‌رود.',
-              style: TextStyle(fontSize: 12, color: AsoudColors.muted)),
+          if (!additionalEmploymentBlocked)
+            Text(candidate?.hasEmployee == true && options?.requiresDedicatedAdditionalNumber == true
+                ? 'سرور برای همکاری جدید شمارهٔ پرسنلی مستقل اختصاص می‌دهد.'
+                : 'شمارهٔ اختصاصی خالی بماند، کد مشترک شخص برای نمایش شمارهٔ پرسنلی به کار می‌رود.',
+              style: const TextStyle(fontSize: 12, color: AsoudColors.muted)),
         ],
       );
 
@@ -585,7 +592,7 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
           formKey: formKey,
           saving: saving,
           saveLabel: modern ? 'ثبت همکاری' : 'ذخیره',
-          canSave: !loadingOptions && !searching &&
+          canSave: !loadingOptions && !searching && !additionalEmploymentBlocked &&
               (!needsManualCode || options?.canAssignManualPersonCode == true),
           error: error,
           onSave: () => save(),
@@ -601,6 +608,8 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
                   title: 'هویت تأییدشده', collapsible: false, children: [
                 Text(selected.displayName),
                 const Text('اطلاعات هویتی از پروندهٔ موجود استفاده می‌شود.'),
+                if (additionalEmploymentBlocked)
+                  const Text('سیاست شرکت برای این شخص اجازهٔ ثبت همکاری دیگری را نمی‌دهد.'),
                 if (selected.hasEmployee)
                   TextButton(onPressed: saving ? null : () =>
                       _openFile(selected.employeeId!, company),

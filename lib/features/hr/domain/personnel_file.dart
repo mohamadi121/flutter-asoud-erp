@@ -36,7 +36,11 @@ Map<String, dynamic> _selfDisplayDetail(Map<String, dynamic> json) {
       'person_id': reference.personId,
       'profile_id': reference.profileId,
       'personnel_number': reference.personnelNumber,
-      'employee_number': reference.displayPersonnelNumber ?? organization['employee_number'],
+      'employee_number': reference.identityLinkConflict || reference.hasEffectivePersonnelNumber
+          ? reference.displayPersonnelNumber : reference.displayPersonnelNumber ?? organization['employee_number'],
+      if (reference.hasEffectivePersonnelNumber)
+        'effective_personnel_number': reference.displayPersonnelNumber,
+      'identity_link_conflict': reference.identityLinkConflict,
       'company_id': reference.companyId,
       'branch_id': reference.branchId,
       'user_id': reference.userId,
@@ -49,8 +53,8 @@ Map<String, dynamic> _selfDisplayDetail(Map<String, dynamic> json) {
       'employment_type': header['employment_type'],
       'date_of_joining': header['date_of_joining'],
       'employee_status': header['status'],
-      'shared_person_code':
-          reference.sharedPersonCode ?? header['shared_person_code'],
+      'shared_person_code': reference.identityLinkConflict
+          ? null : reference.sharedPersonCode ?? header['shared_person_code'],
       'photo_record': header['photo_record'],
       'needs_employee_details':
           !_bool(header['linked']) && _string(header['employee_code']).isEmpty,
@@ -124,7 +128,7 @@ class PersonnelFile {
   PersonnelFile._(Map<String, dynamic> json)
       : raw = Map<String, dynamic>.unmodifiable(json),
         financialHidden = false,
-        profileId = _string(json['profile_id']),
+        profileId = _string(PersonnelReference.fromJson(json).profileId),
         canEdit = _bool(json['can_edit']),
         adminIdentity = _bool(json['admin_identity']),
         revision = _string(json['revision']),
@@ -189,7 +193,8 @@ class PersonnelFile {
   String? get companyId => reference.companyId;
   String? get branchId => reference.branchId;
   String? get userId => reference.userId;
-  String? get sharedPersonCode => reference.sharedPersonCode ?? header.sharedPersonCode;
+  String? get sharedPersonCode => reference.identityLinkConflict
+      ? null : reference.sharedPersonCode ?? header.sharedPersonCode;
   String? get personnelNumber => reference.personnelNumber;
   final Map<String, dynamic> detail, displayDetail;
   final bool canEdit;

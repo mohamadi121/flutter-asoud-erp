@@ -59,6 +59,7 @@ class PersonnelState {
           r['display_name'],
           reference.sharedPersonCode,
           reference.personnelNumber,
+          reference.effectivePersonnelNumber,
           r['national_id'],
           r['job_title'],
           r['department'],

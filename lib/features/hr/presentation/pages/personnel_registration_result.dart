@@ -40,7 +40,7 @@ class _PersonnelRegistrationResultPage extends StatelessWidget {
                 capText(personnelDisplayCode(result.sharedPersonCode)),
             if (result.employeeId != null)
               'شماره پرسنلی': capText(personnelDisplayCode(
-                  result.personnelNumber ?? result.sharedPersonCode)),
+                  result.effectivePersonnelNumber)),
           }),
           FilledButton.icon(
             onPressed: onOpenFile,

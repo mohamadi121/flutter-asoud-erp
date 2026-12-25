@@ -56,7 +56,8 @@ class LocalDatabaseStore implements LocalRecordStore {
   final String? _databasePath;
   Future<Database>? _opening;
 
-  Future<Database> get database => _opening ??= _open().catchError((Object error, StackTrace stack) {
+  Future<Database> get database =>
+      _opening ??= _open().catchError((Object error, StackTrace stack) {
         _opening = null;
         Error.throwWithStackTrace(error, stack);
       });
@@ -143,6 +144,10 @@ class LocalDatabaseStore implements LocalRecordStore {
         hasQueueCredentials(payload)) {
       return 'unsupported_payload';
     }
+    return _queuedScopeIssue(record.entityType, payload);
+  }
+
+  String? _queuedScopeIssue(String? target, Map<String, dynamic> payload) {
     final owner = payload['_asoud_owner'];
     final server = payload['_asoud_server'];
     final office = payload[queuedOfficeKey];
@@ -154,14 +159,14 @@ class LocalDatabaseStore implements LocalRecordStore {
         (office != null && (office is! String || office.trim().isEmpty)) ||
         (office == null &&
             (company is! String || company.trim().isEmpty) &&
-            queueRequiresOffice(record.entityType))) {
+            (target == null || queueRequiresOffice(target)))) {
       return 'missing_scope';
     }
     if (office != null &&
         company is String &&
         company.trim().isNotEmpty &&
         office != company.trim() &&
-        record.entityType != selectQueuedOfficeMethod) {
+        target != selectQueuedOfficeMethod) {
       return 'contradictory_scope';
     }
     return null;
@@ -298,8 +303,15 @@ class LocalDatabaseStore implements LocalRecordStore {
 
   Future<void> _migrateLegacyQueue(Database db) async {
     final preferences = await SharedPreferences.getInstance();
-    final raw = preferences.getString(_legacyKey);
-    if (raw == null || raw.isEmpty) return;
+    final raw = preferences.get(_legacyKey);
+    if (raw == null || raw == '') return;
+    if (raw is! String) {
+      final original = jsonEncode(raw);
+      await _recordMigration(db, 'preferences:storage:${_digest(original)}',
+          'invalid_shape', original);
+      await preferences.remove(_legacyKey);
+      return;
+    }
     Object? decoded;
     try {
       decoded = jsonDecode(raw);
@@ -352,19 +364,11 @@ class LocalDatabaseStore implements LocalRecordStore {
     final target = item['target'];
     final operation = item['operation'];
     final timestamp = item['created_at'];
-    final company = payload['company'];
-    final office = payload[queuedOfficeKey];
     final createdAt = timestamp is String ? DateTime.tryParse(timestamp) : null;
-    final owner = payload['_asoud_owner'];
-    final server = payload['_asoud_server'];
-    if (owner is! String ||
-        owner.trim().isEmpty ||
-        server is! String ||
-        server.trim().isEmpty ||
-        company is! String ||
-        company.trim().isEmpty ||
-        (office != null && office != company)) {
-      await _recordMigration(db, key, 'missing_scope', original);
+    final scopeIssue =
+        _queuedScopeIssue(target is String ? target : null, payload);
+    if (scopeIssue != null) {
+      await _recordMigration(db, key, scopeIssue, original);
       return;
     }
     if (id is! String ||

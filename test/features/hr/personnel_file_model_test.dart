@@ -206,6 +206,39 @@ void main() {
     expect(legacy.reference.displayPersonnelNumber, '0007');
   });
 
+  test('an unresolved identity link cannot reappear through dossier aliases', () {
+    final file = PersonnelFile.fromJson({
+      'id': 'OLD-PROFILE',
+      'identity_link_conflict': true,
+      'profile_id': null,
+      'party_profile': 'OLD-PROFILE',
+      'employee_id': 'EMP-12',
+      'person_id': 'OLD-PERSON',
+      'personnel_number': '00012',
+      'effective_personnel_number': '00012',
+      'employee_number': '0007',
+      'shared_person_code': '0007',
+      'header': {'shared_person_code': '0007'},
+    });
+    expect(file.reference.routeId, 'EMP-12');
+    expect(file.profileId, isEmpty);
+    expect(file.personId, isNull);
+    expect(file.sharedPersonCode, isNull);
+    expect(file.reference.displayPersonnelNumber, '00012');
+    final profile = file.displayDetail['profile'] as Map;
+    expect(profile['shared_person_code'], isNull);
+    expect(profile['identity_link_conflict'], isTrue);
+  });
+
+  test('a server-confirmed missing effective number does not fall back to a legacy alias', () {
+    final file = PersonnelFile.fromJson({
+      'employee_id': 'EMP-12',
+      'effective_personnel_number': null,
+      'employee_number': '0007',
+    });
+    expect(file.reference.displayPersonnelNumber, isNull);
+  });
+
   test('native file uses its employee id for the fallback detail', () {
     final file = PersonnelFile.fromJson({
       'profile_id': null,
