@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/offline/local_record.dart';
 import 'package:asoud_erp/core/offline/offline_sync_service.dart';
+import 'package:asoud_erp/core/offline/queued_request_adapter.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/features/dashboard/presentation/pages/sync_queue_page.dart';
 import 'package:flutter/material.dart';
@@ -122,6 +123,28 @@ class _OwnerClient implements FrappeApiClient {
 }
 
 void main() {
+  test('a queued request cannot be replayed under a different company', () async {
+    final store = FakeLocalRecordStore();
+    final row = await store.save(
+      id: 'mismatched',
+      entityType: genericRequestOutboxEntity,
+      payload: {
+        'scope': _requestScope(company: 'original-office'),
+        'data': {'company': 'another-office'},
+      },
+      status: LocalSyncStatus.pendingSync,
+    );
+    expect(requestCompanyOf(row), isNull);
+    final sent = <String>[];
+    final service = OfflineSyncService(_OwnerClient(userId: 'user'),
+        local: store, syncRequests: (company, {required retry}) async {
+      sent.add(company);
+    });
+    await service.retryAll();
+    expect(sent, isEmpty);
+    expect((await store.get(row.id))?.status, LocalSyncStatus.pendingSync);
+  });
+
   test('صف یک درخواست آفلاین و یک نوشته معمولی را با هم فهرست و شمارش می‌کند',
       () async {
     final store = FakeLocalRecordStore();

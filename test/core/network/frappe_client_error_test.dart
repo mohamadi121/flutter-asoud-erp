@@ -40,6 +40,19 @@ Future<ApiException> _failure(FrappeClient client) async {
 }
 
 void main() {
+  test('Frappe timestamp mismatches are reloadable conflicts', () async {
+    final client = _client(417, {
+      'exc_type': 'TimestampMismatchError',
+      '_server_messages': _messages([{'message': 'پرونده تغییر کرده است.'}]),
+    });
+    addTearDown(client.close);
+    final error = await _failure(client);
+    expect(error.kind, ApiFailureKind.conflict);
+    expect(error.code, 'REVISION_CONFLICT');
+    expect(error.message, 'پرونده تغییر کرده است.');
+    expect(isRetryableOfflineFailure(error), isFalse);
+  });
+
   test('a 417 exposes the first server message and its code', () async {
     final client = _client(417, {
       'exc_type': 'ValidationError',

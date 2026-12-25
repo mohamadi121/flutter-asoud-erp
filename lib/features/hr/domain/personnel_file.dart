@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../../core/network/api_exception.dart';
 import '../../../core/offline/offline_failure.dart';
 import '../../../core/utils/jalali_date.dart';
+import 'personnel_record.dart';
 
 Map<String, dynamic> _object(Object? value) =>
     value is Map ? Map<String, dynamic>.from(value) : const {};
@@ -26,10 +27,24 @@ Map<String, dynamic> _selfDisplayDetail(Map<String, dynamic> json) {
   final personal = _object(json['personal']);
   final emergency = _object(personal['emergency']);
   final organization = _object(json['organization']);
+  final reference = PersonnelReference.fromJson(json);
   return {
     'profile': {
       ...personal,
-      'id': json['profile_id'],
+      'id': reference.routeId,
+      'employee_id': reference.employeeId,
+      'person_id': reference.personId,
+      'profile_id': reference.profileId,
+      'personnel_number': reference.personnelNumber,
+      'employee_number': reference.identityLinkConflict || reference.hasEffectivePersonnelNumber
+          ? reference.displayPersonnelNumber : reference.displayPersonnelNumber ?? organization['employee_number'],
+      if (reference.hasEffectivePersonnelNumber)
+        'effective_personnel_number': reference.displayPersonnelNumber,
+      'identity_link_conflict': reference.identityLinkConflict,
+      'company_id': reference.companyId,
+      'branch_id': reference.branchId,
+      'user_id': reference.userId,
+      'record_state': reference.recordState,
       'display_name': header['name'],
       'company': header['company'],
       'department_label':
@@ -38,7 +53,8 @@ Map<String, dynamic> _selfDisplayDetail(Map<String, dynamic> json) {
       'employment_type': header['employment_type'],
       'date_of_joining': header['date_of_joining'],
       'employee_status': header['status'],
-      'shared_person_code': header['shared_person_code'],
+      'shared_person_code': reference.identityLinkConflict
+          ? null : reference.sharedPersonCode ?? header['shared_person_code'],
       'photo_record': header['photo_record'],
       'needs_employee_details':
           !_bool(header['linked']) && _string(header['employee_code']).isEmpty,
@@ -112,7 +128,7 @@ class PersonnelFile {
   PersonnelFile._(Map<String, dynamic> json)
       : raw = Map<String, dynamic>.unmodifiable(json),
         financialHidden = false,
-        profileId = _string(json['profile_id']),
+        profileId = _string(PersonnelReference.fromJson(json).profileId),
         canEdit = _bool(json['can_edit']),
         adminIdentity = _bool(json['admin_identity']),
         revision = _string(json['revision']),
@@ -171,6 +187,15 @@ class PersonnelFile {
         activity = _list(raw['activity'], ActivityItem.fromJson);
 
   final String profileId, revision;
+  PersonnelReference get reference => PersonnelReference.fromJson(raw);
+  String? get employeeId => reference.employeeId;
+  String? get personId => reference.personId;
+  String? get companyId => reference.companyId;
+  String? get branchId => reference.branchId;
+  String? get userId => reference.userId;
+  String? get sharedPersonCode => reference.identityLinkConflict
+      ? null : reference.sharedPersonCode ?? header.sharedPersonCode;
+  String? get personnelNumber => reference.personnelNumber;
   final Map<String, dynamic> detail, displayDetail;
   final bool canEdit;
   final bool adminIdentity;
@@ -285,6 +310,7 @@ class PersonalInfo {
         birthDate = _string(json['birth_date']),
         gender = _string(json['employee_gender']),
         maritalStatus = _string(json['marital_status']),
+        familyBackground = _string(json['family_background']),
         bloodGroup = _string(json['blood_group']),
         mobile = _string(json['mobile']),
         phone = _string(json['phone']),
@@ -307,6 +333,7 @@ class PersonalInfo {
       birthDate,
       gender,
       maritalStatus,
+      familyBackground,
       bloodGroup,
       mobile,
       phone,
@@ -365,6 +392,33 @@ class PreviousWork {
       experience: _string(json['experience']));
 
   final String company, designation, experience;
+}
+
+/// Dedicated online data for the editable native Employee child tables.
+class PersonnelBackground {
+  PersonnelBackground.fromJson(Map<String, dynamic> json)
+      : section = _string(json['section']),
+        companyId = _string(json['company_id']),
+        employeeId = _string(json['employee_id']),
+        revision = _string(json['revision']),
+        available = _bool(json['available']),
+        canEdit = _bool(json['can_edit']),
+        rows = _list(json['rows'], BackgroundRow.fromJson),
+        levels = List.unmodifiable((json['levels'] as List? ?? const []).whereType<String>());
+
+  final String section, companyId, employeeId, revision;
+  final bool available, canEdit;
+  final List<BackgroundRow> rows;
+  final List<String> levels;
+}
+
+class BackgroundRow {
+  BackgroundRow.fromJson(Map<String, dynamic> json)
+      : id = _string(json['id']), values = Map.unmodifiable(json);
+
+  final String id;
+  final Map<String, dynamic> values;
+  String text(String key) => _string(values[key]);
 }
 
 class OrganizationInfo {
@@ -1016,7 +1070,7 @@ class ActivityItem {
 class EmployeeHome {
   EmployeeHome._(Map<String, dynamic> json)
       : profileId = json['profile_id']?.toString(),
-        employee = _string(json['employee']),
+        employee = _string(json['employee_id'] ?? json['employee']),
         adminIdentity = _bool(json['admin_identity']),
         name = _string(json['name']),
         designation = _string(json['designation']),

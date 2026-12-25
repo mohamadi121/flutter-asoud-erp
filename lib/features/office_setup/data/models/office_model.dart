@@ -5,6 +5,7 @@ import '../../domain/entities/office.dart';
 class OfficeModel extends Office {
   const OfficeModel({
     required super.name,
+    super.companyId,
     required super.type,
     required super.fiscalYearStart,
     super.nationalId,
@@ -15,6 +16,7 @@ class OfficeModel extends Office {
     super.activityType,
     super.companyType,
     super.parentOffice,
+    super.parentCompany, super.isGroup, super.branches, super.canCreateBranch, super.codingPolicy,
     super.phone,
     super.landline,
     super.email,
@@ -35,6 +37,7 @@ class OfficeModel extends Office {
 
   factory OfficeModel.fromEntity(Office office) => OfficeModel(
         name: office.name,
+        companyId: office.companyId,
         type: office.type,
         fiscalYearStart: office.fiscalYearStart,
         nationalId: office.nationalId,
@@ -45,6 +48,9 @@ class OfficeModel extends Office {
         activityType: office.activityType,
         companyType: office.companyType,
         parentOffice: office.parentOffice,
+        parentCompany: office.parentCompany, isGroup: office.isGroup,
+        branches: office.branches, canCreateBranch: office.canCreateBranch,
+        codingPolicy: office.codingPolicy,
         phone: office.phone,
         landline: office.landline,
         email: office.email,
@@ -65,6 +71,7 @@ class OfficeModel extends Office {
 
   factory OfficeModel.fromJson(Map<String, dynamic> json) => OfficeModel(
         name: json['company_name'] as String? ?? json['name'] as String? ?? '',
+        companyId: json['name'] as String?,
         type: json['custom_office_type'] == 'Legal'
             ? OfficeType.legal
             : OfficeType.personal,
@@ -76,8 +83,10 @@ class OfficeModel extends Office {
         generateDetailCode: json['custom_generate_detail_code'] != 0,
       );
 
-  factory OfficeModel.fromSetup(Map<String, dynamic> json) => OfficeModel(
-        name: json['company'] as String? ?? '',
+  factory OfficeModel.fromSetup(Map<String, dynamic> json, {Office? existing}) =>
+      OfficeModel(
+        name: json['company_name'] as String? ?? existing?.name ?? json['company'] as String? ?? '',
+        companyId: json['company_id'] as String? ?? json['company'] as String?,
         type: json['office_type'] == 'Legal'
             ? OfficeType.legal
             : OfficeType.personal,
@@ -85,12 +94,21 @@ class OfficeModel extends Office {
             (json['fiscal_year_start_month'] as num?)?.toInt() ?? 1),
         nationalId: json['national_id'] as String?,
         economicCode: json['economic_code'] as String?,
-        generateDetailCode: json['auto_generate_detail_code'] != false,
+        generateDetailCode: json['auto_generate_detail_code'] != false &&
+            json['auto_generate_detail_code'] != 0,
         ownerFullName: json['owner_full_name'] as String?,
         registrationNumber: json['registration_number'] as String?,
         activityType: json['activity_type'] as String?,
         companyType: json['company_type'] as String?,
         parentOffice: json['parent_office'] as String?,
+        parentCompany: json.containsKey('parent_company')
+            ? json['parent_company'] as String? : existing?.parentCompany,
+        isGroup: json.containsKey('is_group')
+            ? json['is_group'] == true || json['is_group'] == 1 : existing?.isGroup ?? false,
+        branches: (json['branches'] as List?)?.whereType<String>().toList() ?? existing?.branches ?? const [],
+        canCreateBranch: json.containsKey('can_create_branch')
+            ? json['can_create_branch'] == true || json['can_create_branch'] == 1 : existing?.canCreateBranch ?? false,
+        codingPolicy: Map<String, dynamic>.from(json['coding_policy'] as Map? ?? existing?.codingPolicy ?? const {}),
         phone: json['phone'] as String?,
         landline: json['landline'] as String?,
         email: json['email'] as String?,

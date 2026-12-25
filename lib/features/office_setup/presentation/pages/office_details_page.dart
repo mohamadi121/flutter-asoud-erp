@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/utils/failure_message.dart';
+import '../../domain/repositories/office_repository.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/utils/persian_server_values.dart';
 import '../../../../core/widgets/asoud_ui.dart';
 import '../../domain/entities/office.dart';
 import 'office_form_page.dart';
+import 'person_policy_editor.dart';
 
 class OfficeDetailsPage extends StatefulWidget {
   const OfficeDetailsPage(
-      {required this.office, this.isActive = false, super.key});
+      {required this.office, this.isActive = false, this.parentName, super.key});
   final Office office;
   final bool isActive;
+  final String? parentName;
   @override
   State<OfficeDetailsPage> createState() => _OfficeDetailsPageState();
 }
@@ -20,11 +25,46 @@ class _OfficeDetailsPageState extends State<OfficeDetailsPage> {
       text?.trim().isNotEmpty == true ? text! : 'ثبت نشده';
   String get type => office.type == OfficeType.legal ? 'حقوقی' : 'حقیقی';
 
+  late Map<String, dynamic> policy = office.codingPolicy;
+  final _branch = TextEditingController();
+  final _added = <String>[];
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _branch.dispose();
+    super.dispose();
+  }
+
+  Future<void> addBranch() async {
+    if (_saving || _branch.text.trim().isEmpty) return;
+    setState(() => _saving = true);
+    try {
+      final repository = context.read<OfficeRepository>() as BranchRepository;
+      final name = await repository.createBranch(office.companyId, _branch.text.trim());
+      if (mounted) {
+        _added.add(name);
+        _branch.clear();
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failureMessage(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> edit() async {
     final result = await Navigator.of(context).push<Office>(MaterialPageRoute(
         builder: (_) =>
             OfficeFormPage(officeType: office.type, office: office)));
-    if (mounted && result != null) setState(() => office = result);
+    if (mounted && result != null) {
+      setState(() {
+        office = result;
+        if (result.codingPolicy.isNotEmpty) policy = result.codingPolicy;
+      });
+    }
   }
 
   @override
@@ -90,6 +130,44 @@ class _OfficeDetailsPageState extends State<OfficeDetailsPage> {
                     ]),
                   ]),
                   tinted: true),
+              if (office.isGroup || office.parentCompany != null ||
+                  office.branches.isNotEmpty || office.canCreateBranch ||
+                  policy.isNotEmpty)
+                section('ساختار سازمانی', Icons.account_tree_outlined, AsoudColors.primary, [
+                  Text(office.isGroup ? 'گروه شرکت‌ها' : 'شرکت'),
+                  if (office.parentCompany != null)
+                    Text('گروه بالادستی  ${widget.parentName ?? office.parentCompany}'),
+                  if (!office.isGroup && office.branches.isEmpty && _added.isEmpty)
+                    const Text('شعبه‌ای برای این شرکت ثبت نشده است.'),
+                  for (final name in {...office.branches, ..._added})
+                    Text('شعبهٔ $name'),
+                  if (office.canCreateBranch && !office.isGroup) ...[
+                    TextField(controller: _branch, enabled: !_saving, maxLength: 140,
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(labelText: 'نام شعبهٔ جدید')),
+                    TextButton.icon(onPressed: _saving || _branch.text.trim().isEmpty ? null : addBranch,
+                      icon: const Icon(Icons.add_business), label: const Text('ثبت شعبه در همین شرکت')),
+                  ],
+                ]),
+              if (policy['source'] == 'floating_detail')
+                section('سیاست کدگذاری', Icons.tag, AsoudColors.primary, [
+                  const Text('کد جامع از تفصیلی شخص خوانده می‌شود.'),
+                  if (policy['scope'] == 'site')
+                    const Text('کد تفصیلی در کل سامانه یکتا است.'),
+                  if (policy['start'] == 'group_code')
+                    const Text('کد گروه، شمارهٔ آغازین و حداقل تعداد ارقام را تعیین می‌کند.'),
+                  if (policy['allow_override'] == true)
+                    const Text('شمارهٔ پرسنلی اختصاصی بر کد جامع اولویت دارد.'),
+                  if (policy['allow_override'] == false)
+                    const Text('کد جامع مبنای شمارهٔ پرسنلی جدید است.'),
+                  if (policy['can_edit'] == true)
+                    PersonPolicyEditor(policy: policy, save: (values) async {
+                      final repo = context.read<OfficeRepository>() as PersonPolicyRepository;
+                      final saved = await repo.savePolicy(office.companyId, values);
+                      if (mounted) setState(() => policy = saved);
+                      return saved;
+                    }),
+                ]),
               section('اطلاعات پایه', Icons.info_outline, AsoudColors.primary, [
                 row([
                   ('نام دفتر', office.name),

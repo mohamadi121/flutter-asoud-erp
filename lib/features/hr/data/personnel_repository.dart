@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import '../../../core/network/api_exception.dart';
+import '../../../core/network/asoud_api_response.dart';
 import '../../../core/network/frappe_client.dart';
 import '../../../core/offline/offline_failure.dart';
 import '../../../core/config/app_config.dart';
@@ -10,6 +11,7 @@ import '../../../core/offline/local_record.dart';
 import '../domain/personnel_file.dart' show isLocalPersonnelId;
 import '../domain/personnel_record.dart';
 import 'demo/hr_demo_data.dart';
+import 'personnel_cache.dart';
 
 bool _same(Object? a, Object? b) {
   if (a is Map && b is Map) {
@@ -106,6 +108,22 @@ class PersonnelRepository {
     _listInFlight = null;
   }
 
+  /// Opens a different authorized company without moving the active list.
+  PersonnelRepository scopedFor(String company) =>
+      PersonnelRepository(client, local: local, demoData: demoData)
+        .._selectCompany(company);
+
+  ({int session, int office})? get _transportScope {
+    final transport = client;
+    return transport is FrappeClient ? transport.queueContext : null;
+  }
+
+  bool get _canCache {
+    final transport = client;
+    return transport is! FrappeClient ||
+        (_company != null && transport.officeCacheScope(company: _company) != null);
+  }
+
   void dispose() {
     _session?.cancel();
     _session = null;
@@ -149,14 +167,28 @@ class PersonnelRepository {
 
   Future<Map<String, dynamic>> _remote(
       String action, Map<String, dynamic> data) async {
+    final scope = _transportScope;
     final response = await client
         .callMethod('asoud_erp.api.v1.personnel.$action', data: data)
         .timeout(const Duration(seconds: 12));
+    if (scope != _transportScope) throw FrappeClient.queueContextChanged;
     final message = response['message'];
-    if (message is! Map || message['data'] is! Map) {
-      throw const FormatException('پاسخ نامعتبر منابع انسانی');
+    Map<String, dynamic> parse(Object? value) {
+      if (value is! Map) throw const ApiException.protocol();
+      return Map<String, dynamic>.from(value);
     }
-    return Map<String, dynamic>.from(message['data'] as Map);
+    final result = message is Map && !message.containsKey('ok')
+        ? parse(message['data'])
+        : AsoudApiResponse<Map<String, dynamic>>.fromFrappe(response, parse).data;
+    if (action == 'get_personnel' || action == 'update_personnel') {
+      final profile = result['profile'];
+      final company = result['company_id'] ??
+          (profile is Map ? profile['company_id'] ?? profile['company'] : null);
+      if (_company != null && company != null && company != _company) {
+        throw FrappeClient.queueContextChanged;
+      }
+    }
+    return result;
   }
 
   Future<void> syncPending() =>
@@ -173,10 +205,15 @@ class PersonnelRepository {
   Future<List<Map<String, dynamic>>> localImportCandidates() async {
     if (localDemo) return [];
     await _identify();
+    final transport = client;
+    final scope = transport is FrappeClient ? transport.officeCacheScope(company: _company) : null;
     return (await local.list(entityType: 'party_profile'))
         .where((r) =>
             '${r.payload['id']}'.startsWith('LOCAL-') &&
             r.payload['company'] == _company &&
+            (transport is! FrappeClient ||
+                (r.payload['cache_scope'] == null && r.status == LocalSyncStatus.localOnly) ||
+                (scope != null && r.payload['cache_scope'] == scope)) &&
             (r.payload['roles'] as List? ?? []).contains('employee'))
         .map((r) => _profile(r.payload))
         .toList();
@@ -290,8 +327,10 @@ class PersonnelRepository {
   Future<void> _replay() async {
     if (localDemo) return;
     await _identify();
+    if (!_canCache) return;
     final owner = _user;
     final epoch = _epoch;
+    final scope = _transportScope;
     final pending = (await local.list(
             entityType: 'personnel_outbox',
             statuses: {
@@ -305,11 +344,12 @@ class PersonnelRepository {
         .toList()
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     for (final item in pending) {
-      if (_epoch != epoch || !client.isAuthenticated) return;
+      if (_epoch != epoch || !client.isAuthenticated || scope != _transportScope) return;
       if (item.status == LocalSyncStatus.syncFailed) return;
       try {
         final response = await _remote(item.payload['action'] as String,
             Map<String, dynamic>.from(item.payload['data'] as Map));
+        if (_epoch != epoch || scope != _transportScope) return;
         if (item.payload['action'] == 'update_personnel') {
           await _sharedProfile(response, LocalSyncStatus.synced);
         }
@@ -318,11 +358,12 @@ class PersonnelRepository {
               id: _key('get_record',
                   {'name': (item.payload['data'] as Map)['record_name']}),
               entityType: 'personnel_cache',
-              payload: response,
+              payload: personnelCacheMap(response),
               status: LocalSyncStatus.synced);
         }
         await local.setStatus(item.id, LocalSyncStatus.synced);
       } catch (error) {
+        if (_epoch != epoch || scope != _transportScope) return;
         if (_offline(error)) return;
         await local.setStatus(item.id, LocalSyncStatus.syncFailed,
             error: offlineFailureMessage(error));
@@ -338,8 +379,12 @@ class PersonnelRepository {
       Map<String, dynamic> detail, LocalSyncStatus status) async {
     final profile = detail['profile'];
     if (profile is! Map || profile['id'] == null) return;
+    if (profile.containsKey('profile_id') && profile['profile_id'] != profile['id']) return;
+    final transport = client;
+    final scope = transport is FrappeClient ? transport.officeCacheScope(company: _company) : '';
+    if (scope == null) return;
     final person =
-        await local.get('party:${Uri.encodeComponent('${profile['id']}')}');
+        await local.get('party:${scope.isEmpty ? '' : '$scope:'}${Uri.encodeComponent('${profile['id']}')}');
     if (person == null || person.payload['company'] != _company) return;
     await local.save(
         id: person.id,
@@ -351,7 +396,8 @@ class PersonnelRepository {
               entry.key: entry.value,
           for (final field in personnelFields
               .where((field) => !financialPersonnelFields.contains(field)))
-            if (profile.containsKey(field))
+            if (profile.containsKey(field) && (scope.isEmpty ||
+                !const {'national_id', 'birth_certificate_number'}.contains(field)))
               (field == 'address_line' ? 'address' : field): profile[field],
         });
   }
@@ -435,6 +481,8 @@ class PersonnelRepository {
     if (localDemo) return _demo(action, data);
     await _identify();
     final epoch = _epoch;
+    final scope = _transportScope;
+    bool current() => epoch == _epoch && client.isAuthenticated && scope == _transportScope;
     final cacheKey = _key(action, data);
     final read = action.startsWith('get_') || action == 'list_personnel';
     if (action == 'get_record' &&
@@ -471,17 +519,21 @@ class PersonnelRepository {
           ? await _readListPages(data, epoch)
           : await _remote(action, data);
     } catch (error) {
-      if (!_offline(error) || epoch != _epoch || !client.isAuthenticated) {
+      if (read && error is ApiException && (error.kind == ApiFailureKind.forbidden || error.isUnauthorized)) {
+        if (current()) await local.delete(cacheKey);
+      }
+      if (!_offline(error) || !current()) {
         rethrow;
       }
+      if (!_canCache) rethrow;
       if (read) {
         final cached = await local.get(cacheKey);
-        if (cached == null) rethrow;
-        return _overlay(action, data, {...cached.payload, 'offline': true});
+        if (cached == null || !current()) rethrow;
+        return _overlay(action, data, {...personnelCacheMap(cached.payload), 'offline': true});
       }
       final detail =
           await local.get(_key('get_personnel', {'name': data['name']}));
-      if (detail == null || detail.payload['can_edit'] != true) rethrow;
+      if (detail == null || detail.payload['can_edit'] != true || !current()) rethrow;
       if (action == 'update_record') {
         final cachedRecord =
             await local.get(_key('get_record', {'name': data['record_name']}));
@@ -543,7 +595,7 @@ class PersonnelRepository {
         await local.save(
             id: _key('get_record', {'name': recordId}),
             entityType: 'personnel_cache',
-            payload: {...payload, '_can_edit': false, 'pending_sync': true},
+            payload: {...personnelCacheMap(payload), '_can_edit': false, 'pending_sync': true},
             status: LocalSyncStatus.pendingSync);
         content['records'] = [
           ...(content['records'] as List).where((r) => r['name'] != recordId),
@@ -561,7 +613,7 @@ class PersonnelRepository {
       await local.save(
           id: detail.id,
           entityType: 'personnel_cache',
-          payload: content,
+          payload: personnelCacheMap(content),
           status: LocalSyncStatus.pendingSync);
       if (action == 'update_personnel') {
         await _sharedProfile(content, LocalSyncStatus.pendingSync);
@@ -570,21 +622,21 @@ class PersonnelRepository {
           ? content
           : {'id': id, 'pending_sync': true};
     }
-    if (epoch != _epoch || !client.isAuthenticated) {
+    if (!current()) {
       throw StateError('نشست کاربر تغییر کرده است');
     }
-    if (read) {
+    if (read && _canCache) {
       await local.save(
           id: cacheKey,
           entityType: 'personnel_cache',
-          payload: result,
+          payload: personnelCacheMap(result),
           status: LocalSyncStatus.synced);
     }
-    if (action == 'update_record') {
+    if (action == 'update_record' && _canCache) {
       await local.save(
           id: _key('get_record', {'name': data['record_name']}),
           entityType: 'personnel_cache',
-          payload: result,
+          payload: personnelCacheMap(result),
           status: LocalSyncStatus.synced);
     }
     if (action == 'update_personnel') {
@@ -595,7 +647,8 @@ class PersonnelRepository {
 
   Future<Map<String, dynamic>> _readListPages(
       Map<String, dynamic> data, int epoch) async {
-    final rows = <String, Map>{};
+    final rows = <String, Map<String, dynamic>>{};
+    final cursors = <String>{};
     var cursor = '';
     var canEdit = true;
     while (true) {
@@ -610,10 +663,11 @@ class PersonnelRepository {
       final items = page['rows'];
       if (items is! List) throw const ApiException.protocol();
       for (final item in items) {
-        if (item is! Map || item['id'] is! String || item['id'] == '') {
-          throw const ApiException.protocol();
-        }
-        rows[item['id'] as String] = item;
+        if (item is! Map) throw const ApiException.protocol();
+        final row = Map<String, dynamic>.from(item);
+        final id = PersonnelReference.fromJson(row).routeId;
+        if (id == null) throw const ApiException.protocol();
+        rows[id] = {...row, 'id': id};
       }
       canEdit = canEdit && page['can_edit'] == true;
       final next = page['next_cursor'];
@@ -621,9 +675,7 @@ class PersonnelRepository {
       if (next == null) {
         return {...page, 'can_edit': canEdit, 'rows': rows.values.toList()};
       }
-      if (next is! String ||
-          next.compareTo(cursor) <= 0 ||
-          !rows.containsKey(next)) {
+      if (next is! String || next.isEmpty || !cursors.add(next)) {
         throw const ApiException.protocol();
       }
       cursor = next;

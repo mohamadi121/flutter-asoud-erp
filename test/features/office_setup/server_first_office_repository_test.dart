@@ -64,6 +64,18 @@ void main() {
     expect(await repository.getDefaultOffice(), isNull);
   });
 
+  test('a revoked office is removed only from its own synced cache', () async {
+    final local = FakeLocalRecordStore();
+    final stale = Office(name: 'old', type: OfficeType.legal, fiscalYearStart: DateTime(2026));
+    for (final user in ['one', 'two']) {
+      await ServerFirstOfficeRepository(_OfficeRepository(stale), local: local,
+          cacheIdentity: () => ['server', user]).createOffice(stale);
+    }
+    await ServerFirstOfficeRepository(_OfficeRepository(office), local: local,
+        cacheIdentity: () => ['server', 'one']).listOffices();
+    expect(local.records.values.where((r) => r.payload['company'] == 'old'), hasLength(1));
+  });
+
   test('reset-safe office cache isolates accounts and ignores ownerless legacy entries', () async {
     final local = FakeLocalRecordStore();
     await ServerFirstOfficeRepository(_OfficeRepository(office), local: local).createOffice(office);

@@ -16,6 +16,14 @@ abstract interface class FirstOfficeRepository {
   Future<Office> createFirstOffice(Office office);
 }
 
+abstract interface class PersonPolicyRepository {
+  Future<Map<String, dynamic>> savePolicy(String company, Map<String, dynamic> values);
+}
+
+abstract interface class BranchRepository {
+  Future<String> createBranch(String company, String branch);
+}
+
 abstract interface class OfficeRepository {
   Future<Office> createOffice(Office office);
   Future<Office> updateOffice(String id, Office office);

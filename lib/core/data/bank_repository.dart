@@ -9,6 +9,7 @@ class BankRepository {
 
   final FrappeApiClient client;
   static const _api = 'asoud_erp.api.v1.personnel_bank';
+  static final _maskedNumber = RegExp(r'^(?:IR)?\*+[0-9]{0,4}$');
   List<BankOption>? _banks;
 
   Future<List<BankOption>> banks() async {
@@ -36,10 +37,28 @@ class BankRepository {
           {...changes, 'name': profile, 'revision': revision});
 
   Future<BankDetails> _details(String method, Map<String, dynamic> data) async {
+    final transport = client;
+    final scope = transport is FrappeClient ? transport.queueContext : null;
     final result = await client.callAsoudMethod('$_api.$method', data: data);
+    if (transport is FrappeClient && transport.queueContext != scope) {
+      throw FrappeClient.queueContextChanged;
+    }
     // The body is never put in an error: it can hold account numbers.
     if (result is! Map) throw const ApiException.protocol();
-    return BankDetails.fromJson(Map<String, dynamic>.from(result));
+    final values = Map<String, dynamic>.from(result);
+    if (method == 'get_full_bank_details') {
+      if (values['masked'] != false) throw const ApiException.protocol();
+    } else {
+      if (values['masked'] == false) throw const ApiException.protocol();
+      for (final field in const ['iban', 'account_number', 'card_number']) {
+        final value = values[field];
+        if (value != null && value != '' &&
+            (value is! String || !_maskedNumber.hasMatch(value))) {
+          values[field] = '****';
+        }
+      }
+    }
+    return BankDetails.fromJson(values);
   }
 }
 
@@ -108,6 +127,9 @@ class BankDetails {
     this.partyMismatch = false,
     this.mismatchFields = const [],
     this.warnings = const [],
+    this.verificationState = '',
+    this.paymentAccountState = '',
+    this.validationIssues = const [],
   });
 
   factory BankDetails.fromJson(Map<String, dynamic> json) => BankDetails(
@@ -134,6 +156,16 @@ class BankDetails {
                     code: _text(row['code']),
                     message: _text(row['message'])),
         ],
+        verificationState: _text(json['verification_state']),
+        paymentAccountState: _text(
+            (json['payment_account'] is Map ? json['payment_account'] as Map : const {})['state']),
+        validationIssues: [
+          if (json['validation_issues'] case final List rows)
+            for (final row in rows)
+              if (row is Map)
+                BankWarning(field: _text(row['field']),
+                    code: _text(row['code']), message: _text(row['message'])),
+        ],
       );
 
   /// `ok`, `not_recorded` or `not_permitted`; empty in a reveal answer.
@@ -142,4 +174,6 @@ class BankDetails {
   final String bankName, accountHolder, iban, accountNumber, cardNumber;
   final List<String> mismatchFields;
   final List<BankWarning> warnings;
+  final List<BankWarning> validationIssues;
+  final String verificationState, paymentAccountState;
 }

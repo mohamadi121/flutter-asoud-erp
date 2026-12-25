@@ -53,8 +53,7 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
     if (!_hasServerAttendance) return widget.onRecords('attendance');
     await Navigator.push<void>(context, MaterialPageRoute(
       builder: (_) => _AttendancePage(
-          profileId: widget.file!.profileId.isEmpty
-              ? '${widget.profile['id']}' : widget.file!.profileId,
+          profileId: '${widget.profile['id']}',
           repository: widget.fileRepository!,
           onManage: () => widget.onRecords('attendance')),
     ));
@@ -63,6 +62,40 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
   void _openActivity() => Navigator.push<void>(context, MaterialPageRoute(
         builder: (_) => _ActivityFeedPage(file: widget.file!),
       ));
+
+  Future<void> _openBackground(_PersonnelBackground section) async {
+    final id = '${widget.profile['id']}';
+    if (section == _PersonnelBackground.insurance &&
+        !widget.repository.localDemo && !isLocalPersonnelId(id)) {
+      await Navigator.push<void>(context, MaterialPageRoute(
+        builder: (_) => PersonnelInsurancePage(
+          personnelId: id,
+          canEdit: widget.canEdit,
+          repository: PersonnelInsuranceRepository(widget.repository.client),
+        ),
+      ));
+      return;
+    }
+    final repository = widget.fileRepository;
+    if (section != _PersonnelBackground.insurance && repository != null &&
+        widget.file?.raw['background_available'] == true && !widget.repository.localDemo) {
+      await Navigator.push<void>(context, MaterialPageRoute(
+        builder: (_) => _PersonnelBackgroundEditorPage(
+          personnelId: id, section: section, repository: repository, canEdit: widget.canEdit,
+          employeeId: widget.file?.reference.employeeId,
+          companyId: widget.file?.reference.companyId,
+        ),
+      ));
+      return;
+    }
+    final openDocuments = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(builder: (_) => _PersonnelBackgroundPage(
+              section: section,
+              file: widget.file,
+            )));
+    if (mounted && openDocuments == true) selectTab(3);
+  }
   void selectTab(int value) => widget.onTab(value);
 
   Widget _header(Map<String, dynamic> profile) {
@@ -114,6 +147,9 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
           capValueText('کد پرسنلی: ${_valueOf(profile, 'employee_code')}',
               maxLines: 2,
               style: const TextStyle(color: Color(0xFF536B8D), fontSize: 10)),
+          if (profile['identity_link_conflict'] == true)
+            const Text('پیوند هویت این پرونده نیازمند بررسی است.',
+                style: TextStyle(color: Color(0xFF536B8D), fontSize: 10)),
           Text('نوع همکاری: ${_typeOf(profile)}',
               style: const TextStyle(color: Color(0xFF536B8D), fontSize: 10)),
           Text('سابقه همکاری: ${_tenureOf(profile, widget.file)}',
@@ -375,6 +411,19 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
               _ => _openAttendance(),
             },
           ),
+        for (final (label, icon, groups) in const [
+          ('ارتباطی و نشانی', Icons.contact_phone_outlined,
+            ['راه‌های ارتباطی', 'آدرس و موقعیت']),
+          ('اطلاعات خانوادگی', Icons.family_restroom_outlined, ['اطلاعات خانوادگی']),
+          ('تماس اضطراری', Icons.emergency_outlined, ['تماس اضطراری']),
+        ])
+          _PersonnelInfoSection(
+              title: label, icon: icon, color: const Color(0xFF7855C2),
+              onTap: () => widget.onProfile(label, _personalSection(groups))),
+        for (final section in _PersonnelBackground.values)
+          _PersonnelInfoSection(
+              title: section.title, icon: section.icon, color: const Color(0xFF217D93),
+              onTap: () => _openBackground(section)),
       ],
       if (tab == 2 || tab == 3)
         for (final kind in (tab == 2
@@ -406,6 +455,76 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
         ),
       ],
     ]);
+  }
+}
+
+enum _PersonnelBackground {
+  education('تحصیلات', 'education', Icons.school_outlined),
+  work('سوابق کاری', 'previous_work', Icons.work_history_outlined),
+  insurance('بیمه', '', Icons.health_and_safety_outlined);
+
+  const _PersonnelBackground(this.title, this.key, this.icon);
+  final String title, key;
+  final IconData icon;
+}
+
+class _PersonnelBackgroundPage extends StatelessWidget {
+  const _PersonnelBackgroundPage({required this.section, this.file});
+
+  final _PersonnelBackground section;
+  final PersonnelFile? file;
+
+  @override
+  Widget build(BuildContext context) {
+    final education = file?.personal.education ?? const <EducationRow>[];
+    final work = file?.personal.previousWork ?? const <PreviousWork>[];
+    final unavailable = file == null || !file!.raw.containsKey('personal');
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: _canvas,
+        appBar: _personnelHeader(context, section.title),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          if (section == _PersonnelBackground.education)
+            if (education.isEmpty)
+              Text(unavailable ? 'اطلاعات تحصیلی از پرونده دریافت نشد.'
+                  : 'اطلاعات تحصیلی ثبت نشده است.')
+            else
+              for (final row in education)
+                CapRows(values: {
+                  'مدرک': capText(row.qualification),
+                  'دانشگاه یا مرکز آموزشی': capText(row.school),
+                  'رشته': capText(row.major),
+                  'سطح تحصیلات': switch (row.level) {
+                    'Under Graduate' => 'پیش از کارشناسی',
+                    'Graduate' => 'کارشناسی',
+                    'Post Graduate' => 'تحصیلات تکمیلی',
+                    _ => capText(row.level),
+                  },
+                  'سال فراغت از تحصیل': row.yearOfPassing == null
+                      ? capEmpty : toPersianDigits('${row.yearOfPassing}'),
+                }),
+          if (section == _PersonnelBackground.work)
+            if (work.isEmpty)
+              Text(unavailable ? 'سوابق کاری از پرونده دریافت نشد.'
+                  : 'سابقهٔ کاری پیشین ثبت نشده است.')
+            else
+              for (final row in work)
+                CapRows(values: {
+                  'محل کار': capText(row.company),
+                  'عنوان شغلی': capText(row.designation),
+                  'مدت همکاری': capText(toPersianDigits(row.experience)),
+                }),
+          if (section == _PersonnelBackground.insurance) ...[
+            const Text('اطلاعات بیمه از پروندهٔ فعلی دریافت نمی‌شود.'),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('مشاهدهٔ مدارک پرونده'),
+            ),
+          ],
+        ]),
+      ),
+    );
   }
 }
 

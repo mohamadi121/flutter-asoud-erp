@@ -103,9 +103,12 @@ class _InitialSalaryDraftState extends State<_InitialSalaryDraft> {
 }
 
 class _BenefitsCategory extends StatelessWidget {
-  const _BenefitsCategory({required this.profile, this.salary});
+  const _BenefitsCategory({required this.profile, this.salary, this.repository,
+    this.company = '', this.employeeId = ''});
   final Map<String, dynamic> profile;
   final SalarySummary? salary;
+  final PersonnelFileRepository? repository;
+  final String company, employeeId;
   @override
   Widget build(BuildContext context) {
     if (salary?.visible == false || salary?.state == 'not_permitted') {
@@ -197,6 +200,12 @@ class _BenefitsCategory extends StatelessWidget {
             values: amounts(assignment),
           ),
         ],
+      if (repository != null && employeeId.isNotEmpty && company.isNotEmpty)
+        _CompensationRecords(
+          key: ValueKey((company, employeeId)),
+          repository: PersonnelCompensationRepository(repository!.client),
+          company: company, employee: employeeId,
+        ),
       if (legacy.isNotEmpty) ...[
         const SizedBox(height: 10),
         _CategoryCard(

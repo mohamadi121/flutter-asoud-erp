@@ -2,6 +2,41 @@ import 'dart:convert';
 
 enum LocalSyncStatus { localOnly, pendingSync, synced, syncFailed }
 
+const queuedOfficeKey = '_asoud_queue_office';
+const selectQueuedOfficeMethod = 'asoud_erp.api.v1.setup.set_default_office';
+
+bool queueRequiresOffice(String target) =>
+    target != 'asoud_erp.api.v1.setup.save_office';
+
+bool validQueuedOperation(String operation, String target) =>
+    switch (operation) {
+      'asoud_method' =>
+        RegExp(r'^asoud_erp\.api\.v1\.(?:[a-z0-9_]+\.)+[a-z0-9_]+$')
+            .hasMatch(target),
+      'create_resource' => target.trim().isNotEmpty && !target.contains('/'),
+      'update_resource' => target.indexOf('/') > 0 && !target.endsWith('/'),
+      _ => false,
+    };
+
+bool hasQueueCredentials(Object? value) {
+  if (value is List) return value.any(hasQueueCredentials);
+  if (value is! Map) return false;
+  return value.entries.any((entry) =>
+      isQueueCredentialKey(entry.key.toString()) ||
+      hasQueueCredentials(entry.value));
+}
+
+bool isQueueCredentialKey(String key) {
+  final normalized = key
+      .replaceAllMapped(
+          RegExp(r'[a-z][A-Z]'), (match) => '${match[0]![0]}_${match[0]![1]}')
+      .toLowerCase();
+  return RegExp(r'(^|[_-])(password|passwd|secret|token)([_-]|$)')
+          .hasMatch(normalized) ||
+      const {'sid', 'cookie', 'authorization', 'api_key', 'pwd'}
+          .contains(normalized);
+}
+
 class LocalRecord {
   const LocalRecord({
     required this.id,

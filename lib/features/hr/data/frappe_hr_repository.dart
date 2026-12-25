@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import '../../../core/network/frappe_client.dart';
 import '../domain/hr_models.dart';
 import '../domain/hr_repository.dart';
@@ -7,6 +8,16 @@ class FrappeHrRepository implements HrRepository {
   final FrappeApiClient client;
   Future<dynamic> _call(String method, [Map<String, dynamic>? data]) =>
       client.callAsoudMethod('asoud_erp.api.v1.hr.$method', data: data);
+
+  Map<String, dynamic> _object(Object? value) {
+    if (value is! Map) throw const ApiException.protocol();
+    return Map<String, dynamic>.from(value);
+  }
+
+  List<Map<String, dynamic>> _rows(Object? value) {
+    if (value is! List) throw const ApiException.protocol();
+    return value.map(_object).toList(growable: false);
+  }
   @override
   Future<HrDashboard> dashboard(String company) async {
     final user = await client.getCurrentUser();
@@ -19,9 +30,7 @@ class FrappeHrRepository implements HrRepository {
       );
     }
     final dashboard = HrDashboard.fromJson(
-      Map<String, dynamic>.from(
-        await _call('get_dashboard', {'company': company}) as Map,
-      ),
+      _object(await _call('get_dashboard', {'company': company})),
     );
     return HrDashboard(
       employee: dashboard.employee,
@@ -34,25 +43,30 @@ class FrappeHrRepository implements HrRepository {
   }
 
   @override
-  Future<HrEmployee> myProfile() async => HrEmployee.fromJson(
-      Map<String, dynamic>.from(await _call('get_my_profile') as Map));
+  Future<HrEmployee> myProfile() async {
+    final employee = HrEmployee.fromJson(_object(await _call('get_my_profile')));
+    final current = client;
+    if (current is FrappeClient && current.queueOffice != null &&
+        employee.companyId != current.queueOffice) {
+      throw const ApiException(
+        kind: ApiFailureKind.forbidden,
+        message: 'پروندهٔ پرسنلی در دفتر انتخاب‌شده در دسترس نیست.',
+      );
+    }
+    return employee;
+  }
   @override
   Future<List<HrEmployee>> team({String query = ''}) async =>
-      (await _call('list_team', {'query': query}) as List)
-          .whereType<Map>()
-          .map((e) => HrEmployee.fromJson(Map<String, dynamic>.from(e)))
+      _rows(await _call('list_team', {'query': query}))
+          .map(HrEmployee.fromJson)
           .toList();
   @override
   Future<List<Map<String, dynamic>>> organization(String company) async =>
-      (await _call('organization_tree', {'company': company}) as List)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
+      _rows(await _call('organization_tree', {'company': company}));
   @override
   Future<List<WorkReport>> reports() async =>
-      (await _call('list_reports') as List)
-          .whereType<Map>()
-          .map((e) => WorkReport.fromJson(Map<String, dynamic>.from(e)))
+      _rows(await _call('list_reports'))
+          .map(WorkReport.fromJson)
           .toList();
   @override
   Future<WorkReport> saveReport(WorkReport report) async =>

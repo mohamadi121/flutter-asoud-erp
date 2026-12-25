@@ -151,31 +151,10 @@ class OfficeFormBloc extends Bloc<OfficeFormEvent, OfficeFormState> {
         errors: const {},
         clearMessage: true));
     try {
-      final draft = Office(
-        name: state.officeName.trim(),
-        type: state.officeType,
-        fiscalYearStart: DateTime(DateTime.now().year, 1),
-        nationalId: OfficeInputValidation.digits(state.nationalId),
-        ownerFullName: state.ownerFullName.trim(),
-        registrationNumber: OfficeInputValidation.digits(state.registrationNumber),
-        activityType: state.activityType.trim(),
-        companyType: state.companyType.trim(),
-        parentOffice: state.parentOffice.trim(),
-        phone: OfficeInputValidation.digits(state.phone),
-        landline: OfficeInputValidation.digits(state.landline),
-        email: state.email.trim(),
-        website: OfficeInputValidation.website(state.website) ?? '',
-        province: state.province.trim(),
-        city: state.city.trim(),
-        address: state.address.trim(),
-        postalCode: OfficeInputValidation.digits(state.postalCode),
-        fiscalYear: state.fiscalYear.trim(),
-        chartTemplate: state.chartTemplate.trim(),
-        description: state.description.trim(),
-      );
+      final draft = _draftOffice();
       final office = _originalOffice == null
           ? await _create(draft)
-          : await _repository.updateOffice(_originalOffice.name, draft);
+          : await _repository.updateOffice(_originalOffice.companyId, draft);
       final Object repository = _repository;
       final local = repository is LocalPreviewOfficeRepository &&
           repository.isLocalPreview;
@@ -213,6 +192,7 @@ class OfficeFormBloc extends Bloc<OfficeFormEvent, OfficeFormState> {
   }
 
   Office _draftOffice() => Office(
+        companyId: _originalOffice?.companyId,
         name: state.officeName.trim(),
         type: state.officeType,
         fiscalYearStart: DateTime(DateTime.now().year, 1),
@@ -221,7 +201,14 @@ class OfficeFormBloc extends Bloc<OfficeFormEvent, OfficeFormState> {
         registrationNumber: OfficeInputValidation.digits(state.registrationNumber),
         activityType: state.activityType.trim(),
         companyType: state.companyType.trim(),
-        parentOffice: state.parentOffice.trim(),
+        parentOffice: _originalOffice?.parentOffice,
+        parentCompany: _originalOffice?.parentCompany ??
+            (state.parentOffice == 'ندارد' || state.parentOffice.trim().isEmpty
+                ? null : state.parentOffice.trim()),
+        isGroup: _originalOffice?.isGroup ?? false,
+        branches: _originalOffice?.branches ?? const [],
+        canCreateBranch: _originalOffice?.canCreateBranch ?? false,
+        codingPolicy: _originalOffice?.codingPolicy ?? const {},
         phone: OfficeInputValidation.digits(state.phone),
         landline: OfficeInputValidation.digits(state.landline),
         email: state.email.trim(),

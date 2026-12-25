@@ -1,18 +1,51 @@
 import 'package:asoud_erp/features/employee/data/self_service_repository.dart';
 import 'package:asoud_erp/features/employee/presentation/pages/my_attendance_page.dart';
+import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _Repository extends Mock implements SelfServiceRepository {}
 
+class _CaptureClient extends Fake implements FrappeApiClient {
+  Map<String, dynamic>? sent;
+
+  @override
+  bool get isAuthenticated => true;
+
+  @override
+  Future<dynamic> callAsoudMethod(String method,
+      {Map<String, dynamic>? data}) async {
+    expect(method, FrappeClient.employeeCheckinMethod);
+    sent = data;
+    return {'status': 'accepted'};
+  }
+}
+
 void main() {
   late _Repository repository;
+
+  setUpAll(() => registerFallbackValue(DateTime(2026, 9, 25)));
 
   setUp(() {
     repository = _Repository();
     when(() => repository.attendance(any(), any())).thenAnswer((_) async => []);
     when(() => repository.checkins()).thenAnswer((_) async => []);
+    when(() => repository.checkinReviews()).thenAnswer((_) async => []);
+  });
+
+  test('preserves the original timestamp and request key for retry', () async {
+    final client = _CaptureClient();
+    final repository = SelfServiceRepository(client);
+    final local = DateTime.parse('2026-09-25T10:00:00+03:30');
+    final result = await repository.checkin('OUT',
+        occurredAt: local, requestId: '6884d3e2-46c8-4f4a-a238-66050d253b26');
+    expect(result, CheckinResult.accepted);
+    expect(client.sent, {
+      'log_type': 'OUT',
+      'occurred_at': '2026-09-25T06:30:00.000Z',
+      'request_id': '6884d3e2-46c8-4f4a-a238-66050d253b26',
+    });
   });
 
   Future<void> pump(WidgetTester tester) async {
@@ -29,7 +62,8 @@ void main() {
 
   testWidgets('queued check-in shows the queued message and a pending entry',
       (tester) async {
-    when(() => repository.checkin('IN'))
+    when(() => repository.checkin('IN',
+        occurredAt: any(named: 'occurredAt'), requestId: any(named: 'requestId')))
         .thenAnswer((_) async => CheckinResult.queued);
     await pump(tester);
 
@@ -43,7 +77,8 @@ void main() {
   });
 
   testWidgets('accepted check-in still says ثبت شد', (tester) async {
-    when(() => repository.checkin('IN'))
+    when(() => repository.checkin('IN',
+        occurredAt: any(named: 'occurredAt'), requestId: any(named: 'requestId')))
         .thenAnswer((_) async => CheckinResult.accepted);
     await pump(tester);
 
@@ -53,5 +88,23 @@ void main() {
     expect(find.text('ورود ثبت شد.'), findsOneWidget);
     expect(find.text('ذخیره شد؛ پس از اتصال ارسال می‌شود'), findsNothing);
     expect(find.text('در انتظار ارسال'), findsNothing);
+  });
+
+  testWidgets('a submitted review remains visibly separate from confirmed attendance',
+      (tester) async {
+    when(() => repository.checkin('IN',
+        occurredAt: any(named: 'occurredAt'), requestId: any(named: 'requestId')))
+        .thenAnswer((_) async => CheckinResult.pendingReview);
+    await pump(tester);
+    when(() => repository.checkinReviews()).thenAnswer((_) async => [
+      {'request_id': 'reviewed', 'status': 'pending_review',
+        'log_type': 'IN', 'time': '2026-09-25 08:00:00'},
+    ]);
+
+    await tester.tap(find.text('ثبت ورود'));
+    await tester.pumpAndSettle();
+    expect(find.text('ثبت برای بررسی منابع انسانی ارسال شد.'), findsOneWidget);
+    expect(find.text('در انتظار بررسی منابع انسانی'), findsOneWidget);
+    expect(find.text('ورود ثبت شد.'), findsNothing);
   });
 }

@@ -26,8 +26,9 @@ List<String>? requestScopeParts(LocalRecord record) {
   if (raw is! String) return null;
   try {
     final parsed = jsonDecode(raw);
-    if (parsed is List && parsed.length >= 3) {
-      return [for (final part in parsed) '$part'];
+    if (parsed is List && parsed.length == 3 &&
+        parsed.every((part) => part is String && part.trim().isNotEmpty)) {
+      return parsed.cast<String>();
     }
   } on FormatException {
     return null;
@@ -44,9 +45,10 @@ bool isRequestOwnedBy(LocalRecord record, QueueScope scope) {
 /// The company a queued request was created for, so its replay can be scoped
 /// to the same `GenericRequestRepository`. Null when the row carries none.
 String? requestCompanyOf(LocalRecord record) {
+  final parts = requestScopeParts(record);
   final data = record.payload['data'];
-  final value = data is Map ? '${data['company'] ?? ''}'.trim() : '';
-  return value.isEmpty ? null : value;
+  final value = data is Map ? data['company'] : null;
+  return parts != null && value is String && parts[2] == value ? value : null;
 }
 
 /// What the user wrote as the request subject, so the queue card names the

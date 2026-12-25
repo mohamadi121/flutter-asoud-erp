@@ -184,6 +184,82 @@ const fileJson = <String, dynamic>{
 };
 
 void main() {
+  test('dossier preserves independent ids and treats the legacy number as display only', () {
+    final file = PersonnelFile.fromJson({
+      'employee_id': 'EMP-12',
+      'profile_id': 'PARTY-12',
+      'person_id': 'P-01',
+      'company_id': 'C-02',
+      'branch_id': 'BR-0002',
+      'user_id': 'user-28',
+      'personnel_number': '00012',
+      'employee_number': '0007',
+      'shared_person_code': '0007',
+    });
+    expect([file.employeeId, file.profileId, file.personId], ['EMP-12', 'PARTY-12', 'P-01']);
+    expect([file.companyId, file.branchId, file.userId], ['C-02', 'BR-0002', 'user-28']);
+    expect(file.personnelNumber, '00012');
+    expect(file.sharedPersonCode, '0007');
+    final legacy = PersonnelFile.fromJson({'employee_number': '0007'});
+    expect(legacy.personnelNumber, isNull);
+    expect(legacy.reference.routeId, isNull);
+    expect(legacy.reference.displayPersonnelNumber, '0007');
+  });
+
+  test('an unresolved identity link cannot reappear through dossier aliases', () {
+    final file = PersonnelFile.fromJson({
+      'id': 'OLD-PROFILE',
+      'identity_link_conflict': true,
+      'profile_id': null,
+      'party_profile': 'OLD-PROFILE',
+      'employee_id': 'EMP-12',
+      'person_id': 'OLD-PERSON',
+      'personnel_number': '00012',
+      'effective_personnel_number': '00012',
+      'employee_number': '0007',
+      'shared_person_code': '0007',
+      'header': {'shared_person_code': '0007'},
+    });
+    expect(file.reference.routeId, 'EMP-12');
+    expect(file.profileId, isEmpty);
+    expect(file.personId, isNull);
+    expect(file.sharedPersonCode, isNull);
+    expect(file.reference.displayPersonnelNumber, '00012');
+    final profile = file.displayDetail['profile'] as Map;
+    expect(profile['shared_person_code'], isNull);
+    expect(profile['identity_link_conflict'], isTrue);
+  });
+
+  test('a server-confirmed missing effective number does not fall back to a legacy alias', () {
+    final file = PersonnelFile.fromJson({
+      'employee_id': 'EMP-12',
+      'effective_personnel_number': null,
+      'employee_number': '0007',
+    });
+    expect(file.reference.displayPersonnelNumber, isNull);
+  });
+
+  test('native file uses its employee id for the fallback detail', () {
+    final file = PersonnelFile.fromJson({
+      'profile_id': null,
+      'employee_id': 'HR-EMP-00042',
+      'person_id': null,
+      'personnel_number': '0042',
+      'header': fileJson['header'],
+      'revision': '42',
+    });
+    expect(file.profileId, isEmpty);
+    expect(file.displayDetail['profile'], containsPair('id', 'HR-EMP-00042'));
+    expect(file.displayDetail['profile'], containsPair('personnel_number', '0042'));
+    final secondEmployment = PersonnelFile.fromJson({
+      ...file.raw,
+      'profile_id': 'PARTY-0042',
+    });
+    expect(secondEmployment.profileId, 'PARTY-0042');
+    expect(secondEmployment.displayDetail['profile'],
+        containsPair('id', 'HR-EMP-00042'));
+  });
+
   test('parses every section of the personnel file contract', () {
     final file = PersonnelFile.fromJson(fileJson);
     expect([file.profileId, file.canEdit, file.revision],

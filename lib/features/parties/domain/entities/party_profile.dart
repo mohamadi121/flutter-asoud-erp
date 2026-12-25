@@ -69,12 +69,18 @@ class PartyProfile extends Equatable {
     this.pendingSync = false,
     this.identityRequestId,
     this.sharedPersonCode,
+    this.manualPersonCode,
+    this.codeReviewRequired = false,
     this.identityReviewRequired = false,
     this.identityVerificationStatus,
     this.canReviewIdentity = false,
     this.positionCode,
     this.positionLabel,
     this.employee,
+    this.personId,
+    this.userId,
+    this.branchId,
+    this.personnelNumber,
     this.revision,
     this.operationalRoles,
     this.operationalRolesChanged = false,
@@ -86,6 +92,10 @@ class PartyProfile extends Equatable {
 
   /// The linked Employee; its HR data is edited in the personnel file only.
   final String? employee;
+  final String? personId, userId, branchId, personnelNumber;
+  String? get employeeId => employee;
+  String? get profileId => id;
+  String? get companyId => company;
 
   /// `profile_revision` of the row these values were read from.
   final String? revision;
@@ -107,9 +117,9 @@ class PartyProfile extends Equatable {
 
   /// Local save result metadata; never sent to the server.
   final bool pendingSync;
-  final String? identityRequestId, sharedPersonCode;
+  final String? identityRequestId, sharedPersonCode, manualPersonCode;
   final String? positionCode, positionLabel;
-  final bool identityReviewRequired;
+  final bool identityReviewRequired, codeReviewRequired;
   final String? identityVerificationStatus;
   final bool canReviewIdentity;
   /// True when everything shown is equal; the save stamp may differ.
@@ -151,6 +161,10 @@ class PartyProfile extends Equatable {
   /// Everything shown to the user, without the save stamp.
   List<Object?> get data => [
         employee,
+        personId,
+        userId,
+        branchId,
+        personnelNumber,
         operationalRoles,
         bankUnavailable,
         bankHidden,
@@ -160,6 +174,7 @@ class PartyProfile extends Equatable {
         sharedPersonCode,
         positionCode,
         positionLabel,
+        codeReviewRequired,
         identityReviewRequired,
         identityVerificationStatus,
         canReviewIdentity,

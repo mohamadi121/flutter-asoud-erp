@@ -131,7 +131,7 @@ class _PostLoginPageState extends State<PostLoginPage> {
         _replace(OfficeTypePage(
             allowOfflinePreview: false,
             firstOffice: true,
-            onCreated: (ctx, office) => _replace(FirstOfficeSetupPage(company: office.name))));
+            onCreated: (ctx, office) => _replace(FirstOfficeSetupPage(company: office.companyId))));
       case LoginStep.setupFirstOffice:
         _replace(FirstOfficeSetupPage(company: route.office!));
       case LoginStep.completeAdminProfile:

@@ -14,6 +14,8 @@ class OrgPosition {
       duties: row['duties']?.toString() ?? '',
       reportingChanges: (row['reporting_changes'] as List? ?? const [])
           .whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList(),
+      assignmentChanges: (row['assignment_changes'] as List? ?? const [])
+          .whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList(),
       history: (row['assignment_history'] as List? ?? [])
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList(),
@@ -30,6 +32,7 @@ class OrgPosition {
       this.duties = '',
       this.history = const [],
       this.reportingChanges = const [],
+      this.assignmentChanges = const [],
       this.employee = ''});
   final String code, title, parent, department, employee;
   String get displayTitle => organizationLabel(title);
@@ -37,6 +40,7 @@ class OrgPosition {
   final String departmentId, duties;
   final String? designationId;
   final List<Map<String, dynamic>> reportingChanges;
+  final List<Map<String, dynamic>> assignmentChanges;
   final List<String>? occupants;
   final int capacity;
   final List<Map<String, dynamic>> history;
@@ -49,6 +53,7 @@ class OrgPosition {
           String? departmentId,
           String? designationId,
           List<Map<String, dynamic>>? reportingChanges,
+          List<Map<String, dynamic>>? assignmentChanges,
           List<String>? occupants,
           int? capacity,
           String? duties}) =>
@@ -60,6 +65,7 @@ class OrgPosition {
           departmentId: departmentId ?? this.departmentId,
           designationId: designationId ?? this.designationId,
           reportingChanges: reportingChanges ?? this.reportingChanges,
+          assignmentChanges: assignmentChanges ?? this.assignmentChanges,
           employee: employee,
           occupants: occupants ?? this.occupants,
           capacity: capacity ?? this.capacity,
@@ -73,6 +79,7 @@ class OrgPosition {
         if (departmentId.isNotEmpty || parent.isEmpty) 'department_id': departmentId,
         if (designationId != null) 'designation_id': designationId,
         if (reportingChanges.isNotEmpty) 'reporting_changes': reportingChanges,
+        if (assignmentChanges.isNotEmpty) 'assignment_changes': assignmentChanges,
         if (occupants != null) ...{
           'occupants': occupants,
           'capacity': capacity,

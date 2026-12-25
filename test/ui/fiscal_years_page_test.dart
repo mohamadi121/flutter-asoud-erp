@@ -6,7 +6,12 @@ import 'package:asoud_erp/features/base_setup/presentation/pages/base_accounting
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/golden_fonts.dart';
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadGoldenFonts);
+
   for (final width in [360.0, 390.0, 430.0]) {
     testWidgets('صفحه سال مالی در عرض $width بدون overflow است',
         (tester) async {

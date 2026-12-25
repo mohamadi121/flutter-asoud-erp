@@ -8,6 +8,11 @@ class HrEmployee extends Equatable {
       required this.name,
       required this.company,
       this.partyProfile = '',
+      this.personId,
+      this.sharedPersonCode,
+      this.personnelNumber,
+      this.branchId,
+      this.userId,
       this.department = '',
       this.designation = '',
       this.manager = '',
@@ -24,11 +29,26 @@ class HrEmployee extends Equatable {
       status,
       phone,
       email;
+  final String? personId, sharedPersonCode, personnelNumber, branchId, userId;
+  String get employeeId => id;
+  String get companyId => company;
+  String? get profileId => _optionalId(partyProfile);
+
+  static String? _optionalId(Object? value) =>
+      value is String && value.trim().isNotEmpty ? value : null;
+
   factory HrEmployee.fromJson(Map<String, dynamic> json) => HrEmployee(
-      id: json['id']?.toString() ?? json['name']?.toString() ?? '',
-      partyProfile: json['party_profile']?.toString() ?? '',
-      name: json['name']?.toString() ?? '',
-      company: json['company']?.toString() ?? '',
+      id: _optionalId(json['employee_id'] ?? json['id']) ??
+          (json['employee_name'] is String ? _optionalId(json['name']) : null) ??
+          '',
+      partyProfile: _optionalId(json['profile_id'] ?? json['party_profile']) ?? '',
+      name: (json['display_name'] ?? json['employee_name'] ?? json['name'])?.toString() ?? '',
+      company: _optionalId(json['company_id'] ?? json['company']) ?? '',
+      personId: _optionalId(json['person_id']),
+      sharedPersonCode: _optionalId(json['shared_person_code']),
+      personnelNumber: _optionalId(json['personnel_number']),
+      branchId: _optionalId(json['branch_id'] ?? json['branch']),
+      userId: _optionalId(json['user_id']),
       department: json['department']?.toString() ?? '',
       designation: json['designation']?.toString() ?? '',
       manager: json['reports_to']?.toString() ?? '',
@@ -37,6 +57,11 @@ class HrEmployee extends Equatable {
       email: json['personal_email']?.toString() ?? '');
   Map<String, dynamic> toJson() => {
         'id': id,
+        if (personId != null) 'person_id': personId,
+        if (sharedPersonCode != null) 'shared_person_code': sharedPersonCode,
+        if (personnelNumber != null) 'personnel_number': personnelNumber,
+        if (branchId != null) 'branch_id': branchId,
+        if (userId != null) 'user_id': userId,
         'party_profile': partyProfile,
         'name': name,
         'company': company,
@@ -52,6 +77,12 @@ class HrEmployee extends Equatable {
         id,
         name,
         company,
+        partyProfile,
+        personId,
+        sharedPersonCode,
+        personnelNumber,
+        branchId,
+        userId,
         department,
         designation,
         manager,

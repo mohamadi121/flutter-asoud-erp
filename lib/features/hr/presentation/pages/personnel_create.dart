@@ -13,7 +13,10 @@ class PersonnelCreatePage extends StatefulWidget {
 
 class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
   final formKey = GlobalKey<FormState>();
-  final identityRequestId = newIdentityRequestId();
+  late final _onboarding = HrOnboardingRepository(widget.repository.client);
+  ({int session, int office})? initialScope;
+  late String company = widget.company;
+  String identityRequestId = newIdentityRequestId();
   final fields = {
     for (final key in const [
       'first',
@@ -23,16 +26,35 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
       'email',
       'gender',
       'birth',
-      'joining'
+      'joining',
+      'personnelNumber',
+      'manualPersonCode',
     ])
       key: TextEditingController()
   };
-  List<String>? genders;
+  PersonnelRegistrationOptions? options;
+  List<Office> offices = const [];
+  PersonnelIdentityCandidate? candidate;
+  PersonnelRegistration? registration;
+  String? branchId, employmentType, accountFeedback;
   String? error, birthError;
-  Object? optionsFailure;
-  bool saving = false, searching = false, leaving = false;
+  Object? optionsFailure, officesFailure;
+  bool saving = false, searching = false, leaving = false, loadingOptions = false;
+  bool openingFile = false, openingAccount = false;
 
-  bool get dirty => fields.values.any((field) => field.text.isNotEmpty);
+  bool get modern => options?.supportsRegistration == true;
+  bool get needsManualCode => modern && candidate == null &&
+      options?.requiresManualPersonCode == true;
+  bool get additionalEmploymentBlocked => candidate?.hasEmployee == true &&
+      options?.canCreateAdditionalEmployment != true;
+  bool get dirty => candidate != null || branchId != null || employmentType != null ||
+      fields.values.any((field) => field.text.isNotEmpty);
+  bool get canSaveInitialProfile => modern && candidate == null && branchId == null &&
+      employmentType == null && value('personnelNumber') == null &&
+      ['gender', 'birth', 'joining'].any((key) => value(key) == null);
+  List<String>? get genders => options?.genders;
+  Office? get selectedOffice => offices.where((office) => office.companyId == company).firstOrNull;
+  List<String> get branches => selectedOffice?.branches ?? const [];
   String text(String key) => fields[key]!.text.trim();
   String? value(String key) => text(key).isEmpty ? null : text(key);
   String? digits(String key) =>
@@ -41,6 +63,12 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
   @override
   void initState() {
     super.initState();
+    initialScope = _onboarding.sessionScope;
+    for (final key in ['birth', 'joining', 'personnelNumber']) {
+      fields[key]!.addListener(() {
+        if (mounted && modern) setState(() {});
+      });
+    }
     loadOptions();
   }
 
@@ -53,20 +81,53 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
   }
 
   Future<void> loadOptions() async {
-    setState(() => optionsFailure = null);
+    final selectedCompany = company;
+    setState(() {
+      optionsFailure = null;
+      loadingOptions = true;
+    });
     try {
-      final result = await widget.repository.client.callAsoudMethod(
-          'asoud_erp.api.v1.party.get_form_options',
-          data: {'company': widget.company});
-      if (result is! Map) throw const ApiException.protocol();
-      if (mounted) {
-        setState(() => genders = [
-              for (final id in result['gender'] as List? ?? const []) '$id'
-            ]);
+      final result = await _onboarding.options(selectedCompany);
+      if (!mounted || company != selectedCompany) return;
+      setState(() => options = result);
+      if (result.supportsRegistration && offices.isEmpty) {
+        await _loadOffices();
       }
     } catch (failure) {
-      if (mounted) setState(() => optionsFailure = failure);
+      if (mounted && company == selectedCompany) setState(() => optionsFailure = failure);
+    } finally {
+      if (mounted && company == selectedCompany) {
+        setState(() => loadingOptions = false);
+      }
     }
+  }
+
+  Future<void> _loadOffices() async {
+    setState(() => officesFailure = null);
+    try {
+      final result = await _onboarding.offices();
+      if (mounted) setState(() => offices = result);
+    } catch (failure) {
+      if (mounted) setState(() => officesFailure = failure);
+    }
+  }
+
+  Future<void> _changeCompany(String value) async {
+    if (value == company || saving || searching || !_scopeIsCurrent()) return;
+    setState(() {
+      company = value;
+      candidate = null;
+      branchId = null;
+      employmentType = null;
+      options = null;
+      identityRequestId = newIdentityRequestId();
+      fields['gender']!.clear();
+      fields['birth']!.clear();
+      fields['personnelNumber']!.clear();
+      fields['manualPersonCode']!.clear();
+      error = null;
+    });
+    await loadOptions();
   }
 
   Future<String?> _employeeGroup() async {
@@ -100,6 +161,10 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
 
   Future<void> _cancel() async {
     if (saving) return;
+    if (registration != null) {
+      _leave(true);
+      return;
+    }
     if (dirty) {
       final discard = await showDialog<bool>(
           context: context,
@@ -121,6 +186,7 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
 
   /// One write path for a new person and for an existing one that gets the role.
   Future<void> _save(PartyProfile profile, {Set<String> groups = const {}}) async {
+    if (!_scopeIsCurrent()) return;
     final people = context.read<PartyRepository?>();
     if (people == null) {
       setState(() => error = 'ثبت پرونده در این نشست در دسترس نیست.');
@@ -134,6 +200,7 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
       final saved = await people.save(profile,
           primaryRole: PartyRole.employee, detailGroups: groups);
       if (!mounted) return;
+      if (!_scopeIsCurrent()) return;
       // No spinner behind the notice.
       setState(() => saving = false);
       if (saved.pendingSync) {
@@ -155,11 +222,23 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
     }
   }
 
-  Future<void> save() async {
-    if (saving || !formKey.currentState!.validate()) return;
-    final birth = DateTime.tryParse(text('birth'));
+  Future<void> save({bool initialProfileOnly = false}) async {
+    if (saving || searching || loadingOptions || additionalEmploymentBlocked ||
+        !_scopeIsCurrent() || !formKey.currentState!.validate()) {
+      return;
+    }
+    if (initialProfileOnly && !canSaveInitialProfile) return;
+    final birth = DateTime.tryParse(candidate?.birthDate ?? text('birth'));
     if (birth != null && birth.isAfter(DateTime.now())) {
       setState(() => birthError = 'تاریخ تولد نمی‌تواند در آینده باشد.');
+      return;
+    }
+    if (modern && !initialProfileOnly) {
+      await _registerEmployment();
+      return;
+    }
+    if (!modern && company != widget.company) {
+      setState(() => error = 'امکان ثبت پرسنل در شرکت انتخاب‌شده تأیید نشد. اطلاعات دفتر را دوباره دریافت کنید.');
       return;
     }
     setState(() {
@@ -168,9 +247,10 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
     });
     final group = await _employeeGroup();
     if (!mounted) return;
+    if (!_scopeIsCurrent()) return;
     await _save(
         PartyProfile(
-          company: widget.company,
+          company: company,
           kind: PartyKind.individual,
           identityRequestId: identityRequestId,
           displayName: '${text('first')} ${text('last')}',
@@ -183,21 +263,77 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
           employeeGender: value('gender'),
           birthDate: value('birth'),
           dateOfJoining: value('joining'),
+          manualPersonCode: needsManualCode ? digits('manualPersonCode')?.toUpperCase() : null,
           detailGroups: {if (group != null) group},
         ),
         groups: {if (group != null) group});
   }
 
+  Future<void> _registerEmployment() async {
+    final selected = candidate;
+    final gender = selected?.gender ?? value('gender');
+    final birth = selected?.birthDate ?? value('birth');
+    final joining = value('joining');
+    if (gender == null || birth == null || joining == null) {
+      setState(() => error = 'برای ثبت همکاری، جنسیت، تاریخ تولد و تاریخ شروع همکاری را تکمیل کنید.');
+      return;
+    }
+    setState(() {
+      saving = true;
+      error = null;
+      birthError = null;
+    });
+    try {
+      final group = selected == null ? await _employeeGroup() : null;
+      if (!mounted) return;
+      if (!_scopeIsCurrent()) return;
+      final result = await _onboarding.register(
+        company: company,
+        firstName: selected == null
+            ? text('first')
+            : selected.firstName ?? ((options?.version ?? 1) < 2 ? selected.displayName : null),
+        lastName: selected == null ? value('last') : selected.lastName,
+        nationalId: selected == null ? digits('national') : null,
+        mobile: selected == null ? digits('mobile') : null,
+        email: selected == null ? value('email') : null,
+        gender: gender,
+        birthDate: birth,
+        dateOfJoining: joining,
+        branchId: branchId,
+        employmentType: employmentType,
+        personnelNumber: options?.canSetPersonnelNumber == true ? digits('personnelNumber') : null,
+        manualPersonCode: needsManualCode ? digits('manualPersonCode')?.toUpperCase() : null,
+        detailGroups: [if (group != null) group],
+        accountMode: 'none',
+        profileId: selected?.profileId,
+        newEmployment: selected?.hasEmployee == true,
+        identityRequestId: identityRequestId,
+      );
+      if (!mounted) return;
+      if (result.companyId != company ||
+          (result.employeeId != null && branchId != null && result.branchId != branchId) ||
+          (result.employeeId == null &&
+              (!result.identityReviewRequired || result.profileId == null))) {
+        throw const ApiException.protocol();
+      }
+      setState(() => registration = result);
+    } catch (failure) {
+      if (mounted) setState(() => error = failureMessage(failure));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
   Future<void> search() async {
-    if (saving || searching) return;
+    if (saving || searching || loadingOptions || !_scopeIsCurrent()) return;
     final people = context.read<PartyRepository?>();
-    if (people == null) return;
+    if (!modern && people == null) return;
     var query = toLatinDigits(text('national'));
     if (query.isEmpty) {
       final input = await showDialog<String>(
           context: context,
           builder: (context) => AlertDialog(
-                  title: const Text('جست‌وجوی شخص در همین دفتر'),
+                  title: const Text('جست‌وجوی شخص در شرکت انتخاب‌شده'),
                   content: TextField(
                       autofocus: true,
                       decoration:
@@ -220,9 +356,13 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
       error = null;
     });
     try {
-      final rows = (await people.list(company: widget.company, search: query))
+      if (modern) {
+        await _pickVerifiedIdentity(query);
+        return;
+      }
+      final rows = (await people!.list(company: company, search: query))
           .where((person) =>
-              person.company == widget.company &&
+              person.company == company &&
               !person.disabled &&
               person.kind == PartyKind.individual &&
               (person.id?.isNotEmpty ?? false))
@@ -280,6 +420,28 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
     }
   }
 
+  Future<void> _pickVerifiedIdentity(String query) async {
+    final rows = await _onboarding.findVerifiedCandidates(company: company, query: query);
+    if (!mounted) return;
+    if (rows.isEmpty) {
+      setState(() => error = 'هویت تأییدشده‌ای با این مشخصات در شرکت انتخاب‌شده پیدا نشد.');
+      return;
+    }
+    final id = await showAppOptionSheet(context,
+      title: 'انتخاب هویت تأییدشده',
+      searchable: true,
+      options: [for (final row in rows) AppOption(row.profileId,
+        row.hasEmployee ? '${row.displayName} · دارای همکاری قبلی' : row.displayName)],
+    );
+    if (!mounted || id == null) return;
+    setState(() {
+      candidate = rows.firstWhere((row) => row.profileId == id);
+      fields['gender']!.clear();
+      fields['birth']!.clear();
+      error = null;
+    });
+  }
+
   Widget _text(String key, String label,
           {bool required = false,
           bool ltr = false,
@@ -299,34 +461,170 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
             return check?.call(value);
           });
 
+  AppSelectField _picker(String label, String? value, List<AppOption> choices,
+      ValueChanged<String> onChanged, {bool required = false, String? helper}) =>
+      AppSelectField(
+        label: label,
+        labelOutside: true,
+        value: value,
+        displayValue: choices.where((option) => option.value == value).firstOrNull?.label,
+        hint: 'انتخاب کنید',
+        helperText: helper,
+        required: required,
+        enabled: !saving && !searching && !loadingOptions && choices.isNotEmpty,
+        onPick: () => showAppOptionSheet(context, title: label,
+            current: value, options: choices, searchable: choices.length > 10),
+        onChanged: onChanged,
+      );
+
+  Widget _employmentOrganization() => AsoudFormSection(
+        title: 'شرکت، شعبه و نوع استخدام',
+        collapsible: false,
+        fieldGap: 12,
+        children: [
+          _picker('شرکت', company, [
+            AppOption(company, organizationLabel(selectedOffice?.name ?? company)),
+            for (final office in offices)
+              if (office.companyId.isNotEmpty && office.companyId != company)
+                AppOption(office.companyId, organizationLabel(office.name)),
+          ], _changeCompany, required: true),
+          if (officesFailure case final failure?)
+            TextButton(onPressed: saving ? null : _loadOffices,
+                child: Text('${failureMessage(failure)} · دریافت دوبارهٔ شرکت‌ها و شعبه‌ها')),
+          _picker('شعبه', branchId ?? '', [
+            if (branches.isNotEmpty) const AppOption('', 'بدون شعبه'),
+            for (final branch in branches) AppOption(branch, organizationLabel(branch)),
+          ], (value) => setState(() => branchId = value.isEmpty ? null : value),
+              helper: branches.isEmpty ? 'شعبه‌ای برای انتخاب در دسترس نیست.' : null),
+          _picker('نوع استخدام', employmentType ?? '', [
+            if (options!.employmentTypes.isNotEmpty) const AppOption('', 'تعیین نشده'),
+            for (final type in options!.employmentTypes)
+              AppOption(type, options!.employmentTypeLabels[type] ?? organizationLabel(type)),
+          ], (value) => setState(() => employmentType = value.isEmpty ? null : value)),
+          if (options?.canSetPersonnelNumber == true)
+            _text('personnelNumber', 'شماره پرسنلی اختصاصی', ltr: true,
+              check: (value) => RegExp(r'^[A-Za-z0-9_-]{1,40}$').hasMatch(toLatinDigits(value))
+                ? null : 'شماره پرسنلی باید حداکثر ۴۰ نویسه و شامل حرف لاتین، رقم، خط تیره یا زیرخط باشد.'),
+          if (!additionalEmploymentBlocked)
+            Text(candidate?.hasEmployee == true && options?.requiresDedicatedAdditionalNumber == true
+                ? 'سرور برای همکاری جدید شمارهٔ پرسنلی مستقل اختصاص می‌دهد.'
+                : 'شمارهٔ اختصاصی خالی بماند، کد مشترک شخص برای نمایش شمارهٔ پرسنلی به کار می‌رود.',
+              style: const TextStyle(fontSize: 12, color: AsoudColors.muted)),
+        ],
+      );
+
+  Future<void> _openFile(String id, String companyId) async {
+    if (saving || openingFile || !_scopeIsCurrent()) return;
+    openingFile = true;
+    final otherCompany = companyId != widget.company;
+    final repository = otherCompany ? widget.repository.scopedFor(companyId) : widget.repository;
+    try {
+      await Navigator.push<void>(context, MaterialPageRoute(
+        builder: (_) => PersonnelDetailPage(
+          id: id,
+          repository: repository,
+          scopeIsCurrent: () => initialScope == _onboarding.sessionScope,
+          fileRepository: otherCompany ? PersonnelFileRepository(widget.repository.client,
+            store: widget.repository.local, scopedCompany: companyId) : null,
+        ),
+      ));
+    } finally {
+      if (otherCompany) repository.dispose();
+      openingFile = false;
+    }
+  }
+
+  Future<void> _account(PersonnelRegistration result, String mode) async {
+    if (openingAccount || !_scopeIsCurrent()) return;
+    openingAccount = true;
+    try {
+      final account = await showDialog<PersonnelRegistration>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _PersonnelAccountDialog(
+          mode: mode,
+          company: result.companyId,
+          employeeId: result.employeeId!,
+          repository: _onboarding,
+        ),
+      );
+      if (!mounted || account == null) return;
+      setState(() => accountFeedback = account.accountCreated
+          ? 'حساب کاربری ایجاد شد و دعوت‌نامه ارسال شد.' : 'حساب کاربری متصل شد.');
+    } finally {
+      openingAccount = false;
+    }
+  }
+
+  bool _scopeIsCurrent() {
+    if (initialScope == _onboarding.sessionScope) return true;
+    setState(() { saving = false; });
+    return false;
+  }
+
   @override
-  Widget build(BuildContext context) => PopScope<bool>(
+  Widget build(BuildContext context) {
+    if (initialScope != _onboarding.sessionScope) {
+      return Scaffold(
+        appBar: _personnelHeader(context, 'افزودن پرسنل'),
+        body: const Center(child: ErrorState(failure: FrappeClient.queueContextChanged)),
+      );
+    }
+    final result = registration;
+    return PopScope<bool>(
       canPop: leaving,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _cancel();
       },
-      child: AsoudFormPage(
+      child: result != null
+          ? _PersonnelRegistrationResultPage(
+              result: result,
+              companyLabel: selectedOffice?.name ?? company,
+              accountFeedback: accountFeedback,
+              onOpenFile: () => _openFile(result.employeeId ?? result.profileId!, result.companyId),
+              onAccount: (mode) => _account(result, mode),
+              onFinish: () => _leave(true),
+            )
+          : AsoudFormPage(
           title: 'افزودن پرسنل',
           header: _personnelHeader(context, 'افزودن پرسنل'),
           keepSectionsMounted: true,
           formKey: formKey,
           saving: saving,
+          saveLabel: modern ? 'ثبت همکاری' : 'ذخیره',
+          canSave: !loadingOptions && !searching && !additionalEmploymentBlocked &&
+              (!needsManualCode || options?.canAssignManualPersonCode == true),
           error: error,
-          onSave: save,
+          onSave: () => save(),
           onCancel: _cancel,
           children: [
             OutlinedButton.icon(
-                onPressed: saving || searching ? null : search,
+                onPressed: saving || searching || loadingOptions ? null : search,
                 icon: const Icon(Icons.person_search_outlined),
                 label: const Text('جست‌وجوی شخص موجود')),
             const SizedBox(height: 10),
+            if (candidate case final selected?)
+              AsoudFormSection(
+                  title: 'هویت تأییدشده', collapsible: false, children: [
+                Text(selected.displayName),
+                const Text('اطلاعات هویتی از پروندهٔ موجود استفاده می‌شود.'),
+                if (additionalEmploymentBlocked)
+                  const Text('سیاست شرکت برای این شخص اجازهٔ ثبت همکاری دیگری را نمی‌دهد.'),
+                if (selected.hasEmployee)
+                  TextButton(onPressed: saving ? null : () =>
+                      _openFile(selected.employeeId!, company),
+                    child: const Text('بازکردن پروندهٔ همکاری قبلی')),
+                TextButton(onPressed: saving ? null : () => setState(() => candidate = null),
+                    child: const Text('برداشتن انتخاب شخص')),
+              ])
+            else
             AsoudFormSection(
                 title: 'مشخصات شخص',
                 collapsible: false,
                 fieldGap: 12,
                 children: [
                   _text('first', 'نام', required: true),
-                  _text('last', 'نام خانوادگی', required: true),
+                  _text('last', 'نام خانوادگی', required: !modern),
                   _text('national', 'کد ملی',
                       ltr: true,
                       keyboard: TextInputType.number,
@@ -342,16 +640,21 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
                       ltr: true,
                       keyboard: TextInputType.emailAddress,
                       check: IdentityValidators.email),
+                  if (needsManualCode && options!.canAssignManualPersonCode)
+                    _text('manualPersonCode', 'کد مشترک دستی', ltr: true, required: true),
+                  if (needsManualCode && !options!.canAssignManualPersonCode)
+                    const Text('مجوز تخصیص دستی کد مشترک شخص را ندارید.'),
                 ]),
+            if (modern) _employmentOrganization(),
             AsoudFormSection(
                 title: 'اطلاعات استخدام',
                 collapsible: false,
                 fieldGap: 12,
                 children: [
-                  const Text(
+                  if (!modern) const Text(
                       'با ثبت هر سه مورد، پرونده به اطلاعات استخدامی متصل می‌شود؛ بعداً هم قابل تکمیل است.',
                       style: TextStyle(fontSize: 12, color: AsoudColors.muted)),
-                  AppSelectField(
+                  if (candidate?.gender == null) AppSelectField(
                       key: ValueKey(text('gender')),
                       label: 'جنسیت',
                       labelOutside: true,
@@ -376,7 +679,7 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
                         onPressed: loadOptions,
                         child: Text(
                             'فهرست جنسیت دریافت نشد (${failureMessage(optionsFailure)})؛ تلاش دوباره')),
-                  AsoudFormDateField(
+                  if (candidate?.birthDate == null) AsoudFormDateField(
                       controller: fields['birth']!,
                       label: 'تاریخ تولد',
                       labelOutside: true,
@@ -390,7 +693,14 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
                       clearable: true,
                       enabled: !saving),
                 ]),
+            if (canSaveInitialProfile)
+              TextButton(
+                  onPressed: saving || searching || loadingOptions ||
+                          (needsManualCode && !options!.canAssignManualPersonCode)
+                      ? null : () => save(initialProfileOnly: true),
+                  child: const Text('ذخیرهٔ پروندهٔ اولیه برای تکمیل بعدی')),
           ]));
+  }
 }
 
 /// The stored person unchanged, plus the employee role. Bank data is left alone

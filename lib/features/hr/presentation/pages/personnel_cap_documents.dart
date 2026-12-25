@@ -156,7 +156,7 @@ class _PersonnelDocumentsSlotState extends State<PersonnelDocumentsSlot> {
             builder: (_) => PersonnelDocumentDetailsPage(
                 document: document,
                 personnel: widget.personnel,
-                personId: page?.widget.id ?? widget.file!.profileId,
+                personId: page?.widget.id ?? widget.file!.reference.routeId ?? '',
                 usedCategories: used,
                 canEdit: canEdit)));
     if (changed == true && page != null && page.mounted) page.reload();

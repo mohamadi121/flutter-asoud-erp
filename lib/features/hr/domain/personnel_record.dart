@@ -1,5 +1,45 @@
 import 'dart:convert';
 
+/// Identities in the personnel API. The route id preserves the legacy profile
+/// route when the server supplies one, and can represent a native Employee.
+class PersonnelReference {
+  PersonnelReference.fromJson(Map<String, dynamic> json)
+      : identityLinkConflict = json['identity_link_conflict'] == true,
+        personId = json['identity_link_conflict'] == true ? null : _text(json['person_id']),
+        profileId = json['identity_link_conflict'] == true
+            ? null : _text(json.containsKey('profile_id') ? json['profile_id'] : json['party_profile']),
+        employeeId = _text(json['employee_id'] ?? json['employee']),
+        sharedPersonCode = json['identity_link_conflict'] == true ? null : _text(json['shared_person_code']),
+        personnelNumber = _text(json['personnel_number']),
+        effectivePersonnelNumber = _text(json['effective_personnel_number']),
+        hasEffectivePersonnelNumber = json.containsKey('effective_personnel_number'),
+        companyId = _text(json['company_id'] ?? json['company']),
+        branchId = _text(json['branch_id'] ?? json['branch']),
+        userId = _text(json['user_id']),
+        recordState = _text(json['record_state']),
+        revision = _text(json['revision']),
+        _id = _text(json['id']),
+        _legacyDisplayNumber = _text(json['employee_number']);
+
+  final String? personId, profileId, employeeId, sharedPersonCode;
+  final String? personnelNumber, companyId, branchId, userId, recordState;
+  final String? effectivePersonnelNumber;
+  final bool identityLinkConflict, hasEffectivePersonnelNumber;
+  final String? revision, _id, _legacyDisplayNumber;
+
+  String? get routeId => identityLinkConflict ? employeeId : _id ?? employeeId ?? profileId;
+
+  /// Older list payloads sometimes use employee_number for the shared code.
+  String? get displayPersonnelNumber => identityLinkConflict
+      ? personnelNumber
+      : hasEffectivePersonnelNumber
+          ? effectivePersonnelNumber
+          : personnelNumber ?? _legacyDisplayNumber ?? sharedPersonCode;
+
+  static String? _text(Object? value) =>
+      value is String && value.trim().isNotEmpty ? value : null;
+}
+
 /// The record kinds the server accepts, in the order the UI offers them.
 ///
 /// `validate_record` in `asoud_erp/services/personnel_contract.py` rejects

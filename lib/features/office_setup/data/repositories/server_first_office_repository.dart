@@ -13,6 +13,8 @@ import '../models/office_model.dart';
 class ServerFirstOfficeRepository
     implements
         OfficeRepository,
+        BranchRepository,
+        PersonPolicyRepository,
         LocalPreviewOfficeRepository,
         OfficeOrganizationOptions,
         FirstOfficeRepository {
@@ -28,6 +30,24 @@ class ServerFirstOfficeRepository
   static const _preferenceEntityType = 'office_preference';
   static const _defaultOfficeId = 'office_preference:default';
   final OfficeRepository _remote;
+
+  @override
+  Future<Map<String, dynamic>> savePolicy(String company, Map<String, dynamic> values) async {
+    final remote = _remote;
+    if (isLocalPreview || remote is! PersonPolicyRepository) {
+      throw const ApiException.protocol();
+    }
+    return (remote as PersonPolicyRepository).savePolicy(company, values);
+  }
+
+  @override
+  Future<String> createBranch(String company, String branch) async {
+    final remote = _remote;
+    if (isLocalPreview || remote is! BranchRepository) {
+      throw const ApiException.protocol();
+    }
+    return (remote as BranchRepository).createBranch(company, branch);
+  }
   final LocalRecordStore _local;
   final Duration defaultOfficeTimeout;
   final bool Function()? localPreview;
@@ -44,6 +64,7 @@ class ServerFirstOfficeRepository
   String get _preferenceId =>
       !isLocalPreview && cacheIdentity != null ? '${_namespace}default' :
       '${isLocalPreview ? 'preview:' : ''}$_defaultOfficeId';
+  String get _namespaceOrEmpty => cacheIdentity == null ? '' : _namespace;
   String get _namespace => 'office-v2:${Uri.encodeComponent(jsonEncode(cacheIdentity!()))}:';
 
   @override
@@ -114,11 +135,31 @@ class ServerFirstOfficeRepository
       return local.isEmpty ? [demoPreviewOffice()] : local;
     }
     try {
+      final scope = _namespaceOrEmpty;
       final remote = await _remote.listOffices();
+      if (scope != _namespaceOrEmpty) throw const ApiException.protocol();
+      if (scope.isNotEmpty) {
+        final allowed = remote.map((office) => office.companyId).toSet();
+        final records = await _local.list(entityType: _entityType);
+        for (final record in records) {
+          if (record.id.startsWith(scope) && record.status == LocalSyncStatus.synced &&
+              !allowed.contains(record.payload['company'])) {
+            await _local.delete(record.id);
+          }
+        }
+        final preference = await _local.get('${scope}default');
+        if (preference?.status == LocalSyncStatus.synced &&
+            !allowed.contains(preference?.payload['company'])) {
+          await _local.delete('${scope}default');
+        }
+      }
       for (final office in remote) {
+        if (scope != _namespaceOrEmpty) throw const ApiException.protocol();
         await _cacheRemote(office);
       }
-      return _mergePending(remote, await _localOffices());
+      final pending = await _localOffices(pendingOnly: true);
+      if (scope != _namespaceOrEmpty) throw const ApiException.protocol();
+      return _mergePending(remote, pending);
     } catch (error) {
       if (!isRetryableOfflineFailure(error)) rethrow;
       return _localOffices();
@@ -133,15 +174,22 @@ class ServerFirstOfficeRepository
           demoPreviewOffice();
     }
     try {
+      final scope = _namespaceOrEmpty;
       final office =
           await _remote.getDefaultOffice().timeout(defaultOfficeTimeout);
+      if (scope != _namespaceOrEmpty) throw const ApiException.protocol();
       if (office != null) await _cacheRemote(office);
+      if (scope != _namespaceOrEmpty) throw const ApiException.protocol();
       if (office != null) {
-        await _saveDefaultName(office.name, status: LocalSyncStatus.synced);
+        await _saveDefaultName(office.companyId, status: LocalSyncStatus.synced);
       }
-      return office ??
-          await _localDefaultOffice() ??
-          (await _localOffices()).firstOrNull;
+      if (office == null && scope.isNotEmpty) {
+        final preference = await _local.get('${scope}default');
+        if (preference?.status == LocalSyncStatus.synced) {
+          await _local.delete('${scope}default');
+        }
+      }
+      return office;
     } catch (error) {
       if (error is! TimeoutException && !isRetryableOfflineFailure(error)) {
         rethrow;
@@ -154,17 +202,19 @@ class ServerFirstOfficeRepository
   Future<Office> setDefaultOffice(Office office) async {
     if (isLocalPreview) {
       await _save(office, LocalSyncStatus.localOnly);
-      await _saveDefaultName(office.name, status: LocalSyncStatus.localOnly);
+      await _saveDefaultName(office.companyId, status: LocalSyncStatus.localOnly);
       return office;
     }
-    await _saveDefaultName(office.name);
+    final scope = _namespaceOrEmpty;
     try {
       final saved = await _remote.setDefaultOffice(office);
+      if (scope != _namespaceOrEmpty) throw const ApiException.protocol();
       await _save(saved, LocalSyncStatus.synced);
-      await _saveDefaultName(saved.name, status: LocalSyncStatus.synced);
+      if (scope != _namespaceOrEmpty) throw const ApiException.protocol();
+      await _saveDefaultName(saved.companyId, status: LocalSyncStatus.synced);
       return saved;
     } catch (error) {
-      if (!isRetryableOfflineFailure(error)) rethrow;
+      if (scope != _namespaceOrEmpty || !isRetryableOfflineFailure(error)) rethrow;
       await _save(office, LocalSyncStatus.pendingSync);
       rethrow;
     }
@@ -184,29 +234,32 @@ class ServerFirstOfficeRepository
     final name = preference?.payload['company']?.toString();
     if (name == null || name.isEmpty) return null;
     final offices = await _localOffices();
-    return offices.where((office) => office.name == name).firstOrNull;
+    return offices.where((office) => office.companyId == name).firstOrNull;
   }
 
   Future<void> _save(Office office, LocalSyncStatus status) => _local.save(
-        id: _id(office.name),
+        id: _id(office.companyId),
         entityType: _entityType,
         payload: _toPayload(office),
         status: status,
       );
 
   Future<void> _cacheRemote(Office office) async {
-    final existing = await _local.get(_id(office.name));
+    final key = _id(office.companyId);
+    final existing = await _local.get(key);
+    if (key != _id(office.companyId)) throw const ApiException.protocol();
     if (existing != null &&
-        const {LocalSyncStatus.localOnly, LocalSyncStatus.pendingSync}
+        const {LocalSyncStatus.localOnly, LocalSyncStatus.pendingSync, LocalSyncStatus.syncFailed}
             .contains(existing.status)) {
       return;
     }
     await _save(office, LocalSyncStatus.synced);
   }
 
-  Future<List<Office>> _localOffices() async => (await _local.list(
+  Future<List<Office>> _localOffices({bool pendingOnly = false}) async => (await _local.list(
         entityType: _entityType,
       ))
+          .where((record) => !pendingOnly || record.status != LocalSyncStatus.synced)
           .where((record) =>
               (!isLocalPreview && cacheIdentity != null)
                   ? record.id == _id('${record.payload['company']}')
@@ -219,10 +272,10 @@ class ServerFirstOfficeRepository
 
   List<Office> _mergePending(List<Office> remote, List<Office> local) {
     final merged = <String, Office>{
-      for (final office in remote) office.name: office,
+      for (final office in remote) office.companyId: office,
     };
     for (final office in local) {
-      merged[office.name] = office;
+      merged[office.companyId] = office;
     }
     return merged.values.toList(growable: false);
   }
@@ -232,7 +285,8 @@ class ServerFirstOfficeRepository
       '${isLocalPreview ? 'preview:' : ''}office:${Uri.encodeComponent(name.trim())}';
 
   Map<String, dynamic> _toPayload(Office office) => {
-        'company': office.name,
+        'company': office.companyId,
+        'company_name': office.name,
         'office_type': office.type == OfficeType.legal ? 'Legal' : 'Personal',
         'national_id': office.nationalId,
         'economic_code': office.economicCode,
@@ -242,6 +296,11 @@ class ServerFirstOfficeRepository
         'activity_type': office.activityType,
         'company_type': office.companyType,
         'parent_office': office.parentOffice,
+        'parent_company': office.parentCompany,
+        'is_group': office.isGroup,
+        'branches': office.branches,
+        if (office.codingPolicy.isNotEmpty)
+          'coding_policy': {...office.codingPolicy, 'can_edit': false, 'can_assign_manual': false},
         'phone': office.phone,
         'landline': office.landline,
         'email': office.email,

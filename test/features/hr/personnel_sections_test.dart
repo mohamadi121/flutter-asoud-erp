@@ -119,7 +119,7 @@ Future<void> _open(WidgetTester tester, _Client client,
       builder: (_, child) =>
           Directionality(textDirection: TextDirection.rtl, child: child!),
       home: PersonnelDetailPage(
-          id: 'PARTY-1',
+          id: client.profile['id'] as String,
           repository:
               PersonnelRepository(client, local: FakeLocalRecordStore()))));
   await tester.pumpAndSettle();
@@ -155,6 +155,32 @@ Future<void> _pick(WidgetTester tester, String label, String option) async {
 }
 
 void main() {
+  testWidgets('a native employee editor keeps Iranian fields read-only and sends an intentional clear',
+      (tester) async {
+    final client = _Client()
+      ..profile['id'] = 'HR-EMP-42'
+      ..profile['employee_id'] = 'HR-EMP-42'
+      ..profile['national_id'] = '0012345678'
+      ..extra = {'editable_fields': [
+        'address_line', 'birth_date', 'blood_group', 'branch', 'company_email',
+        'contract_end_date', 'date_of_joining', 'department', 'display_name',
+        'email', 'emergency_contact_name', 'emergency_phone', 'emergency_relation',
+        'employee_gender', 'employment_type', 'final_confirmation_date',
+        'first_name', 'job_title', 'last_name', 'marital_status', 'middle_name',
+        'mobile', 'notice_number_of_days', 'permanent_address', 'reports_to',
+      ]};
+    await _open(tester, client);
+    await _edit(tester, 'اطلاعات فردی');
+    tester.view.physicalSize = const Size(390, 4000);
+    await tester.pumpAndSettle();
+    expect(_input('کد ملی'), findsNothing);
+    await tester.enterText(_input('نشانی کامل'), '');
+    await _tap(tester, find.text('ذخیره'));
+    expect(client.updates.single['name'], 'HR-EMP-42');
+    expect(client.updates.single['revision'], '1');
+    expect(client.updates.single['values'], {'address_line': ''});
+  });
+
   testWidgets('national id and postal code are shown in Persian digits',
       (tester) async {
     final client = _Client()
@@ -227,9 +253,9 @@ void main() {
     await tester.enterText(_input('پلاک'), '۱۲');
     await tester.enterText(_input('نشانی کامل'), '');
     await _tap(tester, find.text('ذخیره'));
-    // Iran was preselected for the empty country and goes with the save.
+    // The preselected country is a display default, not an edit.
     expect(client.updates.single['values'],
-        {'plaque': '۱۲', 'address_line': '', 'residence_country': 'Iran'});
+        {'plaque': '۱۲', 'address_line': ''});
   });
 
   testWidgets('saving an untouched form writes nothing', (tester) async {

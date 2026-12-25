@@ -1,6 +1,7 @@
 import '../../../../core/utils/persian_format.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../data/personnel_repository.dart';
+import '../../domain/personnel_record.dart';
 
 class PersonnelState {
   const PersonnelState(
@@ -31,7 +32,8 @@ class PersonnelState {
         _ => 'inactive',
       };
   static String _statusOfOlder(Map<String, dynamic> row) =>
-      row['needs_employee_details'] == true
+      row['record_state'] == 'legacy_incomplete' ||
+              row['needs_employee_details'] == true
           ? 'pending'
           : row['disabled'] == true
               ? 'inactive'
@@ -52,9 +54,17 @@ class PersonnelState {
         _ => 'همکاری ثبت نشده',
       };
   List<Map<String, dynamic>> get visible => rows.where((r) {
-        final haystack =
-            '${r['display_name']} ${r['shared_person_code'] ?? ''} ${r['national_id']} ${r['job_title']} ${r['department']} ${r['department_label']}'
-                .toLowerCase();
+        final reference = PersonnelReference.fromJson(r);
+        final haystack = [
+          r['display_name'],
+          reference.sharedPersonCode,
+          reference.personnelNumber,
+          reference.effectivePersonnelNumber,
+          r['national_id'],
+          r['job_title'],
+          r['department'],
+          r['department_label'],
+        ].whereType<String>().join(' ').toLowerCase();
         return toLatinDigits(haystack).contains(toLatinDigits(query.toLowerCase().trim())) &&
             (department.isEmpty || r['department'] == department) &&
             matchesStatus(r, status);
@@ -65,6 +75,7 @@ class PersonnelCubit extends Cubit<PersonnelState> {
   PersonnelCubit(this.repository, this.company) : super(const PersonnelState());
   final PersonnelRepository repository;
   final String company;
+  Future<void>? _loading;
   @override
   Future<void> close() {
     repository.dispose();
@@ -83,13 +94,24 @@ class PersonnelCubit extends Cubit<PersonnelState> {
           query: query ?? state.query,
           department: department ?? state.department,
           status: status ?? state.status));
-  Future<void> load() async {
-    if (state.loading) return;
+  Future<void> load() => _loading ??= _loadOnce().whenComplete(() {
+        _loading = null;
+      });
+
+  Future<void> refreshAfterRegistration() async {
+    await _loading;
+    if (!isClosed) await load();
+  }
+
+  Future<void> _loadOnce() async {
     final previous = state;
     emit(PersonnelState(
         rows: previous.rows,
         loading: true,
         canEdit: previous.canEdit,
+        offline: previous.offline,
+        pendingSync: previous.pendingSync,
+        syncFailed: previous.syncFailed,
         query: previous.query,
         department: previous.department,
         status: previous.status));

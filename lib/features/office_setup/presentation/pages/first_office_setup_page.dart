@@ -402,7 +402,7 @@ class _FirstOfficeSetupPageState extends State<FirstOfficeSetupPage> {
                 card([
                   heading(
                       'دفتر کار ایجاد شده است',
-                      'اکنون تنظیمات راه‌اندازی را تکمیل کنید.',
+                      'سال مالی و دسترسی‌های اولیه برای همین شرکت تنظیم می‌شوند.',
                       Icons.check_circle_outline,
                       completed: true,
                       color: AsoudColors.success),

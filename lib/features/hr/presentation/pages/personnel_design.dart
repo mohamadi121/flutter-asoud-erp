@@ -41,7 +41,9 @@ AppBar _personnelHeader(BuildContext context, String title,
 
 String _valueOf(Map profile, String key, [String fallback = '—']) {
   if (key == 'employee_code') {
-    final code = personnelDisplayCode(profile['shared_person_code']?.toString());
+    final reference = PersonnelReference.fromJson(Map<String, dynamic>.from(profile));
+    final code = personnelDisplayCode(reference.hasEffectivePersonnelNumber || reference.identityLinkConflict
+        ? reference.displayPersonnelNumber : reference.personnelNumber ?? reference.sharedPersonCode);
     return code == null || code.trim().isEmpty ? 'ثبت نشده' : capEmployeeCode(code);
   }
   if (key == 'reports_to') {
@@ -169,7 +171,7 @@ class _PersonnelList extends StatelessWidget {
                                         company: cubit.company,
                                         repository: cubit.repository)));
                             if (saved == true && context.mounted) {
-                              await cubit.load();
+                              await cubit.refreshAfterRegistration();
                             }
                           }))
                   : null),

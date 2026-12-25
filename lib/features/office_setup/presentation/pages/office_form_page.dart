@@ -39,14 +39,16 @@ class OfficeFormPage extends StatelessWidget {
           allowOfflinePreview: allowOfflinePreview,
           firstOffice: firstOffice,
         ),
-        child: _OfficeFormView(editing: office != null, firstOffice: firstOffice, onCreated: onCreated),
+        child: _OfficeFormView(editing: office != null, firstOffice: firstOffice,
+            parentCompany: office?.parentCompany, onCreated: onCreated),
       );
 }
 
 class _OfficeFormView extends StatefulWidget {
-  const _OfficeFormView({required this.editing, required this.firstOffice, this.onCreated});
+  const _OfficeFormView({required this.editing, required this.firstOffice, this.parentCompany, this.onCreated});
   final bool editing;
   final bool firstOffice;
+  final String? parentCompany;
   final void Function(BuildContext context, Office office)? onCreated;
   @override
   State<_OfficeFormView> createState() => _OfficeFormViewState();
@@ -124,7 +126,7 @@ class _OfficeFormViewState extends State<_OfficeFormView> {
               MaterialPageRoute<void>(
                 builder: (_) => DashboardPage(
                   office: state.createdOffice,
-                  officeName: state.createdOffice!.name,
+                  officeName: state.createdOffice!.companyId,
                   offlinePreview: offline,
                 ),
               ),
@@ -167,8 +169,11 @@ class _OfficeFormViewState extends State<_OfficeFormView> {
                             icon: const Icon(Icons.auto_awesome_outlined),
                             label: const Text('پیشنهاد اطلاعات نمونه'))),
                   _TypeSelector(value: state.officeType),
+                  if (!widget.editing && !widget.firstOffice)
+                    const Text('برای ثبت شعبه، جزئیات شرکت مربوط را باز کنید.'),
                   const SizedBox(height: 10),
                   _BaseSection(state: state, organizations: _organizations,
+                    parentCompany: widget.parentCompany,
                     onRetryOrganizations: () {
                       final repository = context.read<OfficeRepository>() as OfficeOrganizationOptions;
                       setState(() => _organizations = repository.officeOrganizations());
@@ -309,8 +314,10 @@ class _TypeSelector extends StatelessWidget {
 }
 
 class _BaseSection extends StatelessWidget {
-  const _BaseSection({required this.state, this.organizations, required this.onRetryOrganizations});
+  const _BaseSection({required this.state, this.organizations, this.parentCompany,
+    required this.onRetryOrganizations});
   final OfficeFormState state;
+  final String? parentCompany;
   final Future<List<OfficeOrganization>>? organizations;
   final VoidCallback onRetryOrganizations;
   @override
@@ -366,7 +373,9 @@ class _BaseSection extends StatelessWidget {
               subtitle: const Text(
                   'در صورت استقلال، اطلاعات مالی دفتر جداگانه نگهداری می‌شود.',
                   style: TextStyle(fontSize: 9))),
-          if (organizations == null)
+          if (parentCompany case final parent?)
+            Text('گروه بالادستی: $parent')
+          else if (organizations == null)
             _select(
               context,
               'parentOffice',
@@ -387,7 +396,7 @@ class _BaseSection extends StatelessWidget {
                 }
                 if (!snapshot.hasData) return const LinearProgressIndicator();
                 final options = snapshot.data!.map((entry) => entry.id).toList();
-                return _select(context, 'parentOffice', 'سازمان بالادستی',
+                return _select(context, 'parentOffice', 'گروه شرکت‌های بالادستی',
                     state.parentOffice, ['ندارد', ...options], required: false,
                     labels: {for (final entry in snapshot.data!) entry.id: entry.label});
               },
