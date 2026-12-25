@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../../core/auth/capabilities.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/widgets/app_fields.dart';
@@ -62,6 +63,7 @@ class _OfficeFormViewState extends State<_OfficeFormView> {
   Future<List<OfficeOrganization>>? _organizations;
   late String _structure;
   String? _parent;
+  bool _isSystemManager = false;
   final _workplaceChanges = <String, String>{};
   final _branchChanges = <String, Map<String, dynamic>>{};
 
@@ -88,6 +90,11 @@ class _OfficeFormViewState extends State<_OfficeFormView> {
     _initialState = context.read<OfficeFormBloc>().state;
     _structure = widget.office?.structure ?? 'independent';
     _parent = widget.office?.parentCompany;
+    if (!widget.editing) {
+      capabilitiesOf(context).then((capabilities) {
+        if (mounted) setState(() => _isSystemManager = capabilities.canWritePersonnel);
+      });
+    }
     final repository = context.read<OfficeRepository>();
     if (_canEditStructure && !widget.firstOffice && repository is OfficeOrganizationOptions) {
       _organizations = (repository as OfficeOrganizationOptions).officeOrganizations();
@@ -168,7 +175,8 @@ class _OfficeFormViewState extends State<_OfficeFormView> {
         for (final code in _workplaceLabels.entries)
           TextFormField(
             initialValue: settings[code.key] as String?,
-            readOnly: !enabled || (widget.editing && settings['can_edit_workshop'] != true),
+            readOnly: !enabled || !(widget.editing
+                ? settings['can_edit_workshop'] == true : _isSystemManager),
             maxLength: 40,
             decoration: InputDecoration(labelText: code.value),
             onChanged: (value) => _workplaceChanges[code.key] = value,
@@ -192,7 +200,7 @@ class _OfficeFormViewState extends State<_OfficeFormView> {
               onTap: enabled && (row.value['can_edit'] == true || row.value['id'] == null)
                   ? () => _editBranch(row.key, row.value) : null,
             ),
-          if (!widget.editing || widget.office?.canCreateBranch == true)
+          if (widget.editing ? widget.office?.canCreateBranch == true : _isSystemManager)
             TextButton.icon(
               onPressed: enabled ? () => _editBranch() : null,
               icon: const Icon(Icons.add), label: const Text('افزودن شعبه'),
