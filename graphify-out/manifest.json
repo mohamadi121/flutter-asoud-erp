@@ -372,9 +372,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/data/organization_repository.dart": {
-    "mtime": 1798208654.6878054,
-    "seen": 1798209186.72927,
-    "ast_hash": "5674c569f421457789593ac77844ebff",
+    "mtime": 1798236527.8083086,
+    "seen": 1798237576.3094487,
+    "ast_hash": "dec53e9713e12772cd064c29873df38b",
     "semantic_hash": ""
   },
   "lib/features/hr/data/personnel_repository.dart": {
@@ -432,9 +432,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/hr_home_page.dart": {
-    "mtime": 1798201378.740836,
-    "seen": 1798205085.1908133,
-    "ast_hash": "8329aceb2584ca7b6b6ba816c383dabe",
+    "mtime": 1798237130.6493218,
+    "seen": 1798237576.3094487,
+    "ast_hash": "6713ce310a804f528f9d33e9fd4deb3e",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/organization_page.dart": {
@@ -444,45 +444,45 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_design.dart": {
-    "mtime": 1798221236.0681968,
-    "seen": 1798221756.6236753,
-    "ast_hash": "7bbfe9dc6f0da5d5374109e3804d08ae",
+    "mtime": 1798236535.0180852,
+    "seen": 1798237576.3094487,
+    "ast_hash": "f1c91aaaea259acbd817eee7d565e4ce",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_forms.dart": {
-    "mtime": 1798221535.0633574,
-    "seen": 1798221756.6236753,
-    "ast_hash": "9e8156fdfbfbd82980017daba2053577",
+    "mtime": 1798237406.0114794,
+    "seen": 1798237576.3094487,
+    "ast_hash": "ff5e9522d701a0d2ed13956ce49ce7c8",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_page.dart": {
-    "mtime": 1798208763.7485282,
-    "seen": 1798209186.729782,
-    "ast_hash": "8d8b5c6855e80ab11264331fb9508474",
+    "mtime": 1798237308.8447843,
+    "seen": 1798237576.3094487,
+    "ast_hash": "2c2cf9b432e0143cd3cd6a40539cbc80",
     "semantic_hash": ""
   },
   "lib/features/office_setup/data/models/office_model.dart": {
-    "mtime": 1798206593.1649992,
-    "seen": 1798207335.7502148,
-    "ast_hash": "f399a48b6c543645e290eab95cedd45b",
+    "mtime": 1798236383.86437,
+    "seen": 1798237576.3094487,
+    "ast_hash": "8c5af9cbafef8827da4f02d78cdaaacc",
     "semantic_hash": ""
   },
   "lib/features/office_setup/data/repositories/frappe_office_repository.dart": {
-    "mtime": 1798206594.6903543,
-    "seen": 1798207335.7502148,
-    "ast_hash": "beaaad7523d32479ba1e1a5c42a5ef03",
+    "mtime": 1798237051.4751477,
+    "seen": 1798237576.3094487,
+    "ast_hash": "a540dbc738281493250543f627e21cc1",
     "semantic_hash": ""
   },
   "lib/features/office_setup/data/repositories/server_first_office_repository.dart": {
-    "mtime": 1798206636.5878513,
-    "seen": 1798207335.7502148,
-    "ast_hash": "a9abf339dcf8cae4dd2d5d7f405dc32d",
+    "mtime": 1798236386.8782468,
+    "seen": 1798237576.3094487,
+    "ast_hash": "f2ae722e8077ca7b1f98fd60cf8ab863",
     "semantic_hash": ""
   },
   "lib/features/office_setup/domain/entities/office.dart": {
-    "mtime": 1798206516.6295235,
-    "seen": 1798207335.7502148,
-    "ast_hash": "9fea8a8a17249bbc1db9bba16dc80799",
+    "mtime": 1798236382.4975185,
+    "seen": 1798237576.3094487,
+    "ast_hash": "0db7bf637ccfe8a3b4067ea935b74f48",
     "semantic_hash": ""
   },
   "lib/features/office_setup/domain/repositories/office_repository.dart": {
@@ -492,15 +492,15 @@
     "semantic_hash": ""
   },
   "lib/features/office_setup/presentation/bloc/office_form_bloc.dart": {
-    "mtime": 1798206623.0783486,
-    "seen": 1798207335.7502148,
-    "ast_hash": "72dd9642be285a28f320e50e25171ca7",
+    "mtime": 1798236389.6560376,
+    "seen": 1798237576.3094487,
+    "ast_hash": "4218105a23f67795a6606f609902306d",
     "semantic_hash": ""
   },
   "lib/features/office_setup/presentation/bloc/office_form_event.dart": {
-    "mtime": 1798201378.7466826,
-    "seen": 1798205085.1908133,
-    "ast_hash": "89a926f5ec2ad71a1d02cd5c42f59ff8",
+    "mtime": 1798236388.259685,
+    "seen": 1798237576.3094487,
+    "ast_hash": "81b743e8e1987df4ed0a0b35d6f9876e",
     "semantic_hash": ""
   },
   "lib/features/office_setup/presentation/bloc/office_form_state.dart": {
@@ -522,15 +522,15 @@
     "semantic_hash": ""
   },
   "lib/features/office_setup/presentation/pages/office_details_page.dart": {
-    "mtime": 1798207987.9624474,
-    "seen": 1798208186.8343012,
-    "ast_hash": "2fbf82414ec49e27d33edb9acdddf1ac",
+    "mtime": 1798236847.0589645,
+    "seen": 1798237576.3094487,
+    "ast_hash": "fcadab7b33991d3f20c138c940dc96a9",
     "semantic_hash": ""
   },
   "lib/features/office_setup/presentation/pages/office_form_page.dart": {
-    "mtime": 1798206624.6232238,
-    "seen": 1798207335.7502148,
-    "ast_hash": "e1b5a081353734ffe4b6b86ce6c96db2",
+    "mtime": 1798237357.4644814,
+    "seen": 1798237576.3094487,
+    "ast_hash": "f537e532920325a085d4a30ff73b031f",
     "semantic_hash": ""
   },
   "lib/features/office_setup/presentation/pages/office_type_page.dart": {
@@ -1236,9 +1236,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1798210523.6411083,
-    "seen": 1798210590.4709244,
-    "ast_hash": "432901b4318d597e9201ad212ee486d3",
+    "mtime": 1798236176.705336,
+    "seen": 1798237576.311584,
+    "ast_hash": "58d6425825b8fe7aa5e13843b5bf5ced",
     "semantic_hash": ""
   },
   "README.md": {
@@ -1278,9 +1278,9 @@
     "semantic_hash": ""
   },
   "pubspec.yaml": {
-    "mtime": 1798201378.841482,
-    "seen": 1798205085.193082,
-    "ast_hash": "c3942e9940e2c3abc38bc9d4d90d82fe",
+    "mtime": 1798236557.8740623,
+    "seen": 1798237576.3094487,
+    "ast_hash": "cd04c37da7c13b84acc9c0f3a2fbbc9d",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-hdpi/ic_launcher.png": {
@@ -1434,9 +1434,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/data/personnel_file_repository.dart": {
-    "mtime": 1798208617.912484,
-    "seen": 1798209186.72927,
-    "ast_hash": "4c86b5b3ec408830c63d93adad60ecce",
+    "mtime": 1798237096.0192456,
+    "seen": 1798237576.3094487,
+    "ast_hash": "6f6c70270c526ae3c9acd823762bd0fc",
     "semantic_hash": ""
   },
   "lib/features/hr/domain/organization_templates.dart": {
@@ -1446,9 +1446,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/domain/personnel_file.dart": {
-    "mtime": 1798221246.6459563,
-    "seen": 1798221756.6236753,
-    "ast_hash": "ceb212e83cbcc3d11b87a95b64b89176",
+    "mtime": 1798237285.087569,
+    "seen": 1798237576.3094487,
+    "ast_hash": "e16d72dd0baff49dac124345ff5f9f2d",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/organization_chart_view.dart": {
@@ -1458,9 +1458,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/organization_position_form.dart": {
-    "mtime": 1798201378.7458742,
-    "seen": 1798205085.1908133,
-    "ast_hash": "48f53d1b8166adb62db23a7513fa8488",
+    "mtime": 1798237286.5702174,
+    "seen": 1798237576.3094487,
+    "ast_hash": "aa925ef209455dd9b9f409e5dd4d986c",
     "semantic_hash": ""
   },
   "lib/features/request_types/domain/request_form_layout.dart": {
@@ -1872,9 +1872,9 @@
     "semantic_hash": ""
   },
   "lib/core/utils/organization_labels.dart": {
-    "mtime": 1798201378.6596344,
-    "seen": 1798205085.189813,
-    "ast_hash": "2827ba71ad13a422c480207db2e7736a",
+    "mtime": 1798236901.561998,
+    "seen": 1798237576.2992675,
+    "ast_hash": "fe4dd3ce7df8e03af561037d9bc29fd0",
     "semantic_hash": ""
   },
   "lib/core/utils/persian_format.dart": {
@@ -2532,9 +2532,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/data/hr_contracts_repository.dart": {
-    "mtime": 1798201378.7294312,
-    "seen": 1798205085.1908133,
-    "ast_hash": "5282f405c3cd8924f44fafec0a7ad6ab",
+    "mtime": 1798237059.118006,
+    "seen": 1798237576.3094487,
+    "ast_hash": "ed986e395bd088b7d023403fce52c01f",
     "semantic_hash": ""
   },
   "lib/features/hr/data/hr_onboarding_repository.dart": {
@@ -2550,9 +2550,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/data/salary_change_order_repository.dart": {
-    "mtime": 1798201378.7294312,
-    "seen": 1798205085.1908133,
-    "ast_hash": "6867b5fb7f6803f8f9421765372e374a",
+    "mtime": 1798236780.8947499,
+    "seen": 1798237576.3094487,
+    "ast_hash": "74463670c9e3b70d8ea2e245f2192ab6",
     "semantic_hash": ""
   },
   "lib/features/hr/data/work_report_submission_repository.dart": {
@@ -2562,9 +2562,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/domain/hr_contract_models.dart": {
-    "mtime": 1798201378.7294312,
-    "seen": 1798205085.1908133,
-    "ast_hash": "3b89ef3ef00eb0fecf6606dafbc4fb76",
+    "mtime": 1798237094.592321,
+    "seen": 1798237576.3094487,
+    "ast_hash": "7c76b93c174538d43ef2b31182de5ede",
     "semantic_hash": ""
   },
   "lib/features/hr/domain/organization_unit_navigation.dart": {
@@ -2580,9 +2580,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/cubit/salary_change_orders_cubit.dart": {
-    "mtime": 1798201378.7373981,
-    "seen": 1798205085.1908133,
-    "ast_hash": "77781bb7b23effbc41da15a271be2ae1",
+    "mtime": 1798236782.2448616,
+    "seen": 1798237576.3094487,
+    "ast_hash": "1f1ae0d2f87d83a3c76ae05cbafb3abb",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/contracts/hr_contract_builder_page.dart": {
@@ -2598,9 +2598,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/contracts/hr_contract_issue_page.dart": {
-    "mtime": 1798201378.73826,
-    "seen": 1798205085.1908133,
-    "ast_hash": "3a7c138593dd520d4dac28dadd579a7f",
+    "mtime": 1798236450.580816,
+    "seen": 1798237576.3094487,
+    "ast_hash": "74a5ce2f3cd0cfebe567def43ccb1162",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/contracts/hr_contract_print_page.dart": {
@@ -2610,9 +2610,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/contracts/hr_contracts_page.dart": {
-    "mtime": 1798201378.740212,
-    "seen": 1798205085.1908133,
-    "ast_hash": "77ea59d5c9dd509623676ea3931a843c",
+    "mtime": 1798237060.4955232,
+    "seen": 1798237576.3094487,
+    "ast_hash": "212a967a84693609db4374280769d2db",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/employment_certificate_form_page.dart": {
@@ -2646,9 +2646,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/organization_assignments.dart": {
-    "mtime": 1798208679.3380158,
-    "seen": 1798209186.729782,
-    "ast_hash": "c362742a795574351872768413fa94d3",
+    "mtime": 1798237054.4917138,
+    "seen": 1798237576.3094487,
+    "ast_hash": "a1fa18f500a4155cbef500039d31aa33",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/organization_create.dart": {
@@ -2694,15 +2694,15 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_cap_activity.dart": {
-    "mtime": 1798201378.7466826,
-    "seen": 1798205085.1908133,
-    "ast_hash": "6b3af79e602c2566a1371de0fd3a073b",
+    "mtime": 1798237239.2856548,
+    "seen": 1798237576.3094487,
+    "ast_hash": "0b40a5e718b21aeee6e0a6b16d23f15d",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_cap_contracts.dart": {
-    "mtime": 1798201378.7466826,
-    "seen": 1798205085.1908133,
-    "ast_hash": "c8d0ee32666969065eb92c85912adb55",
+    "mtime": 1798237351.7520273,
+    "seen": 1798237576.3094487,
+    "ast_hash": "5fd6390854a59beb8bb3b882dd4382d0",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_cap_documents.dart": {
@@ -2742,9 +2742,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/salary_change_orders_page.dart": {
-    "mtime": 1798201378.7466826,
-    "seen": 1798205085.1908133,
-    "ast_hash": "7945aacd97699dc5e71ab86d23bf6e8f",
+    "mtime": 1798236783.2798488,
+    "seen": 1798237576.3094487,
+    "ast_hash": "6e380175ac359b14b32f19c0c3ab2bfe",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/widgets/hr_document_print.dart": {
@@ -5574,9 +5574,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_benefits.dart": {
-    "mtime": 1798208607.2540748,
-    "seen": 1798209186.729782,
-    "ast_hash": "a2a0a137ff3ec73215cd073f8a6cfa07",
+    "mtime": 1798237061.892658,
+    "seen": 1798237576.3094487,
+    "ast_hash": "c598fe624e0af0451b72c8e95056dfa3",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_create.dart": {
@@ -5586,15 +5586,15 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_overview.dart": {
-    "mtime": 1798221244.970569,
-    "seen": 1798221756.6236753,
-    "ast_hash": "2db9aafc0a91365c0b14f6da45e38d18",
+    "mtime": 1798237320.559592,
+    "seen": 1798237576.3094487,
+    "ast_hash": "c6a2942042659d3518e1a6a22f43c25e",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_photo_editor.dart": {
-    "mtime": 1798201378.7466826,
-    "seen": 1798205085.1908133,
-    "ast_hash": "9be963cfa9004e4d830fa5c13d2361f0",
+    "mtime": 1798236537.9415865,
+    "seen": 1798237576.3094487,
+    "ast_hash": "0217b63b1e1be4361a3a26fd7aebfb7e",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_records.dart": {
@@ -6450,15 +6450,15 @@
     "semantic_hash": ""
   },
   "lib/features/hr/data/personnel_insurance_repository.dart": {
-    "mtime": 1798208702.2020924,
-    "seen": 1798209186.72927,
-    "ast_hash": "38cdf204f66c3fa0e8186dbdcee25292",
+    "mtime": 1798237054.5728333,
+    "seen": 1798237576.3094487,
+    "ast_hash": "7ef84d61e3b6d750109d2ab74354af3e",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_insurance.dart": {
-    "mtime": 1798208985.2462032,
-    "seen": 1798209186.729782,
-    "ast_hash": "9b7e7e548a65f4cce14e06cecfd13753",
+    "mtime": 1798237219.4452212,
+    "seen": 1798237576.3094487,
+    "ast_hash": "e8f830f0fbcb28a66ed369291637dbfe",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_registration_result.dart": {
@@ -6570,21 +6570,21 @@
     "semantic_hash": ""
   },
   "lib/features/hr/data/personnel_compensation_repository.dart": {
-    "mtime": 1798208877.7688046,
-    "seen": 1798209186.72927,
-    "ast_hash": "48aa404d63211ac73ced500e5b201fe9",
+    "mtime": 1798236652.1955614,
+    "seen": 1798237576.3094487,
+    "ast_hash": "3bf792e93981b038cd7f483d091cc91c",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_background.dart": {
-    "mtime": 1798209024.1436152,
-    "seen": 1798209186.729782,
-    "ast_hash": "23343a91a0f158a188f59e4f5db5daa7",
+    "mtime": 1798237464.8360643,
+    "seen": 1798237576.3094487,
+    "ast_hash": "cb6f8d30d55ad6865540eee1e3acfac4",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_compensation.dart": {
-    "mtime": 1798209384.092919,
-    "seen": 1798209390.4909399,
-    "ast_hash": "733ef3f8297374bcb198b0ef9f76031a",
+    "mtime": 1798236653.8946214,
+    "seen": 1798237576.3094487,
+    "ast_hash": "04af1e553b4541ca67844a5deb3b5c0a",
     "semantic_hash": ""
   },
   "test/features/hr/personnel_compensation_repository_test.dart": {
@@ -6600,15 +6600,45 @@
     "semantic_hash": ""
   },
   "docs/arch05-flutter-qa-fa.md": {
-    "mtime": 1798221659.9661622,
-    "seen": 1798221756.6256838,
-    "ast_hash": "a1957537b545dfeae802b2bd3408c0e4",
+    "mtime": 1798222394.3350728,
+    "seen": 1798237576.311584,
+    "ast_hash": "578ee7a1aa187b4ee318996ec3fba0f1",
     "semantic_hash": ""
   },
   "test/helpers/golden_fonts.dart": {
     "mtime": 1798221080.6813562,
     "seen": 1798221756.6256838,
     "ast_hash": "d41fe4e7e98bb0fd77e226fc6fd773db",
+    "semantic_hash": ""
+  },
+  "lib/features/hr/presentation/pages/personnel_catalog.dart": {
+    "mtime": 1798237493.1586928,
+    "seen": 1798237576.3094487,
+    "ast_hash": "a7033ff3dba0c569b034b9be19bd5e86",
+    "semantic_hash": ""
+  },
+  "lib/features/hr/presentation/pages/personnel_contact_actions.dart": {
+    "mtime": 1798237544.8500051,
+    "seen": 1798237576.3094487,
+    "ast_hash": "174b4e189de406b9ef532ce2b95af27f",
+    "semantic_hash": ""
+  },
+  "lib/features/hr/presentation/pages/personnel_family.dart": {
+    "mtime": 1798237493.1692724,
+    "seen": 1798237576.3094487,
+    "ast_hash": "760e6e712d374205d841b1bae7a4b6f9",
+    "semantic_hash": ""
+  },
+  "lib/features/hr/presentation/pages/personnel_header.dart": {
+    "mtime": 1798237434.8352315,
+    "seen": 1798237576.3094487,
+    "ast_hash": "91f2d8605d9934fdd0c4712d9b8e89b3",
+    "semantic_hash": ""
+  },
+  "lib/features/hr/presentation/pages/salary_structure_settings_page.dart": {
+    "mtime": 1798237471.4976573,
+    "seen": 1798237576.3094487,
+    "ast_hash": "abbede7492c2d2effadc02e7a6424bb7",
     "semantic_hash": ""
   }
 }
