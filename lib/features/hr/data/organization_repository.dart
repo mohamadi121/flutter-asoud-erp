@@ -427,7 +427,8 @@ class OrganizationRepository {
       'rows': rows.map((e) => e.toJson()).toList(),
       'revision': revision
     };
-    if (rows.any((row) => row.reportingChanges.isNotEmpty)) {
+    if (rows.any((row) =>
+        row.reportingChanges.isNotEmpty || row.assignmentChanges.isNotEmpty)) {
       final data = await _call('save_chart', {'payload': payload});
       _check(epoch);
       final snapshot = decode(data, false);

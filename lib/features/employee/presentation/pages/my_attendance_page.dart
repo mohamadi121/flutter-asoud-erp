@@ -7,6 +7,7 @@ import '../../../../core/offline/offline_failure.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/utils/failure_message.dart';
+import '../../../../core/utils/identity_request_id.dart';
 import '../../../../core/widgets/asoud_ui.dart';
 import '../../../../core/widgets/states.dart';
 import '../../data/self_service_repository.dart';
@@ -61,20 +62,28 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
     } catch (error) {
       if (!_offlineTolerable(error)) rethrow;
     }
+    try {
+      logs = [...await widget.repository.checkinReviews(), ...logs];
+    } catch (error) {
+      if (!_offlineTolerable(error)) rethrow;
+    }
     return (days: days, logs: logs);
   }
 
   Future<void> _checkin(String logType) async {
     if (saving) return;
     setState(() => saving = true);
+    final time = DateTime.now();
+    final requestId = newIdentityRequestId();
     try {
-      final result = await widget.repository.checkin(logType);
+      final result = await widget.repository.checkin(logType, occurredAt: time, requestId: requestId);
       if (!mounted) return;
       if (result == CheckinResult.queued) {
         setState(() {
           _pendingLogs.insert(0, {
             'log_type': logType,
-            'time': DateTime.now().toIso8601String(),
+            'time': time.toIso8601String(),
+            'request_id': requestId,
             'pending': true,
           });
           future = _load();
@@ -83,7 +92,9 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
             content: Text('ذخیره شد؛ پس از اتصال ارسال می‌شود')));
       } else {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(logType == 'IN' ? 'ورود ثبت شد.' : 'خروج ثبت شد.')));
+            content: Text(result == CheckinResult.pendingReview
+                ? 'ثبت برای بررسی منابع انسانی ارسال شد.'
+                : logType == 'IN' ? 'ورود ثبت شد.' : 'خروج ثبت شد.')));
         setState(() {
           future = _load();
         });
@@ -99,19 +110,11 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
     }
   }
 
-  /// A queued entry disappears from the pending strip once the server list
-  /// contains the same-day entry, so a synced check-in never shows twice.
+  /// Only the receipt for the same request replaces its local pending row.
   bool _confirmedByServer(
       Map<String, dynamic> pending, List<Map<String, dynamic>> server) {
-    final time = '${pending['time']}';
-    if (time.length < 10) return false;
-    final day = time.substring(0, 10);
-    return server.any((row) {
-      final actual = '${row['time']}';
-      return row['log_type'] == pending['log_type'] &&
-          actual.length >= 10 &&
-          actual.substring(0, 10) == day;
-    });
+    final id = pending['request_id'];
+    return id != null && server.any((row) => row['request_id'] == id);
   }
 
   @override
@@ -128,7 +131,8 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
                   if (!_confirmedByServer(pending, serverLogs)) pending,
                 ...serverLogs,
               ];
-              final last = logs.isEmpty ? null : logs.first;
+              final last = logs.where((log) => log['pending'] != true &&
+                  log['status'] != 'pending_review' && log['status'] != 'rejected').firstOrNull;
               return ListView(padding: const EdgeInsets.all(16), children: [
                 Card(
                   child: Padding(
@@ -225,6 +229,10 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
                                     fontSize: 10,
                                     color: AsoudColors.warning,
                                     fontWeight: FontWeight.w700)),
+                          if (log['status'] == 'pending_review' || log['status'] == 'rejected')
+                            Text(log['status'] == 'pending_review'
+                                ? 'در انتظار بررسی منابع انسانی' : 'رد شده',
+                                style: const TextStyle(fontSize: 10, color: AsoudColors.warning)),
                         ],
                       ),
                     ),

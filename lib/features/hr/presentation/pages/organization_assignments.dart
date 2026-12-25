@@ -32,7 +32,7 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
   }
 
   Future<void> _change(OrgPosition original, List<String> occupants,
-      {Map<String, dynamic>? reporting}) async {
+      {Map<String, dynamic>? reporting, Map<String, dynamic>? assignment}) async {
     final c = context.read<OrganizationCubit>();
     if (saving || c.state.busy || !widget.canManage) return;
     final latest =
@@ -45,9 +45,14 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
     final rows = [
       for (final r in c.state.snapshot.rows)
         if (r.code == original.code)
-          r.copyWith(occupants: occupants, reportingChanges: [if (reporting != null) reporting])
+          r.copyWith(occupants: occupants, reportingChanges: [if (reporting != null) reporting],
+              assignmentChanges: [if (assignment != null) assignment])
         else r
     ];
+    await _save(c, rows);
+  }
+
+  Future<void> _save(OrganizationCubit c, List<OrgPosition> rows) async {
     try {
       validateOrganization(rows);
     } on FormatException catch (e) {
@@ -83,8 +88,49 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
       ),
     );
     if (result != null && mounted) {
-      await _change(row, [...row.activeEmployees, if (adding) id], reporting: result);
+      await _change(row, [...row.activeEmployees, if (adding) id], reporting: result,
+          assignment: adding ? {
+            'employee': id, 'kind': 'assign', 'effective_date': result['effective_date'],
+            'reason': (result['reason'] as String).isEmpty ? 'انتصاب به جایگاه' : result['reason'],
+          } : null);
     }
+  }
+
+  Future<void> _move(OrgPosition source, String employee) async {
+    final cubit = context.read<OrganizationCubit>();
+    final snapshot = cubit.state.snapshot;
+    final destinations = snapshot.rows.where((row) =>
+        row.code != source.code && row.activeEmployees.length < row.capacity).toList();
+    if (destinations.isEmpty) {
+      _orgMessage(context, 'جایگاه دارای ظرفیت خالی برای انتخاب وجود ندارد.');
+      return;
+    }
+    final code = await showAppOptionSheet(context, title: 'جایگاه مقصد',
+        searchable: true, options: [
+          for (final row in destinations)
+            AppOption(row.code, [row.displayTitle, row.displayDepartment]
+                .where((part) => part.isNotEmpty).join(' · ')),
+        ]);
+    if (!mounted || code == null) return;
+    final destination = destinations.firstWhere((row) => row.code == code);
+    final movement = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => _OrganizationMovementDialog(destination: destination.displayTitle),
+    );
+    if (!mounted || movement == null || saving || cubit.state.busy) return;
+    if (cubit.state.snapshot.revision != snapshot.revision) {
+      _orgMessage(context, 'ساختار تغییر کرده است؛ جایگاه مقصد را دوباره انتخاب کنید.');
+      return;
+    }
+    await _save(cubit, [
+      for (final row in cubit.state.snapshot.rows)
+        if (row.code == source.code)
+          row.copyWith(occupants: row.activeEmployees.where((id) => id != employee).toList())
+        else if (row.code == destination.code)
+          row.copyWith(occupants: [...row.activeEmployees, employee],
+              assignmentChanges: [{...movement, 'employee': employee}])
+        else row,
+    ]);
   }
 
   Future<void> _end(OrgPosition row, String employee) async {
@@ -294,9 +340,11 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
                                                       const SizedBox(
                                                           height: 12),
                                                       Text(
-                                                          'شروع: ${_assignmentDate(h['started_at'])}'),
+                                                          'شروع: ${_assignmentDate(h['effective_start'] ?? h['started_at'])}'),
                                                       Text(
-                                                          'پایان: ${h['ended_at'] == null ? 'فعال' : _assignmentDate(h['ended_at'])}'),
+                                                          'پایان: ${h['ended_at'] == null ? 'فعال' : _assignmentDate(h['effective_end'] ?? h['ended_at'])}'),
+                                                      for (final movement in [h['start_movement'], h['end_movement']].whereType<Map>())
+                                                        Text('${_movementLabels[movement['movement_kind']] ?? 'تغییر انتساب'} · ${movement['movement_reason']}'),
                                                       if (h['reporting_history'] is List)
                                                         for (final event in (h['reporting_history'] as List).whereType<Map>())
                                                           ListTile(
@@ -367,6 +415,12 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
                                                           label: const Text('تنظیم مدیر مستقیم'),
                                                         ),
                                                       if (widget.canManage)
+                                                        TextButton.icon(
+                                                          onPressed: blocked ? null : () => _move(row, id),
+                                                          icon: const Icon(Icons.swap_horiz),
+                                                          label: const Text('انتقال یا ارتقا'),
+                                                        ),
+                                                      if (widget.canManage)
                                                         OutlinedButton.icon(
                                                             onPressed: blocked
                                                                 ? null
@@ -428,6 +482,74 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
           appBar: const _OrganizationReferenceHeader(title: 'انتساب پرسنل', form: true),
           body: body)));
       });
+}
+
+const _movementLabels = {
+  'assign': 'شروع انتساب', 'end': 'پایان انتساب',
+  'transfer': 'انتقال', 'promotion': 'ارتقا',
+};
+
+class _OrganizationMovementDialog extends StatefulWidget {
+  const _OrganizationMovementDialog({required this.destination});
+  final String destination;
+
+  @override
+  State<_OrganizationMovementDialog> createState() => _OrganizationMovementDialogState();
+}
+
+class _OrganizationMovementDialogState extends State<_OrganizationMovementDialog> {
+  final _form = GlobalKey<FormState>();
+  final _reason = TextEditingController();
+  final _today = DateTime.now().toIso8601String().substring(0, 10);
+  late final _date = TextEditingController(text: _today);
+  String _kind = 'transfer';
+  String? _error;
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    _date.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('انتقال یا ارتقای پرسنل'),
+    content: SingleChildScrollView(
+      child: Form(key: _form, child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('جایگاه مقصد: ${widget.destination}'),
+          DropdownButtonFormField<String>(
+            initialValue: _kind,
+            decoration: const InputDecoration(labelText: 'نوع تغییر'),
+            items: [
+              for (final option in ['transfer', 'promotion'])
+                DropdownMenuItem(value: option, child: Text(_movementLabels[option]!)),
+            ],
+            onChanged: (value) => setState(() => _kind = value ?? 'transfer'),
+          ),
+          AsoudFormDateField(controller: _date, label: 'تاریخ مؤثر انتساب', required: true),
+          AppTextField(controller: _reason, label: 'دلیل تغییر', maxLines: 2),
+          if (_error case final message?)
+            Text(message, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        ],
+      )),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+      FilledButton(onPressed: () {
+        if (!_form.currentState!.validate()) return;
+        if (_date.text.compareTo(_today) > 0 || _reason.text.trim().isEmpty) {
+          setState(() => _error = 'دلیل تغییر و تاریخ امروز یا پیش از آن را مشخص کنید.');
+          return;
+        }
+        Navigator.pop(context, <String, dynamic>{
+          'kind': _kind, 'effective_date': _date.text, 'reason': _reason.text.trim(),
+        });
+      }, child: const Text('ثبت تغییر انتساب')),
+    ],
+  );
 }
 
 class _OrganizationReportingDialog extends StatefulWidget {

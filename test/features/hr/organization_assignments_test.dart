@@ -34,4 +34,26 @@ void main() {
     expect(position.activeEmployees, ['employee:A']);
     expect(position.history, isEmpty);
   });
+  test('a dated movement serializes separately from assignment history', () {
+    const change = {
+      'employee': 'employee:A',
+      'kind': 'promotion',
+      'effective_date': '2026-12-24',
+      'reason': 'تغییر مصوب',
+    };
+    final position = OrgPosition.fromJson({
+      'code': 'P',
+      'title': 'Position',
+      'occupants': ['employee:A'],
+      'assignment_history': [
+        {'employee': 'employee:B', 'ended_at': '2026-12-23 09:00:00'},
+      ],
+    });
+    final updated = position.copyWith(assignmentChanges: [change]);
+    expect(updated.toJson()['assignment_changes'], [change]);
+    expect(updated.toJson()['assignment_history'], position.history);
+    expect(OrgPosition.fromJson(updated.toJson()).activeEmployees, [
+      'employee:A',
+    ]);
+  });
 }

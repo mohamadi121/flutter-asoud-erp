@@ -98,7 +98,7 @@ class _Files extends Fake implements PersonnelFileRepository {
 class _SelfService extends Fake implements SelfServiceRepository {
   final calls = <String>[];
   @override
-  Future<CheckinResult> checkin(String logType) async {
+  Future<CheckinResult> checkin(String logType, {DateTime? occurredAt, String? requestId}) async {
     calls.add(logType);
     return CheckinResult.accepted;
   }
@@ -109,6 +109,9 @@ class _SelfService extends Fake implements SelfServiceRepository {
       [
         {'log_type': 'IN', 'time': '2026-09-25 08:02:00'}
       ];
+  @override
+  Future<List<Map<String, dynamic>>> checkinReviews() async => [];
+
   @override
   Future<List<Map<String, dynamic>>> attendance(
           String fromDate, String toDate) async =>

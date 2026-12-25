@@ -291,6 +291,14 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
   // A remembered office is a navigation hint, not confirmation of the
   // server's current office after restarting or using another device.
   String? get queueOffice => _queueOffice;
+
+  ({String company, String employee})? get currentCheckinScope {
+    final company = queueOffice;
+    final user = _knownUser;
+    final employee = user?.employeeId;
+    if (company == null || company != user?.company || employee == null || employee.isEmpty) return null;
+    return (company: company, employee: employee);
+  }
   ({int session, int office}) get queueContext =>
       (session: _sessionGeneration, office: _officeGeneration);
 
@@ -685,10 +693,12 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     // shared persisted mutation queue.
     if (_isReadOnlyAsoudMethod(method) ||
         _onlinePersonnelMethods.contains(method) ||
+        (method == employeeCheckinMethod && currentCheckinScope == null) ||
         (method == 'asoud_erp.api.v1.party.save_party' &&
             const {'manual_person_code', 'iban', 'account_number', 'card_number'}
                 .any((field) => data?[field] != null)) ||
         method.startsWith('asoud_erp.api.v1.form_excel.') ||
+        method == 'asoud_erp.api.v1.hr_self_service.review_checkin' ||
         method == 'asoud_erp.api.v1.hr.create_communication' ||
         method == 'asoud_erp.api.v1.personnel_bank.save_bank_details') {
       final body =
@@ -772,6 +782,9 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
   Future<dynamic> _replayMutation(String mutationId, String operation,
       String target, Map<String, dynamic> data) async {
     if (operation == 'asoud_method') {
+      if (target == employeeCheckinMethod) {
+        return _sendAsoudMutation(mutationId, target, {...data, 'offline_replay': true});
+      }
       return _sendAsoudMutation(mutationId, target, data);
     }
     if (operation == 'create_resource') {
@@ -804,6 +817,8 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
 
   static const _selectDefaultOffice =
       'asoud_erp.api.v1.setup.set_default_office';
+  static const employeeCheckinMethod =
+      'asoud_erp.api.v1.hr_self_service.create_checkin';
 
   /// The Secretariat create endpoint already authenticates the current office
   /// and implements its own idempotency, including previously completed writes.
@@ -844,7 +859,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     String method,
     Map<String, dynamic> payload,
   ) async {
-    final body = method == secretariatCreateMethod
+    final body = method == secretariatCreateMethod || method == employeeCheckinMethod
         ? await _requestJson('POST', '/api/method/$method', data: payload)
         : await _requestAsoudMutation(mutationId: id, target: method, data: payload);
     final data = _unwrapAsoudResponse(body);

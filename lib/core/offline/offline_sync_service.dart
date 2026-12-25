@@ -160,6 +160,7 @@ class OfflineSyncService {
     // be discarded by their owner. A new office must not adopt them.
     final target = record.entityType;
     return !target.startsWith('asoud_erp.api.v1.personnel') &&
+        target != FrappeClient.employeeCheckinMethod &&
         !target.startsWith('asoud_erp.api.v1.hr.') &&
         !target.startsWith('asoud_erp.api.v1.hr_onboarding.') &&
         !target.startsWith('asoud_erp.api.v1.party.');
