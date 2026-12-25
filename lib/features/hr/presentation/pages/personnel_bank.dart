@@ -165,10 +165,12 @@ class _PersonnelBankPageState extends State<PersonnelBankPage>
           const SnackBar(content: Text('اطلاعات بانکی ذخیره شد.')));
     } catch (e) {
       if (!mounted) return;
-      final rejected =
-          e is ApiException && e.kind == ApiFailureKind.validation;
+      final rejected = e is ApiException &&
+          (e.kind == ApiFailureKind.validation || e.kind == ApiFailureKind.conflict);
       setState(() {
-        stale = rejected && e.message.contains('دوباره بارگذاری');
+        stale = e is ApiException &&
+            (e.kind == ApiFailureKind.conflict ||
+                (rejected && e.message.contains('دوباره بارگذاری')));
         error = rejected
             ? failureDetail(e)
             : '${failureMessage(e)} ذخیره تأیید نشد و برای ارسال بعدی نگه داشته نمی‌شود.';
@@ -229,12 +231,28 @@ class _PersonnelBankPageState extends State<PersonnelBankPage>
       'account_number': shown.accountNumber,
       'card_number': shown.cardNumber,
     };
+    final verification = switch (value.verificationState) {
+      'valid_format' => 'قالب اطلاعات بانکی معتبر است.',
+      'incomplete' => 'اطلاعات بانکی برای پرداخت کامل نیست.',
+      'needs_review' => 'اطلاعات بانکی نیازمند بررسی است.',
+      _ => null,
+    };
+    final payment = switch (value.paymentAccountState) {
+      'default' => 'حساب پیش‌فرض پرداخت این پرسنل',
+      'needs_review' => 'حساب پیش‌فرض به تکمیل یا بررسی نیاز دارد.',
+      _ => null,
+    };
     return [
       if (value.partyMismatch)
         _notice('اطلاعات بانکی «فرم شخص» با پروندهٔ پرسنلی یکسان نیست '
             '(${value.mismatchFields.map((f) => _bankFieldLabels[f] ?? f).join('، ')}). '
             'چیزی به‌صورت خودکار کپی نمی‌شود.'),
-      for (final warning in value.warnings) _notice(warning.message),
+      for (final warning in value.validationIssues.isEmpty
+          ? value.warnings : value.validationIssues) _notice(warning.message),
+      if (verification != null)
+        Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(verification)),
+      if (payment != null)
+        Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(payment)),
       if (value.state == 'not_recorded')
         const Padding(
             padding: EdgeInsets.only(bottom: 8),

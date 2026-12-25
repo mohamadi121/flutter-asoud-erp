@@ -36,7 +36,12 @@ class BankRepository {
           {...changes, 'name': profile, 'revision': revision});
 
   Future<BankDetails> _details(String method, Map<String, dynamic> data) async {
+    final transport = client;
+    final scope = transport is FrappeClient ? transport.queueContext : null;
     final result = await client.callAsoudMethod('$_api.$method', data: data);
+    if (transport is FrappeClient && transport.queueContext != scope) {
+      throw FrappeClient.queueContextChanged;
+    }
     // The body is never put in an error: it can hold account numbers.
     if (result is! Map) throw const ApiException.protocol();
     return BankDetails.fromJson(Map<String, dynamic>.from(result));
@@ -108,6 +113,9 @@ class BankDetails {
     this.partyMismatch = false,
     this.mismatchFields = const [],
     this.warnings = const [],
+    this.verificationState = '',
+    this.paymentAccountState = '',
+    this.validationIssues = const [],
   });
 
   factory BankDetails.fromJson(Map<String, dynamic> json) => BankDetails(
@@ -134,6 +142,16 @@ class BankDetails {
                     code: _text(row['code']),
                     message: _text(row['message'])),
         ],
+        verificationState: _text(json['verification_state']),
+        paymentAccountState: _text(
+            (json['payment_account'] is Map ? json['payment_account'] as Map : const {})['state']),
+        validationIssues: [
+          if (json['validation_issues'] case final List rows)
+            for (final row in rows)
+              if (row is Map)
+                BankWarning(field: _text(row['field']),
+                    code: _text(row['code']), message: _text(row['message'])),
+        ],
       );
 
   /// `ok`, `not_recorded` or `not_permitted`; empty in a reveal answer.
@@ -142,4 +160,6 @@ class BankDetails {
   final String bankName, accountHolder, iban, accountNumber, cardNumber;
   final List<String> mismatchFields;
   final List<BankWarning> warnings;
+  final List<BankWarning> validationIssues;
+  final String verificationState, paymentAccountState;
 }
