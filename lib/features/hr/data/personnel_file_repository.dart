@@ -143,6 +143,44 @@ class PersonnelFileRepository {
         await _read('get_personnel_file', {'name': personnelId}) as Map));
   }
 
+  ({int office, int session})? get sessionScope {
+    final current = client;
+    return current is FrappeClient ? current.queueContext : null;
+  }
+
+  Future<PersonnelBackground> _background(String method, String section,
+      Map<String, dynamic> data) async {
+    final scope = sessionScope;
+    if (!client.isAuthenticated) {
+      throw const ApiException(kind: ApiFailureKind.unauthenticated,
+          message: 'برای دسترسی به سوابق، وارد حساب سازمانی شوید.');
+    }
+    final body = await client.callMethod('asoud_erp.api.v1.personnel_file.$method',
+        data: {...data, 'section': section}).timeout(const Duration(seconds: 20));
+    if (sessionScope != scope || !client.isAuthenticated) {
+      throw FrappeClient.queueContextChanged;
+    }
+    return AsoudApiResponse<PersonnelBackground>.fromFrappe(body, (value) {
+      if (value is! Map) throw const ApiException.protocol();
+      final result = PersonnelBackground.fromJson(Map<String, dynamic>.from(value));
+      if (result.section != section || result.companyId.isEmpty ||
+          (scopedCompany != null && result.companyId != scopedCompany) ||
+          result.rows.any((row) => row.id.isEmpty)) {
+        throw const ApiException.protocol();
+      }
+      return result;
+    }).data;
+  }
+
+  Future<PersonnelBackground> background(String personnelId, String section) =>
+      _background('get_background', section, {'name': personnelId});
+
+  Future<PersonnelBackground> saveBackground(String personnelId, String section, {
+    required Map<String, dynamic> change, required String revision, required String requestId,
+  }) => _background('save_background', section, {
+        'name': personnelId, 'change': change, 'revision': revision, 'request_id': requestId,
+      });
+
   Future<PersonnelFile> myFile() async {
     if (_preview) {
       return PersonnelFile.fromJson(

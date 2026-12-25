@@ -66,6 +66,38 @@ class _Files extends Fake implements PersonnelFileRepository {
   int saves = 0;
   Object? saveError;
   List<Map<String, dynamic>> saved = const [];
+  final academicRows = <Map<String, dynamic>>[];
+  final backgroundWrites = <Map<String, dynamic>>[];
+
+  @override
+  ({int office, int session})? get sessionScope => null;
+
+  @override
+  Future<PersonnelBackground> background(String personnelId, String section) async =>
+      PersonnelBackground.fromJson({
+        'section': section, 'company_id': 'دفتر', 'employee_id': 'EMP-01',
+        'revision': 'history-${backgroundWrites.length}', 'available': true, 'can_edit': true,
+        'rows': academicRows, 'levels': ['Graduate', 'Under Graduate', 'Post Graduate'],
+      });
+
+  @override
+  Future<PersonnelBackground> saveBackground(String personnelId, String section, {
+    required Map<String, dynamic> change, required String revision, required String requestId,
+  }) async {
+    expect(personnelId, 'PARTY-1');
+    expect(revision, 'history-${backgroundWrites.length}');
+    expect(requestId, isNotEmpty);
+    backgroundWrites.add(change);
+    if (change['operation'] == 'create') {
+      academicRows.add({'id': 'native-row', ...change['values'] as Map<String, dynamic>});
+    } else if (change['operation'] == 'update') {
+      final row = academicRows.singleWhere((row) => row['id'] == change['id']);
+      row.addAll(change['values'] as Map<String, dynamic>);
+    } else {
+      academicRows.removeWhere((row) => row['id'] == change['id']);
+    }
+    return background(personnelId, section);
+  }
 
   @override
   Future<PersonnelFile> file(String profileId) async => PersonnelFile.fromJson(json);
@@ -90,11 +122,13 @@ class _Files extends Fake implements PersonnelFileRepository {
 }
 
 class _InsuranceClient extends Fake implements FrappeApiClient {
-  _InsuranceClient({this.readOnly = false});
+  _InsuranceClient({this.readOnly = false, this.withWorkplace = false});
 
   final bool readOnly;
+  final bool withWorkplace;
   final writes = <Map<String, dynamic>>[];
   String? number = '000628';
+  String? workshopCode = '0022';
 
   @override
   bool get isAuthenticated => true;
@@ -103,7 +137,10 @@ class _InsuranceClient extends Fake implements FrappeApiClient {
   Future<Map<String, dynamic>> callMethod(String method,
       {Map<String, dynamic>? data}) async {
     expect(data?['name'], 'EMP-01');
-    if (method.endsWith('save_insurance')) {
+    if (method.endsWith('save_insurance_workplace')) {
+      writes.add(data!);
+      workshopCode = (data['values'] as Map)['workshop_code'] as String?;
+    } else if (method.endsWith('save_insurance')) {
       writes.add(data!);
       number = (data['values'] as Map)['insurance_number'] as String?;
     } else {
@@ -115,6 +152,15 @@ class _InsuranceClient extends Fake implements FrappeApiClient {
       'insurance_number': number, 'revision': 'insurance-r1',
       'can_edit': !readOnly,
       'providers': [if (!readOnly) {'id': 'provider-1', 'label': 'تأمین اجتماعی'}],
+      if (withWorkplace) ...{
+        'coverage': {'coverage_status': 'Active', 'coverage_type': 'ثبت آزمایشی'},
+        'coverage_history': [{'date': '2026-03-21 00:00:00', 'from_status': null, 'to_status': 'Active'}],
+        'workplace': {
+          'effective': {'scope': 'company', 'label': 'دفتر', 'workshop_code': workshopCode, 'insurance_branch_code': '01'},
+          'settings': [{'scope': 'company', 'label': 'دفتر', 'target_id': 'office',
+            'workshop_code': workshopCode, 'insurance_branch_code': '01', 'revision': 'workplace-r1'}],
+        },
+      },
     }}};
   }
 }
@@ -167,6 +213,50 @@ Future<void> _fillContract(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('native education rows can be added edited and removed independently', (tester) async {
+    final files = _Files(_file({'background_available': true}));
+    await _pump(tester, files, width: 390);
+    await _tap(tester, 'اطلاعات پرسنلی');
+    await _tap(tester, 'تحصیلات');
+    await _tap(tester, 'افزودن سابقه');
+    Finder input(String label) => find.descendant(
+        of: find.byWidgetPredicate((w) => w is AppTextField && w.label == label),
+        matching: find.byType(TextFormField));
+    await tester.enterText(input('دانشگاه یا مرکز آموزشی'), 'دانشگاه آزمایشی');
+    await tester.enterText(input('سال فراغت از تحصیل'), '۱۴۰۱');
+    await _tap(tester, 'ذخیره');
+    expect(files.backgroundWrites.single, {'operation': 'create',
+      'values': {'school': 'دانشگاه آزمایشی', 'year_of_passing': '1401'}});
+    expect(find.text('دانشگاه آزمایشی'), findsOneWidget);
+    await _tap(tester, 'ویرایش یا حذف سابقه');
+    await tester.enterText(input('رشته'), 'مدیریت');
+    await _tap(tester, 'ذخیره');
+    expect(files.backgroundWrites.last, {'operation': 'update', 'id': 'native-row', 'values': {'major': 'مدیریت'}});
+    await _tap(tester, 'ویرایش یا حذف سابقه');
+    await _tap(tester, 'حذف سابقه');
+    await _tap(tester, 'حذف ردیف');
+    expect(files.backgroundWrites.last, {'operation': 'delete', 'id': 'native-row'});
+    expect(find.text('سابقه‌ای ثبت نشده است.'), findsOneWidget);
+  });
+
+  testWidgets('shared insurance workshop settings use their own scope and revision', (tester) async {
+    final client = _InsuranceClient(withWorkplace: true);
+    await tester.pumpWidget(MaterialApp(home: PersonnelInsurancePage(
+        personnelId: 'EMP-01', repository: PersonnelInsuranceRepository(client), canEdit: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('سابقهٔ وضعیت پوشش'), findsOneWidget);
+    await _tap(tester, 'تنظیمات کارگاه شرکت · دفتر');
+    await tester.enterText(find.descendant(
+        of: find.byWidgetPredicate((w) => w is AppTextField && w.label == 'کد کارگاه بیمه'),
+        matching: find.byType(TextFormField)), '۰۰۶۱');
+    await _tap(tester, 'ذخیره');
+    expect(client.writes.single['revision'], 'workplace-r1');
+    expect(client.writes.single['scope'], 'company');
+    expect(client.writes.single['values'], {'workshop_code': '0061'});
+    expect(find.text('0061'), findsOneWidget);
+    expect(find.text('000628'), findsOneWidget);
+  });
+
   testWidgets('a dossier is hidden after its opening office scope changes', (tester) async {
     final current = ValueNotifier(true);
     addTearDown(current.dispose);

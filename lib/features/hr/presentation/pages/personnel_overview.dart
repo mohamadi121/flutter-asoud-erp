@@ -76,6 +76,18 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
       ));
       return;
     }
+    final repository = widget.fileRepository;
+    if (section != _PersonnelBackground.insurance && repository != null &&
+        widget.file?.raw['background_available'] == true && !widget.repository.localDemo) {
+      await Navigator.push<void>(context, MaterialPageRoute(
+        builder: (_) => _PersonnelBackgroundEditorPage(
+          personnelId: id, section: section, repository: repository, canEdit: widget.canEdit,
+          employeeId: widget.file?.reference.employeeId,
+          companyId: widget.file?.reference.companyId,
+        ),
+      ));
+      return;
+    }
     final openDocuments = await Navigator.push<bool>(
         context,
         MaterialPageRoute(builder: (_) => _PersonnelBackgroundPage(
@@ -444,12 +456,12 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
 }
 
 enum _PersonnelBackground {
-  education('تحصیلات', Icons.school_outlined),
-  work('سوابق کاری', Icons.work_history_outlined),
-  insurance('بیمه', Icons.health_and_safety_outlined);
+  education('تحصیلات', 'education', Icons.school_outlined),
+  work('سوابق کاری', 'previous_work', Icons.work_history_outlined),
+  insurance('بیمه', '', Icons.health_and_safety_outlined);
 
-  const _PersonnelBackground(this.title, this.icon);
-  final String title;
+  const _PersonnelBackground(this.title, this.key, this.icon);
+  final String title, key;
   final IconData icon;
 }
 

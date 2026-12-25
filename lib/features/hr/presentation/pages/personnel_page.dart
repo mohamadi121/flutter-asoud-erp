@@ -30,6 +30,7 @@ import '../../../../core/data/geo_repository.dart';
 import '../../domain/personnel_file.dart';
 import '../../domain/personnel_record.dart';
 import '../../data/personnel_file_repository.dart';
+import '../../data/personnel_compensation_repository.dart';
 import '../../data/personnel_repository.dart';
 import '../../data/hr_onboarding_repository.dart';
 import '../../data/personnel_insurance_repository.dart';
@@ -49,6 +50,7 @@ part 'personnel_design.dart';
 part 'personnel_forms.dart';
 part 'personnel_overview.dart';
 part 'personnel_benefits.dart';
+part 'personnel_compensation.dart';
 part 'personnel_records.dart';
 part 'personnel_file_capabilities.dart';
 part 'personnel_cap_contracts.dart';
@@ -58,6 +60,7 @@ part 'personnel_photo_editor.dart';
 part 'personnel_create.dart';
 part 'personnel_registration_result.dart';
 part 'personnel_insurance.dart';
+part 'personnel_background.dart';
 part 'personnel_bank.dart';
 
 class PersonnelPage extends StatelessWidget {
@@ -105,6 +108,7 @@ const _personal = {
   'birth_certificate_number': 'شماره شناسنامه',
   'birth_certificate_issue_place': 'محل صدور',
   'marital_status': 'وضعیت تأهل',
+  'family_background': 'توضیحات خانوادگی',
   'blood_group': 'گروه خونی',
   'nationality': 'تابعیت',
   'birth_place': 'محل تولد',
@@ -140,7 +144,9 @@ const _organization = {
 const _employmentEdit = {
   'date_of_joining': 'تاریخ استخدام',
   'employment_type': 'نوع همکاری',
+  'scheduled_confirmation_date': 'تاریخ برنامه‌ریزی‌شدهٔ تأیید',
   'final_confirmation_date': 'پایان دوره آزمایشی',
+  'relieving_date': 'تاریخ خاتمهٔ همکاری',
   'notice_number_of_days': 'مهلت اعلام (روز)',
 };
 const _legacyContractEdit = {'contract_end_date': 'پایان قرارداد ثبت‌شده در پرونده'};

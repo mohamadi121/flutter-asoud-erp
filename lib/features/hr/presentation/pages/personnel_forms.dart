@@ -1,6 +1,9 @@
 part of 'personnel_page.dart';
 
 const _extendedProfileFields = {
+  'family_background',
+  'scheduled_confirmation_date',
+  'relieving_date',
   'company_email',
   'permanent_address',
   'branch',
@@ -46,6 +49,7 @@ const _profileGroups = {
     'emergency_phone',
     'emergency_relation'
   ],
+  'اطلاعات خانوادگی': ['family_background'],
   'آدرس و موقعیت': [
     'residence_country',
     'province',
@@ -67,7 +71,9 @@ const _profileGroups = {
     'date_of_joining',
     'employment_type',
     'reports_to',
+    'scheduled_confirmation_date',
     'final_confirmation_date',
+    'relieving_date',
     'contract_end_date',
     'notice_number_of_days',
     'operational_roles',
@@ -77,7 +83,7 @@ const _profileGroups = {
 Map<String, String> _personalSection(List<String> groups) => {
       for (final group in groups)
         for (final key in group == 'اطلاعات خانوادگی'
-            ? const ['marital_status'] : _profileGroups[group]!) key: _personal[key]!,
+            ? const ['marital_status', 'family_background'] : _profileGroups[group]!) key: _personal[key]!,
     };
 /// The one profile every page of the file shows: the server row, completed by
 /// the header and organisation of the file.
@@ -652,7 +658,10 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                         else if (file == null)
                           const Text('اطلاعات حقوق در دسترس نیست.')
                         else ...[
-                          _BenefitsCategory(profile: profile, salary: file.salary),
+                          _BenefitsCategory(profile: profile, salary: file.salary,
+                            repository: widget.repository.localDemo ? null : widget.fileRepository,
+                            company: '${profile['company_id'] ?? profile['company'] ?? ''}',
+                            employeeId: file.reference.employeeId ?? ''),
                           if (widget.canEdit && data['offline'] != true &&
                               file.salary.initialAssignmentState == 'available' &&
                               file.header.linked && (file.header.employeeCode ?? '').isNotEmpty &&
@@ -1113,6 +1122,9 @@ class _ProfileEditor extends StatefulWidget {
 
 /// Keys an older server does not return; they are offered only when it does.
 const _serverGatedFields = {
+  'family_background',
+  'scheduled_confirmation_date',
+  'relieving_date',
   'nationality',
   'birth_place',
   'residence_country',
@@ -1841,7 +1853,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                     ),
                     LengthLimitingTextInputFormatter(digitLimit),
                   ],
-            maxLines: key == 'address_line' ? 3 : 1,
+            maxLines: const {'address_line', 'permanent_address', 'family_background'}.contains(key) ? 3 : 1,
             keyboardType: isPhone || key == 'secondary_phone'
                 ? TextInputType.phone
                 : key == 'email' || key == 'company_email'

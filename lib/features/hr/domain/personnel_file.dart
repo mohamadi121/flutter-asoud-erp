@@ -305,6 +305,7 @@ class PersonalInfo {
         birthDate = _string(json['birth_date']),
         gender = _string(json['employee_gender']),
         maritalStatus = _string(json['marital_status']),
+        familyBackground = _string(json['family_background']),
         bloodGroup = _string(json['blood_group']),
         mobile = _string(json['mobile']),
         phone = _string(json['phone']),
@@ -327,6 +328,7 @@ class PersonalInfo {
       birthDate,
       gender,
       maritalStatus,
+      familyBackground,
       bloodGroup,
       mobile,
       phone,
@@ -385,6 +387,33 @@ class PreviousWork {
       experience: _string(json['experience']));
 
   final String company, designation, experience;
+}
+
+/// Dedicated online data for the editable native Employee child tables.
+class PersonnelBackground {
+  PersonnelBackground.fromJson(Map<String, dynamic> json)
+      : section = _string(json['section']),
+        companyId = _string(json['company_id']),
+        employeeId = _string(json['employee_id']),
+        revision = _string(json['revision']),
+        available = _bool(json['available']),
+        canEdit = _bool(json['can_edit']),
+        rows = _list(json['rows'], BackgroundRow.fromJson),
+        levels = List.unmodifiable((json['levels'] as List? ?? const []).whereType<String>());
+
+  final String section, companyId, employeeId, revision;
+  final bool available, canEdit;
+  final List<BackgroundRow> rows;
+  final List<String> levels;
+}
+
+class BackgroundRow {
+  BackgroundRow.fromJson(Map<String, dynamic> json)
+      : id = _string(json['id']), values = Map.unmodifiable(json);
+
+  final String id;
+  final Map<String, dynamic> values;
+  String text(String key) => _string(values[key]);
 }
 
 class OrganizationInfo {
