@@ -6,7 +6,6 @@ import '../../../core/network/frappe_client.dart';
 import '../../../core/offline/local_database_store.dart';
 import '../../../core/offline/local_record.dart';
 import '../../../core/offline/offline_failure.dart';
-import '../../../core/offline/offline_mutation_store.dart';
 import 'secretariat_registers.dart';
 import 'secretariat_workflows.dart';
 

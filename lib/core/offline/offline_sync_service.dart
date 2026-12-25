@@ -117,11 +117,12 @@ class OfflineSyncService {
   /// offline requests saved by `GenericRequestRepository` together. Rows of
   /// another user or another server are left in the store and never shown.
   Future<List<LocalRecord>> unsent() async {
+    final context = _context;
     final scope = await _scope();
     if (scope == null) return const <LocalRecord>[];
     final rows = [...await _unsentFor(scope), ...await _requestsFor(scope)]
       ..sort(_queueOrder);
-    return rows;
+    return context == _context && isAuthenticated ? rows : const [];
   }
 
   Future<int> unsentCount() async => (await unsent()).length;
@@ -135,7 +136,9 @@ class OfflineSyncService {
     try {
       owner = (await _client.getCurrentUser()).userId;
     } on ApiException catch (error) {
-      if (error.code == 'QUEUE_CONTEXT_CHANGED') return null;
+      if (error.code == 'QUEUE_CONTEXT_CHANGED' || error.isUnauthorized) {
+        return null;
+      }
       rethrow;
     }
     if (!isAuthenticated || _context != context) return null;
@@ -146,32 +149,36 @@ class OfflineSyncService {
       _client is FrappeClient ? _client.queueContext : null;
 
   bool _officeMatches(LocalRecord record) {
-    if (_client is! FrappeClient) return record.payload[queuedOfficeKey] == null;
-    final office = record.payload[queuedOfficeKey] ?? queuedPayloadCompany(record.payload);
-    return office == null || _client.queueOffice == office;
-  }
-
-  bool _canReplayInOffice(LocalRecord record) {
     final client = _client;
-    if (client is! FrappeClient) return true;
-    final office = record.payload[queuedOfficeKey] ?? queuedPayloadCompany(record.payload);
+    if (isQueuedRequest(record)) {
+      final company = requestCompanyOf(record);
+      return company != null &&
+          (client is! FrappeClient || company == client.queueOffice);
+    }
+    final originalOffice = record.payload[queuedOfficeKey];
+    if (client is! FrappeClient) return originalOffice == null;
+    final company = queuedPayloadCompany(record.payload);
+    if (originalOffice != null &&
+        (originalOffice is! String ||
+            originalOffice.trim().isEmpty ||
+            (company != null &&
+                originalOffice != company &&
+                record.entityType != selectQueuedOfficeMethod))) {
+      return false;
+    }
+    final office = originalOffice ?? company;
     if (office != null) return office == client.queueOffice;
-    // Older HR/party outbox rows without an office remain visible and can
-    // be discarded by their owner. A new office must not adopt them.
-    final target = record.entityType;
-    return !target.startsWith('asoud_erp.api.v1.personnel') &&
-        target != FrappeClient.employeeCheckinMethod &&
-        !target.startsWith('asoud_erp.api.v1.hr.') &&
-        !target.startsWith('asoud_erp.api.v1.hr_onboarding.') &&
-        !target.startsWith('asoud_erp.api.v1.party.');
+    // Older sensitive rows with no proven office retain their original data
+    // locally. Their subjects must never be shown in a different office.
+    return !queueRequiresOffice(record.entityType);
   }
 
   bool _ownedBy(LocalRecord record, ({String owner, String server}) scope) =>
-      isQueuedRequest(record)
+      _officeMatches(record) &&
+      (isQueuedRequest(record)
           ? isRequestOwnedBy(record, scope)
           : record.payload['_asoud_owner'] == scope.owner &&
-              record.payload['_asoud_server'] == scope.server &&
-              _officeMatches(record);
+              record.payload['_asoud_server'] == scope.server);
 
   /// Every queued mutation on the device, regardless of owner or server.
   Future<List<LocalRecord>> _queued() async =>
@@ -188,9 +195,7 @@ class OfflineSyncService {
 
   /// The offline request rows of the signed-in user on the current server.
   Future<List<LocalRecord>> _requestsFor(QueueScope scope) async =>
-      (await _requestOutbox())
-          .where((row) => isRequestOwnedBy(row, scope))
-          .toList();
+      (await _requestOutbox()).where((row) => _ownedBy(row, scope)).toList();
 
   Future<List<LocalRecord>> _unsentFor(
       ({String owner, String server}) scope) async {
@@ -217,7 +222,7 @@ class OfflineSyncService {
     if (scope == null) return;
     final record = await _local.get(id);
     if (record != null && isQueuedRequest(record)) {
-      if (!isRequestOwnedBy(record, scope)) return;
+      if (!_ownedBy(record, scope)) return;
       await _resendRequests(scope, retry: true);
       return;
     }
@@ -237,8 +242,7 @@ class OfflineSyncService {
       if (current != scope || context != _context) return;
       // The replay must use the row as stored now, with a fresh budget.
       final updated = await _local.get(id);
-      if (updated != null && context == _context &&
-          _ownedBy(updated, scope) && _canReplayInOffice(updated)) {
+      if (updated != null && context == _context && _ownedBy(updated, scope)) {
         await _replayOwned(updated);
       }
     } finally {
@@ -254,6 +258,10 @@ class OfflineSyncService {
         record == null ||
         !unsentQueueStatuses.contains(record.status) ||
         !_ownedBy(record, scope)) {
+      return false;
+    }
+    if (!_canReplayPayload(record)) {
+      await _reportIncompatible(record);
       return false;
     }
     await _local.setStatus(id, LocalSyncStatus.pendingSync, attempts: 0);
@@ -303,7 +311,8 @@ class OfflineSyncService {
     final context = _context;
     for (final row in await _requestsFor(scope)) {
       final company = requestCompanyOf(row);
-      if (company != null && (client is! FrappeClient || client.queueOffice == company)) {
+      if (company != null &&
+          (client is! FrappeClient || client.queueOffice == company)) {
         companies.add(company);
       }
     }
@@ -339,8 +348,8 @@ class OfflineSyncService {
     final mirror = _mirrorOf(record.entityType, record.payload);
     if (mirror != null) {
       final candidates = await _local.list(entityType: mirror.entityType);
-      for (final candidate in candidates.where((row) =>
-          mirror.matches(row) && _ownsMirror(row))) {
+      for (final candidate in candidates
+          .where((row) => mirror.matches(row) && _ownsMirror(row))) {
         removed.add(candidate);
       }
     }
@@ -354,7 +363,21 @@ class OfflineSyncService {
 
   /// Puts back rows removed by [discardReturning]: the undo of a discard.
   Future<void> restore(List<LocalRecord> records) async {
+    if (records.isEmpty) return;
+    final context = _context;
+    final scope = await _scope();
+    if (scope == null || context != _context || !_ownedBy(records.first, scope)) {
+      return;
+    }
+    final mirror = _mirrorOf(records.first.entityType, records.first.payload);
     for (final record in records) {
+      if (context != _context || !isAuthenticated) return;
+      if (!_ownedBy(record, scope) &&
+          !(mirror?.matches(record) == true &&
+              mirror!.entityType == record.entityType &&
+              _ownsMirror(record))) {
+        continue;
+      }
       await _local.save(
         id: record.id,
         entityType: record.entityType,
@@ -406,11 +429,14 @@ class OfflineSyncService {
     final owner = scope.owner;
     final server = scope.server;
     final api = _client;
-    // After an offline restart the remembered office may be only a UI hint.
-    // Confirm it with the server, without selecting or changing any office.
-    if (api is FrappeClient && api.queueOffice == null && all.any((row) =>
-        row.entityType == secretariatCreateMethod && row.payload['_asoud_owner'] == owner &&
-        row.payload['_asoud_server'] == server)) {
+    // A restored office may be a display hint. Confirm current access on the
+    // server before replay, without changing the selected office.
+    if (api is FrappeClient &&
+        api.queueOffice == null &&
+        all.any((row) =>
+            queueRequiresOffice(row.entityType) &&
+            row.payload['_asoud_owner'] == owner &&
+            row.payload['_asoud_server'] == server)) {
       try {
         await api.callMethod('asoud_erp.api.v1.session.login_state');
       } on ApiException {
@@ -430,10 +456,9 @@ class OfflineSyncService {
 
     rows:
     for (final record in mine) {
-      if (!_client.isAuthenticated ||
-          (await _client.getCurrentUser()).userId != owner ||
-          context != _context ||
-          _server() != server) {
+      if (context != _context ||
+          await _scope() != scope ||
+          context != _context) {
         break;
       }
       if (record.status == LocalSyncStatus.syncFailed &&
@@ -485,7 +510,7 @@ class OfflineSyncService {
       if (context != _context) return _ReplayOutcome.retryLater;
       if (current == null ||
           !unsentQueueStatuses.contains(current.status) ||
-          !_ownedBy(current, (owner: owner, server: server)) || !_canReplayInOffice(current)) {
+          !_ownedBy(current, (owner: owner, server: server))) {
         return _ReplayOutcome.skipped;
       }
       return await _replayOwned(current);
@@ -495,6 +520,10 @@ class OfflineSyncService {
   }
 
   Future<_ReplayOutcome> _replayOwned(LocalRecord record) async {
+    if (!_canReplayPayload(record)) {
+      await _reportIncompatible(record);
+      return _ReplayOutcome.failed;
+    }
     final context = _context;
     final selectsOffice =
         record.entityType == 'asoud_erp.api.v1.setup.set_default_office';
@@ -557,6 +586,20 @@ class OfflineSyncService {
     return _ReplayOutcome.synced;
   }
 
+  bool _canReplayPayload(LocalRecord record) {
+    final operation = record.payload['operation'];
+    final replayKey = record.payload[_replayKey];
+    return operation is String &&
+        validQueuedOperation(operation, record.entityType) &&
+        (replayKey == null || replayKey is String && replayKey.isNotEmpty) &&
+        !hasQueueCredentials(record.payload);
+  }
+
+  Future<void> _reportIncompatible(LocalRecord record) => _local.setStatus(
+      record.id, LocalSyncStatus.syncFailed,
+      error:
+          'قالب قدیمی این نوشته برای ارسال قابل تبدیل نیست. نوشته روی دستگاه حفظ شد.');
+
   /// Set on a queued edit whose revision was moved forward. The server ties a
   /// key to the payload it first saw, so changed content gets a new key.
   static const _replayKey = '_asoud_replay_key';
@@ -580,7 +623,8 @@ class OfflineSyncService {
           _queueOrder(row, sent) < 0 ||
           row.payload['name'] != name ||
           row.payload['revision'] != base ||
-          queuedPayloadCompany(row.payload) != queuedPayloadCompany(sent.payload) ||
+          queuedPayloadCompany(row.payload) !=
+              queuedPayloadCompany(sent.payload) ||
           const ['_asoud_owner', '_asoud_server', queuedOfficeKey]
               .any((key) => row.payload[key] != sent.payload[key])) {
         continue;
@@ -635,8 +679,8 @@ class OfflineSyncService {
     final mirror = _mirrorOf(target, payload);
     if (mirror == null) return;
     final candidates = await _local.list(entityType: mirror.entityType);
-    for (final candidate in candidates.where((row) =>
-        mirror.matches(row) && _ownsMirror(row))) {
+    for (final candidate
+        in candidates.where((row) => mirror.matches(row) && _ownsMirror(row))) {
       if (context != _context) return;
       await _local.setStatus(
         candidate.id,
@@ -652,7 +696,8 @@ class OfflineSyncService {
         !const {'party_profile', 'floating_detail'}.contains(row.entityType)) {
       return true;
     }
-    final scope = client.officeCacheScope(company: queuedPayloadCompany(row.payload));
+    final scope =
+        client.officeCacheScope(company: queuedPayloadCompany(row.payload));
     return scope != null && row.payload['cache_scope'] == scope;
   }
 
@@ -723,15 +768,13 @@ _LocalMirror? _mirrorOf(String target, Map<String, dynamic> payload) {
     final id = payload['name']?.toString();
     final title = payload['display_name']?.toString();
     final identityRequestId = payload['identity_request_id'];
-    return _LocalMirror(
-        'party_profile',
-        (record) {
-          if (id != null) return record.payload['id'] == id;
-          if (identityRequestId != null) {
-            return record.payload['identity_request_id'] == identityRequestId;
-          }
-          return title != null && record.payload['display_name'] == title;
-        });
+    return _LocalMirror('party_profile', (record) {
+      if (id != null) return record.payload['id'] == id;
+      if (identityRequestId != null) {
+        return record.payload['identity_request_id'] == identityRequestId;
+      }
+      return title != null && record.payload['display_name'] == title;
+    });
   }
   if (target.contains('.floating_detail.')) {
     final id = payload['name']?.toString();

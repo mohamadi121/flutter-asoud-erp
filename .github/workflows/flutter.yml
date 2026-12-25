@@ -105,10 +105,9 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # The form builder screens are locked designs: their 360x800 RTL baselines
-  # (Vazirmatn and Material icons are loaded from the repository) are checked
-  # here. Reported, not blocking, until the baselines have proven stable on the
-  # hosted runner; failures upload the diff images.
+  # Raster baselines cover the form builder, workflow and personnel layouts.
+  # Keep platform-specific pixel diffs visible while the functional job gates
+  # merges. Preserve the existing job key for branch-protection configurations.
   form-builder-goldens:
     runs-on: ubuntu-latest
     continue-on-error: true
@@ -130,7 +129,7 @@ jobs:
           set -o pipefail
           out=/tmp/flutter-golden.log
           for attempt in 1 2 3 4; do
-            if flutter test test/form_builder_golden_test.dart test/form_builder_golden_s7_test.dart test/form_builder_golden_s10_test.dart 2>&1 | tee "$out"; then
+            if flutter test --tags golden 2>&1 | tee "$out"; then
               exit 0
             fi
             # Retry only on GitHub release download outages, not on real test failures.
@@ -146,7 +145,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: form-builder-golden-failures
-          path: test/failures
+          name: flutter-golden-failures
+          path: test/**/failures/**
           if-no-files-found: ignore
           retention-days: 7

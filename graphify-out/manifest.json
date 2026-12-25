@@ -66,15 +66,15 @@
     "semantic_hash": ""
   },
   "lib/core/offline/local_database_store.dart": {
-    "mtime": 1798201378.6463826,
-    "seen": 1798205085.189813,
-    "ast_hash": "44eedf4387f6b949cd3eda773b53d7ff",
+    "mtime": 1798210659.0328193,
+    "seen": 1798210918.4567924,
+    "ast_hash": "721942574a74b21143ec0432b5308289",
     "semantic_hash": ""
   },
   "lib/core/offline/local_record.dart": {
-    "mtime": 1798201378.6543498,
-    "seen": 1798205085.189813,
-    "ast_hash": "9bc8edc0fbed6350052c5ee20a6e0b9a",
+    "mtime": 1798210284.2699533,
+    "seen": 1798210590.4669242,
+    "ast_hash": "7547e12d6a17d52787a1e52a686ed892",
     "semantic_hash": ""
   },
   "lib/core/offline/offline_failure.dart": {
@@ -84,9 +84,9 @@
     "semantic_hash": ""
   },
   "lib/core/offline/offline_mutation_store.dart": {
-    "mtime": 1798206761.0192337,
-    "seen": 1798207335.7502148,
-    "ast_hash": "98513e1a532650cfc3bbfefe94d84b91",
+    "mtime": 1798210284.273386,
+    "seen": 1798210590.4669242,
+    "ast_hash": "866f7a04e8dfe2e8ca9ca16da35fe65e",
     "semantic_hash": ""
   },
   "lib/core/offline/offline_sync_lifecycle.dart": {
@@ -96,9 +96,9 @@
     "semantic_hash": ""
   },
   "lib/core/offline/offline_sync_service.dart": {
-    "mtime": 1798208843.8000603,
-    "seen": 1798209186.7288797,
-    "ast_hash": "e941dad0786f6d62f1dfc18d8cf5e544",
+    "mtime": 1798210665.7409296,
+    "seen": 1798210918.4567924,
+    "ast_hash": "3a26a9818a48d96640c1f5cb91594762",
     "semantic_hash": ""
   },
   "lib/core/theme/asoud_colors.dart": {
@@ -960,9 +960,9 @@
     "semantic_hash": ""
   },
   "test/core/network/persistent_session_test.dart": {
-    "mtime": 1798201378.845051,
-    "seen": 1798205085.193082,
-    "ast_hash": "3020305f76214ec9235b34020ca4befd",
+    "mtime": 1798210284.3014338,
+    "seen": 1798210590.4689262,
+    "ast_hash": "9dabffc5ca94123fba2ca3200c4f4c46",
     "semantic_hash": ""
   },
   "test/core/offline/local_record_test.dart": {
@@ -1230,15 +1230,15 @@
     "semantic_hash": ""
   },
   ".github/workflows/flutter.yml": {
-    "mtime": 1798201378.5644386,
-    "seen": 1798205085.189813,
-    "ast_hash": "dd9a38ee791a5807b793493f6335ebe1",
+    "mtime": 1798210508.6416192,
+    "seen": 1798210590.4669242,
+    "ast_hash": "f27984eb829a492f1087f5a9a05bd07d",
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1798209056.9311872,
-    "seen": 1798209186.7324746,
-    "ast_hash": "c2467884cd74637f446c0a96d1d2d26e",
+    "mtime": 1798210523.6411083,
+    "seen": 1798210590.4709244,
+    "ast_hash": "432901b4318d597e9201ad212ee486d3",
     "semantic_hash": ""
   },
   "README.md": {
@@ -3216,9 +3216,9 @@
     "semantic_hash": ""
   },
   "test/core/offline/local_database_migration_test.dart": {
-    "mtime": 1798201378.8462155,
-    "seen": 1798205085.193082,
-    "ast_hash": "0e734a0ab6dff79554440e9a8e9c5915",
+    "mtime": 1798210284.291975,
+    "seen": 1798210590.4689262,
+    "ast_hash": "555735c33be046afaeceb6983b27ca7d",
     "semantic_hash": ""
   },
   "test/core/offline/local_database_order_test.dart": {
@@ -5658,9 +5658,9 @@
     "semantic_hash": ""
   },
   "lib/features/secretariats/data/secretariat_repository.dart": {
-    "mtime": 1798201378.7964928,
-    "seen": 1798205085.1920516,
-    "ast_hash": "861dde29f14894a3997b7c5df9731297",
+    "mtime": 1798210679.530151,
+    "seen": 1798210918.4577932,
+    "ast_hash": "13bd67c5b0eb56ab4f396aea901e7766",
     "semantic_hash": ""
   },
   "lib/features/secretariats/data/secretariat_workflows.dart": {
@@ -6597,6 +6597,12 @@
     "mtime": 1798209090.6749156,
     "seen": 1798209186.7324746,
     "ast_hash": "50acd167edbf8f59bee355ae9d077aa6",
+    "semantic_hash": ""
+  },
+  "docs/arch05-flutter-qa-fa.md": {
+    "mtime": 1798210594.6900902,
+    "seen": 1798210918.4607928,
+    "ast_hash": "d252a637343ec897ed9d29bdbd9f0663",
     "semantic_hash": ""
   }
 }

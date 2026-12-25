@@ -5,7 +5,7 @@ import 'local_database_store.dart';
 import 'local_record.dart';
 import 'offline_failure.dart';
 
-const queuedOfficeKey = '_asoud_queue_office';
+export 'local_record.dart' show queuedOfficeKey;
 
 String? queuedPayloadCompany(Map<String, dynamic> payload) {
   final company = payload['company'];
@@ -40,18 +40,14 @@ class OfflineMutationStore {
     String? server,
     String? office,
   }) async {
-    if (payload.keys.any((key) {
-      final lower = key.toLowerCase();
-      return const {
-            'operation',
-            '_asoud_owner',
-            '_asoud_server',
-            queuedOfficeKey
-          }.contains(key) ||
-          lower.contains('password') ||
-          lower.contains('secret') ||
-          lower.contains('token');
-    })) {
+    if (hasQueueCredentials(payload) ||
+        payload.keys.any(const {
+          'operation',
+          '_asoud_owner',
+          '_asoud_server',
+          queuedOfficeKey,
+          '_asoud_replay_key',
+        }.contains)) {
       // These fields would be removed or overwritten in SQLite. An altered
       // payload must never be replayed under the original key.
       throw const ApiException(
