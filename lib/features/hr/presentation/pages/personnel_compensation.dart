@@ -81,6 +81,7 @@ class _CompensationRecordsState extends State<_CompensationRecords> {
         ? '${capDate(row['from_date'])} تا ${capDate(row['to_date'])}'
         : capDate(row['payroll_date']);
     final reference = row['reference'];
+    final history = rows(row['history']);
     return Card(
       child: ListTile(
         title: Text(capText(row['salary_component'])),
@@ -89,11 +90,28 @@ class _CompensationRecordsState extends State<_CompensationRecords> {
           _amount(row), dates, status,
           if (reference is Map) capText(reference['label']),
         ].join(' · ')),
-        trailing: row['can_edit'] == true
-            ? IconButton(
+        trailing: Wrap(children: [
+          if (history.isNotEmpty)
+            IconButton(
+              tooltip: 'فعالیت اخیر ثبت در آسود', icon: const Icon(Icons.history),
+              onPressed: () => showDialog<void>(context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('فعالیت اخیر ثبت در آسود'),
+                  content: SizedBox(width: 360, child: ListView(
+                    shrinkWrap: true,
+                    children: [for (final event in history) ListTile(
+                      title: Text(capText(event['by'])),
+                      subtitle: Text(toPersianDigits(capText(event['at']))),
+                    )],
+                  )),
+                )),
+            ),
+          if (row['can_edit'] == true)
+            IconButton(
                 tooltip: 'ویرایش پیش‌نویس', onPressed: loading ? null : () => edit(row),
                 icon: const Icon(Icons.edit_outlined),
-              ) : null,
+            ),
+        ]),
       ),
     );
   }
