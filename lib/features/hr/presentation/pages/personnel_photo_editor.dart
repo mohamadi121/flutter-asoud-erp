@@ -4,7 +4,7 @@ class PersonnelPortraitControls extends StatefulWidget {
   const PersonnelPortraitControls({
     required this.id, required this.photo, required this.repository,
     required this.canAdd, required this.canRemove, required this.onSaved,
-    this.imagePicker, super.key,
+    this.imagePicker, this.iconOnly = false, super.key,
   });
   final String id;
   final String? photo;
@@ -12,6 +12,7 @@ class PersonnelPortraitControls extends StatefulWidget {
   final bool canAdd, canRemove;
   final VoidCallback onSaved;
   final ImagePicker? imagePicker;
+  final bool iconOnly;
 
   @override
   State<PersonnelPortraitControls> createState() => _PersonnelPortraitControlsState();
@@ -58,6 +59,17 @@ class _PersonnelPortraitControlsState extends State<PersonnelPortraitControls> {
     final photo = widget.photo;
     if (!widget.canAdd && (!widget.canRemove || photo == null)) {
       return const SizedBox.shrink();
+    }
+    if (widget.iconOnly) {
+      return Row(mainAxisSize: MainAxisSize.min, children: [
+        if (widget.canAdd) IconButton(tooltip: photo == null ? 'افزودن عکس' : 'تعویض عکس',
+          icon: const Icon(Icons.add_a_photo_outlined, size: 19),
+          onPressed: busy ? null : () => _run(() =>
+            _pickPersonnelPhoto(context, widget.repository, widget.id, widget.imagePicker))),
+        if (photo != null && widget.canRemove) IconButton(tooltip: 'برداشتن عکس فعلی',
+          icon: const Icon(Icons.delete_outline, size: 19),
+          onPressed: busy ? null : () => _run(() => _remove(photo))),
+      ]);
     }
     return Row(children: [
       if (widget.canAdd) Expanded(child: OutlinedButton(

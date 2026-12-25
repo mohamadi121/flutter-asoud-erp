@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/auth/capabilities.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/frappe_client.dart';
@@ -18,6 +19,7 @@ import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/offline/queued_offline_exception.dart';
 import '../../../../core/utils/failure_message.dart';
 import '../../../../core/utils/identity_request_id.dart';
+import '../../../../core/network/asoud_api_response.dart';
 import '../../../../core/utils/organization_labels.dart';
 import '../../../../core/utils/persian_format.dart';
 import '../../../../core/utils/persian_server_values.dart' show employmentTypeLabels, personnelDisplayCode;
@@ -43,10 +45,16 @@ import '../../../office_setup/domain/entities/office.dart';
 import '../../../parties/domain/entities/party_profile.dart';
 import '../../../auth/domain/identity_validators.dart';
 import '../../../parties/domain/repositories/party_repository.dart';
+import '../../../workflows/presentation/pages/generic_request_page.dart';
 import 'organization_page.dart';
 import 'salary_change_orders_page.dart';
 import 'contracts/hr_contract_issue_page.dart';
+import 'contracts/hr_contracts_page.dart';
 part 'personnel_design.dart';
+part 'personnel_header.dart';
+part 'personnel_contact_actions.dart';
+part 'personnel_family.dart';
+part 'personnel_catalog.dart';
 part 'personnel_forms.dart';
 part 'personnel_overview.dart';
 part 'personnel_benefits.dart';
@@ -139,14 +147,14 @@ const _organization = {
   'job_title': 'جایگاه شغلی',
   'branch': 'شعبه',
   'reports_to': 'مدیر مستقیم',
-  'operational_roles': 'نقش‌های عملیاتی',
 };
 const _employmentEdit = {
   'date_of_joining': 'تاریخ استخدام',
   'employment_type': 'نوع همکاری',
   'scheduled_confirmation_date': 'تاریخ برنامه‌ریزی‌شدهٔ تأیید',
   'final_confirmation_date': 'پایان دوره آزمایشی',
-  'relieving_date': 'تاریخ خاتمهٔ همکاری',
+  'planned_end_date': 'تاریخ برنامه‌ریزی‌شدهٔ پایان',
+  'relieving_date': 'تاریخ خاتمهٔ واقعی همکاری',
   'notice_number_of_days': 'مهلت اعلام (روز)',
 };
 const _legacyContractEdit = {'contract_end_date': 'پایان قرارداد ثبت‌شده در پرونده'};
@@ -580,10 +588,9 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                         canRemovePhoto: bundle.allowedPhotoRemove,
                         onPhotoSaved: reload,
                         onCategory: (category) async {
-                          await Navigator.push<void>(
+                          await _openDossierPage<void>(
                             context,
-                            MaterialPageRoute(
-                                builder: (_) => _PersonnelCategoryPage(
+                            _PersonnelCategoryPage(
                                       category: category,
                                       profile: profile,
                                       repository: widget.repository,
@@ -592,40 +599,39 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                                           ? bundle.file
                                           : null,
                                       canEdit: canEdit,
-                                    )),
+                                    ), profile: profile, repository: widget.repository,
                           );
                           if (mounted) reload();
                         },
                         onProfile: (title, labels) async {
-                          await Navigator.push<bool>(
+                          await _openDossierPage<bool>(
                               context,
-                              MaterialPageRoute<bool>(
-                                  builder: (_) => _ProfileFields(
+                              _ProfileFields(
                                           title: title,
                                           labels: labels,
                                           profile: profile,
                                           canEdit: canEdit,
                                           revision: '${data['revision']}',
                                           repository: widget.repository,
-                                          fileRepository: _fileRepository)));
+                                          fileRepository: _fileRepository),
+                              profile: profile, repository: widget.repository);
                           if (mounted) reload();
                         },
                         onRecord: (record) async {
-                          await Navigator.push<bool>(
+                          await _openDossierPage<bool>(
                               context,
-                              MaterialPageRoute<bool>(
-                                  builder: (_) => _RecordDetailPage(
+                              _RecordDetailPage(
                                       personId: widget.id,
                                       recordId: '${record['name']}',
                                       canEdit: canEdit && linked,
-                                      repository: widget.repository)));
+                                      repository: widget.repository),
+                              profile: profile, repository: widget.repository);
                           if (mounted) reload();
                         },
                         onRecords: (kind) async {
-                          await Navigator.push(
+                          await _openDossierPage<void>(
                               context,
-                              MaterialPageRoute<void>(
-                                  builder: (_) => _RecordsPage(
+                              _RecordsPage(
                                       personId: widget.id,
                                       kind: kind,
                                       canEdit: canEdit && linked,
@@ -642,7 +648,7 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                                           .where((r) =>
                                               kind == 'all' ||
                                               r['kind'] == kind)
-                                          .toList())));
+                                          .toList()), profile: profile, repository: widget.repository);
                           if (mounted) reload();
                         }),
                     if (_selectedTab == 0 && incomplete)

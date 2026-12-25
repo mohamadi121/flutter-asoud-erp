@@ -26,10 +26,10 @@ import '../../../request_templates/presentation/pages/request_list_pages.dart';
 import '../../data/hr_contracts_repository.dart';
 import '../../data/hr_contract_template_repository.dart';
 import 'contracts/hr_contracts_page.dart';
-import 'contracts/hr_contract_builder_page.dart';
 import 'employment_certificates_page.dart';
 import 'personnel_introduction_letters_page.dart';
 import 'salary_change_orders_page.dart';
+import 'salary_structure_settings_page.dart';
 
 Future<Capabilities> _hrCapabilities(BuildContext context) async {
   try {
@@ -137,6 +137,10 @@ class _HrHome extends StatelessWidget {
                   () => _push(context, PersonnelPage(company: company)),
                 ),
                 HrDocumentActions(company: company),
+                if (data.managerAccess)
+                  _Action('مراجع پرونده پرسنلی', 'مقاطع، مراکز، رشته‌ها و مراجع بیمه',
+                    Icons.settings_outlined, AsoudTileColors.base, () => _push(context,
+                      PersonnelReferenceSettingsPage(company: company, client: context.read<FrappeApiClient>()))),
                 _Action(
                   'تیم و ساختار سازمانی',
                   'همکاران، واحدها و مسیر سازمانی',
@@ -229,6 +233,9 @@ class _ManagerHrHome extends StatelessWidget {
               AsoudTileColors.base,
               () => _push(context, PersonnelPage(company: company))),
           HrDocumentActions(company: company),
+          _Action('مراجع پرونده پرسنلی', 'مقاطع، مراکز، رشته‌ها و مراجع بیمه',
+            Icons.settings_outlined, AsoudTileColors.base, () => _push(context,
+              PersonnelReferenceSettingsPage(company: company, client: context.read<FrappeApiClient>()))),
           _Action(
               'درخواست‌های مرخصی',
               'مشاهده درخواست‌ها و وضعیت مرخصی',
@@ -832,19 +839,12 @@ class _HrDocumentActionsState extends State<HrDocumentActions> {
       final caps = snapshot.data!;
       final company = widget.company;
       return Column(children: [
-        if (caps.canManageContractTemplates)
-          _Action('قالب‌های قرارداد', 'طراحی و انتشار قالب قرارداد کار',
-            Icons.article_outlined, AsoudTileColors.base,
-            () => _open(HrContractBuilderPage(company: company,
-              repository: ServerHrContractTemplateRepository(context.read<FrappeApiClient>()),
-              canManageTemplate: caps.canManageContractTemplates))),
         if (caps.canIssueHrDocuments) ...[
           _Action('قراردادهای پرسنلی', 'صدور، پیگیری و چاپ قراردادهای کار',
             Icons.badge_outlined, AsoudTileColors.base,
             () => _open(HrContractsPage(company: company,
               repository: ServerHrContractsRepository(context.read<FrappeApiClient>()),
-              templateRepository: ServerHrContractTemplateRepository(context.read<FrappeApiClient>()),
-              canManageTemplate: caps.canManageContractTemplates))),
+              templateRepository: ServerHrContractTemplateRepository(context.read<FrappeApiClient>())))),
           _Action('گواهی‌های اشتغال به کار', 'صدور، مشاهده و چاپ اسناد پرسنلی',
             Icons.description_outlined, AsoudColors.cyan,
             () => _open(EmploymentCertificatesPage(company: company,
@@ -862,8 +862,12 @@ class _HrDocumentActionsState extends State<HrDocumentActions> {
             Icons.request_quote_outlined, AsoudColors.success,
             () => _open(SalaryChangeOrdersPage(company: company,
               canIssue: caps.canManageSalaryTemplates,
-              canDesign: caps.canManageSalaryTemplates,
               canExecutePayroll: caps.canSeeAccounting))),
+        if (caps.canManageSalaryTemplates)
+          _Action('تنظیمات حقوق و مزایا', 'ساختارهای تأییدشده و اقلام حقوق',
+            Icons.settings_outlined, AsoudColors.success,
+            () => _open(SalaryStructureSettingsPage(company: company,
+              client: context.read<FrappeApiClient>()))),
       ]);
     },
   );

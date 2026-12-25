@@ -12,6 +12,8 @@ class PersonnelInsurance {
         number = _optional(json['insurance_number']),
         revision = _required(json['revision']),
         canEdit = json['can_edit'] == true,
+        supplementaryAvailable = json['supplementary_available'] == true,
+        providerAccess = _optional(json['provider_access']),
         coverage = json['coverage'] is Map
             ? Map<String, dynamic>.unmodifiable(json['coverage'] as Map)
             : null,
@@ -40,7 +42,8 @@ class PersonnelInsurance {
 
   final String employeeId, companyId, revision;
   final String? providerId, providerLabel, number;
-  final bool canEdit;
+  final bool canEdit, supplementaryAvailable;
+  final String? providerAccess;
   final Map<String, String> providers;
   final Map<String, dynamic>? coverage;
   final List<Map<String, dynamic>> coverageHistory;

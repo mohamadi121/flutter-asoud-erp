@@ -6,8 +6,9 @@ const _canvas = Color(0xFFF8FBFF);
 const _line = Color(0xFFE9EEFA);
 
 AppBar _personnelHeader(BuildContext context, String title,
-        {Widget? action, VoidCallback? onEdit, String? editLabel}) =>
-    AppBar(
+        {Widget? action, VoidCallback? onEdit, String? editLabel}) {
+    final scope = _DossierScope.of(context);
+    return AppBar(
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
       foregroundColor: _ink,
@@ -29,6 +30,10 @@ AppBar _personnelHeader(BuildContext context, String title,
             ),
       title: Text(title,
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+      bottom: scope == null ? null : PreferredSize(
+        preferredSize: const Size.fromHeight(72),
+        child: SizedBox(height: 72, child: _DossierIdentityHeader(
+            profile: scope.profile, repository: scope.repository))),
       actions: [
         IconButton(
             tooltip: 'بازگشت',
@@ -38,6 +43,7 @@ AppBar _personnelHeader(BuildContext context, String title,
                 child: Icon(Icons.chevron_left_rounded)))
       ],
     );
+}
 
 String _valueOf(Map profile, String key, [String fallback = '—']) {
   if (key == 'employee_code') {

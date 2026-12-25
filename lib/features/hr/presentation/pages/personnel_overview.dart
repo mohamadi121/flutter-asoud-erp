@@ -51,49 +51,47 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
 
   Future<void> _openAttendance() async {
     if (!_hasServerAttendance) return widget.onRecords('attendance');
-    await Navigator.push<void>(context, MaterialPageRoute(
-      builder: (_) => _AttendancePage(
-          profileId: '${widget.profile['id']}',
-          repository: widget.fileRepository!,
-          onManage: () => widget.onRecords('attendance')),
-    ));
+    await _openDossierPage<void>(context, _AttendancePage(
+        profileId: '${widget.profile['id']}', repository: widget.fileRepository!),
+      profile: widget.profile, repository: widget.repository);
   }
 
-  void _openActivity() => Navigator.push<void>(context, MaterialPageRoute(
-        builder: (_) => _ActivityFeedPage(file: widget.file!),
-      ));
+  void _openActivity() => _openDossierPage<void>(context, _ActivityFeedPage(file: widget.file!),
+      profile: widget.profile, repository: widget.repository);
 
   Future<void> _openBackground(_PersonnelBackground section) async {
     final id = '${widget.profile['id']}';
     if (section == _PersonnelBackground.insurance &&
         !widget.repository.localDemo && !isLocalPersonnelId(id)) {
-      await Navigator.push<void>(context, MaterialPageRoute(
-        builder: (_) => PersonnelInsurancePage(
+      await _openDossierPage<void>(context, PersonnelInsurancePage(
           personnelId: id,
           canEdit: widget.canEdit,
           repository: PersonnelInsuranceRepository(widget.repository.client),
-        ),
-      ));
+          fileRepository: widget.fileRepository,
+        ), profile: widget.profile, repository: widget.repository);
       return;
     }
     final repository = widget.fileRepository;
+    if (section == _PersonnelBackground.family && widget.file?.raw['family_available'] != true) {
+      widget.onProfile(section.title, _personalSection(['اطلاعات خانوادگی']));
+      return;
+    }
     if (section != _PersonnelBackground.insurance && repository != null &&
-        widget.file?.raw['background_available'] == true && !widget.repository.localDemo) {
-      await Navigator.push<void>(context, MaterialPageRoute(
-        builder: (_) => _PersonnelBackgroundEditorPage(
+        (widget.file?.raw['background_available'] == true || section == _PersonnelBackground.family) &&
+        !widget.repository.localDemo) {
+      await _openDossierPage<void>(context, _PersonnelBackgroundEditorPage(
           personnelId: id, section: section, repository: repository, canEdit: widget.canEdit,
           employeeId: widget.file?.reference.employeeId,
           companyId: widget.file?.reference.companyId,
-        ),
-      ));
+        ), profile: widget.profile, repository: widget.repository);
       return;
     }
-    final openDocuments = await Navigator.push<bool>(
+    final openDocuments = await _openDossierPage<bool>(
         context,
-        MaterialPageRoute(builder: (_) => _PersonnelBackgroundPage(
+        _PersonnelBackgroundPage(
               section: section,
               file: widget.file,
-            )));
+            ), profile: widget.profile, repository: widget.repository);
     if (mounted && openDocuments == true) selectTab(3);
   }
   void selectTab(int value) => widget.onTab(value);
@@ -112,7 +110,7 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(children: [
-        DecoratedBox(
+          Column(mainAxisSize: MainAxisSize.min, children: [DecoratedBox(
           position: DecorationPosition.foreground,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
@@ -122,10 +120,16 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
             key: const ValueKey('personnel-file-portrait'),
             recordId: photo,
             repository: widget.repository,
-            size: 130,
+            size: 62,
             portrait: true,
           ),
         ),
+          PersonnelPortraitControls(
+            id: id, photo: photo, repository: widget.repository,
+            canAdd: widget.canEditPhoto, canRemove: widget.canRemovePhoto,
+            onSaved: widget.onPhotoSaved, imagePicker: widget.imagePicker, iconOnly: true,
+          ),
+        ]),
         const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Container(
@@ -138,7 +142,6 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
           ),
           const SizedBox(height: 5),
           Text(_valueOf(profile, 'display_name'),
-              maxLines: 2, overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: _ink, fontSize: 17, fontWeight: FontWeight.w800)),
           Text(_jobOf(profile),
               style: const TextStyle(color: _ink, fontSize: 12)),
@@ -150,15 +153,6 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
           if (profile['identity_link_conflict'] == true)
             const Text('پیوند هویت این پرونده نیازمند بررسی است.',
                 style: TextStyle(color: Color(0xFF536B8D), fontSize: 10)),
-          Text('نوع همکاری: ${_typeOf(profile)}',
-              style: const TextStyle(color: Color(0xFF536B8D), fontSize: 10)),
-          Text('سابقه همکاری: ${_tenureOf(profile, widget.file)}',
-              style: const TextStyle(color: Color(0xFF536B8D), fontSize: 10)),
-          PersonnelPortraitControls(
-            id: id, photo: photo, repository: widget.repository,
-            canAdd: widget.canEditPhoto, canRemove: widget.canRemovePhoto,
-            onSaved: widget.onPhotoSaved, imagePicker: widget.imagePicker,
-          ),
         ])),
       ]),
     );
@@ -395,32 +389,29 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
             icon: item.$2,
             color: item.$3,
             onTap: () => switch (item.$1) {
-              'اطلاعات فردی' => widget.onProfile(item.$1, _personal),
+              'اطلاعات فردی' => widget.onProfile(item.$1, _personalSection(['اطلاعات اصلی'])),
               'اطلاعات سازمانی' => widget.onProfile(item.$1, _organization),
               'اطلاعات استخدامی' => widget.onCategory('employment'),
               'قراردادها' => widget.onCategory('contracts'),
               'حقوق و مزایا' => widget.onCategory('benefits'),
-              'اطلاعات بانکی' => Navigator.push<void>(
+              'اطلاعات بانکی' => _openDossierPage<void>(
                   context,
-                  MaterialPageRoute(
-                      builder: (_) => PersonnelBankPage(
+                  PersonnelBankPage(
                           profileId: '${widget.profile['id']}',
                           personName: _valueOf(widget.profile, 'display_name', ''),
                           repository: widget.repository,
-                          canEdit: widget.canEdit))),
+                          canEdit: widget.canEdit), profile: widget.profile, repository: widget.repository),
               _ => _openAttendance(),
             },
           ),
         for (final (label, icon, groups) in const [
           ('ارتباطی و نشانی', Icons.contact_phone_outlined,
-            ['راه‌های ارتباطی', 'آدرس و موقعیت']),
-          ('اطلاعات خانوادگی', Icons.family_restroom_outlined, ['اطلاعات خانوادگی']),
-          ('تماس اضطراری', Icons.emergency_outlined, ['تماس اضطراری']),
+            ['راه‌های ارتباطی', 'آدرس و موقعیت', 'تماس اضطراری']),
         ])
           _PersonnelInfoSection(
               title: label, icon: icon, color: const Color(0xFF7855C2),
               onTap: () => widget.onProfile(label, _personalSection(groups))),
-        for (final section in _PersonnelBackground.values)
+        for (final section in _PersonnelBackground.values.where((value) => value != _PersonnelBackground.supplementary))
           _PersonnelInfoSection(
               title: section.title, icon: section.icon, color: const Color(0xFF217D93),
               onTap: () => _openBackground(section)),
@@ -433,20 +424,16 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
               padding: const EdgeInsets.only(bottom: 10),
               child: _SummaryTile(
                   title: personnelRecordKindLabel(kind),
-                  value:
-                      formatCount(widget.records.where((r) => r['kind'] == kind).length, 'مورد ثبت‌شده'),
+                  value: kind == 'attendance' && _hasServerAttendance
+                      ? 'سوابق، بازهٔ تاریخ و درخواست‌ها'
+                      : formatCount(widget.records.where((r) => r['kind'] == kind).length, 'مورد ثبت‌شده'),
                   icon: kind == 'photo'
                       ? Icons.photo_outlined
                       : Icons.folder_outlined,
                   color: _blue,
-                  onTap: () => widget.onRecords(kind))),
+                  onTap: kind == 'attendance' ? _openAttendance : () => widget.onRecords(kind))),
       if (tab == 3)
         PersonnelDocumentsSlot(file: widget.file, personnel: widget.repository),
-      if (tab == 2 && _hasServerAttendance)
-        TextButton(
-          onPressed: _openAttendance,
-          child: const Text('جست‌وجوی حضور و غیاب در بازهٔ تاریخ'),
-        ),
       if (tab == 2 && widget.file != null) ...[
         _HistorySection(file: widget.file!),
         TextButton(
@@ -461,7 +448,9 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
 enum _PersonnelBackground {
   education('تحصیلات', 'education', Icons.school_outlined),
   work('سوابق کاری', 'previous_work', Icons.work_history_outlined),
-  insurance('بیمه', '', Icons.health_and_safety_outlined);
+  family('اطلاعات خانوادگی', 'family', Icons.family_restroom_outlined),
+  insurance('بیمه', '', Icons.health_and_safety_outlined),
+  supplementary('بیمه تکمیلی', 'supplementary_insurance', Icons.health_and_safety_outlined);
 
   const _PersonnelBackground(this.title, this.key, this.icon);
   final String title, key;
@@ -583,36 +572,6 @@ class _PersonnelOverviewMetric extends StatelessWidget {
       ]),
     )),
   );
-}
-
-class _ProfileMetric extends StatelessWidget {
-  const _ProfileMetric(
-      {required this.icon, required this.title, required this.subtitle});
-  final IconData icon;
-  final String title, subtitle;
-  @override
-  Widget build(BuildContext context) => Expanded(
-      child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 5),
-          child: Row(children: [
-            Icon(icon, size: 20, color: _blue),
-            const SizedBox(width: 5),
-            Expanded(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                  Text(title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 10,
-                          color: _ink,
-                          fontWeight: FontWeight.w800)),
-                  Text(subtitle,
-                      style: const TextStyle(
-                          fontSize: 8, color: Color(0xFF8493B9))),
-                ])),
-          ])));
 }
 
 class _SummaryTile extends StatelessWidget {

@@ -7,10 +7,12 @@ class PersonnelInsurancePage extends StatefulWidget {
       {super.key,
       required this.personnelId,
       required this.repository,
+      this.fileRepository,
       required this.canEdit});
 
   final String personnelId;
   final PersonnelInsuranceRepository repository;
+  final PersonnelFileRepository? fileRepository;
   final bool canEdit;
 
   @override
@@ -35,20 +37,17 @@ class _PersonnelInsurancePageState extends State<PersonnelInsurancePage> {
     });
   }
 
-  Future<void> _edit(PersonnelInsurance record, [InsuranceWorkplace? workplace]) async {
+  Future<void> _edit(PersonnelInsurance record) async {
     if (initialScope != widget.repository.sessionScope) {
       setState(() {});
       return;
     }
-    final saved = await Navigator.push<PersonnelInsurance>(
-        context,
-        MaterialPageRoute(
-            builder: (_) => _PersonnelInsuranceEditor(
+    final saved = await _openDossierPage<PersonnelInsurance>(
+        context, _PersonnelInsuranceEditor(
                   personnelId: widget.personnelId,
                   repository: widget.repository,
                   record: record,
-                  workplace: workplace,
-                )));
+                ));
     if (mounted && saved != null) {
       setState(() {
         load = Future.value(saved);
@@ -86,6 +85,7 @@ class _PersonnelInsurancePageState extends State<PersonnelInsurancePage> {
                           child: ErrorState(
                               failure: snapshot.error!, onRetry: _reload))
                       : ListView(padding: const EdgeInsets.all(16), children: [
+                          capSectionTitle('بیمه پایه'),
                           CapRows(values: {
                             'بیمه‌گر': capText(record?.providerLabel),
                             'شماره بیمه': capText(record?.number),
@@ -94,19 +94,30 @@ class _PersonnelInsurancePageState extends State<PersonnelInsurancePage> {
                               'وضعیت پوشش': capText(_coverageStatuses[record?.coverageText('coverage_status')]),
                               'آغاز پوشش': capDate(record?.coverageText('coverage_start') ?? ''),
                               'پایان پوشش': capDate(record?.coverageText('coverage_end') ?? ''),
+                              if (record?.coverageText('coverage_reason') case final String reason)
+                                'دلیل تغییر وضعیت': reason,
                             },
                           }),
-                          if (record?.workplace case final workplace?)
+                          if (record?.workplace case final workplace?) ...[
+                            capSectionTitle('کارگاه بیمه'),
                             CapRows(values: {
                               'مرجع کارگاه': '${workplace.scope == 'branch' ? 'شعبه' : 'شرکت'} · ${workplace.label}',
                               'کد کارگاه بیمه': capText(workplace.workshopCode),
                               'کد شعبه بیمه': capText(workplace.branchCode),
                             }),
-                          if (widget.canEdit && record?.canEdit == true)
-                            for (final setting in record!.workplaceSettings)
-                              if (setting.revision != null)
-                                TextButton(onPressed: () => _edit(record, setting),
-                                  child: Text('تنظیمات کارگاه ${setting.scope == 'branch' ? 'شعبه' : 'شرکت'} · ${setting.label}')),
+                          ],
+                          if (record?.supplementaryAvailable == true && widget.fileRepository != null) ...[
+                            capSectionTitle('بیمه تکمیلی'),
+                            OutlinedButton.icon(
+                              onPressed: () => _openDossierPage<void>(context,
+                                _PersonnelBackgroundEditorPage(
+                                  personnelId: widget.personnelId,
+                                  employeeId: record!.employeeId, companyId: record.companyId,
+                                  section: _PersonnelBackground.supplementary,
+                                  repository: widget.fileRepository!, canEdit: widget.canEdit && record.canEdit)),
+                              icon: const Icon(Icons.health_and_safety_outlined),
+                              label: const Text('پوشش‌ها و افراد تحت پوشش')),
+                          ],
                           if (record?.coverageHistory.isNotEmpty == true) ...[
                             capSectionTitle('سابقهٔ وضعیت پوشش'),
                             for (final change in record!.coverageHistory)
@@ -127,12 +138,11 @@ class _PersonnelInsuranceEditor extends StatefulWidget {
   const _PersonnelInsuranceEditor(
       {required this.personnelId,
       required this.repository,
-      required this.record, this.workplace});
+      required this.record});
 
   final String personnelId;
   final PersonnelInsuranceRepository repository;
   final PersonnelInsurance record;
-  final InsuranceWorkplace? workplace;
 
   @override
   State<_PersonnelInsuranceEditor> createState() =>
@@ -142,15 +152,14 @@ class _PersonnelInsuranceEditor extends StatefulWidget {
 class _PersonnelInsuranceEditorState extends State<_PersonnelInsuranceEditor> {
   final form = GlobalKey<FormState>();
   late var record = widget.record;
-  late var workplace = widget.workplace;
   late String? providerId = record.providerId;
+  String? selectedProviderLabel;
   late final number = TextEditingController(text: record.number ?? '');
   late final coverageType = TextEditingController(text: record.coverageText('coverage_type') ?? '');
   late final coverageStart = TextEditingController(text: record.coverageText('coverage_start') ?? '');
   late final coverageEnd = TextEditingController(text: record.coverageText('coverage_end') ?? '');
+  late final coverageReason = TextEditingController(text: record.coverageText('coverage_reason') ?? '');
   late String? coverageStatus = record.coverageText('coverage_status');
-  late final workshopCode = TextEditingController(text: workplace?.workshopCode ?? '');
-  late final branchCode = TextEditingController(text: workplace?.branchCode ?? '');
   Map<String, String?>? attemptedValues;
   String? requestId, error;
   bool busy = false, stale = false;
@@ -164,7 +173,7 @@ class _PersonnelInsuranceEditorState extends State<_PersonnelInsuranceEditor> {
 
   @override
   void dispose() {
-    for (final controller in [number, coverageType, coverageStart, coverageEnd, workshopCode, branchCode]) {
+    for (final controller in [number, coverageType, coverageStart, coverageEnd, coverageReason]) {
       controller.dispose();
     }
     super.dispose();
@@ -175,15 +184,14 @@ class _PersonnelInsuranceEditorState extends State<_PersonnelInsuranceEditor> {
     return text.isEmpty ? null : text;
   }
 
-  String? _text(TextEditingController controller, {bool digits = false}) {
+  String? _text(TextEditingController controller) {
     final value = controller.text.trim();
-    return value.isEmpty ? null : digits ? toLatinDigits(value) : value;
+    return value.isEmpty ? null : value;
   }
 
   Future<void> _save() async {
     if (busy || stale || !form.currentState!.validate()) return;
-    final settings = workplace;
-    final values = settings == null ? <String, String?>{
+    final values = <String, String?>{
         if (providerId != record.providerId) 'provider_id': providerId,
         if (numberValue != record.number) 'insurance_number': numberValue,
         if (record.coverage != null) ...{
@@ -191,12 +199,10 @@ class _PersonnelInsuranceEditorState extends State<_PersonnelInsuranceEditor> {
           if (coverageStatus != record.coverageText('coverage_status')) 'coverage_status': coverageStatus,
           if (_text(coverageStart) != record.coverageText('coverage_start')) 'coverage_start': _text(coverageStart),
           if (_text(coverageEnd) != record.coverageText('coverage_end')) 'coverage_end': _text(coverageEnd),
+          if (record.coverage!.containsKey('coverage_reason') &&
+              _text(coverageReason) != record.coverageText('coverage_reason'))
+            'coverage_reason': _text(coverageReason),
         },
-      } : {
-        if (_text(workshopCode, digits: true) != settings.workshopCode)
-          'workshop_code': _text(workshopCode, digits: true),
-        if (_text(branchCode, digits: true) != settings.branchCode)
-          'insurance_branch_code': _text(branchCode, digits: true),
       };
     if (values.isEmpty) {
       Navigator.pop(context);
@@ -215,11 +221,8 @@ class _PersonnelInsuranceEditorState extends State<_PersonnelInsuranceEditor> {
       if (initialScope != widget.repository.sessionScope) {
         throw FrappeClient.queueContextChanged;
       }
-      final saved = settings == null
-          ? await widget.repository.save(widget.personnelId,
-              values: values, revision: record.revision, requestId: requestId!)
-          : await widget.repository.saveWorkplace(widget.personnelId, settings.scope,
-              values: values, revision: settings.revision!, requestId: requestId!);
+      final saved = await widget.repository.save(widget.personnelId,
+        values: values, revision: record.revision, requestId: requestId!);
       if (!mounted) return;
       if (saved.employeeId != record.employeeId ||
           saved.companyId != record.companyId) {
@@ -244,12 +247,8 @@ class _PersonnelInsuranceEditorState extends State<_PersonnelInsuranceEditor> {
       }
       final next = await widget.repository.read(widget.personnelId);
       if (!mounted) return;
-      final previousWorkplace = workplace;
-      final nextWorkplace = previousWorkplace == null ? null : next.workplaceSettings.where((item) =>
-          item.scope == previousWorkplace.scope && item.targetId == previousWorkplace.targetId).firstOrNull;
       if (!next.canEdit ||
-          (previousWorkplace != null && nextWorkplace == null) ||
-          (previousWorkplace == null && record.coverage != null && next.coverage == null) ||
+          (record.coverage != null && next.coverage == null) ||
           next.employeeId != record.employeeId ||
           next.companyId != record.companyId) {
         throw const ApiException(
@@ -257,7 +256,10 @@ class _PersonnelInsuranceEditorState extends State<_PersonnelInsuranceEditor> {
             message: 'امکان ویرایش بیمهٔ این رابطهٔ استخدامی وجود ندارد.');
       }
       setState(() {
-        if (providerId == record.providerId) providerId = next.providerId;
+        if (providerId == record.providerId) {
+          providerId = next.providerId;
+          selectedProviderLabel = null;
+        }
         if (numberValue == record.number) number.text = next.number ?? '';
         if (_text(coverageType) == record.coverageText('coverage_type')) {
           coverageType.text = next.coverageText('coverage_type') ?? '';
@@ -268,17 +270,11 @@ class _PersonnelInsuranceEditorState extends State<_PersonnelInsuranceEditor> {
         if (_text(coverageEnd) == record.coverageText('coverage_end')) {
           coverageEnd.text = next.coverageText('coverage_end') ?? '';
         }
+        if (_text(coverageReason) == record.coverageText('coverage_reason')) {
+          coverageReason.text = next.coverageText('coverage_reason') ?? '';
+        }
         if (coverageStatus == record.coverageText('coverage_status')) {
           coverageStatus = next.coverageText('coverage_status');
-        }
-        if (nextWorkplace != null && previousWorkplace != null) {
-          if (_text(workshopCode, digits: true) == previousWorkplace.workshopCode) {
-            workshopCode.text = nextWorkplace.workshopCode ?? '';
-          }
-          if (_text(branchCode, digits: true) == previousWorkplace.branchCode) {
-            branchCode.text = nextWorkplace.branchCode ?? '';
-          }
-          workplace = nextWorkplace;
         }
         record = next;
         attemptedValues = null;
@@ -300,8 +296,7 @@ class _PersonnelInsuranceEditorState extends State<_PersonnelInsuranceEditor> {
           body: const Center(
               child: ErrorState(failure: FrappeClient.queueContextChanged)));
     }
-    final settings = workplace;
-    final title = settings == null ? 'ویرایش بیمه' : 'تنظیمات کارگاه بیمه';
+    const title = 'ویرایش بیمه';
     return AsoudFormPage(
       title: title,
       header: _personnelHeader(context, title),
@@ -316,27 +311,31 @@ class _PersonnelInsuranceEditorState extends State<_PersonnelInsuranceEditor> {
           TextButton(
               onPressed: busy ? null : _readFresh,
               child: const Text('دریافت نسخهٔ تازه')),
-        if (settings != null) ...[
-          capSectionTitle(settings.label),
-          for (final (label, controller) in [('کد کارگاه بیمه', workshopCode), ('کد شعبه بیمه', branchCode)])
-            AppTextField(label: label, labelOutside: true, controller: controller, ltr: true, enabled: !busy,
-              validator: (value) => (value ?? '').trim().length > 40 ? 'کد باید حداکثر ۴۰ نویسه باشد.' : null),
-        ] else ...[
         AppSelectField(
           label: 'بیمه‌گر',
           labelOutside: true,
           value: providerId,
-          displayValue: record.providers[providerId] ?? record.providerLabel,
-          enabled: !busy,
+          displayValue: providerId == null ? null : selectedProviderLabel ??
+              record.providers[providerId] ?? record.providerLabel,
+          enabled: !busy && record.providerAccess != 'forbidden',
           hint: 'انتخاب کنید',
-          onPick: () => showAppOptionSheet(context,
+          onPick: () async {
+            if (record.providerAccess != null) {
+              final selected = await _pickDossierOption(context, widget.repository.client,
+                record.companyId, 'insurance_provider', clearable: true);
+              if (!mounted || selected == null) return null;
+              selectedProviderLabel = selected['label']?.toString();
+              return selected['id']?.toString();
+            }
+            return showAppOptionSheet(context,
               title: 'بیمه‌گر',
               current: providerId,
               options: [
                 const AppOption('', 'بدون بیمه‌گر'),
                 for (final option in record.providers.entries)
                   AppOption(option.key, option.value)
-              ]),
+              ]);
+          },
           onChanged: (value) =>
               setState(() => providerId = value.isEmpty ? null : value),
         ),
@@ -353,8 +352,15 @@ class _PersonnelInsuranceEditorState extends State<_PersonnelInsuranceEditor> {
         ),
         if (record.coverage != null) ...[
           const SizedBox(height: 12),
-          AppTextField(label: 'نوع بیمه', labelOutside: true, controller: coverageType, enabled: !busy,
+          if (record.providerAccess == null)
+            AppTextField(label: 'نوع بیمه', labelOutside: true, controller: coverageType, enabled: !busy,
               validator: (value) => (value ?? '').trim().length > 140 ? 'نوع بیمه باید حداکثر ۱۴۰ نویسه باشد.' : null),
+          if (record.providerAccess != null)
+            AppSelectField(label: 'نوع بیمه', labelOutside: true,
+              value: coverageType.text.isEmpty ? null : coverageType.text, enabled: !busy,
+              onPick: () async => (await _pickDossierOption(context, widget.repository.client,
+                record.companyId, 'insurance_type', clearable: true))?['label']?.toString(),
+              onChanged: (value) => setState(() => coverageType.text = value)),
           const SizedBox(height: 12),
           AppSelectField(label: 'وضعیت پوشش', labelOutside: true, value: coverageStatus,
             displayValue: _coverageStatuses[coverageStatus], enabled: !busy,
@@ -368,7 +374,9 @@ class _PersonnelInsuranceEditorState extends State<_PersonnelInsuranceEditor> {
           const SizedBox(height: 12),
           AsoudFormDateField(controller: coverageEnd, label: 'پایان پوشش', labelOutside: true,
               enabled: !busy, clearable: true),
-        ],
+          if (record.coverage!.containsKey('coverage_reason'))
+            AppTextField(label: 'دلیل تغییر وضعیت', labelOutside: true, enabled: !busy,
+              controller: coverageReason, maxLines: 2),
         ],
       ],
     );

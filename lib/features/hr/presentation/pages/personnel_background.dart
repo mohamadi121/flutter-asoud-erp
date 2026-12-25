@@ -2,12 +2,15 @@ part of 'personnel_page.dart';
 
 const _backgroundFields = {
   _PersonnelBackground.education: {
-    'qualification': 'مدرک',
+    'qualification': 'مقطع تحصیلی',
     'school': 'دانشگاه یا مرکز آموزشی',
-    'level': 'سطح تحصیلات',
     'major': 'رشته',
     'year_of_passing': 'سال فراغت از تحصیل',
-    'grade': 'درجه یا درصد',
+    'start_year': 'سال شمسی شروع',
+    'study_status': 'وضعیت تحصیل',
+    'grade': 'معدل یا نمره',
+    'grade_scale': 'مقیاس نمره',
+    'document_id': 'مدرک پرونده',
   },
   _PersonnelBackground.work: {
     'company': 'محل کار',
@@ -16,7 +19,51 @@ const _backgroundFields = {
     'address': 'نشانی محل کار',
     'contact': 'تماس محل کار',
   },
+  _PersonnelBackground.family: {
+    'first_name': 'نام', 'last_name': 'نام خانوادگی', 'relationship': 'نسبت',
+    'national_id': 'کد ملی', 'birth_date': 'تاریخ تولد', 'gender': 'جنسیت',
+    'dependent': 'تحت تکفل', 'supplementary_status': 'وضعیت بیمه تکمیلی', 'notes': 'توضیحات',
+  },
+  _PersonnelBackground.supplementary: {
+    'provider_id': 'بیمه‌گر', 'policy_number': 'شماره بیمه‌نامه', 'plan': 'طرح',
+    'status': 'وضعیت', 'start_date': 'آغاز پوشش', 'end_date': 'پایان پوشش',
+    'status_reason': 'دلیل تعلیق یا پایان', 'family_ids': 'افراد تحت پوشش',
+  },
 };
+
+const _newEducationFields = {'start_year', 'study_status', 'grade_scale', 'document_id'};
+const _studyStatuses = {'In Progress': 'در حال تحصیل', 'Completed': 'تکمیل‌شده', 'Discontinued': 'ناتمام'};
+
+Map<String, String> _availableBackgroundFields(_PersonnelBackground section, PersonnelBackground data) => {
+  for (final entry in _backgroundFields[section]!.entries)
+    if (section != _PersonnelBackground.education || data.extended || !_newEducationFields.contains(entry.key))
+      entry.key: entry.value,
+};
+
+String _backgroundText(BackgroundRow row, String key, PersonnelBackground data) {
+  final value = row.text(key);
+  switch (key) {
+    case 'relationship': return capText(_relationships[value]);
+    case 'gender': return capText(_genderOptions[value]);
+    case 'supplementary_status': return capText(_supplementaryStatuses[value]);
+    case 'study_status': return capText(_studyStatuses[value]);
+    case 'status': return capText(_coverageStatuses[value]);
+    case 'dependent': return row.values[key] == null ? capEmpty : value == '1' || value == 'true' ? 'بله' : 'خیر';
+    case 'birth_date': case 'start_date': case 'end_date': return capDate(value);
+    case 'provider_id': return capText(row.text('provider_label'), fallback: capText(value));
+    case 'document_id':
+      if (value.isEmpty) return capEmpty;
+      return capText(data.documents.where((doc) => doc.id == value).firstOrNull?.text('label'), fallback: 'مدرک پرونده پیوند دارد');
+    case 'family_ids':
+      final ids = (row.values[key] as List? ?? const []).whereType<String>();
+      return capText(data.members.where((member) => ids.contains(member.id)).map((item) => item.text('label')).join('، '));
+    case 'year_of_passing':
+      return capText(value.isNotEmpty && row.text('passing_year_basis').isEmpty
+          ? '${toPersianDigits(value)} · تقویم سابقه مشخص نیست' : toPersianDigits(value));
+    case 'start_year': case 'grade': case 'grade_scale': return capText(toPersianDigits(value));
+    default: return capText(value);
+  }
+}
 
 String _educationLevel(String value) => switch (value) {
       'Under Graduate' => 'پیش از کارشناسی',
@@ -52,6 +99,9 @@ class _PersonnelBackgroundEditorPageState
   bool opening = false;
 
   Future<PersonnelBackground> _read() async {
+    if (initialScope != widget.repository.sessionScope) {
+      throw FrappeClient.queueContextChanged;
+    }
     final result = await widget.repository
         .background(widget.personnelId, widget.section.key);
     if ((widget.employeeId != null && widget.employeeId != result.employeeId) ||
@@ -72,15 +122,14 @@ class _PersonnelBackgroundEditorPageState
     if (opening || initialScope != widget.repository.sessionScope) return;
     opening = true;
     try {
-      final saved = await Navigator.push<PersonnelBackground>(
+      final saved = await _openDossierPage<PersonnelBackground>(
         context,
-        MaterialPageRoute(
-            builder: (_) => _BackgroundRowEditor(
+        _BackgroundRowEditor(
                   dossier: widget,
                   data: data,
                   row: row,
                   scope: initialScope,
-                )),
+                ),
       );
       if (mounted && saved != null) {
         setState(() {
@@ -90,6 +139,13 @@ class _PersonnelBackgroundEditorPageState
     } finally {
       opening = false;
     }
+  }
+
+  Future<void> _familySettings(PersonnelBackground data) async {
+    if (initialScope != widget.repository.sessionScope) return;
+    final saved = await _openDossierPage<PersonnelBackground>(context,
+      _PersonnelFamilySettings(dossier: widget, data: data, scope: initialScope));
+    if (mounted && saved != null) setState(() => load = Future.value(saved));
   }
 
   @override
@@ -104,13 +160,12 @@ class _PersonnelBackgroundEditorPageState
                   snapshot.connectionState == ConnectionState.done &&
                   !snapshot.hasError;
               final editable = ready && widget.canEdit && data?.canEdit == true;
-              final fields = _backgroundFields[widget.section]!;
               return Scaffold(
                 backgroundColor: _canvas,
                 appBar: _personnelHeader(context, widget.section.title),
                 bottomNavigationBar: editable
                     ? _HrActionBar(
-                        label: 'افزودن سابقه',
+                        label: widget.section == _PersonnelBackground.family ? 'افزودن عضو خانواده' : 'افزودن سابقه',
                         icon: Icons.add,
                         onPressed: () => _edit(data!),
                       )
@@ -125,36 +180,32 @@ class _PersonnelBackgroundEditorPageState
                             ? Center(
                                 child: ErrorState(
                                     failure: snapshot.error!, onRetry: _reload))
-                            : data == null ||
-                                    !data.available ||
-                                    data.rows.isEmpty
+                            : data == null || !data.available
                                 ? EmptyState(
                                     icon: Icons.folder_open_outlined,
                                     title: widget.section.title,
-                                    description: data?.available == true
-                                        ? 'سابقه‌ای ثبت نشده است.'
-                                        : 'جدول استاندارد این بخش برای پرونده در دسترس نیست.')
+                                    description: 'جدول این بخش برای پرونده در دسترس نیست.')
                                 : ListView.builder(
                                     padding: const EdgeInsets.all(16),
-                                    itemCount: data.rows.length,
+                                    itemCount: data.rows.length + 1,
                                     itemBuilder: (_, index) {
-                                      final row = data.rows[index];
+                                      if (index == 0) {
+                                        return Column(children: [
+                                        if (widget.section == _PersonnelBackground.family)
+                                          _PersonnelFamilySummary(data: data, onEdit: editable ? () => _familySettings(data) : null),
+                                        if (widget.section == _PersonnelBackground.education && data.extended)
+                                          CapRows(values: {'بالاترین مدرک تکمیل‌شده': capText(data.highest?.text('qualification'))}),
+                                        if (data.rows.isEmpty) const Text('سابقه‌ای ثبت نشده است.'),
+                                        ]);
+                                      }
+                                      final row = data.rows[index - 1];
                                       return Column(
                                           crossAxisAlignment:
                                               CrossAxisAlignment.stretch,
                                           children: [
                                             CapRows(values: {
-                                              for (final entry
-                                                  in fields.entries)
-                                                entry.value: entry.key ==
-                                                        'level'
-                                                    ? _educationLevel(
-                                                        row.text(entry.key))
-                                                    : capText(entry.key ==
-                                                            'year_of_passing'
-                                                        ? toPersianDigits(
-                                                            row.text(entry.key))
-                                                        : row.text(entry.key)),
+                                              for (final entry in _availableBackgroundFields(widget.section, data).entries)
+                                                entry.value: _backgroundText(row, entry.key, data),
                                             }),
                                             if (editable)
                                               Align(
@@ -189,16 +240,24 @@ class _BackgroundRowEditor extends StatefulWidget {
 
 class _BackgroundRowEditorState extends State<_BackgroundRowEditor> {
   final form = GlobalKey<FormState>();
-  late final fields = _backgroundFields[widget.dossier.section]!;
+  late final fields = _availableBackgroundFields(widget.dossier.section, widget.data);
   late var data = widget.data;
   late var original = widget.row;
   late final controllers = {
     for (final key in fields.keys)
-      key: TextEditingController(text: original?.text(key) ?? ''),
+      key: TextEditingController(text: _originalValue(original, key)),
   };
   bool busy = false, stale = false, removed = false;
   String? error, requestId, attempted;
+  String? qualificationOption;
+  String? providerLabel;
   bool get sameScope => widget.scope == widget.dossier.repository.sessionScope;
+
+  String _originalValue(BackgroundRow? row, String key) => switch (key) {
+    'family_ids' => jsonEncode(row?.values[key] ?? const []),
+    'dependent' => row?.values[key] == true ? '1' : row?.text(key) ?? '',
+    _ => row?.text(key) ?? '',
+  };
 
   @override
   void dispose() {
@@ -210,15 +269,23 @@ class _BackgroundRowEditorState extends State<_BackgroundRowEditor> {
 
   Future<void> _save() async {
     if (busy || stale || removed || !form.currentState!.validate()) return;
-    final values = <String, String?>{};
+    final values = <String, dynamic>{};
     for (final entry in controllers.entries) {
       final text = entry.value.text.trim();
-      final value = entry.key == 'contact' || entry.key == 'year_of_passing'
+      final value = const {'contact', 'year_of_passing', 'start_year', 'national_id', 'policy_number', 'grade'}.contains(entry.key)
           ? toLatinDigits(text)
           : text;
-      if (value != (original?.text(entry.key) ?? '')) {
-        values[entry.key] = value.isEmpty ? null : value;
+      if (value != _originalValue(original, entry.key)) {
+        values[entry.key] = switch (entry.key) {
+          'dependent' => value == '1',
+          'family_ids' => jsonDecode(value.isEmpty ? '[]' : value),
+          _ => value.isEmpty ? null : value,
+        };
       }
+    }
+    if (qualificationOption != null) values['qualification_option'] = qualificationOption;
+    if (data.extended && values.containsKey('year_of_passing') && values['year_of_passing'] != null) {
+      values['passing_year_basis'] = 'Solar Hijri';
     }
     if (values.isEmpty) {
       if (original != null) {
@@ -314,8 +381,8 @@ class _BackgroundRowEditorState extends State<_BackgroundRowEditor> {
         removed = original != null && current == null;
         if (!removed) {
           for (final key in fields.keys) {
-            if (controllers[key]!.text == (original?.text(key) ?? '')) {
-              controllers[key]!.text = current?.text(key) ?? '';
+            if (controllers[key]!.text == _originalValue(original, key)) {
+              controllers[key]!.text = _originalValue(current, key);
             }
           }
           original = current;
@@ -331,6 +398,92 @@ class _BackgroundRowEditorState extends State<_BackgroundRowEditor> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  Widget _field(String key, String label) {
+    final controller = controllers[key]!;
+    if (key == 'dependent') {
+      return CheckboxListTile(value: controller.text == '1', title: Text(label),
+        onChanged: busy ? null : (value) => setState(() => controller.text = value == true ? '1' : '0'));
+    }
+    if (const {'birth_date', 'start_date', 'end_date'}.contains(key)) {
+      return AsoudFormDateField(controller: controller, label: label,
+        labelOutside: true, clearable: true, enabled: !busy);
+    }
+    final catalog = switch (key) {
+      'qualification' when data.extended => 'qualification',
+      'major' when data.extended => 'field_of_study',
+      'school' when data.extended => 'institution',
+      'provider_id' => 'insurance_provider',
+      _ => null,
+    };
+    if (catalog != null) {
+      return AppSelectField(label: label, labelOutside: true, value: controller.text,
+        displayValue: key == 'provider_id' ? providerLabel ?? original?.text('provider_label') : controller.text,
+        enabled: !busy, onPick: () async {
+          final selected = await _pickDossierOption(context, widget.dossier.repository.client, data.companyId, catalog);
+          if (!mounted || selected == null) return null;
+          if (key == 'qualification') qualificationOption = selected['id']?.toString();
+          if (key == 'provider_id') {
+            providerLabel = selected['label']?.toString();
+            return selected['id']?.toString();
+          }
+          return selected['label']?.toString();
+        }, onChanged: (value) => setState(() => controller.text = value));
+    }
+    if (key == 'family_ids') {
+      final selected = (jsonDecode(controller.text.isEmpty ? '[]' : controller.text) as List).whereType<String>().toSet();
+      return OutlinedButton.icon(icon: const Icon(Icons.group_add_outlined),
+        label: Text(selected.isEmpty ? label : '$label · ${toPersianDigits('${selected.length}')} نفر'),
+        onPressed: busy || data.members.isEmpty ? null : () async {
+          final changed = await showDialog<List<String>>(context: context,
+            builder: (context) => StatefulBuilder(builder: (context, update) =>
+              AlertDialog(title: Text(label), scrollable: true,
+                content: Column(mainAxisSize: MainAxisSize.min, children: [
+                  for (final row in data.members)
+                    CheckboxListTile(value: selected.contains(row.id), title: Text(row.text('label')),
+                      onChanged: (value) => update(() { if (value == true) { selected.add(row.id); }
+                        else { selected.remove(row.id); } })),
+                ]), actions: [
+                  TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+                  FilledButton(onPressed: () => Navigator.pop(context, selected.toList()), child: const Text('تأیید')),
+                ])));
+          if (changed != null && mounted) setState(() => controller.text = jsonEncode(changed));
+        });
+    }
+    final year = JalaliDate.fromDateTime(DateTime.now()).year;
+    final choices = switch (key) {
+      'relationship' => _relationships,
+      'gender' => _genderOptions,
+      'supplementary_status' => _supplementaryStatuses,
+      'status' => _coverageStatuses,
+      'study_status' => _studyStatuses,
+      'grade_scale' => {'20': 'از ۲۰', '100': 'از ۱۰۰', '4': 'از ۴'},
+      'document_id' => {for (final row in data.documents) row.id: row.text('label')},
+      'start_year' => {for (var index = year; index >= year - 120; index--) '$index': toPersianDigits('$index')},
+      'year_of_passing' when data.extended => {
+        for (var index = year + 10; index >= year - 120; index--) '$index': toPersianDigits('$index')},
+      _ => null,
+    };
+    if (choices != null) {
+      final current = choices[controller.text] ??
+          (controller.text.isEmpty ? null : key == 'document_id' ? 'مدرک پیونددار' : toPersianDigits(controller.text));
+      return AppSelectField(label: label, labelOutside: true, value: controller.text,
+        displayValue: current, enabled: !busy,
+        onPick: () => showAppOptionSheet(context, title: label, current: controller.text, searchable: choices.length > 10,
+          options: [const AppOption('', 'ثبت نشده'), for (final entry in choices.entries) AppOption(entry.key, entry.value)]),
+        onChanged: (value) => setState(() => controller.text = value));
+    }
+    final digits = const {'year_of_passing', 'contact', 'national_id', 'policy_number', 'grade'}.contains(key);
+    return AppTextField(label: label, labelOutside: true, controller: controller, enabled: !busy,
+      keyboardType: key == 'contact' ? TextInputType.phone
+          : digits && key != 'policy_number' ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+      ltr: digits, maxLines: const {'notes', 'status_reason'}.contains(key) ? 3 : 1,
+      validator: key == 'year_of_passing' ? (value) {
+        final text = toLatinDigits((value ?? '').trim());
+        return text.isEmpty || RegExp(r'^\d{1,4}$').hasMatch(text) && int.parse(text) > 0
+            ? null : 'سال معتبر وارد کنید.';
+      } : key == 'national_id' ? (value) => IdentityValidators.nationalId(toLatinDigits(value ?? '')) : null);
   }
 
   @override
@@ -359,51 +512,7 @@ class _BackgroundRowEditorState extends State<_BackgroundRowEditor> {
           AsoudFormSection(
               title: widget.dossier.section.title,
               collapsible: false,
-              children: [
-                for (final entry in fields.entries)
-                  if (entry.key == 'level')
-                    AppSelectField(
-                      label: entry.value,
-                      labelOutside: true,
-                      value: controllers['level']!.text,
-                      displayValue: _educationLevel(controllers['level']!.text),
-                      enabled: !busy && data.levels.isNotEmpty,
-                      onPick: () => showAppOptionSheet(context,
-                          title: entry.value,
-                          current: controllers['level']!.text,
-                          options: [
-                            const AppOption('', 'ثبت نشده'),
-                            for (final level in data.levels)
-                              AppOption(level, _educationLevel(level))
-                          ]),
-                      onChanged: (value) => setState(() {
-                        controllers['level']!.text = value;
-                      }),
-                    )
-                  else
-                    AppTextField(
-                      label: entry.value,
-                      labelOutside: true,
-                      controller: controllers[entry.key]!,
-                      enabled: !busy,
-                      keyboardType: entry.key == 'year_of_passing'
-                          ? TextInputType.number
-                          : TextInputType.text,
-                      ltr: entry.key == 'year_of_passing' ||
-                          entry.key == 'contact',
-                      validator: entry.key == 'year_of_passing'
-                          ? (value) {
-                              final text = toLatinDigits((value ?? '').trim());
-                              if (text.isEmpty ||
-                                  RegExp(r'^\d{1,4}$').hasMatch(text) &&
-                                      int.parse(text) > 0) {
-                                return null;
-                              }
-                              return 'سال معتبر وارد کنید.';
-                            }
-                          : null,
-                    ),
-              ]),
+              children: [for (final entry in fields.entries) _field(entry.key, entry.value)]),
           if (original != null && !removed)
             TextButton(
                 onPressed: busy || stale ? null : _remove,

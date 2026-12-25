@@ -23,7 +23,6 @@ const _profileGroups = {
     'father_name',
     'birth_certificate_number',
     'birth_certificate_issue_place',
-    'marital_status',
     'blood_group',
     'nationality',
     'birth_place',
@@ -49,7 +48,7 @@ const _profileGroups = {
     'emergency_phone',
     'emergency_relation'
   ],
-  'اطلاعات خانوادگی': ['family_background'],
+  'اطلاعات خانوادگی': ['marital_status', 'family_background'],
   'آدرس و موقعیت': [
     'residence_country',
     'province',
@@ -171,7 +170,7 @@ String _unitOf(Map profile, [String fallback = '—']) =>
 /// The job line: the server's label, the job title, else the position title.
 String _jobOf(Map profile, [String fallback = '—']) {
   final job = '${profile['job_label'] ?? ''}'.trim();
-  if (job.isNotEmpty) return organizationLabel(job);
+  if (job.isNotEmpty) return designationDisplayLabel(job);
   final title = _valueOf(profile, 'job_title', '');
   if (title.isNotEmpty) return title;
   final position =
@@ -375,65 +374,6 @@ Color _personalAccent(String title) => switch (title) {
       _ => _blue,
     };
 
-class _ProfileDetailHero extends StatelessWidget {
-  const _ProfileDetailHero({required this.profile, required this.repository});
-  final Map<String, dynamic> profile;
-  final PersonnelRepository repository;
-  @override
-  Widget build(BuildContext context) => Container(
-      constraints: const BoxConstraints(minHeight: 156),
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-          gradient: const LinearGradient(
-              colors: [Color(0xFF244D78), Color(0xFF6F94A9)],
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFB9D8E8))),
-      child: Row(children: [
-        ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: _PersonnelPhoto(
-                recordId: profile['photo_record'] as String?,
-                repository: repository,
-                size: 140)),
-        const SizedBox(width: 12),
-        Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-              Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: _collaborationStatus(profile),
-                  )),
-              const SizedBox(height: 10),
-              Text(_valueOf(profile, 'display_name'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 19,
-                      fontWeight: FontWeight.w900)),
-              Text(_jobOf(profile),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 11)),
-              Text(_unitOf(profile),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style:
-                      const TextStyle(color: Color(0xFFDDEBFF), fontSize: 10)),
-            ])),
-      ]));
-}
-
 class _HrActionBar extends StatelessWidget {
   const _HrActionBar(
       {required this.label, required this.icon, required this.onPressed});
@@ -618,11 +558,6 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                 return ListView(
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
                     children: [
-                      _ProfileDetailHero(
-                          profile: profile, repository: widget.repository),
-                      const SizedBox(height: 10),
-                      _ProfileMetricStrip(profile: profile, file: file),
-                      const SizedBox(height: 12),
                       if (widget.category == 'employment') ...[
                         _EmploymentCategory(profile: profile, file: file),
                         if (!linked && widget.canEdit && data['can_edit'] == true) ...[
@@ -648,6 +583,10 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                           canEdit: widget.canEdit && data['can_edit'] == true && profile['needs_employee_details'] != true,
                           personnel: widget.repository, profile: profile,
                           repository: widget.fileRepository, employmentOnly: true,
+                          changes: (file?.raw['employment'] as Map?)?['employment_type_changes'] is List
+                              ? ((file!.raw['employment'] as Map)['employment_type_changes'] as List)
+                                  .whereType<Map>().map(Map<String, dynamic>.from)
+                              : null,
                           onPromoted: _reload,
                         ),
                       ],
@@ -679,8 +618,8 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                             company: '${profile['company_id'] ?? profile['company'] ?? ''}',
                             employeeId: file.reference.employeeId ?? ''),
                           if (widget.canEdit && data['offline'] != true &&
-                              file.salary.initialAssignmentState == 'available' &&
-                              file.header.linked && (file.header.employeeCode ?? '').isNotEmpty &&
+                              const {'available', 'draft'}.contains(file.salary.initialAssignmentState) &&
+                              (file.reference.employeeId ?? '').isNotEmpty &&
                               widget.fileRepository != null)
                             OutlinedButton(
                               onPressed: () async {
@@ -689,12 +628,13 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                                     builder: (_) => _InitialSalaryDraft(
                                         repository: widget.fileRepository!,
                                         company: file.header.company,
-                                        employee: file.header.employeeCode!));
+                                        employee: file.reference.employeeId!));
                                 if (mounted && saved == true) _reload();
                               },
                               child: const Text('تخصیص اولیه حقوق'),
                             ),
                           if (widget.canEdit && data['offline'] != true &&
+                              (file.reference.employeeId ?? '').isNotEmpty &&
                               '${profile['company'] ?? ''}'.isNotEmpty)
                             FutureBuilder<Capabilities>(
                               future: capabilitiesOf(context),
@@ -705,12 +645,12 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                                 }
                                 return OutlinedButton(
                                   onPressed: () async {
-                                    await Navigator.of(context).push(MaterialPageRoute<void>(
-                                      builder: (_) => SalaryChangeOrdersPage(
+                                    await _openDossierPage<void>(context, SalaryChangeOrdersPage(
                                         company: '${profile['company']}',
+                                        employee: file.reference.employeeId,
+                                        employeeName: file.header.name,
                                         canIssue: caps!.canManageSalaryTemplates,
                                         canExecutePayroll: caps.canSeeAccounting,
-                                      ),
                                     ));
                                     if (mounted) _reload();
                                   },
@@ -815,8 +755,9 @@ class _EmploymentCategory extends StatelessWidget {
             values: {
               'وضعیت': _statusLabel(profile, status),
               'آخرین تغییر وضعیت': _lastChange,
+              'تاریخ برنامه‌ریزی‌شدهٔ پایان': _valueOf(profile, 'planned_end_date', capEmpty),
               if (ended || employment?.relievingDate.isNotEmpty == true)
-                (ended ? 'تاریخ پایان همکاری' : 'تاریخ برنامه‌ریزی‌شدهٔ پایان'): capDate(employment?.relievingDate ?? ''),
+                'تاریخ پایان واقعی همکاری': capDate(employment?.relievingDate ?? ''),
               if (ended)
                 'علت پایان همکاری': capText(employment?.relievingReason),
               if (ended || employment?.settlementState.isNotEmpty == true)
@@ -927,15 +868,14 @@ class _ProfileFieldsState extends State<_ProfileFields> {
           const {'nationality', 'birth_place', 'residence_country'}.contains(key) ||
           profile.containsKey(key));
   Future<void> edit() async {
-    final saved = await Navigator.push<bool>(
+    final saved = await _openDossierPage<bool>(
         context,
-        MaterialPageRoute(
-            builder: (_) => _ProfileEditor(
+        _ProfileEditor(
                 title: widget.title,
                 labels: widget.labels,
                 profile: profile,
                 revision: revision,
-                repository: widget.repository)));
+                repository: widget.repository), profile: profile, repository: widget.repository);
     if (saved == true && mounted) await reloadProfile();
   }
 
@@ -978,18 +918,19 @@ class _ProfileFieldsState extends State<_ProfileFields> {
               onEdit: !loading && canEdit
                   ? edit : null),
           body: ListView(padding: const EdgeInsets.all(16), children: [
-            _ProfileDetailHero(profile: profile, repository: widget.repository),
-            const SizedBox(height: 10),
-            _ProfileMetricStrip(profile: profile),
-            const SizedBox(height: 12),
+            if (_DossierScope.of(context) == null)
+              _DossierIdentityHeader(profile: profile, repository: widget.repository),
             if (loading) const LinearProgressIndicator(),
             if (error != null)
               Text(error!, style: const TextStyle(color: Colors.red)),
             if (organization)
               _HrInfoCard(title: 'اطلاعات سازمانی', personal: true, values: {
                 'سازمان': capText(profile['organization_label']?.toString()),
-                'دفتر کار': capText(profile['office_label']?.toString()),
-                if (visibleField('branch')) 'شعبه': _valueOf(profile, 'branch', capEmpty),
+                if (profile['organization_label'] != profile['office_label'] &&
+                    '${profile['office_label'] ?? ''}'.trim().isNotEmpty)
+                  'دفتر کار': capText(profile['office_label']?.toString()),
+                if (visibleField('branch') && '${profile['branch'] ?? ''}'.trim().isNotEmpty)
+                  'شعبه': _valueOf(profile, 'branch', capEmpty),
                 'واحد سازمانی': _valueOf(profile, 'department', capEmpty),
                 'عنوان شغلی': _jobOf(profile, capEmpty),
                 // The job above is saved on the person; the position comes from the chart.
@@ -1004,7 +945,7 @@ class _ProfileFieldsState extends State<_ProfileFields> {
                       : _rolesOf(profile).join('، '),
               })
             else for (final group in _profileGroups.entries)
-              if (group.value.any(visibleField))
+              if (group.value.any(visibleField)) ...[
                 _HrInfoCard(title: group.key, personal: personal, values: {
                   for (final key in group.value.where(visibleField))
                     if (key != 'latitude' && key != 'longitude')
@@ -1014,6 +955,17 @@ class _ProfileFieldsState extends State<_ProfileFields> {
                         ? toPersianDigits('${profile['latitude']}, ${profile['longitude']}')
                         : capEmpty,
                 }),
+                for (final key in group.value.where(visibleField))
+                  if (_contactFields.contains(key) && '${profile[key] ?? ''}'.trim().isNotEmpty)
+                    _PersonnelContactActions(field: key, label: widget.labels[key]!, value: '${profile[key]}'),
+                if (group.key == 'آدرس و موقعیت') ...[
+                  for (final key in const ['address_line', 'permanent_address', 'postal_code'].where(visibleField))
+                    if ('${profile[key] ?? ''}'.trim().isNotEmpty)
+                      _PersonnelContactActions(field: key, label: widget.labels[key]!, value: '${profile[key]}'),
+                  if (_residenceMap('${profile['latitude'] ?? ''}', '${profile['longitude'] ?? ''}') case final uri?)
+                    _PersonnelContactActions(field: 'map', label: 'موقعیت سکونت', value: '', link: uri),
+                ],
+              ],
             if (organization)
               PersonnelPromotionSlot(
                 profileId: '${profile['id']}',
@@ -1026,49 +978,15 @@ class _ProfileFieldsState extends State<_ProfileFields> {
           ])));
 }
 
-class _ProfileMetricStrip extends StatelessWidget {
-  const _ProfileMetricStrip({required this.profile, this.file});
-  final Map<String, dynamic> profile;
-  final PersonnelFile? file;
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 11),
-      decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(13),
-          border: Border.all(color: _line)),
-      child: Row(textDirection: TextDirection.rtl, children: [
-        _ProfileMetric(
-            icon: Icons.verified_outlined,
-            title: _typeOf(profile),
-            subtitle: 'نوع همکاری'),
-        _ProfileMetric(
-            icon: Icons.calendar_month_outlined,
-            title: _tenureOf(profile, file),
-            subtitle: 'سابقه همکاری'),
-        _ProfileMetric(
-            icon: Icons.badge_outlined,
-            title: _valueOf(profile, 'employee_code'),
-            subtitle: 'کد پرسنلی'),
-      ]));
-  }
-}
-
 class _PersonnelEditorHeading extends StatelessWidget {
   const _PersonnelEditorHeading(this.profile, this.repository);
   final Map<String, dynamic> profile;
   final PersonnelRepository repository;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: Column(children: [
-          _ProfileDetailHero(profile: profile, repository: repository),
-          const SizedBox(height: 10),
-          _ProfileMetricStrip(profile: profile),
-        ]),
-      );
+  Widget build(BuildContext context) => _DossierScope.of(context) == null
+      ? _DossierIdentityHeader(profile: profile, repository: repository)
+      : const SizedBox.shrink();
 }
 
 const _salaryInputs = [
@@ -1140,6 +1058,7 @@ class _ProfileEditor extends StatefulWidget {
 const _serverGatedFields = {
   'family_background',
   'scheduled_confirmation_date',
+  'planned_end_date',
   'relieving_date',
   'nationality',
   'birth_place',
@@ -1169,6 +1088,8 @@ Set<String> _rolesOf(Map profile) => {
     };
 
 class _ProfileEditorState extends State<_ProfileEditor> {
+  bool _sameResidence = false;
+  late Future<List<IranProvince>> _places = GeoRepository(widget.repository.client).provinces();
   final formKey = GlobalKey<FormState>();
   late Map<String, dynamic> profile = widget.profile;
   late String revision = widget.revision;
@@ -1197,6 +1118,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
   bool _hasField(String key) =>
       widget.labels.containsKey(key) &&
       _canEditField(key) &&
+      (key != 'employment_type' || !linked || completion) &&
       (!chartManaged || (key != 'department' && key != 'job_title')) &&
       (key != 'reports_to' || !managerReadOnly) &&
       (!_serverGatedFields.contains(key) || profile.containsKey(key)) &&
@@ -1265,6 +1187,9 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     };
     // Capture the API values before the first keystroke, not on submit.
     initial.addAll(fields.map((key, value) => MapEntry(key, value.text)));
+    final residence = initial['address_line']?.trim();
+    _sameResidence = residence != null && residence.isNotEmpty &&
+        residence == initial['permanent_address']?.trim();
     if (personal &&
         _hasField('residence_country') &&
         fields['residence_country']!.text.trim().isEmpty) {
@@ -1337,6 +1262,9 @@ class _ProfileEditorState extends State<_ProfileEditor> {
   }
 
   Future<void> save() async {
+    if (_sameResidence && _canEditField('permanent_address')) {
+      fields['permanent_address']?.text = fields['address_line']?.text.trim() ?? '';
+    }
     if (saving) return;
     if (!formKey.currentState!.validate()) {
       setState(() => error = 'فیلدهای مشخص‌شده در بخش‌های فرم را بررسی کنید.');
@@ -1571,10 +1499,31 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     Widget build(String key) {
       if (location && key == 'province') return _provinceCity();
       if (key == 'latitude') {
-        return CoordinateFields(
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [CoordinateFields(
             latitude: fields['latitude']!,
             longitude: fields['longitude']!,
-            enabled: !saving);
+            enabled: !saving),
+          TextButton.icon(icon: const Icon(Icons.map_outlined), label: const Text('نمایش روی نقشه'),
+            onPressed: saving ? null : () {
+              final target = _residenceMap(fields['latitude']!.text, fields['longitude']!.text);
+              if (target != null) {
+                _launchPersonnelUri(context, target).ignore();
+              } else {
+                setState(() => error = 'ابتدا مختصات معتبر محل سکونت را وارد کنید.');
+              }
+            }),
+        ]);
+      }
+      if (key == 'permanent_address' && visible.contains('address_line')) {
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          CheckboxListTile(contentPadding: EdgeInsets.zero, value: _sameResidence,
+              title: const Text('مطابق نشانی محل سکونت'),
+              onChanged: saving ? null : (selected) => setState(() {
+                _sameResidence = selected == true;
+                if (_sameResidence) fields[key]!.text = fields['address_line']!.text;
+              })),
+          if (!_sameResidence) field(key),
+        ]);
       }
       return field(key);
     }
@@ -1689,6 +1638,22 @@ class _ProfileEditorState extends State<_ProfileEditor> {
         : key == 'last_name'
             ? 'نام خانوادگی'
             : widget.labels[key]!;
+    if (key == 'birth_place' || key == 'birth_certificate_issue_place') {
+      return FutureBuilder<List<IranProvince>>(future: _places, builder: (context, snapshot) {
+        final options = <String, String>{
+          if (fields[key]!.text.isNotEmpty) fields[key]!.text: fields[key]!.text,
+          for (final province in snapshot.data ?? const <IranProvince>[])
+            for (final city in province.cities) city: '$city · ${province.name}',
+        };
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _linkSelect(key, label, options, searchable: true,
+              helper: snapshot.connectionState != ConnectionState.done ? 'در حال دریافت شهرها' : null),
+          if (snapshot.hasError) TextButton(onPressed: saving ? null : () =>
+            setState(() => _places = GeoRepository(widget.repository.client).provinces()),
+            child: Text('${failureMessage(snapshot.error!)} · تلاش مجدد')),
+        ]);
+      });
+    }
     if (!widget.repository.localDemo &&
         ['department', 'job_title', 'employment_type', 'reports_to', 'branch']
             .contains(key)) {
@@ -1942,7 +1907,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                 current == profile[key]?.toString() &&
                 savedLabel.isNotEmpty
             ? (key == 'department' || key == 'job_title'
-                ? organizationLabel(savedLabel)
+                ? (key == 'job_title' ? designationDisplayLabel(savedLabel) : organizationLabel(savedLabel))
                 : savedLabel)
             : current);
     return Padding(
@@ -1972,6 +1937,10 @@ class _ProfileEditorState extends State<_ProfileEditor> {
           onChanged: (value) => setState(() {
             final previous = fields[key]!.text;
             fields[key]!.text = value;
+            if (key == 'residence_country' && previous != value) {
+              fields['province']?.clear();
+              fields['city']?.clear();
+            }
             if (key == 'job_title') positionNote = null;
             if (organizationOnly && key == 'department' && previous != value) {
               positionNote = null;
@@ -1982,8 +1951,11 @@ class _ProfileEditorState extends State<_ProfileEditor> {
   }
 
   Map<String, String> get _organizationRows => {
-        'سازمان': capText(profile['organization_label']?.toString()),
-        'دفتر کار': capText(profile['office_label']?.toString()),
+        if ('${profile['organization_label'] ?? ''}'.trim().isNotEmpty)
+          'سازمان': capText(profile['organization_label']?.toString()),
+        if ('${profile['office_label'] ?? ''}'.trim().isNotEmpty &&
+            profile['office_label'] != profile['organization_label'])
+          'دفتر کار': capText(profile['office_label']?.toString()),
         if (chartManaged) ...{
           'واحد سازمانی': _valueOf(profile, 'department', capEmpty),
           'جایگاه شغلی': _jobOf(profile, capEmpty),
@@ -2012,13 +1984,14 @@ class _ProfileEditorState extends State<_ProfileEditor> {
         onSave: stale ? _reload : save,
         onCancel: confirmDiscard ? _cancelPersonalEdit : null,
         children: [
-          _PersonnelEditorHeading(profile, widget.repository),
+          if (_DossierScope.of(context) == null)
+            _DossierIdentityHeader(profile: profile, repository: widget.repository),
           if (organizationOnly)
             _HrInfoCard(
                 title: 'اطلاعات سازمانی',
                 personal: true,
                 values: _organizationRows),
-          if (chartManaged)
+          if (organizationOnly && !needsEmployee && '${profile['employee_id'] ?? profile['employee'] ?? ''}'.isNotEmpty)
             TextButton(
               onPressed: saving ? null : () async {
                 if (_dirty) {
@@ -2026,10 +1999,11 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                       'پیش از ورود به ساختار سازمانی، تغییرات این فرم را ذخیره یا لغو کنید.');
                   return;
                 }
-                await Navigator.push<void>(context, MaterialPageRoute(
-                  builder: (_) => OrganizationPage(company: '${profile['company']}'),
+                final saved = await _openDossierPage<bool>(context, PersonnelOrganizationAssignmentPage(
+                  company: '${profile['company_id'] ?? profile['company']}',
+                  employeeId: '${profile['employee_id'] ?? profile['employee']}',
                 ));
-                if (context.mounted) Navigator.pop(context, true);
+                if (context.mounted && saved == true) Navigator.pop(context, true);
               },
               child: const Text('مدیریت انتساب در ساختار سازمانی'),
             ),

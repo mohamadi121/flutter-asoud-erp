@@ -404,11 +404,20 @@ class PersonnelBackground {
         available = _bool(json['available']),
         canEdit = _bool(json['can_edit']),
         rows = _list(json['rows'], BackgroundRow.fromJson),
+        settings = Map.unmodifiable(_object(json['settings'])),
+        highest = _optional(json['highest'], BackgroundRow.fromJson),
+        extended = _bool(json['extended']),
+        members = _list(json['members'], BackgroundRow.fromJson),
+        documents = _list(json['documents'], BackgroundRow.fromJson),
         levels = List.unmodifiable((json['levels'] as List? ?? const []).whereType<String>());
 
   final String section, companyId, employeeId, revision;
   final bool available, canEdit;
   final List<BackgroundRow> rows;
+  final List<BackgroundRow> members, documents;
+  final Map<String, dynamic> settings;
+  final BackgroundRow? highest;
+  final bool extended;
   final List<String> levels;
 }
 
@@ -571,6 +580,8 @@ class ContractSummary {
         status = _string(json['status']),
         isSigned = _bool(json['is_signed']),
         signedOn = _string(json['signed_on']),
+        signatureMethod = _string(json['signature_method']),
+        externalRecord = _bool(json['external_record']),
         docstatus = _int(json['docstatus']),
         state = _string(json['state']),
         daysRemaining = json['days_remaining'] == null
@@ -591,6 +602,8 @@ class ContractSummary {
   final String number, registeredOn, renewedFrom, renewalStatus, addendumOf;
   final bool canRenew;
   final bool isSigned;
+  final bool externalRecord;
+  final String signatureMethod;
   final int docstatus;
   final int? daysRemaining;
   final AttachmentRef? file;
@@ -985,6 +998,11 @@ class AttendancePage {
         fromDate = _string(json['from_date']),
         toDate = _string(json['to_date']),
         rows = _list(json['rows'], AttendanceDay.fromJson),
+        company = _string(json['company']),
+        workplace = _string(json['workplace']),
+        defaultShift = _string(json['default_shift']),
+        shifts = _list(json['shifts'], AttendanceShift.fromJson),
+        manualReasons = _object(json['manual_reasons']).map((key, value) => MapEntry(key, _string(value))),
         total = _int(json['total']),
         summary = json['summary'] is Map
             ? Map<String, int>.unmodifiable(_object(json['summary'])
@@ -993,9 +1011,19 @@ class AttendancePage {
         overtimeState = _string(_object(json['overtime'])['state']);
 
   final String state, fromDate, toDate, overtimeState;
+  final String company, workplace, defaultShift;
+  final Map<String, String> manualReasons;
+  final List<AttendanceShift> shifts;
   final List<AttendanceDay> rows;
   final int total;
   final Map<String, int>? summary;
+}
+
+class AttendanceShift {
+  AttendanceShift.fromJson(Map<String, dynamic> json)
+      : name = _string(json['shift']), location = _string(json['location']),
+        fromDate = _string(json['from_date']), toDate = _string(json['to_date']);
+  final String name, location, fromDate, toDate;
 }
 
 class AttendanceDay {
@@ -1004,24 +1032,31 @@ class AttendanceDay {
         statusLabel = _string(json['status_label']),
         inTime = _string(json['in_time']),
         outTime = _string(json['out_time']),
+        workingHours = json['working_hours'] == null ? null : _double(json['working_hours']),
         lateEntry = _bool(json['late_entry']),
         earlyExit = _bool(json['early_exit']),
         checkins = _list(json['checkins'], AttendanceCheckin.fromJson);
 
   final String date, statusLabel, inTime, outTime;
+  final double? workingHours;
   final bool lateEntry, earlyExit;
   final List<AttendanceCheckin> checkins;
 }
 
 class AttendanceCheckin {
-  const AttendanceCheckin({this.time = '', this.label = ''});
+  const AttendanceCheckin({this.time = '', this.label = '', this.shift = '',
+    this.source = '', this.actor = '', this.reason = '', this.notes = '', this.recordedAt = ''});
 
   factory AttendanceCheckin.fromJson(Map<String, dynamic> json) =>
       AttendanceCheckin(
           time: _string(json['time']),
-          label: _string(json['log_type_label']));
+          label: _string(json['log_type_label']), shift: _string(json['shift']),
+          source: _string(json['source']), actor: _string(json['actor']),
+          reason: _string(json['reason']), notes: _string(json['notes']),
+          recordedAt: _string(json['recorded_at']));
 
   final String time, label;
+  final String shift, source, actor, reason, notes, recordedAt;
 }
 
 class LeaveBalance {
