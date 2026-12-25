@@ -4,6 +4,7 @@ import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/core/widgets/app_fields.dart';
 import 'package:asoud_erp/core/widgets/asoud_form.dart';
 import 'package:asoud_erp/features/hr/data/personnel_file_repository.dart';
+import 'package:asoud_erp/features/hr/data/personnel_insurance_repository.dart';
 import 'package:asoud_erp/features/hr/data/personnel_repository.dart';
 import 'package:asoud_erp/features/hr/domain/hr_contract_models.dart';
 import 'package:asoud_erp/features/hr/domain/personnel_file.dart';
@@ -88,6 +89,36 @@ class _Files extends Fake implements PersonnelFileRepository {
   }
 }
 
+class _InsuranceClient extends Fake implements FrappeApiClient {
+  _InsuranceClient({this.readOnly = false});
+
+  final bool readOnly;
+  final writes = <Map<String, dynamic>>[];
+  String? number = '000628';
+
+  @override
+  bool get isAuthenticated => true;
+
+  @override
+  Future<Map<String, dynamic>> callMethod(String method,
+      {Map<String, dynamic>? data}) async {
+    expect(data?['name'], 'EMP-01');
+    if (method.endsWith('save_insurance')) {
+      writes.add(data!);
+      number = (data['values'] as Map)['insurance_number'] as String?;
+    } else {
+      expect(method, 'asoud_erp.api.v1.personnel_file.get_insurance');
+    }
+    return {'message': {'ok': true, 'data': {
+      'employee_id': 'EMP-01', 'company_id': 'office',
+      'provider_id': 'provider-1', 'provider_label': 'تأمین اجتماعی',
+      'insurance_number': number, 'revision': 'insurance-r1',
+      'can_edit': !readOnly,
+      'providers': [if (!readOnly) {'id': 'provider-1', 'label': 'تأمین اجتماعی'}],
+    }}};
+  }
+}
+
 Future<void> _pump(WidgetTester tester, _Files files,
     {double width = 390, bool linked = true}) async {
   tester.view.physicalSize = Size(width, 2400);
@@ -136,6 +167,80 @@ Future<void> _fillContract(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a dossier is hidden after its opening office scope changes', (tester) async {
+    final current = ValueNotifier(true);
+    addTearDown(current.dispose);
+    final people = _People();
+    final files = _Files(_file());
+    await tester.pumpWidget(MaterialApp(home: ValueListenableBuilder<bool>(
+      valueListenable: current,
+      builder: (_, __, ___) => PersonnelDetailPage(
+        id: 'PARTY-1', repository: people, fileRepository: files,
+        scopeIsCurrent: () => current.value,
+      ),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('امیر'), findsOneWidget);
+    current.value = false;
+    await tester.pumpAndSettle();
+    expect(find.text('امیر'), findsNothing);
+    expect(find.text('دریافت اطلاعات ناموفق بود'), findsOneWidget);
+  });
+
+  testWidgets('insurance saves an explicit clear without touching the provider', (tester) async {
+    final client = _InsuranceClient();
+    await tester.pumpWidget(MaterialApp(home: PersonnelInsurancePage(
+        personnelId: 'EMP-01', repository: PersonnelInsuranceRepository(client),
+        canEdit: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('000628'), findsOneWidget);
+    await tester.tap(find.byTooltip('ویرایش بیمه'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '');
+    await _tap(tester, 'ذخیره');
+    expect(client.writes.single['revision'], 'insurance-r1');
+    expect(client.writes.single['values'], {'insurance_number': null});
+    expect(client.writes.single['request_id'], isNotEmpty);
+    expect(find.text('تأمین اجتماعی'), findsOneWidget);
+    expect(find.text('000628'), findsNothing);
+  });
+
+  testWidgets('an authorized own insurance view follows the server read-only flag', (tester) async {
+    final client = _InsuranceClient(readOnly: true);
+    await tester.pumpWidget(MaterialApp(home: PersonnelInsurancePage(
+        personnelId: 'EMP-01', repository: PersonnelInsuranceRepository(client),
+        canEdit: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('000628'), findsOneWidget);
+    expect(find.byTooltip('ویرایش بیمه'), findsNothing);
+    expect(client.writes, isEmpty);
+  });
+
+  testWidgets('standard education and external work history have their own sections',
+      (tester) async {
+    await _pump(tester, _Files(_file({
+      'personal': {
+        'education': [{
+          'qualification': 'کارشناسی', 'school': 'دانشگاه نمونه',
+          'major': 'حسابداری', 'year_of_passing': 1401,
+        }],
+        'previous_work': [{
+          'company': 'شرکت قبلی', 'designation': 'حسابدار', 'experience': '۳ سال',
+        }],
+      },
+    })), width: 320);
+    await _tap(tester, 'اطلاعات پرسنلی');
+    await _tap(tester, 'تحصیلات');
+    expect(find.text('دانشگاه نمونه'), findsOneWidget);
+    expect(find.text('۱۴۰۱'), findsOneWidget);
+    await tester.tap(find.byTooltip('بازگشت'));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'سوابق کاری');
+    expect(find.text('شرکت قبلی'), findsOneWidget);
+    expect(find.text('حسابدار'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final width in [320.0, 390.0, 430.0]) {
     testWidgets('every card state has its own text at $width', (tester) async {
       await _pump(tester, _Files(_file({'cards': _mixedCards})), width: width);

@@ -2,6 +2,8 @@ part of 'personnel_page.dart';
 
 const _extendedProfileFields = {
   'company_email',
+  'permanent_address',
+  'branch',
   'reports_to',
   'final_confirmation_date',
   'contract_end_date',
@@ -51,6 +53,7 @@ const _profileGroups = {
     'region',
     'neighborhood',
     'address_line',
+    'permanent_address',
     'plaque',
     'unit',
     'postal_code',
@@ -60,6 +63,7 @@ const _profileGroups = {
   'اطلاعات سازمانی': [
     'department',
     'job_title',
+    'branch',
     'date_of_joining',
     'employment_type',
     'reports_to',
@@ -69,6 +73,12 @@ const _profileGroups = {
     'operational_roles',
   ],
 };
+
+Map<String, String> _personalSection(List<String> groups) => {
+      for (final group in groups)
+        for (final key in group == 'اطلاعات خانوادگی'
+            ? const ['marital_status'] : _profileGroups[group]!) key: _personal[key]!,
+    };
 /// The one profile every page of the file shows: the server row, completed by
 /// the header and organisation of the file.
 Map<String, dynamic> _fileProfile(Map data, PersonnelFile? file) {
@@ -880,7 +890,7 @@ class _ProfileFieldsState extends State<_ProfileFields> {
   late bool canEdit = widget.canEdit;
   bool loading = false;
   String? error;
-  bool get personal => widget.labels.containsKey('display_name');
+  bool get personal => widget.labels.keys.any(_personal.containsKey);
   bool get organization => widget.labels.containsKey('department') && !personal;
   bool visibleField(String key) =>
       widget.labels.containsKey(key) &&
@@ -954,6 +964,7 @@ class _ProfileFieldsState extends State<_ProfileFields> {
               _HrInfoCard(title: 'اطلاعات سازمانی', personal: true, values: {
                 'سازمان': capText(profile['organization_label']?.toString()),
                 'دفتر کار': capText(profile['office_label']?.toString()),
+                if (visibleField('branch')) 'شعبه': _valueOf(profile, 'branch', capEmpty),
                 'واحد سازمانی': _valueOf(profile, 'department', capEmpty),
                 'عنوان شغلی': _jobOf(profile, capEmpty),
                 // The job above is saved on the person; the position comes from the chart.
@@ -1135,7 +1146,8 @@ class _ProfileEditorState extends State<_ProfileEditor> {
   late String revision = widget.revision;
   bool stale = false;
   bool get completion => widget.completion;
-  bool get personal => widget.labels.containsKey('display_name');
+  bool get personal => !completion && widget.labels.keys.any(_personal.containsKey);
+  bool get editsNames => widget.labels.containsKey('display_name');
   bool get wages => widget.labels.containsKey('net_salary');
   bool get personalOnly => personal && !widget.labels.containsKey('department');
   bool get organizationOnly => !personal && widget.labels.containsKey('department');
@@ -1219,7 +1231,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
       for (final key in [
         ...widget.labels.keys
             .where((key) => key != 'display_name' && key != 'operational_roles'),
-        if (personal) ...['first_name', 'last_name'],
+        if (editsNames) ...['first_name', 'last_name'],
       ])
         key: TextEditingController(text: _stored(key, profile)),
     };
@@ -1236,7 +1248,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     }
     if (wages) _refreshNet();
     if (!widget.repository.localDemo &&
-        ['department', 'job_title', 'employment_type', 'reports_to',
+        ['department', 'job_title', 'employment_type', 'reports_to', 'branch',
           'employee_gender', 'marital_status', 'blood_group', 'nationality', 'residence_country']
             .any(widget.labels.containsKey)) {
       loadOptions();
@@ -1370,7 +1382,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
         changes[key] = fields[key]!.text.trim();
       }
     }
-    if (personal &&
+    if (editsNames &&
         ['first_name', 'last_name']
             .any((key) => fields[key]!.text.trim() != initial[key]?.trim())) {
       for (final key in ['first_name', 'last_name']) {
@@ -1523,7 +1535,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
       ],
       'آدرس و موقعیت' => const [
         ['residence_country'], ['province'], ['city'], ['region', 'neighborhood'],
-        ['address_line'], ['plaque', 'unit'], ['postal_code'], ['latitude'],
+        ['address_line'], ['permanent_address'], ['plaque', 'unit'], ['postal_code'], ['latitude'],
       ],
       _ => [for (final key in visible) [key]],
     };
@@ -1650,7 +1662,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
             ? 'نام خانوادگی'
             : widget.labels[key]!;
     if (!widget.repository.localDemo &&
-        ['department', 'job_title', 'employment_type', 'reports_to']
+        ['department', 'job_title', 'employment_type', 'reports_to', 'branch']
             .contains(key)) {
       final current = fields[key]!.text;
       var options = _personnelLinkOptions(linkOptions, key,

@@ -1,5 +1,7 @@
+import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/widgets/app_fields.dart';
+import 'package:asoud_erp/core/widgets/asoud_form.dart';
 import 'package:asoud_erp/features/hr/data/personnel_repository.dart';
 import 'package:asoud_erp/features/hr/presentation/pages/personnel_page.dart';
 import 'package:asoud_erp/features/parties/domain/entities/party_profile.dart';
@@ -11,20 +13,72 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/fake_local_record_store.dart';
 
 class _Client extends Fake implements FrappeApiClient {
+  _Client({this.modern = false});
+
+  final bool modern;
+  final registrations = <Map<String, dynamic>>[];
+  final searches = <Map<String, dynamic>>[];
+  final accountRequests = <Map<String, dynamic>>[];
+
   @override
   bool get isAuthenticated => true;
   @override
   Future<dynamic> callAsoudMethod(String method,
-          {Map<String, dynamic>? data}) async =>
-      {
-        'gender': ['Female', 'Male']
-      };
+          {Map<String, dynamic>? data}) async {
+    if (method.endsWith('list_offices')) {
+      return {'offices': [
+        {'company': 'office', 'company_name': 'دفتر فعال'},
+        {'company': 'office-2', 'company_name': 'شرکت مقصد', 'branches': ['شعبه نمونه']},
+      ]};
+    }
+    return {
+      'gender': ['Female', 'Male'],
+      if (modern) ...{
+        'personnel_registration': true,
+        'employment_type': ['Full-time'],
+        'employment_type_labels': {'Full-time': 'تمام‌وقت'},
+        'coding_policy': {'allow_override': true},
+      },
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> callMethod(String method,
+      {Map<String, dynamic>? data}) async {
+    if (method.endsWith('search_verified_personnel')) {
+      searches.add(data!);
+      return {'message': {'ok': true, 'data': [
+        {'profile_id': 'PARTY-12', 'display_name': 'رضا تأییدشده',
+          'first_name': 'رضا', 'employee_id': 'EMP-12',
+          'gender': 'Male', 'birth_date': '1990-01-01'},
+      ]}};
+    }
+    if (method.endsWith('manage_personnel_account')) {
+      accountRequests.add(data!);
+      if (accountRequests.length == 1) {
+        throw const ApiException(kind: ApiFailureKind.network, message: 'قطع ارتباط');
+      }
+      return {'message': {'ok': true, 'data': {
+        'employee_id': 'EMP-14', 'company_id': 'office-2',
+        'user_id': 'new.user@example.test', 'account_created': true,
+        'activation': {'method': 'invite', 'sent_to': 'new.user@example.test'},
+      }}};
+    }
+    expect(method, 'asoud_erp.api.v1.hr_onboarding.register_personnel');
+    registrations.add(data!);
+    return {'message': {'ok': true, 'data': {
+      'profile_id': 'PARTY-12', 'person_id': 'PERSON-12', 'shared_person_code': '0004',
+      'employee_id': 'EMP-14', 'company_id': 'office-2', 'branch_id': 'شعبه نمونه',
+      'personnel_number': '0007', 'user_id': null,
+    }}};
+  }
 }
 
 class _People extends Fake implements PartyRepository {
-  _People({this.existing = const [], this.review = false});
+  _People({this.existing = const [], this.review = false, this.queued = false});
   final List<PartyProfile> existing;
   final bool review;
+  final bool queued;
   final saved = <PartyProfile>[];
 
   @override
@@ -42,13 +96,15 @@ class _People extends Fake implements PartyRepository {
         kind: profile.kind,
         displayName: profile.displayName,
         roles: profile.roles,
-        identityReviewRequired: review);
+        identityReviewRequired: review,
+        pendingSync: queued);
   }
 }
 
 Future<void> _open(WidgetTester tester, _People people,
-    {double width = 390, double scale = 1}) async {
-  tester.view.physicalSize = Size(width, 900);
+    {double width = 390, double scale = 1, double height = 900,
+      _Client? client}) async {
+  tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -62,7 +118,7 @@ Future<void> _open(WidgetTester tester, _People people,
                   textDirection: TextDirection.rtl, child: child!)),
           home: PersonnelCreatePage(
               company: 'office',
-              repository: PersonnelRepository(_Client(),
+              repository: PersonnelRepository(client ?? _Client(),
                   local: FakeLocalRecordStore())))));
   await tester.pumpAndSettle();
 }
@@ -79,6 +135,72 @@ Finder _input(String label) => find.descendant(
     matching: find.byType(TextFormField));
 
 void main() {
+  testWidgets('a verified identity can register in a selected company and branch without a User',
+      (tester) async {
+    final client = _Client(modern: true);
+    final fallback = _People();
+    await _open(tester, fallback, height: 1900, client: client);
+    Future<void> pick(String label, String value) async {
+      final select = find.byWidgetPredicate((w) => w is AppSelectField && w.label == label);
+      await _tap(tester, find.descendant(of: select, matching: find.byType(InkWell)).first);
+      await _tap(tester, find.text(value).last);
+    }
+
+    await pick('شرکت', 'شرکت مقصد');
+    await tester.enterText(_input('کد ملی'), '۰۴۹۹۳۷۰۸۹۹');
+    await _tap(tester, find.text('جست‌وجوی شخص موجود'));
+    await _tap(tester, find.textContaining('رضا تأییدشده').last);
+    expect(client.searches.single, {'company': 'office-2', 'search': '0499370899'});
+    expect(_input('کد ملی'), findsNothing);
+    expect(_input('نام'), findsNothing);
+    await pick('شعبه', 'شعبه نمونه');
+    await pick('نوع استخدام', 'تمام‌وقت');
+    await tester.enterText(_input('شماره پرسنلی اختصاصی'), '۰۰۰۷');
+    final joining = find.byWidgetPredicate(
+        (w) => w is AsoudFormDateField && w.label == 'تاریخ شروع همکاری');
+    tester.widget<AsoudFormDateField>(joining).controller.text = '2026-03-21';
+    await _tap(tester, find.text('ثبت همکاری'));
+
+    final input = client.registrations.single;
+    expect(input, containsPair('company', 'office-2'));
+    expect(input, containsPair('branch', 'شعبه نمونه'));
+    expect(input, containsPair('employment_type', 'Full-time'));
+    expect(input, containsPair('personnel_number', '0007'));
+    expect(input, containsPair('profile_id', 'PARTY-12'));
+    expect(input, containsPair('new_employment', true));
+    expect(input, containsPair('account_mode', 'none'));
+    expect(input, isNot(contains('national_id')));
+    expect(input, isNot(contains('email')));
+    expect(input['identity_request_id'], isNotEmpty);
+    expect(fallback.saved, isEmpty);
+    expect(find.text('همکاری ثبت شد'), findsOneWidget);
+    expect(find.text('ایجاد حساب کاربری'), findsOneWidget);
+    expect(find.text('0007'), findsOneWidget);
+
+    await _tap(tester, find.text('ایجاد حساب کاربری'));
+    await tester.enterText(_input('ایمیل ورود'), 'new.user@example.test');
+    await _tap(tester, find.text('ایجاد و ارسال دعوت‌نامه'));
+    expect(find.text('ایجاد و ارسال دعوت‌نامه'), findsOneWidget);
+    expect(client.registrations, hasLength(1));
+    await _tap(tester, find.text('ایجاد و ارسال دعوت‌نامه'));
+    expect(find.text('حساب کاربری ایجاد شد و دعوت‌نامه ارسال شد.'), findsOneWidget);
+    expect(client.registrations, hasLength(1));
+    expect(client.accountRequests, hasLength(2));
+    expect(client.accountRequests.last, containsPair('employee_id', 'EMP-14'));
+  });
+
+  testWidgets('a queued initial profile never claims an assigned personnel number', (tester) async {
+    final people = _People(queued: true);
+    await _open(tester, people);
+    await tester.enterText(_input('نام'), 'سارا');
+    await tester.enterText(_input('نام خانوادگی'), 'نمونه');
+    await _tap(tester, find.text('ذخیره'));
+    expect(find.text('ذخیره روی گوشی انجام شد و هنوز به سرور ارسال نشده است'), findsOneWidget);
+    expect(find.text('همکاری ثبت شد'), findsNothing);
+    expect(find.text('شماره پرسنلی'), findsNothing);
+    expect(people.saved, hasLength(1));
+  });
+
   testWidgets('a new person is saved as personnel and identity review is told',
       (tester) async {
     final people = _People(review: true);

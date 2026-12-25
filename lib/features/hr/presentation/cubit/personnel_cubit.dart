@@ -74,6 +74,7 @@ class PersonnelCubit extends Cubit<PersonnelState> {
   PersonnelCubit(this.repository, this.company) : super(const PersonnelState());
   final PersonnelRepository repository;
   final String company;
+  Future<void>? _loading;
   @override
   Future<void> close() {
     repository.dispose();
@@ -92,13 +93,24 @@ class PersonnelCubit extends Cubit<PersonnelState> {
           query: query ?? state.query,
           department: department ?? state.department,
           status: status ?? state.status));
-  Future<void> load() async {
-    if (state.loading) return;
+  Future<void> load() => _loading ??= _loadOnce().whenComplete(() {
+        _loading = null;
+      });
+
+  Future<void> refreshAfterRegistration() async {
+    await _loading;
+    if (!isClosed) await load();
+  }
+
+  Future<void> _loadOnce() async {
     final previous = state;
     emit(PersonnelState(
         rows: previous.rows,
         loading: true,
         canEdit: previous.canEdit,
+        offline: previous.offline,
+        pendingSync: previous.pendingSync,
+        syncFailed: previous.syncFailed,
         query: previous.query,
         department: previous.department,
         status: previous.status));

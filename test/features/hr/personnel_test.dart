@@ -17,6 +17,28 @@ class _Client extends Mock implements FrappeApiClient {}
 class _Repository extends Mock implements PersonnelRepository {}
 
 void main() {
+  test('registration refresh waits for a running read and fetches the latest list', () async {
+    final repository = _Repository();
+    final old = Completer<Map<String, dynamic>>();
+    var reads = 0;
+    when(() => repository.list('office')).thenAnswer((_) async {
+      reads++;
+      return reads == 1 ? await old.future : {
+        'rows': [{'id': 'EMP-2'}], 'can_edit': true,
+      };
+    });
+    final cubit = PersonnelCubit(repository, 'office');
+    addTearDown(cubit.close);
+    final loading = cubit.load();
+    final refreshed = cubit.refreshAfterRegistration();
+    expect(reads, 1);
+    old.complete({'rows': [{'id': 'EMP-1'}], 'can_edit': true});
+    await loading;
+    await refreshed;
+    expect(reads, 2);
+    expect(cubit.state.rows.single['id'], 'EMP-2');
+  });
+
   test('employment-only registration keeps person, profile and employee ids separate', () async {
     final client = _Client();
     when(() => client.callMethod(any(), data: any(named: 'data')))
@@ -77,6 +99,48 @@ void main() {
     expect(result.employee, 'EMP-2');
     expect(result.user, 'worker@example.test');
     expect(result.accountCreated, isFalse);
+  });
+
+  test('employment settings preserve the revision and request id on retry', () async {
+    final client = _Client();
+    final writes = <Map<String, dynamic>>[];
+    var reads = 0;
+    when(() => client.callMethod(any(), data: any(named: 'data')))
+        .thenAnswer((call) async {
+      final method = call.positionalArguments.single as String;
+      final data = call.namedArguments[#data] as Map<String, dynamic>;
+      if (method.endsWith('get_personnel')) {
+        expect(data, {'name': 'EMP-2'});
+        reads++;
+      } else {
+        writes.add(data);
+        if (writes.length == 1) {
+          throw const ApiException(kind: ApiFailureKind.timeout, message: 'timeout');
+        }
+      }
+      return {
+        'message': {'ok': true, 'data': {
+          'employee_id': 'EMP-2', 'company_id': 'office', 'revision': 'REV-01',
+        }},
+      };
+    });
+    final repository = HrOnboardingRepository(client);
+    Future<void> save() => repository.updateEmploymentSettings(
+        company: 'office', employeeId: 'EMP-2', branchId: 'BR-001',
+        employmentType: 'Full-time', requestId: 'settings-001');
+    await expectLater(save(), throwsA(isA<ApiException>()));
+    await save();
+    expect(reads, 1);
+    expect(writes, [
+      {
+        'name': 'EMP-2', 'revision': 'REV-01', 'request_id': 'settings-001',
+        'values': {'branch': 'BR-001', 'employment_type': 'Full-time'},
+      },
+      {
+        'name': 'EMP-2', 'revision': 'REV-01', 'request_id': 'settings-001',
+        'values': {'branch': 'BR-001', 'employment_type': 'Full-time'},
+      },
+    ]);
   });
 
   test('personnel pages share one load and cache only a complete list', () async {

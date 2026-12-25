@@ -31,11 +31,14 @@ import '../../domain/personnel_file.dart';
 import '../../domain/personnel_record.dart';
 import '../../data/personnel_file_repository.dart';
 import '../../data/personnel_repository.dart';
+import '../../data/hr_onboarding_repository.dart';
+import '../../data/personnel_insurance_repository.dart';
 import '../../data/hr_contracts_repository.dart';
 import '../../data/hr_contract_template_repository.dart';
 import '../cubit/personnel_cubit.dart';
 
 import '../../../accounting/domain/repositories/detail_group_repository.dart';
+import '../../../office_setup/domain/entities/office.dart';
 import '../../../parties/domain/entities/party_profile.dart';
 import '../../../auth/domain/identity_validators.dart';
 import '../../../parties/domain/repositories/party_repository.dart';
@@ -53,6 +56,8 @@ part 'personnel_cap_documents.dart';
 part 'personnel_cap_activity.dart';
 part 'personnel_photo_editor.dart';
 part 'personnel_create.dart';
+part 'personnel_registration_result.dart';
+part 'personnel_insurance.dart';
 part 'personnel_bank.dart';
 
 class PersonnelPage extends StatelessWidget {
@@ -114,6 +119,7 @@ const _personal = {
   'province': 'استان',
   'city': 'شهر',
   'address_line': 'نشانی کامل',
+  'permanent_address': 'نشانی دائمی',
   'postal_code': 'کد پستی',
   'secondary_phone': 'تلفن دوم',
   'website': 'وب‌سایت',
@@ -127,6 +133,7 @@ const _personal = {
 const _organization = {
   'department': 'واحد سازمانی',
   'job_title': 'جایگاه شغلی',
+  'branch': 'شعبه',
   'reports_to': 'مدیر مستقیم',
   'operational_roles': 'نقش‌های عملیاتی',
 };
@@ -269,6 +276,7 @@ class PersonnelDetailPage extends StatefulWidget {
       this.readOnly = false,
       this.onRefreshSelf,
       this.showDocuments = false,
+      this.scopeIsCurrent,
       super.key});
   final String id;
   final PersonnelRepository repository;
@@ -279,6 +287,7 @@ class PersonnelDetailPage extends StatefulWidget {
   final bool readOnly;
   final VoidCallback? onRefreshSelf;
   final bool showDocuments;
+  final bool Function()? scopeIsCurrent;
   @override
   State<PersonnelDetailPage> createState() => _PersonnelDetailState();
 }
@@ -312,6 +321,7 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
   }
 
   Future<_PersonnelBundle> _load() async {
+    if (widget.scopeIsCurrent?.call() == false) throw FrappeClient.queueContextChanged;
     final photoSession =
         context.read<FrappeApiClient?>()?.isAuthenticated ?? false;
     final loaded = widget.selfFile ?? await loadPersonnelFile(
@@ -488,7 +498,14 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
       );
 
   @override
-  Widget build(BuildContext context) => Directionality(
+  Widget build(BuildContext context) {
+    if (widget.scopeIsCurrent?.call() == false) {
+      return Scaffold(
+        appBar: _personnelHeader(context, 'پرونده پرسنلی'),
+        body: const Center(child: ErrorState(failure: FrappeClient.queueContextChanged)),
+      );
+    }
+    return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: _canvas,
@@ -497,15 +514,16 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
         body: FutureBuilder<_PersonnelBundle>(
             future: future,
             builder: (context, snapshot) {
+              if (widget.scopeIsCurrent?.call() == false) {
+                return const Center(child: ErrorState(failure: FrappeClient.queueContextChanged));
+              }
               if (snapshot.connectionState == ConnectionState.waiting) {
                 return const Center(child: CircularProgressIndicator());
               }
               if (!snapshot.hasData) {
                 return Center(
-                    child: TextButton(
-                        onPressed: reload,
-                        child:
-                            const Text('دریافت پرونده ممکن نشد؛ تلاش دوباره')));
+                    child: ErrorState(failure: snapshot.error ?? const ApiException.protocol(),
+                        onRetry: reload));
               }
               final bundle = snapshot.data!;
               final data = bundle.data;
@@ -645,6 +663,7 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                   ]);
             }),
       ));
+  }
 }
 
 const _completionFields = {

@@ -170,7 +170,7 @@ class _PersonnelList extends StatelessWidget {
                                         company: cubit.company,
                                         repository: cubit.repository)));
                             if (saved == true && context.mounted) {
-                              await cubit.load();
+                              await cubit.refreshAfterRegistration();
                             }
                           }))
                   : null),

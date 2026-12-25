@@ -1,8 +1,61 @@
 import 'dart:convert';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/network/asoud_api_response.dart';
 import '../../../core/network/frappe_client.dart';
 import '../../../core/utils/identity_request_id.dart';
+import '../../office_setup/data/repositories/frappe_office_repository.dart';
+import '../../office_setup/domain/entities/office.dart';
+
+String? _text(Object? value) =>
+    value is String && value.trim().isNotEmpty ? value.trim() : null;
+
+class PersonnelIdentityCandidate {
+  const PersonnelIdentityCandidate({
+    required this.profileId,
+    required this.displayName,
+    this.firstName,
+    this.lastName,
+    this.gender,
+    this.birthDate,
+    this.employeeId,
+  });
+
+  final String profileId, displayName;
+  final String? firstName, lastName, gender, birthDate, employeeId;
+  bool get hasEmployee => employeeId != null;
+  bool get isVerified => true;
+}
+
+class PersonnelRegistrationOptions {
+  PersonnelRegistrationOptions.fromJson(Map<String, dynamic> json)
+      : supportsRegistration = json['personnel_registration'] == true,
+        genders = _ids(json['gender']),
+        employmentTypes = _ids(json['employment_type']),
+        employmentTypeLabels = Map.unmodifiable(
+          json['employment_type_labels'] is Map
+              ? {
+                  for (final entry in (json['employment_type_labels'] as Map).entries)
+                    if (entry.key is String && entry.value is String)
+                      entry.key as String: entry.value as String,
+                }
+              : const <String, String>{},
+        ),
+        codingPolicy = Map.unmodifiable(json['coding_policy'] is Map
+            ? Map<String, dynamic>.from(json['coding_policy'] as Map)
+            : const <String, dynamic>{});
+
+  static List<String> _ids(Object? value) => value is List
+      ? List.unmodifiable(value.whereType<String>()) : const [];
+
+  final bool supportsRegistration;
+  final List<String> genders, employmentTypes;
+  final Map<String, String> employmentTypeLabels;
+  final Map<String, dynamic> codingPolicy;
+  bool get canSetPersonnelNumber => codingPolicy['allow_override'] == true;
+  bool get requiresManualPersonCode => codingPolicy['allocation'] == 'manual';
+  bool get canAssignManualPersonCode => codingPolicy['can_assign_manual'] == true;
+}
 
 /// `data.activation` of `hr_onboarding.register_personnel` /
 /// `issue_temporary_password`.
@@ -64,33 +117,31 @@ class PersonnelRegistration {
     this.personId,
     this.branchId,
     this.sharedPersonCode,
+    this.personnelNumber,
     this.identityReviewRequired = false,
   });
 
   factory PersonnelRegistration.fromJson(Map<String, dynamic> json) {
     final activation = json['activation'];
-    String? text(Object? v) {
-      final value = '${v ?? ''}'.trim();
-      return value.isEmpty ? null : value;
-    }
 
     return PersonnelRegistration(
-      person: text(json['profile_id'] ?? json['person']) ?? '',
-      employee: text(json['employee_id'] ?? json['employee']),
-      user: text(json['user_id'] ?? json['user']),
-      company: text(json['company_id'] ?? json['company']) ?? '',
-      personId: text(json['person_id']),
-      branchId: text(json['branch_id']),
+      person: _text(json.containsKey('profile_id') ? json['profile_id'] : json['person']) ?? '',
+      employee: _text(json.containsKey('employee_id') ? json['employee_id'] : json['employee']),
+      user: _text(json.containsKey('user_id') ? json['user_id'] : json['user']),
+      company: _text(json.containsKey('company_id') ? json['company_id'] : json['company']) ?? '',
+      personId: _text(json['person_id']),
+      branchId: _text(json['branch_id']),
       reusedPerson: json['reused_person'] == true,
       accountCreated: json['account_created'] == true,
       roles: json['roles'] is List
           ? (json['roles'] as List).map((e) => '$e').toList(growable: false)
           : const [],
-      activation: activation is Map
+      activation: activation is Map && _text(activation['method']) != null
           ? PersonnelActivation.fromJson(Map<String, dynamic>.from(activation))
           : null,
       hrLead: json['hr_lead'] == true,
-      sharedPersonCode: text(json['shared_person_code']),
+      sharedPersonCode: _text(json['shared_person_code']),
+      personnelNumber: _text(json['personnel_number']),
       identityReviewRequired: json['identity_review_required'] == true,
     );
   }
@@ -101,12 +152,15 @@ class PersonnelRegistration {
   final String? employee;
   final String? user;
   final String company;
+  String? get employeeId => employee;
+  String? get userId => user;
+  String get companyId => company;
   final bool reusedPerson;
   final bool accountCreated;
   final List<String> roles;
   final PersonnelActivation? activation;
   final bool hrLead;
-  final String? sharedPersonCode;
+  final String? sharedPersonCode, personnelNumber;
   final bool identityReviewRequired;
 }
 
@@ -116,18 +170,120 @@ class HrOnboardingRepository {
   HrOnboardingRepository(this.client);
   final FrappeApiClient client;
   final _identityKeys = <String, String>{};
+  final _registrations = <String, Future<PersonnelRegistration>>{};
+  final _settingsRevisions = <String, Future<String>>{};
+  final _settingsWrites = <String, Future<void>>{};
 
   static const _base = 'asoud_erp.api.v1.hr_onboarding';
 
-  Future<Map<String, dynamic>> _call(String method,
-      Map<String, dynamic> data) async {
-    final body = await client.callMethod('$_base.$method', data: data);
-    final envelope = body['message'];
-    final result = envelope is Map ? envelope['data'] : null;
-    if (envelope is! Map || envelope['ok'] != true || result is! Map) {
-      throw const ApiException.protocol();
-    }
-    return Map<String, dynamic>.from(result);
+  ({int session, int office})? get _scope {
+    final current = client;
+    return current is FrappeClient ? current.queueContext : null;
+  }
+  ({int session, int office})? get sessionScope => _scope;
+
+  void _requireScope(({int session, int office})? scope) {
+    if (scope != _scope) throw FrappeClient.queueContextChanged;
+  }
+
+  Future<T> _online<T>(String method, Map<String, dynamic> data,
+      T Function(Object?) decode) async {
+    final scope = _scope;
+    final body = await client.callMethod(method, data: data);
+    _requireScope(scope);
+    return AsoudApiResponse<T>.fromFrappe(body, decode).data;
+  }
+
+  Map<String, dynamic> _map(Object? value) {
+    if (value is! Map) throw const ApiException.protocol();
+    return Map<String, dynamic>.from(value);
+  }
+
+  Future<Map<String, dynamic>> _call(String method, Map<String, dynamic> data) =>
+      _online('$_base.$method', data, _map);
+
+  Future<PersonnelRegistrationOptions> options(String company) async {
+    final scope = _scope;
+    final response = await client.callAsoudMethod(
+        'asoud_erp.api.v1.party.get_form_options', data: {'company': company});
+    _requireScope(scope);
+    return PersonnelRegistrationOptions.fromJson(_map(response));
+  }
+
+  Future<List<Office>> offices() async {
+    final scope = _scope;
+    final offices = await FrappeOfficeRepository(client).listOffices();
+    _requireScope(scope);
+    return offices;
+  }
+
+  Future<List<PersonnelIdentityCandidate>> findVerifiedCandidates({
+    required String company,
+    required String query,
+  }) async {
+    final search = query.trim();
+    if (search.isEmpty) return const [];
+    return _online('$_base.search_verified_personnel',
+        {'company': company, 'search': search}, (value) {
+      if (value is! List) throw const ApiException.protocol();
+      return [
+        for (final row in value.whereType<Map>())
+          if (_text(row['profile_id']) != null && _text(row['display_name']) != null)
+            PersonnelIdentityCandidate(
+              profileId: _text(row['profile_id'])!,
+              displayName: _text(row['display_name'])!,
+              firstName: _text(row['first_name']),
+              lastName: _text(row['last_name']),
+              gender: _text(row['gender']),
+              birthDate: _text(row['birth_date']),
+              employeeId: _text(row['employee_id']),
+            ),
+      ];
+    });
+  }
+
+  /// Complete organization settings with the revision from the Employee's
+  /// own file. Retrying an uncertain write reuses the same revision and ID.
+  Future<void> updateEmploymentSettings({
+    required String company,
+    required String employeeId,
+    String? branchId,
+    String? employmentType,
+    required String requestId,
+  }) {
+    final values = {
+      if (branchId != null) 'branch': branchId,
+      if (employmentType != null) 'employment_type': employmentType,
+    };
+    if (values.isEmpty) return Future.value();
+    final scope = _scope;
+    final key = jsonEncode([scope?.session, company, employeeId, requestId, values]);
+    return _settingsWrites.putIfAbsent(key, () async {
+      try {
+        final revision = await _settingsRevisions.putIfAbsent(key, () async {
+          final opened = await _online('asoud_erp.api.v1.personnel.get_personnel',
+              {'name': employeeId}, _map);
+          if (opened['employee_id'] != employeeId || opened['company_id'] != company ||
+              _text(opened['revision']) == null) {
+            throw const ApiException.protocol();
+          }
+          return opened['revision'] as String;
+        });
+        _requireScope(scope);
+        final saved = await _online('asoud_erp.api.v1.personnel.update_personnel', {
+          'name': employeeId, 'revision': revision, 'request_id': requestId,
+          'values': values,
+        }, _map);
+        if (saved['employee_id'] != employeeId || saved['company_id'] != company) {
+          throw const ApiException.protocol();
+        }
+      } on ApiException catch (error) {
+        if (error.kind == ApiFailureKind.conflict) _settingsRevisions.remove(key);
+        rethrow;
+      } finally {
+        _settingsWrites.remove(key);
+      }
+    });
   }
 
   /// Omitting accountMode preserves the legacy registration behavior.
@@ -135,7 +291,7 @@ class HrOnboardingRepository {
   Future<PersonnelRegistration> register({
     required String company,
     required String firstName,
-    required String lastName,
+    String? lastName,
     String? mobile,
     String? email,
     String? nationalId,
@@ -144,6 +300,11 @@ class HrOnboardingRepository {
     String? dateOfJoining,
     String? jobTitle,
     String? department,
+    String? branchId,
+    String? employmentType,
+    String? personnelNumber,
+    String? manualPersonCode,
+    List<String> detailGroups = const [],
     List<String> roles = const [],
     String activation = 'invite',
     String? requestId,
@@ -155,7 +316,7 @@ class HrOnboardingRepository {
     final payload = <String, dynamic>{
         'company': company,
         'first_name': firstName,
-        'last_name': lastName,
+        if (lastName != null) 'last_name': lastName,
         if (mobile != null) 'mobile': mobile,
         if (email != null) 'email': email,
         if (nationalId != null) 'national_id': nationalId,
@@ -164,6 +325,11 @@ class HrOnboardingRepository {
         if (dateOfJoining != null) 'date_of_joining': dateOfJoining,
         if (jobTitle != null) 'job_title': jobTitle,
         if (department != null) 'department': department,
+        if (branchId != null) 'branch': branchId,
+        if (employmentType != null) 'employment_type': employmentType,
+        if (personnelNumber != null) 'personnel_number': personnelNumber,
+        if (manualPersonCode != null) 'manual_person_code': manualPersonCode,
+        if (detailGroups.isNotEmpty) 'detail_groups': detailGroups,
         if (roles.isNotEmpty) 'roles': roles,
         if (accountMode != 'none') 'activation': activation,
         if (accountMode != null) 'account_mode': accountMode,
@@ -171,13 +337,19 @@ class HrOnboardingRepository {
         if (newEmployment) 'new_employment': true,
         if (requestId != null) 'request_id': requestId,
     };
-    final key = jsonEncode(payload);
+    final key = jsonEncode([_scope?.session, payload, identityRequestId]);
     final request = identityRequestId ??
         _identityKeys.putIfAbsent(key, newIdentityRequestId);
-    return PersonnelRegistration.fromJson(await _call('register_personnel', {
-      ...payload,
-      'identity_request_id': request,
-    }));
+    return _registrations.putIfAbsent(key, () async {
+      try {
+        return PersonnelRegistration.fromJson(await _call('register_personnel', {
+          ...payload,
+          'identity_request_id': request,
+        }));
+      } finally {
+        _registrations.remove(key);
+      }
+    });
   }
 
   Future<PersonnelRegistration> manageAccount({
