@@ -54,7 +54,9 @@ class _SalaryStructureSettingsPageState
   }
 
   Future<void> _usePreset(Map preset) async {
-    if (_creating || !widget.client.isAuthenticated) return;
+    final client = widget.client;
+    if (_creating || !client.isAuthenticated) return;
+    final scope = client is FrappeClient ? client.queueContext : null;
     final presetId = preset['id'];
     if (presetId is! String || presetId.isEmpty) return;
     String title = '';
@@ -77,10 +79,12 @@ class _SalaryStructureSettingsPageState
       ),
     ));
     if (!mounted || selected == null) return;
-    final client = widget.client;
-    final scope = client is FrappeClient ? client.queueContext : null;
     setState(() { _creating = true; });
     try {
+      if (!client.isAuthenticated ||
+          (client is FrappeClient && client.queueContext != scope)) {
+        throw FrappeClient.queueContextChanged;
+      }
       final response = await client.callMethod('asoud_erp.api.v1.payroll.create_salary_setup_draft',
         data: {'company': widget.company, 'title': selected, 'preset': presetId});
       if (client is FrappeClient && client.queueContext != scope) throw FrappeClient.queueContextChanged;
