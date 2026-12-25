@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/asoud_colors.dart';
 import '../../../core/widgets/template_text.dart';
-import '../../hr/presentation/pages/contracts/hr_contract_builder_widgets.dart';
+import '../../../core/widgets/insert_field_drawer.dart';
 import '../form_repository.dart';
 import '../form_runtime/request_review_text.dart';
 
@@ -19,14 +19,15 @@ class RequestReviewEditor extends StatefulWidget {
   final void Function(VoidCallback fn) change;
 
   @override
-  State<RequestReviewEditor> createState() => _RequestReviewEditorState();
+  RequestReviewEditorState createState() => RequestReviewEditorState();
 }
 
-class _RequestReviewEditorState extends State<RequestReviewEditor>
+class RequestReviewEditorState extends State<RequestReviewEditor>
     with AutomaticKeepAliveClientMixin {
   final _labels = <String, String>{};
   late final _controller = TemplateTextController(_labels);
   bool _editing = false;
+  String? get pendingSource => _editing ? _controller.source : null;
   String get _title => widget.field == null ? 'متن خلاصهٔ بازبینی' : 'متن قالبی';
   FormMap get _storage => widget.field ?? widget.schema;
   String get _key => widget.field == null ? 'review_text' : 'template_body';
@@ -130,13 +131,7 @@ class _RequestReviewEditorState extends State<RequestReviewEditor>
                   : displayTemplateText(saved, _labels))
             else ...[
               const SizedBox(height: 8),
-              TextField(
-                controller: _controller,
-                decoration:
-                    InputDecoration(labelText: _title),
-                minLines: 3,
-                maxLines: 7,
-              ),
+              TemplateTextInput(controller: _controller, label: _title),
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: _labels.isEmpty ? null : _insert,

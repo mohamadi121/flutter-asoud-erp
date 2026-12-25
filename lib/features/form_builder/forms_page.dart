@@ -17,6 +17,8 @@ import '../workflows/data/new_request_catalog.dart';
 import '../workflows/presentation/request_screen_registry.dart';
 import 'create_form_page.dart';
 import 'form_editor.dart';
+import 'form_excel_page.dart';
+import 'form_excel_repository.dart';
 import 'form_repository.dart';
 import 'form_runtime.dart';
 import 'form_runtime/traffic_request_details.dart';
@@ -193,6 +195,11 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
   }
 
   Future<void> editor(FormMap initial) async {
+    final family = cachedHrTemplateFamily(effectiveCompany, initial);
+    if (family != null) {
+      await _openHrDesign({...initial, 'template_family': family});
+      return;
+    }
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
@@ -231,11 +238,41 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
     }
   }
 
+  Future<void> _openHrDesign(FormMap row) async {
+    final company = effectiveCompany;
+    if (row['template_design_blocked'] == true) {
+      throw const ApiException(kind: ApiFailureKind.validation,
+          message: 'بیش از یک قالب برای این سند در دفتر ثبت شده است. ابتدا قالب معتبر را مشخص کنید.');
+    }
+    final caps = await _capabilities;
+    if (!mounted || company != effectiveCompany) return;
+    final designs = hrDocumentDesigns(
+        company, caps, context.read<FrappeApiClient>());
+    for (final design in designs) {
+      if (design.family != row['template_family']) continue;
+      await Navigator.push<void>(context, MaterialPageRoute<void>(builder: design.build));
+      if (mounted) reload();
+      return;
+    }
+    throw const ApiException(kind: ApiFailureKind.forbidden,
+        message: 'مجوز طراحی قالب تخصصی این سند را ندارید.');
+  }
+
   Future<void> action(String action, FormMap row) async {
     if (_acting) return;
     final epoch = _consumerEpoch;
     setState(() => _acting = true);
     try {
+      if (widget.manage && row['template_family'] is String) {
+        await _openHrDesign(row);
+        return;
+      }
+      if (widget.manage && action == 'edit' &&
+          (row['pending_draft'] is Map || row['draft_needs_server'] == true ||
+              (row['cached'] == true && row['builtin_key'] == null && row['name'] is String))) {
+        await _resumeOrLoadDraft(row, epoch);
+        return;
+      }
       if (row['classic_option'] case final Map option) {
         final classic = (widget.classicRequests ?? _classicRequests)!;
         final choices = await classic.authorizedOptions(fresh: true);
@@ -293,7 +330,10 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
                   'manage': 1,
                 }),
               );
-        if (action == 'copy') {
+        final family = cachedHrTemplateFamily(effectiveCompany, data);
+        if (family != null) {
+          if (mounted) await _openHrDesign({...data, 'template_family': family});
+        } else if (action == 'copy') {
           final schema = formMap(data['schema']);
           schema['title'] = '${schema['title']} (کپی)';
           if (mounted) {
@@ -312,6 +352,10 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
           }),
         );
         if (!mounted || epoch != _consumerEpoch) {
+          return;
+        }
+        if (widget.manage && data['template_family'] is String) {
+          await _openHrDesign(data);
           return;
         }
         final submitted = await Navigator.push<String>(
@@ -393,6 +437,46 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
       }
     } finally {
       if (mounted) setState(() => _acting = false);
+    }
+  }
+
+  Future<void> _resumeOrLoadDraft(FormMap row, int epoch) async {
+    final pending = row['draft_needs_server'] == true ? row :
+        row['pending_draft'] is Map ? formMap(row['pending_draft']) : null;
+    FormMap current;
+    try {
+      current = formMap(await repository.call('get_form', {'name': row['name'], 'manage': 1}));
+      if (current['name'] != row['name'] ||
+          (current['company'] != null && current['company'] != effectiveCompany)) {
+        throw const ApiException.protocol();
+      }
+    } catch (error) {
+      if ((!repository.unavailable(error) && repository.client.isAuthenticated) ||
+          row['draft_needs_server'] == true) {
+        rethrow;
+      }
+      current = {...row, 'cached': true};
+    }
+    if (!mounted || epoch != _consumerEpoch) return;
+    final family = cachedHrTemplateFamily(effectiveCompany, current);
+    if (family != null) {
+      await _openHrDesign({...current, 'template_family': family});
+      return;
+    }
+    if (pending == null) {
+      await editor({...current, if (current['cached'] == true) 'draft_local_only': true});
+      return;
+    }
+    final conflict = !sameFormDraftVersion(pending, current);
+    final localOnly = conflict || current['cached'] == true;
+    final resume = await formConfirm(context, conflict
+        ? '$localFormConflictMessage پیش‌نویس دستگاه را باز می‌کنید؟'
+        : localOnly
+          ? 'نسخهٔ سرور در دسترس نیست. پیش‌نویس فقط روی دستگاه قابل ویرایش است. ادامه می‌دهید؟'
+          : 'پیش‌نویس ذخیره‌نشده روی دستگاه وجود دارد. همان پیش‌نویس باز شود؟');
+    if (resume && mounted && epoch == _consumerEpoch) {
+      await editor({...pending, 'local': true, 'draft_local_only': localOnly,
+        'draft_conflict': conflict});
     }
   }
 
@@ -606,6 +690,33 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
   static String _moduleLabel(String key) => key == 'Admin' ? 'اداری'
       : key == 'Purchase' ? 'خرید' : formModules[key] ?? key;
 
+  Widget _bulkExcelEntry() => FutureBuilder<List<FormMap>>(
+    future: rows,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done ||
+          snapshot.hasError || !repository.bulkExcelAvailable) {
+        return const SizedBox.shrink();
+      }
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          icon: const Icon(Icons.table_view_outlined),
+          label: const Text('مدیریت گروهی فرم‌ها'),
+          onPressed: () async {
+            final client = context.read<FrappeApiClient>();
+            await Navigator.push<void>(
+              context,
+              MaterialPageRoute(builder: (_) => FormExcelPage(
+                repository: FormExcelRepository(client, effectiveCompany),
+              )),
+            );
+            if (mounted) reload();
+          },
+        ),
+      );
+    },
+  );
+
   Widget _buildContent(BuildContext context, {Capabilities? caps,
       List<String> available = const [], List<FormMap>? consumerRows}) => Directionality(
         textDirection: TextDirection.rtl,
@@ -644,6 +755,9 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
                   },
                 ),
               const SizedBox(height: 12),
+              if (widget.manage && (kind == 'Request' || kind == 'Document') &&
+                  context.read<FrappeApiClient>().isAuthenticated)
+                _bulkExcelEntry(),
               TextField(
                 controller: _searchController,
                 decoration: InputDecoration(
@@ -805,13 +919,20 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
                 future: widget.manage ? rows : null,
                 initialData: consumerRows,
                 builder: (context, snapshot) {
+                  final designsByFamily = kind == 'Document' && caps != null
+                      ? {for (final design in hrDocumentDesigns(
+                          effectiveCompany, caps, context.read<FrappeApiClient>()))
+                          design.family: design}
+                      : const <String, HrDocumentDesign>{};
+                  final serverRows = snapshot.data ?? const <FormMap>[];
+                  final persistedFamilies = serverRows.map((row) => row['template_family']).toSet();
                   final designs = kind == 'Document' &&
                           caps != null &&
                           status.isEmpty &&
                           (module.isEmpty || module == 'HR')
-                      ? hrDocumentDesigns(
-                          effectiveCompany, caps, context.read<FrappeApiClient>())
-                          .where((design) => design.title.contains(query)).toList()
+                      ? designsByFamily.values.where((design) =>
+                          !persistedFamilies.contains(design.family) &&
+                          design.title.contains(query)).toList()
                       : const <HrDocumentDesign>[];
                   if (snapshot.hasError && designs.isEmpty) {
                     return Column(
@@ -831,7 +952,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
                   if (!snapshot.hasData && designs.isEmpty) {
                     return const Center(child: CircularProgressIndicator());
                   }
-                  final filtered = (snapshot.data ?? const <FormMap>[]).where((r) {
+                  final filtered = serverRows.where((r) {
                     final s = formMap(r['schema']);
                     final title = '${s['title'] ?? r['title'] ?? ''}';
                     if (!widget.manage) {
@@ -840,9 +961,11 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
                       return (module.isEmpty || module == key) &&
                           _searchKey(query).split(RegExp(r'\s+')).every(text.contains);
                     }
-                    return title.contains(query) &&
+                    final design = designsByFamily[r['template_family']];
+                    final rowModule = r['template_family'] is String ? 'HR' : (s['module'] ?? r['module_key']);
+                    return (title.contains(query) || (design?.title.contains(query) ?? false)) &&
                         (module.isEmpty ||
-                            (s['module'] ?? r['module_key']) == module) &&
+                            rowModule == module) &&
                         (status.isEmpty || (r['status'] ?? 'Draft') == status);
                   }).toList();
                   return Column(
@@ -892,9 +1015,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
                       for (final design in designs) ...[
                         _buildTemplateCard(
                           {'title': design.title, 'module_key': 'HR'},
-                          openDesign: () => Navigator.push<void>(
-                            context, MaterialPageRoute<void>(builder: design.build),
-                          ),
+                          openDesign: () => action('edit', {'template_family': design.family}),
                         ),
                         const SizedBox(height: 10),
                       ],
@@ -906,7 +1027,10 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
                       else if (!snapshot.hasData)
                         const Center(child: CircularProgressIndicator()),
                       for (final row in filtered) ...[
-                        _buildTemplateCard(row),
+                        _buildTemplateCard(row,
+                          openDesign: widget.manage && (row['template_family'] is String ||
+                              row['draft_needs_server'] == true)
+                              ? () => action('edit', row) : null),
                         const SizedBox(height: 10),
                       ],
                     ],
@@ -1003,7 +1127,8 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
     final description = '${formMap(row['schema'])['description'] ?? row['description'] ?? ''}'.trim();
     final s = formMap(row['schema']);
     final title = '${s['title'] ?? row['title'] ?? 'پیش‌نویس'}';
-    final modKey = '${s['module'] ?? row['module_key'] ?? 'General'}';
+    final modKey = row['template_family'] is String
+        ? 'HR' : '${s['module'] ?? row['module_key'] ?? 'General'}';
     final visual = _moduleVisuals[modKey] ??
         (
           Icons.description_outlined,
@@ -1115,6 +1240,13 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
                       ),
                     ],
                   ),
+                  if (widget.manage && row['pending_draft'] is Map)
+                    Text(row['draft_conflict'] == true
+                        ? 'تعارض با پیش‌نویس دستگاه' : 'پیش‌نویس جداگانه روی دستگاه',
+                        style: const TextStyle(color: AsoudColors.muted, fontSize: 11)),
+                  if (widget.manage && row['cached'] == true)
+                    const Text('نسخهٔ کش‌شده؛ سرور در دسترس نیست',
+                        style: TextStyle(color: AsoudColors.muted, fontSize: 11)),
                   if (!widget.manage && description.isNotEmpty)
                     Text(description,
                       maxLines: 2, overflow: TextOverflow.ellipsis,

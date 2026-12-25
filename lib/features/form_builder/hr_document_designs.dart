@@ -17,7 +17,7 @@ import '../hr/presentation/pages/personnel_introduction_letter_template_builder_
 import '../hr/presentation/pages/personnel_introduction_letter_form_page.dart';
 import '../hr/presentation/pages/salary_change_orders_page.dart';
 
-typedef HrDocumentDesign = ({String title, WidgetBuilder build});
+typedef HrDocumentDesign = ({String family, String title, WidgetBuilder build});
 
 /// Registration uses an operation already authorized by the server catalog.
 /// The destination retains its own permission, publication and recipient checks.
@@ -48,13 +48,14 @@ Future<void> openHrDocumentForm(BuildContext context, String company, String tar
   await Navigator.push<Object?>(context, MaterialPageRoute(builder: (_) => destination));
 }
 
-/// Links to existing designs; these are not versioned Form DocType records.
+/// Shortcuts to the existing designers, also used by persisted template rows.
 List<HrDocumentDesign> hrDocumentDesigns(
     String company, Capabilities caps, FrappeApiClient client) {
   if (company.trim().isEmpty) return const [];
   return [
     if (caps.canManageContractTemplates)
       (
+        family: 'contract',
         title: 'قالب قرارداد کار',
         build: (_) => HrContractBuilderPage(
               company: company,
@@ -64,6 +65,7 @@ List<HrDocumentDesign> hrDocumentDesigns(
       ),
     if (caps.canManageCertificateTemplates)
       (
+        family: 'certificate',
         title: 'قالب گواهی اشتغال به کار',
         build: (_) => EmploymentCertificateTemplateBuilderPage(
               company: company,
@@ -72,6 +74,7 @@ List<HrDocumentDesign> hrDocumentDesigns(
       ),
     if (caps.canManageIntroductionTemplates)
       (
+        family: 'introduction',
         title: 'قالب معرفی‌نامه پرسنل',
         build: (_) => PersonnelIntroductionLetterTemplateBuilderPage(
               company: company,
@@ -80,6 +83,7 @@ List<HrDocumentDesign> hrDocumentDesigns(
       ),
     if (caps.canManageHiringTemplates)
       (
+        family: 'hiring',
         title: 'قالب حکم استخدام',
         build: (_) => HiringOrdersPage(
               company: company,
@@ -89,6 +93,7 @@ List<HrDocumentDesign> hrDocumentDesigns(
       ),
     if (caps.canManageSalaryTemplates)
       (
+        family: 'salary',
         title: 'قالب حکم تغییر حقوق و مزایا',
         build: (_) => SalaryChangeOrdersPage(
               company: company,

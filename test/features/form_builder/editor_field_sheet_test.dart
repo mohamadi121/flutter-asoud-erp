@@ -22,6 +22,50 @@ Widget _wrapTestWidget(Widget child,
 }
 
 void main() {
+  for (final (width, existing) in [(320.0, false), (390.0, true), (430.0, false)]) {
+    testWidgets('field save preserves pending template text at $width', (tester) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      FormMap? result;
+      await tester.pumpWidget(_wrapTestWidget(Builder(builder: (context) =>
+          TextButton(
+            onPressed: () async {
+              result = await editSchemaField(context,
+                {'kind': 'Document', 'sections': [
+                  {'id': 'main', 'fields': [
+                    {'key': 'subject', 'label': 'موضوع', 'type': 'Text'},
+                  ]},
+                ]},
+                {'key': 'summary', 'type': existing ? 'Display' : 'Text', 'label': 'خلاصه',
+                  if (existing) ...{'template_body': 'متن قبلی', 'readonly': true}},
+              );
+            },
+            child: const Text('باز کردن'),
+          )), width: width, height: 900));
+      await tester.tap(find.text('باز کردن'));
+      await tester.pumpAndSettle();
+      if (!existing) {
+        final chip = find.widgetWithText(ChoiceChip, 'متن قالبی');
+        await tester.ensureVisible(chip);
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
+      }
+      await tester.ensureVisible(find.text('ویرایش'));
+      await tester.tap(find.text('ویرایش'));
+      await tester.pumpAndSettle();
+      final body = find.byWidgetPredicate((w) =>
+          w is TextField && w.decoration?.labelText == 'متن قالبی');
+      await tester.ensureVisible(body);
+      await tester.enterText(body, 'متن تازه: {{form.subject}}');
+      await tester.tap(find.widgetWithText(FilledButton, 'ذخیره تغییرات').last);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(result?['template_body'], 'متن تازه: {{form.subject}}');
+    });
+  }
+
   for (final kind in ['Request', 'Document']) {
     testWidgets('$kind can add a read-only template from the shared field library',
         (tester) async {

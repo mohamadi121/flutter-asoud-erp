@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/utils/jalali_date.dart';
+import '../../../../core/widgets/template_text.dart';
 import '../../form_repository.dart';
 import '../../form_runtime/formula_engine.dart';
+import '../../form_runtime/request_review_text.dart';
 import '../../form_runtime/schema_migration.dart';
 import 'live_clock_time_picker.dart';
 import 'smart_link_picker.dart';
@@ -10,11 +12,13 @@ import 'smart_link_picker.dart';
 class FieldSheetPreview extends StatefulWidget {
   const FieldSheetPreview({
     required this.field,
+    this.schema = const {},
     this.repository,
     super.key,
   });
 
   final FormMap field;
+  final FormMap schema;
   final FormRepository? repository;
 
   @override
@@ -119,6 +123,13 @@ class _FieldSheetPreviewState extends State<FieldSheetPreview> {
   }
 
   Widget _buildTypeInput(String type, FormMap f) {
+    if (f['template_body'] case final String body) {
+      return Text(body.trim().isEmpty ? 'هنوز متن قالبی وارد نشده است.' :
+        displayTemplateText(body, {
+          for (final field in templateFields(widget.schema))
+            '{{form.${field['key']}}}': '${field['label']}',
+        }));
+    }
     switch (type) {
       case 'Text':
         if (f['source_mode'] == 'asoud') {

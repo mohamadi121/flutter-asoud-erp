@@ -15,6 +15,7 @@ dependencies:
   flutter_bloc: ^8.1.6
   equatable: ^2.0.5
   dio: ^5.10.0
+  crypto: ^3.0.7
   cookie_jar: ^4.0.9
   flutter_secure_storage: 10.0.0
   dio_cookie_manager: ^3.4.0

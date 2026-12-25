@@ -1,5 +1,21 @@
 import 'package:flutter/material.dart';
 
+/// Shared input for a raw template. The host owns the controller and save action.
+class TemplateTextInput extends StatelessWidget {
+  const TemplateTextInput({required this.controller, required this.label, super.key});
+
+  final TemplateTextController controller;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: controller,
+        decoration: InputDecoration(labelText: label),
+        minLines: 3,
+        maxLines: 7,
+      );
+}
+
 final _token = RegExp(r'\{\{([^{}\r\n]+)\}\}');
 
 /// A token occupies one cursor position. The original spelling is retained,

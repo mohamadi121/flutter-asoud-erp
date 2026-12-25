@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
+
 import '../../core/config/app_config.dart';
 import '../../core/network/frappe_client.dart';
 import '../../core/network/api_exception.dart';
@@ -20,6 +22,38 @@ FormMap formMap(Object? value) =>
 List<FormMap> formMaps(Object? value) =>
     (value as List? ?? []).map(formMap).toList();
 FormMap copyForm(FormMap value) => formMap(jsonDecode(jsonEncode(value)));
+const localFormConflictMessage =
+    'نسخهٔ سرور تغییر کرده است. پیش‌نویس دستگاه محفوظ است و بدون بررسی روی سرور ذخیره نمی‌شود.';
+
+String? cachedHrTemplateFamily(String company, FormMap record) {
+  final marker = record['template_family'];
+  if (marker is String && marker.isNotEmpty) return marker;
+  final name = record['name'];
+  if (name is! String || name.isEmpty) return null;
+  // Match the deterministic ids and reserved modules in hr_template_identity.py.
+  const prefixes = {
+    'contract': 'asoud-contract-template',
+    'certificate': 'asoud-employment-certificate-template',
+    'introduction': 'asoud-personnel-introduction-template',
+  };
+  for (final entry in prefixes.entries) {
+    if (sha256.convert(utf8.encode('${entry.value}:$company')).toString().substring(0, 32) == name) {
+      return entry.key;
+    }
+  }
+  return switch (record['module_key'] ?? formMap(record['schema'])['module']) {
+    'hiring_order' => 'hiring',
+    'salary_change_order' => 'salary',
+    _ => null,
+  };
+}
+
+bool sameFormDraftVersion(FormMap local, FormMap remote) {
+  final a = int.tryParse('${local['draft_version'] ?? ''}');
+  final b = int.tryParse('${remote['draft_version'] ?? ''}');
+  return a != null && a > 0 && a == b;
+}
+
 String newFormId() {
   final rng = Random.secure();
   const letters = 'abcdefghijklmnopqrstuvwxyz';
@@ -34,6 +68,7 @@ class FormRepository {
   FormRepository(this.client, this.company);
   final FrappeApiClient client;
   final String company;
+  bool bulkExcelAvailable = false;
   SessionPreferences get _preferences => SessionPreferences(client);
   String? _scope;
   static Future<void>? _writes;
@@ -75,6 +110,7 @@ class FormRepository {
       'asoud_erp.api.v1.forms.$method',
       data: data,
     );
+    await scope();
     final envelope = formMap(response['message']);
     if (envelope['ok'] != true) {
       throw const ApiException.protocol();
@@ -131,9 +167,8 @@ class FormRepository {
 
   Future<void> keepDraft(FormMap record) => _persist(() async {
         final rows = await drafts();
-        rows.removeWhere((r) =>
-            r['client_id'] == record['client_id'] ||
-            (record['name'] != null && r['name'] == record['name']));
+        final clientId = record['client_id'];
+        if (clientId != null) rows.removeWhere((r) => r['client_id'] == clientId);
         rows.insert(0, copyForm(record));
         final saved = await _preferences.write(
           '$_scope:drafts',
@@ -144,9 +179,10 @@ class FormRepository {
         }
       });
 
-  Future<void> discardDraft(String id) => _persist(() async {
+  Future<void> discardDraft(String id, {FormMap? ifUnchanged}) => _persist(() async {
         final rows = await drafts();
-        rows.removeWhere((r) => r['client_id'] == id);
+        rows.removeWhere((r) => r['client_id'] == id &&
+            (ifUnchanged == null || jsonEncode(r) == jsonEncode(ifUnchanged)));
         await _preferences.write(
           '$_scope:drafts',
           jsonEncode(rows),
@@ -176,8 +212,12 @@ class FormRepository {
       ...record,
       'schema': migrateFormSchema(formMap(record['schema'])),
     };
+    if (cachedHrTemplateFamily(company, prepared) != null) {
+      throw const ApiException(kind: ApiFailureKind.validation,
+          message: 'این قالب تخصصی است؛ از طراح اختصاصی سند استفاده کنید.');
+    }
     await keepDraft(prepared);
-    if (!client.isAuthenticated) {
+    if (!client.isAuthenticated || prepared['draft_local_only'] == true) {
       return {...prepared, 'local': true};
     }
     try {
@@ -197,7 +237,7 @@ class FormRepository {
           'expected_version': prepared['draft_version'] ?? 0,
         }),
       );
-      await discardDraft('${prepared['client_id']}');
+      await discardDraft('${prepared['client_id']}', ifUnchanged: prepared);
       return {...result, 'client_id': prepared['client_id']};
     } catch (error) {
       if (!unavailable(error)) {
@@ -211,14 +251,19 @@ class FormRepository {
     final key = await scope();
     final cacheKey = '$key:$kind:$manage';
     List<FormMap> rows;
+    final bulkKind = manage && (kind == 'Request' || kind == 'Document');
+    if (bulkKind) bulkExcelAvailable = false;
     try {
-      rows = formMaps(
-        await call('list_forms', {
-          'company': company,
-          'kind': kind,
-          'manage': manage ? 1 : 0,
-        }),
-      );
+      final envelope = await callEnvelope('list_forms', {
+        'company': company,
+        'kind': kind,
+        'manage': manage ? 1 : 0,
+      });
+      rows = formMaps(envelope['data']);
+      final meta = envelope['meta'];
+      if (bulkKind && meta is Map) {
+        bulkExcelAvailable = meta['bulk_excel_available'] == true;
+      }
       if (manage) {
         await _preferences.write(cacheKey, jsonEncode(rows));
       }
@@ -234,15 +279,36 @@ class FormRepository {
       final local = (await drafts())
           .where((r) => formMap(r['schema'])['kind'] == kind)
           .toList();
-      rows = rows
-          .where(
-            (r) =>
-                !local.any((l) => l['name'] != null && l['name'] == r['name']),
-          )
-          .toList();
-      rows.insertAll(0, local.map((r) => {...r, 'local': true}));
+      final localByName = <Object, FormMap>{};
+      for (final draft in local) {
+        if (draft['name'] case final Object name) {
+          localByName.putIfAbsent(name, () => draft);
+        }
+      }
+      final serverNames = rows.map((r) => r['name']).toSet();
+      rows = [
+        for (final row in rows)
+          if (row['company'] == null || row['company'] == company)
+            _managementRow(row, localByName[row['name']]),
+        for (final draft in local)
+          if (draft['name'] == null || !serverNames.contains(draft['name']))
+            _managementRow({...draft, 'local': true,
+              if (draft['name'] != null) 'draft_needs_server': true}, null),
+      ];
     }
     return rows.map(migrateFormRecord).toList();
+  }
+
+  FormMap _managementRow(FormMap row, FormMap? pending) {
+    final family = cachedHrTemplateFamily(company, row);
+    return {
+      ...row,
+      if (family != null) 'template_family': family,
+      if (pending != null) ...{
+        'pending_draft': pending,
+        if (!sameFormDraftVersion(pending, row)) 'draft_conflict': true,
+      },
+    };
   }
 
   Future<({bool allowed, List<FormMap> rows})> registrationList(String kind) async {

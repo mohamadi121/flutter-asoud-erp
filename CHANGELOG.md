@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Add bulk Excel download, export, preview, draft creation and receipts in request form management. Workbook operations stay online and never enter the offline mutation queue.
+
+- Use the shared form-designer layout for personnel introduction letters while preserving specialized clause storage, publication, issuance and printing.
+
+- Preserve pending template text when saving field settings. Keep server rows authoritative while retaining recoverable device drafts and warning about version conflicts.
+
+- Route HR document template rows and shortcuts to the same specialized designers without duplicate cards.
+
 - وقتی نشست ذخیره‌شده دیگر روی سرور وجود ندارد (مثلاً بعد از ریست سرور)، اپ به‌جای خطای اتصال به صفحهٔ ورود می‌رود.
 
 - Keep financial reports unavailable in offline preview through the home shortcut, without removing the signed-in reports route.

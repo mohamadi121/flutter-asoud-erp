@@ -11,6 +11,11 @@ import 'package:asoud_erp/features/form_builder/create_form_page.dart';
 import 'package:asoud_erp/features/form_builder/form_editor.dart';
 import 'package:asoud_erp/features/form_builder/form_repository.dart';
 import 'package:asoud_erp/features/form_builder/forms_page.dart';
+import 'package:asoud_erp/features/hr/presentation/pages/contracts/hr_contract_builder_page.dart';
+import 'package:asoud_erp/features/hr/presentation/pages/employment_certificate_template_builder_page.dart';
+import 'package:asoud_erp/features/hr/presentation/pages/hiring_orders_page.dart';
+import 'package:asoud_erp/features/hr/presentation/pages/personnel_introduction_letter_template_builder_page.dart';
+import 'package:asoud_erp/features/hr/presentation/pages/salary_change_orders_page.dart';
 import 'package:asoud_erp/features/form_builder/presets/hr_traffic_correction.dart';
 import 'package:asoud_erp/features/form_builder/presets/hr_salary_advance.dart';
 import 'package:asoud_erp/features/form_builder/presets/hr_employment_certificate.dart';
@@ -42,10 +47,12 @@ class _FakeManagerClient extends Fake implements FrappeApiClient {
   _FakeManagerClient({
     this.forms,
     this.shouldFailList = false,
+    this.bulkExcelAvailable = false,
   });
 
   List<Map<String, dynamic>>? forms;
   bool shouldFailList;
+  final bool bulkExcelAvailable;
   final List<String> recordedCalls = [];
   final List<Map<String, dynamic>?> recordedData = [];
 
@@ -98,7 +105,11 @@ class _FakeManagerClient extends Fake implements FrappeApiClient {
         'message': {
           'ok': true,
           'data': filtered,
-          'meta': {'api_version': 'v1', 'registration_allowed': true},
+          'meta': {
+            'api_version': 'v1',
+            'registration_allowed': true,
+            if (data?['manage'] == 1) 'bulk_excel_available': bulkExcelAvailable,
+          },
         },
       };
     }
@@ -216,6 +227,29 @@ class _FakeManagerClient extends Fake implements FrappeApiClient {
   }
 }
 
+class _HrDesignClient extends _FakeManagerClient {
+  _HrDesignClient() : super(forms: []);
+
+  @override
+  Future<dynamic> callAsoudMethod(String method, {Map<String, dynamic>? data}) async {
+    if (method.endsWith('get_contract_template')) {
+      return {'template_id': 'template', 'company': data?['company'],
+        'title': 'قالب قرارداد کار', 'draft_version': 1,
+        'version': 0, 'clauses': [], 'salary_rows': []};
+    }
+    if (method.endsWith('get_template')) {
+      return {'revision': 1, 'is_published': false, 'clauses': [],
+        'salary_enabled': false, 'salary_rows': [], 'workflow_options': []};
+    }
+    if (method.endsWith('get_hiring_order_template') ||
+        method.endsWith('get_salary_change_order_template')) {
+      return {'template': {'revision': 1, 'articles': [],
+        'payroll_rows': [], 'comparison_rows': []}};
+    }
+    return <Map<String, dynamic>>[];
+  }
+}
+
 class _EntryDetailClient extends _FakeManagerClient {
   Map<String, dynamic>? downloadArgs;
   @override
@@ -328,6 +362,115 @@ Widget _wrap(Widget child, FrappeApiClient client) =>
     );
 
 void main() {
+  testWidgets('bulk Excel entry is only shown when the manage catalog enables it', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    const company = 'شرکت داده‌پردازی آسود';
+    await tester.pumpWidget(_wrap(const VersionedFormsPage(company: company), _FakeManagerClient()));
+    await tester.pumpAndSettle();
+    expect(find.text('مدیریت گروهی فرم‌ها'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(_wrap(const VersionedFormsPage(company: company),
+        _FakeManagerClient(bulkExcelAvailable: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('مدیریت گروهی فرم‌ها'), findsOneWidget);
+    await tester.tap(find.text('سندها'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مدیریت گروهی فرم‌ها'));
+    await tester.pumpAndSettle();
+    expect(find.text('دریافت قالب اکسل'), findsOneWidget);
+  });
+
+  testWidgets('a conflicting device draft is disclosed and its save stays local', (tester) async {
+    tester.view.physicalSize = const Size(390, 950);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    const company = 'شرکت داده‌پردازی آسود';
+    const name = 'DRAFT-CONFLICT';
+    FormMap schema(String title) => {'title': title, 'kind': 'Document', 'module': 'HR',
+      'sections': [
+        {'id': 'main', 'title': 'اصلی', 'fields': [
+          {'key': 'subject', 'label': 'موضوع', 'type': 'Text'},
+        ]},
+      ],
+    };
+    final client = _FakeManagerClient(forms: [{
+      'name': name, 'company': company, 'title': 'نسخه سرور', 'kind': 'Document',
+      'draft_version': 3, 'schema': schema('نسخه سرور'),
+    }]);
+    final repo = FormRepository(client, company);
+    await repo.keepDraft({'client_id': 'local-conflict', 'name': name, 'draft_version': 2,
+      'schema': schema('نسخه دستگاه')});
+    await tester.pumpWidget(_wrap(const VersionedFormsPage(
+      company: company, initialKind: 'Document',
+    ), client));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'نسخه سرور');
+    await tester.pumpAndSettle();
+    final card = find.descendant(
+      of: find.byType(InkWell),
+      matching: find.text('نسخه سرور'),
+    );
+    await tester.ensureVisible(card);
+    expect(find.text('نسخه دستگاه'), findsNothing);
+    expect(find.text('تعارض با پیش‌نویس دستگاه'), findsOneWidget);
+    await tester.tap(find.byType(PopupMenuButton<String>).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ویرایش / نسخه جدید'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(localFormConflictMessage), findsOneWidget);
+    await tester.tap(find.text('تأیید'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FormEditorPage), findsOneWidget);
+    expect(find.text('نسخه دستگاه'), findsWidgets);
+    await tester.tap(find.text('ذخیره پیش‌نویس'));
+    await tester.pumpAndSettle();
+    expect(client.recordedCalls.any((call) => call.endsWith('save_form')), isFalse);
+    expect((await repo.drafts()).single['draft_version'], 2);
+  });
+
+  const designRoutes = [
+    ('contract', 'قالب قرارداد کار', HrContractBuilderPage),
+    ('hiring', 'قالب حکم استخدام', HiringOrdersPage),
+    ('certificate', 'قالب گواهی اشتغال به کار', EmploymentCertificateTemplateBuilderPage),
+    ('introduction', 'قالب معرفی‌نامه پرسنل', PersonnelIntroductionLetterTemplateBuilderPage),
+    ('salary', 'قالب حکم تغییر حقوق و مزایا', SalaryChangeOrdersPage),
+  ];
+  for (final (family, title, page) in designRoutes) {
+    testWidgets('HR design $family: shortcut and persisted row open the same designer', (tester) async {
+      tester.view.physicalSize = const Size(390, 950);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final client = _HrDesignClient();
+      await tester.pumpWidget(_wrap(const VersionedFormsPage(
+        company: 'شرکت داده‌پردازی آسود', initialKind: 'Document',
+      ), client));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(title));
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      expect(find.byType(page), findsOneWidget);
+      expect(find.byType(FormEditorPage), findsNothing);
+
+      const savedTitle = 'عنوان سفارشی آزمایشی';
+      client.forms = [{
+        'name': 'saved-hr-template', 'title': savedTitle, 'kind': 'Document',
+        'module_key': 'HR', 'draft_version': 1, 'status': 'Draft',
+        'template_family': family, 'template_design_blocked': false,
+      }];
+      Navigator.of(tester.element(find.byType(page))).pop();
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsNothing);
+      await tester.ensureVisible(find.text(savedTitle));
+      await tester.tap(find.text(savedTitle));
+      await tester.pumpAndSettle();
+      expect(find.byType(page), findsOneWidget);
+      expect(find.byType(FormEditorPage), findsNothing);
+    });
+  }
+
   testWidgets('a valid empty request catalog is not a permission or compatibility error', (tester) async {
     final client = _PersonalPickerClient(allowRequest: false);
     await tester.pumpWidget(_wrap(const VersionedFormsPage(

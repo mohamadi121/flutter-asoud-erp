@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/features/form_builder/form_repository.dart';
+import 'package:asoud_erp/features/form_builder/form_runtime/form_fields_view.dart';
 import 'package:asoud_erp/features/form_builder/form_runtime/print_preview.dart';
 
 class _FakeClient extends Fake implements FrappeApiClient {
@@ -114,7 +115,7 @@ void main() {
     ],
   };
 
-  testWidgets('پیش‌نمایش چاپ متن قالبی را از مقادیر فرم می‌خواند',
+  testWidgets('فرم عملیاتی و پیش‌نمایش چاپ متن قالبی را از مقادیر فرم می‌خوانند',
       (tester) async {
     final schema = copyForm(testSchema);
     final sections = formMaps(schema['sections']);
@@ -122,8 +123,22 @@ void main() {
       'key': 'body', 'label': 'متن قالبی', 'type': 'Display', 'readonly': true,
       'template_body': 'موضوع: {{form.title}}',
     });
+    final values = {...testValues, 'body': 'نباید نمایش داده شود'};
+    await tester.pumpWidget(_wrap(Scaffold(
+      body: SingleChildScrollView(child: FormFieldsView(
+        schema: schema,
+        values: values,
+        onChanged: (_) {},
+        repository: repo,
+      )),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('موضوع: خرید ملزومات اداری دفتر مرکزی'), findsOneWidget);
+    expect(find.textContaining('{{form.title}}'), findsNothing);
+    expect(find.text('نباید نمایش داده شود'), findsNothing);
+
     await tester.pumpWidget(_wrap(FormPrintPreviewPage(
-      schema: schema, values: {...testValues, 'body': 'نباید نمایش داده شود'},
+      schema: schema, values: values,
       repository: repo,
     )));
     await tester.pumpAndSettle();

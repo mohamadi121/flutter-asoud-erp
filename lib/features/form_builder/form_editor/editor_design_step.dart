@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/utils/jalali_date.dart';
 import '../form_repository.dart';
 import '../form_runtime.dart';
+import 'design/designer_order_item.dart';
 import 'design/section_palette.dart';
 import 'editor_widgets.dart';
 
@@ -288,27 +289,9 @@ class _EditorDesignStepState extends State<EditorDesignStep> {
                         ),
                       ),
                       if (si > 0)
-                        const PopupMenuItem(
-                          value: 'up',
-                          child: Row(
-                            children: [
-                              Icon(Icons.arrow_upward, size: 18),
-                              SizedBox(width: 8),
-                              Text('انتقال به بالا'),
-                            ],
-                          ),
-                        ),
+                        const DesignerOrderItem.up(),
                       if (si < sections.length - 1)
-                        const PopupMenuItem(
-                          value: 'down',
-                          child: Row(
-                            children: [
-                              Icon(Icons.arrow_downward, size: 18),
-                              SizedBox(width: 8),
-                              Text('انتقال به پایین'),
-                            ],
-                          ),
-                        ),
+                        const DesignerOrderItem.down(),
                       const PopupMenuDivider(),
                       PopupMenuItem(
                         value: 'delete',
@@ -566,27 +549,9 @@ class _EditorDesignStepState extends State<EditorDesignStep> {
                     ),
                   ),
                   if (fi > 0)
-                    const PopupMenuItem(
-                      value: 'up',
-                      child: Row(
-                        children: [
-                          Icon(Icons.arrow_upward, size: 18),
-                          SizedBox(width: 8),
-                          Text('انتقال به بالا'),
-                        ],
-                      ),
-                    ),
+                    const DesignerOrderItem.up(),
                   if (fi < fields.length - 1)
-                    const PopupMenuItem(
-                      value: 'down',
-                      child: Row(
-                        children: [
-                          Icon(Icons.arrow_downward, size: 18),
-                          SizedBox(width: 8),
-                          Text('انتقال به پایین'),
-                        ],
-                      ),
-                    ),
+                    const DesignerOrderItem.down(),
                   for (final sec in sections.where(
                     (s) => s['id'] != sections[si]['id'],
                   ))

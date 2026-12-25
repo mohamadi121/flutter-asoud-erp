@@ -1,4 +1,6 @@
 import 'package:asoud_erp/features/hr/data/personnel_introduction_letter_repository.dart';
+import 'package:asoud_erp/core/widgets/template_text.dart';
+import 'package:asoud_erp/features/form_builder/form_editor/design/designer_shell.dart';
 import 'package:asoud_erp/features/hr/presentation/pages/personnel_introduction_letter_form_page.dart';
 import 'package:asoud_erp/features/hr/presentation/pages/personnel_introduction_letter_preview_page.dart';
 import 'package:asoud_erp/features/hr/presentation/pages/personnel_introduction_letter_template_builder_page.dart';
@@ -419,6 +421,8 @@ void main() {
   group('PersonnelIntroductionLetterTemplateBuilderPage UI', () {
     for (final width in [320.0, 390.0, 430.0]) {
       testWidgets('renders template builder at width $width without overflow', (tester) async {
+        await tester.binding.setSurfaceSize(Size(width, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
         final repo = FakePersonnelIntroductionLetterRepository();
         await tester.pumpWidget(_wrapWithRtl(
           const PersonnelIntroductionLetterTemplateBuilderPage(company: 'شرکت نمونه'),
@@ -428,27 +432,102 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('قالب معرفی‌نامه پرسنل'), findsOneWidget);
-        expect(find.text('ویرایش قالب'), findsOneWidget);
-        expect(find.text('پیش‌نمایش سند'), findsOneWidget);
+        expect(find.byType(DesignerShell), findsOneWidget);
+        expect(find.text('پیش‌نمایش'), findsOneWidget);
         expect(find.text('تنظیمات قالب معرفی‌نامه'), findsOneWidget);
+        await tester.scrollUntilVisible(find.text('بندهای متن معرفی‌نامه'), 180);
         expect(find.text('بندهای متن معرفی‌نامه'), findsOneWidget);
+        expect(tester.takeException(), isNull);
       });
     }
 
     testWidgets('switches to preview tab', (tester) async {
       final repo = FakePersonnelIntroductionLetterRepository();
+      repo.template = PersonnelIntroductionTemplate.fromMap({
+        ...repo.template.toMap(),
+        'clauses': [{
+          'id': 'sample_comparison',
+          'title': 'مقایسه متن نمونه',
+          'body': '{{letter.recipient}}؛ {{employee.employee_name}}؛ {{letter.purpose}}',
+          'enabled': true,
+        }],
+      });
       await tester.pumpWidget(_wrapWithRtl(
         const PersonnelIntroductionLetterTemplateBuilderPage(company: 'شرکت نمونه'),
         repo: repo,
       ));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('پیش‌نمایش سند'));
+      await tester.tap(find.text('پیش‌نمایش'));
       await tester.pumpAndSettle();
 
       expect(find.text('اطلاعات نمونه برای پیش‌نمایش سند'), findsOneWidget);
       expect(find.text('معرفی‌نامه پرسنل'), findsOneWidget);
-      expect(find.text('چاپ / ذخیره PDF پیش‌نمایش'), findsOneWidget);
+      expect(find.text('پیش‌نمایش قالب ـ فاقد اعتبار نهایی'), findsOneWidget);
+      expect(find.text('بانک ملت ـ شعبه مرکزی؛ علی محمدی؛ افتتاح حساب بانکی'), findsOneWidget);
+      expect(find.text('چاپ / ذخیره PDF پیش‌نمایش'), findsNothing);
+    });
+
+    testWidgets('keeps raw text, order and disabled clauses through save, reopen and publish', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final repo = FakePersonnelIntroductionLetterRepository();
+      const page = PersonnelIntroductionLetterTemplateBuilderPage(company: 'دفتر آزمایشی');
+      Future<void> open() async {
+        await tester.pumpWidget(_wrapWithRtl(page, repo: repo));
+        await tester.pumpAndSettle();
+      }
+      Future<void> tapVisible(Finder finder) async {
+        await Scrollable.ensureVisible(tester.element(finder), alignment: .5);
+        await tester.pumpAndSettle();
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+      await open();
+      final edit = find.text('ویرایش');
+      if (edit.evaluate().isEmpty) await tester.scrollUntilVisible(edit, 180);
+      await tapVisible(edit);
+      final controller = tester.widget<TemplateTextInput>(find.byType(TemplateTextInput)).controller;
+      controller.loadSource('قبل بعد');
+      controller.selection = const TextSelection.collapsed(offset: 4);
+      await tapVisible(find.text('درج فیلد در متن بند'));
+      expect(find.text('شماره همراه'), findsNothing);
+      await tapVisible(find.text('نام و نام خانوادگی پرسنل'));
+      expect(controller.source, 'قبل {{employee.employee_name}}بعد');
+      // Saving the document consumes the open editor without a second save.
+      await tester.tap(find.text('ذخیره پیش‌نویس'));
+      await tester.pumpAndSettle();
+      expect(repo.template.clauses.first.body, 'قبل {{employee.employee_name}}بعد');
+
+      await tapVisible(find.byTooltip('ترتیب بند'));
+      await tapVisible(find.text('انتقال به پایین'));
+      await tapVisible(find.text('بند فعال'));
+      await tester.tap(find.text('ذخیره پیش‌نویس'));
+      await tester.pumpAndSettle();
+      expect(repo.template.clauses.take(2).map((clause) => clause.id),
+        ['employee_intro', 'recipient_subject']);
+      expect(repo.template.clauses[1].enabled, isFalse);
+      expect(repo.template.clauses[1].body, 'قبل {{employee.employee_name}}بعد');
+
+      await tester.pumpWidget(const SizedBox());
+      await open();
+      await tapVisible(find.text('انتشار نسخه رسمی قالب'));
+      expect(repo.template.status, 'Published');
+      await tapVisible(find.text('پیش‌نمایش'));
+      expect(find.textContaining('قبل علی محمدیبعد'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('HR document list opens the shared designer', (tester) async {
+      await tester.pumpWidget(_wrapWithRtl(
+        const PersonnelIntroductionLettersPage(company: 'دفتر آزمایشی', canManageTemplate: true),
+        repo: FakePersonnelIntroductionLetterRepository(),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('ویرایش قالب'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PersonnelIntroductionLetterTemplateBuilderPage), findsOneWidget);
+      expect(find.byType(DesignerShell), findsOneWidget);
     });
 
     testWidgets('preview page displays notice card and watermark at width 320.0 and 390.0', (tester) async {

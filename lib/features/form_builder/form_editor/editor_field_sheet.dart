@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import 'design/field_span_control.dart';
+
 import '../../../core/utils/jalali_date.dart';
 import '../../../core/widgets/asoud_jalali_picker.dart';
 import '../form_repository.dart';
@@ -95,6 +97,8 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
   bool isPreview = false;
   String? labelError;
   bool isClockPickerOpen = false;
+  final _templateEditor = GlobalKey<RequestReviewEditorState>();
+  String? get _pendingTemplate => _isTemplate ? _templateEditor.currentState?.pendingSource : null;
   bool get _isTemplate => f.containsKey('template_body');
   bool get _canAddTemplate => !widget.column &&
       '${f['native_key'] ?? ''}'.isEmpty &&
@@ -158,7 +162,9 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
   }
 
   bool _hasUnsavedChanges() {
-    return jsonEncode(f) != jsonEncode(widget.initialField);
+    final pending = _pendingTemplate;
+    return (pending != null && pending != f['template_body']) ||
+        jsonEncode(f) != jsonEncode(widget.initialField);
   }
 
   Future<void> _handleCancel() async {
@@ -173,6 +179,7 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
   }
 
   void _handleSave() {
+    final template = _pendingTemplate ?? f['template_body'];
     final label = '${f['label'] ?? ''}'.trim();
     if (label.isEmpty) {
       setState(() => labelError = 'عنوان فیلد الزامی است');
@@ -190,7 +197,7 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
         return;
       }
     }
-    if (_isTemplate && '${f['template_body']}'.trim().isEmpty) {
+    if (_isTemplate && (template is! String || template.trim().isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('متن قالبی را وارد و ذخیره کنید.')),
       );
@@ -226,6 +233,7 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
       });
       return;
     }
+    if (_isTemplate) f['template_body'] = template;
     Navigator.pop(context, f);
   }
 
@@ -252,7 +260,7 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   child: isPreview
-                      ? FieldSheetPreview(field: f, repository: widget.repository)
+                      ? FieldSheetPreview(field: f, schema: widget.schema, repository: widget.repository)
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -285,7 +293,11 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
                   isColumn: widget.column,
                   onPrimary: _handleSave,
                   onPreviewToggle: () {
-                    setState(() => isPreview = !isPreview);
+                    final pending = _pendingTemplate;
+                    setState(() {
+                      if (pending != null) f['template_body'] = pending;
+                      isPreview = !isPreview;
+                    });
                   },
                   onCancel: _handleCancel,
                 ),
@@ -498,39 +510,9 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
           ),
           if (!widget.column) ...[
             const SizedBox(height: 8),
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'چیدمان فیلد',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: Color(0xFF1E293B),
-                    ),
-                  ),
-                ),
-                SegmentedButton<int>(
-                  segments: const [
-                    ButtonSegment<int>(
-                      value: 1,
-                      label: Text('نیم‌عرض', style: TextStyle(fontSize: 12)),
-                    ),
-                    ButtonSegment<int>(
-                      value: 2,
-                      label: Text('تمام‌عرض', style: TextStyle(fontSize: 12)),
-                    ),
-                  ],
-                  selected: {(f['span'] as num?)?.toInt() == 1 ? 1 : 2},
-                  onSelectionChanged: (Set<int> newSelection) {
-                    set('span', newSelection.first);
-                  },
-                  style: const ButtonStyle(
-                    visualDensity: VisualDensity.compact,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                ),
-              ],
+            FieldSpanControl(
+              span: (f['span'] as num?)?.toInt() ?? 2,
+              onChanged: (value) => set('span', value),
             ),
           ],
           const Divider(height: 18, color: Color(0xFFE2E8F2)),
@@ -544,7 +526,7 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
 
   Widget _buildSpecificTypeSettings(String type) {
     if (_isTemplate) {
-      return RequestReviewEditor(schema: widget.schema, field: f,
+      return RequestReviewEditor(key: _templateEditor, schema: widget.schema, field: f,
           change: (fn) => setState(fn));
     }
     switch (type) {

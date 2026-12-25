@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import '../../../core/offline/offline_failure.dart';
 import '../form_repository.dart';
 import '../form_runtime.dart';
-import 'design/designer_header.dart';
-import 'design/editor_bottom_bar.dart';
+import 'design/designer_shell.dart';
+import 'design/designer_status_banner.dart';
 import 'design/form_spec_card.dart';
 import 'design/unsaved_changes_dialog.dart';
 import 'editor_design_step.dart';
@@ -57,6 +57,10 @@ class _FormEditorPageState extends State<FormEditorPage> {
   void initState() {
     super.initState();
     record.putIfAbsent('client_id', newFormId);
+    if (record['draft_local_only'] == true) {
+      notice = record['draft_conflict'] == true ? localFormConflictMessage
+          : 'نسخهٔ سرور در دسترس نیست؛ تغییرات فقط روی دستگاه ذخیره می‌شوند.';
+    }
     loadOptions();
   }
 
@@ -74,15 +78,14 @@ class _FormEditorPageState extends State<FormEditorPage> {
         setState(() {
           options = data;
           final warning = data['department_notice'];
-          if (warning is String && warning.isNotEmpty) notice = warning;
+          if (record['draft_local_only'] != true && warning is String && warning.isNotEmpty) notice = warning;
         });
       }
     } catch (_) {
       if (mounted) {
-        setState(
-          () => notice =
-              'فهرست نقش و واحد در دسترس نیست؛ پیش‌نویس محلی قابل ذخیره است.',
-        );
+        if (record['draft_local_only'] != true) {
+          setState(() => notice = 'فهرست نقش و واحد در دسترس نیست؛ پیش‌نویس محلی قابل ذخیره است.');
+        }
       }
     }
   }
@@ -111,6 +114,11 @@ class _FormEditorPageState extends State<FormEditorPage> {
 
   Future<bool> save([String? action]) async {
     autosave?.cancel();
+    if (action != null && record['draft_local_only'] == true) {
+      setState(() => error = record['draft_conflict'] == true ? localFormConflictMessage
+          : 'انتشار پیش‌نویس دستگاه نیازمند دسترسی به نسخهٔ سرور است.');
+      return false;
+    }
     final problems = schemaProblems(schema);
     if (problems.isNotEmpty) {
       setState(() => error = problems.join('\n'));
@@ -155,7 +163,7 @@ class _FormEditorPageState extends State<FormEditorPage> {
       if (mounted) {
         setState(() {
           dirty = false;
-          notice = record['local'] == true
+          notice = record['draft_conflict'] == true ? localFormConflictMessage : record['local'] == true
               ? 'پیش‌نویس روی این دستگاه ذخیره شد؛ انتشار انجام نشده است.'
               : 'اطلاعات در سرور ذخیره شد.';
         });
@@ -245,20 +253,15 @@ class _FormEditorPageState extends State<FormEditorPage> {
       onPopInvokedWithResult: (popped, _) async {
         if (!popped) await handleBack();
       },
-      child: Directionality(
-        textDirection: TextDirection.rtl,
-        child: Scaffold(
-          backgroundColor: const Color(0xFFF8FAFC),
-          appBar: DesignerHeader(
-            title: previewMode ? 'پیش‌نمایش فرم' : 'طراحی فرم',
-            subtitle: company,
-            previewMode: previewMode,
-            onTogglePreview: () => setState(() => previewMode = !previewMode),
-            onBack: handleBack,
-          ),
-          body: AbsorbPointer(
-            absorbing: busy,
-            child: ListView(
+      child: DesignerShell(
+        title: previewMode ? 'پیش‌نمایش فرم' : 'طراحی فرم',
+        subtitle: company,
+        previewMode: previewMode,
+        busy: busy,
+        onBack: handleBack,
+        onTogglePreview: () => setState(() => previewMode = !previewMode),
+        onSave: () => save(),
+        body: ListView(
               padding: const EdgeInsets.all(16),
               children: [
                 if (previewMode) ...[
@@ -271,8 +274,8 @@ class _FormEditorPageState extends State<FormEditorPage> {
                     onEdit: editFormInfo,
                   ),
                   const SizedBox(height: 16),
-                  if (error != null) _buildBanner(error!, isError: true),
-                  if (notice != null) _buildBanner(notice!, isError: false),
+                  if (error != null) DesignerStatusBanner(error!, isError: true),
+                  if (notice != null) DesignerStatusBanner(notice!, isError: false),
                   EditorDesignStep(
                     schema: schema,
                     change: change,
@@ -282,35 +285,9 @@ class _FormEditorPageState extends State<FormEditorPage> {
                     RequestReviewEditor(schema: schema, change: change),
                 ],
               ],
-            ),
-          ),
-          bottomNavigationBar: EditorBottomBar(
-            busy: busy,
-            previewMode: previewMode,
-            onTogglePreview: () => setState(() => previewMode = !previewMode),
-            onSave: () => save(),
-          ),
         ),
       ),
     );
   }
 
-  Widget _buildBanner(String text, {required bool isError}) => Container(
-        padding: const EdgeInsets.all(12),
-        margin: const EdgeInsets.only(bottom: 12),
-        decoration: BoxDecoration(
-          color: isError ? const Color(0xFFFEF2F2) : const Color(0xFFF0FDF4),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: isError ? const Color(0xFFFECACA) : const Color(0xFFBBF7D0),
-          ),
-        ),
-        child: Text(
-          text,
-          style: TextStyle(
-            color: isError ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
-            fontSize: 12,
-          ),
-        ),
-      );
 }

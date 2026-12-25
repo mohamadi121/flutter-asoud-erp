@@ -24,6 +24,16 @@ Widget _wrap(Widget child, {FakePersonnelIntroductionLetterRepository? repo, dou
 TemplateTextController _bodyController(WidgetTester tester) =>
     tester.widget<TextField>(find.byType(TextField).last).controller! as TemplateTextController;
 
+Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
+  if (finder.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(finder, 180, scrollable: find.byType(Scrollable).first);
+  }
+  await Scrollable.ensureVisible(tester.element(finder), alignment: .5);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   group('PersonnelIntroductionLetterTemplateBuilderPage field chip', () {
     testWidgets('known tokens render as Persian chips while source stays byte-for-byte', (tester) async {
@@ -69,7 +79,7 @@ void main() {
 
       await tester.tap(find.text('درج فیلد در متن بند'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ActionChip, 'کد پرسنلی'));
+      await tester.tap(find.widgetWithText(ListTile, 'کد پرسنلی'));
       await tester.pumpAndSettle();
 
       expect(controller.source, 'به {{employee.employee_number}}نام خدا');
@@ -146,9 +156,7 @@ void main() {
 
       await tester.tap(find.text('ذخیره تغییرات'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('ذخیره پیش‌نویس قالب'), 200,
-          scrollable: find.byType(Scrollable).first);
-      await tester.tap(find.text('ذخیره پیش‌نویس قالب'));
+      await tester.tap(find.text('ذخیره پیش‌نویس'));
       await tester.pumpAndSettle();
       expect(repo.template.clauses.single.body, body);
     });
@@ -164,9 +172,7 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(find.text('ویرایش'), 200,
-          scrollable: find.byType(Scrollable).first);
-      await tester.tap(find.text('ویرایش'));
+      await _tapVisible(tester, find.text('ویرایش'));
       await tester.pumpAndSettle();
 
       expect(find.text('نام مرجع دریافت‌کننده'), findsOneWidget);
@@ -184,7 +190,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Open the new-clause form.
-      await tester.tap(find.text('افزودن بند جدید'));
+      await _tapVisible(tester, find.text('افزودن بند جدید'));
       await tester.pumpAndSettle();
 
       // Fill the title and body, then insert a chip at the start of the body.
@@ -193,21 +199,15 @@ void main() {
       final controller = _bodyController(tester);
       controller.selection = TextSelection.collapsed(offset: 0);
 
-      await tester.scrollUntilVisible(find.text('درج فیلد در متن بند جدید'), 200,
-          scrollable: find.byType(Scrollable).first);
-      await tester.tap(find.text('درج فیلد در متن بند جدید'));
+      await _tapVisible(tester, find.text('درج فیلد در متن بند'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ActionChip, 'کد پرسنلی'));
+      await tester.tap(find.widgetWithText(ListTile, 'کد پرسنلی'));
       await tester.pumpAndSettle();
 
       // Save the new clause, then persist the draft so the repo reflects it.
-      await tester.scrollUntilVisible(find.text('افزودن بند'), 200,
-          scrollable: find.byType(Scrollable).first);
-      await tester.tap(find.text('افزودن بند'));
+      await _tapVisible(tester, find.text('افزودن بند'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('ذخیره پیش‌نویس قالب'), 200,
-          scrollable: find.byType(Scrollable).first);
-      await tester.tap(find.text('ذخیره پیش‌نویس قالب'));
+      await tester.tap(find.text('ذخیره پیش‌نویس'));
       await tester.pumpAndSettle();
 
       final stored = repo.template.clauses.last.body;
