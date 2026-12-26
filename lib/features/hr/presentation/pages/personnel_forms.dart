@@ -940,7 +940,7 @@ class _ProfileFieldsState extends State<_ProfileFields> {
                 if (visibleField('branch') && '${profile['branch'] ?? ''}'.trim().isNotEmpty)
                   'شعبه': _valueOf(profile, 'branch', capEmpty),
                 'واحد سازمانی': _valueOf(profile, 'department', capEmpty),
-                'عنوان شغلی': _jobOf(profile, capEmpty),
+                'سمت (عنوان شغلی)': _jobOf(profile, capEmpty),
                 // The job above is saved on the person; the position comes from the chart.
                 'جایگاه سازمانی': capText(profile['position_label']?.toString(),
                     fallback: 'در ساختار سازمانی تخصیص نیافته'),
@@ -1559,23 +1559,20 @@ class _ProfileEditorState extends State<_ProfileEditor> {
         load: () async => GeoRepository(widget.repository.client).provinces());
   }
 
-  /// The chart positions of the chosen unit, as job titles that can be stored.
-  /// Null when the server does not send the chart.
+  /// Designation masters, narrowed by their explicit department associations.
+  /// A position title is never a substitute for a Designation identifier.
   Map<String, String>? _unitPositions() {
     final chart = linkOptions['chart_jobs'];
     if (chart is! List) return null;
     final unit = fields['department']?.text ?? '';
     final choices = <String, String>{};
-    for (final row in chart.whereType<Map>()) {
-      if (unit.isEmpty || row['department'] != unit) continue;
-      final designation = '${row['designation'] ?? ''}';
-      // Without a job title only an unlinked person can keep the position text.
-      final value = designation.isNotEmpty
-          ? designation
-          : needsEmployee ? '${row['title'] ?? ''}' : '';
-      if (value.isEmpty) continue;
-      choices.putIfAbsent(
-          value, () => organizationLabel('${row['title'] ?? value}'));
+    if (unit.isEmpty) return choices;
+    for (final entry in _personnelLinkOptions(linkOptions, 'job_title').entries) {
+      final positions = chart.whereType<Map>()
+          .where((row) => row['designation'] == entry.key);
+      if (positions.isEmpty || positions.any((row) => row['department'] == unit)) {
+        choices[entry.key] = designationDisplayLabel(entry.value);
+      }
     }
     return choices;
   }
@@ -1610,7 +1607,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     }
     if (!valid) {
       job.text = '';
-      positionNote = 'جایگاه قبلی در این واحد تعریف نشده بود و پاک شد.';
+      positionNote = 'سمت قبلی در این واحد تعریف نشده بود و پاک شد.';
     }
   }
 
@@ -1670,7 +1667,8 @@ class _ProfileEditorState extends State<_ProfileEditor> {
           exclude: key == 'reports_to' ? '${profile['employee_code']}' : null);
       if (key == 'department' || key == 'job_title') {
         options = options.map(
-            (name, title) => MapEntry(name, organizationLabel(title)));
+            (name, title) => MapEntry(name, key == 'job_title'
+                ? designationDisplayLabel(title) : organizationLabel(title)));
       }
       String? helper;
       if (organizationOnly && key == 'job_title') {
@@ -1966,7 +1964,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
           'دفتر کار': capText(profile['office_label']?.toString()),
         if (chartManaged) ...{
           'واحد سازمانی': _valueOf(profile, 'department', capEmpty),
-          'عنوان شغلی': _jobOf(profile, capEmpty),
+          'سمت (عنوان شغلی)': _jobOf(profile, capEmpty),
           'جایگاه سازمانی': _positionOf(profile, capEmpty),
           if ('${profile['assignment_date'] ?? ''}'.isNotEmpty)
             'تاریخ تخصیص جایگاه': capDate('${profile['assignment_date']}'),

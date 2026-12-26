@@ -269,7 +269,7 @@ Future<String?> _pickOrganizationEmployee(
 }
 
 Future<T?> _orgSheet<T>(BuildContext context, Widget child) {
-  if (child is _UnitDetails || child is _UnitForm) {
+  if (child is _UnitDetails || child is _OrganizationEditorPage) {
     return _openOrganizationPage<T>(context, _OrgSheetTheme(child: child));
   }
   final cubit = context.read<OrganizationCubit>();
@@ -353,10 +353,7 @@ class _PositionDetails extends StatelessWidget {
                     ? null
                     : () => _orgSheet<bool>(
                         context,
-                        _OrganizationPositionForm(
-                            item: row,
-                            unitId: row.departmentId,
-                            unitTitle: row.department)),
+                        _OrganizationEditorPage(action: _OrgEdit.editPosition, position: row)),
                 label: const Text('ویرایش مشخصات جایگاه')),
           FilledButton.icon(
               onPressed: () => _orgSheet<void>(context,
@@ -581,145 +578,4 @@ class _OrganizationUnitsState extends State<_OrganizationUnits> {
                       if (mounted) setState(_reload);
                     });
               }));
-}
-
-class _UnitForm extends StatefulWidget {
-  const _UnitForm(
-      {required this.units});
-  final List<Map<String, dynamic>> units;
-  final String parent = '';
-  @override
-  State<_UnitForm> createState() => _UnitFormState();
-}
-
-class _UnitFormState extends State<_UnitForm> {
-  late final TextEditingController title;
-  late String parent;
-  late bool group;
-  bool busy = false;
-  bool allowClose = false;
-  late String initialParent;
-  late bool initialGroup;
-  String? error;
-  bool get dirty =>
-      title.text.isNotEmpty ||
-      parent != initialParent ||
-      group != initialGroup;
-  Future<void> discard() async {
-    if (busy) return;
-    if (dirty && !await _confirmOrgDiscard(context)) return;
-    if (!mounted) return;
-    setState(() => allowClose = true);
-    Navigator.pop(context);
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    title = TextEditingController();
-    parent = widget.parent;
-    group = true;
-    initialParent = parent;
-    initialGroup = group;
-    title.addListener(() {
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    title.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    if (busy) return;
-    if (title.text.trim().isEmpty) {
-      setState(() => error = 'عنوان واحد الزامی است.');
-      return;
-    }
-    setState(() {
-      busy = true;
-      error = null;
-    });
-    try {
-      final c = context.read<OrganizationCubit>();
-      await c.repository.saveUnit(c.company, {
-        'title': title.text.trim(),
-        'parent': parent,
-        'is_group': group
-      });
-      await c.load();
-      if (mounted) Navigator.pop(context, true);
-    } catch (e) {
-      if (mounted) {
-        setState(() => error = e is ApiException
-            ? failureMessage(e)
-            : 'ثبت واحد تأیید نشد؛ دوباره بررسی کنید.');
-      }
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => PopScope(
-      canPop: !busy && (allowClose || !dirty),
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) discard();
-      },
-      child: Scaffold(
-          appBar: _OrganizationReferenceHeader(
-              form: true,
-              title: widget.parent.isEmpty ? 'ایجاد واحد سازمانی' : 'افزودن زیرواحد'),
-          body: ListView(padding: const EdgeInsets.all(16), children: [
-            if (error != null)
-              Text(error!, style: const TextStyle(color: AsoudColors.danger)),
-            AppTextField(
-                  controller: title,
-                  label: 'عنوان واحد',
-                  required: true,
-                  enabled: !busy),
-            const SizedBox(height: 16),
-            AppSelectField(
-                value: parent.isEmpty ? '__root__' : parent,
-                label: 'واحد بالادستی',
-                enabled: !busy && widget.parent.isEmpty,
-                displayValue: widget.units
-                        .where((u) => u['name'] == parent)
-                        .map((u) => organizationUnitLabel(u))
-                        .firstOrNull ??
-                    (parent.isEmpty
-                        ? 'ریشه ساختار / بدون واحد بالادستی'
-                        : parent),
-                onPick: () => showAppOptionSheet(context,
-                        title: 'واحد بالادستی',
-                        current: parent,
-                        options: [
-                          const AppOption(
-                              '', 'ریشه ساختار / بدون واحد بالادستی'),
-                          ...widget.units
-                              .where((u) =>
-                                  u['disabled'] != 1 &&
-                                  u['is_group'] == 1)
-                              .map((u) => AppOption(
-                                  '${u['name']}', organizationUnitLabel(u)))
-                        ]),
-                onChanged: (v) => setState(() => parent = v)),
-            SwitchListTile(
-                  title: const Text('امکان ایجاد زیرواحد'),
-                  subtitle: const Text(
-                      'واحد گروهی در ERPNext؛ برای واحد دارای زیرواحد قابل غیرفعال‌کردن نیست.'),
-                  value: group,
-                  onChanged: busy ? null
-                      : (v) => setState(() => group = v)),
-            FilledButton(
-                key: const ValueKey('organization-unit-submit'),
-                onPressed: busy ? null : _save,
-                child: Text(busy
-                    ? 'در حال ثبت…'
-                    : 'افزودن واحد')),
-            TextButton(
-                onPressed: busy ? null : discard, child: const Text('انصراف')),
-          ])));
 }

@@ -144,7 +144,7 @@ const _personal = {
 };
 const _organization = {
   'department': 'واحد سازمانی',
-  'job_title': 'جایگاه شغلی',
+  'job_title': 'سمت (عنوان شغلی)',
   'branch': 'شعبه',
   'reports_to': 'مدیر مستقیم',
 };

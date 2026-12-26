@@ -474,7 +474,7 @@ class _OrganizationFocusState extends State<_OrganizationFocus> with AutomaticKe
                   const SizedBox(height: 12),
                   if (action == _OrgEdit.addPosition) ...operations,
                   if (action != _OrgEdit.addPosition) _OrgPanel(children: [
-                    const Text('جایگاه‌های شغلی این واحد',
+                    const Text('جایگاه‌های سازمانی این واحد',
                         style: TextStyle(fontWeight: FontWeight.bold)),
                     if (positions.isEmpty)
                       const Padding(

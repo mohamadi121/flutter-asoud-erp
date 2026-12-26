@@ -215,7 +215,7 @@ class _UnitDetailsState extends State<_UnitDetails> {
               operation(_OrgEdit.addUnit),
             ]),
             const SizedBox(height: 10), _OrgPanel(children: [
-              heading('جایگاه‌های شغلی', Icons.work_outline, 2, addKey: const ValueKey('organization-inline-position-open'),
+              heading('جایگاه‌های سازمانی', Icons.work_outline, 2, addKey: const ValueKey('organization-inline-position-open'),
                 add: canManage && action != _OrgEdit.addPosition ? () => open(_OrgEdit.addPosition) : null), operation(_OrgEdit.addPosition),
               if (positions.isEmpty) const _OrgNotice(icon: Icons.work_outline, color: AsoudColors.success, text: 'جایگاهی ثبت نشده است.'),
               for (final (index, row) in positions.indexed) positionCard(row, state.snapshot.rows, index),

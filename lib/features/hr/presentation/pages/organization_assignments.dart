@@ -2,10 +2,11 @@ part of 'organization_page.dart';
 
 class PersonnelOrganizationAssignmentPage extends StatelessWidget {
   const PersonnelOrganizationAssignmentPage({
-    required this.company, required this.employeeId, super.key,
+    required this.company, required this.employeeId, this.repository, super.key,
   });
 
   final String company, employeeId;
+  final OrganizationRepository? repository;
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Capabilities>(
@@ -16,8 +17,9 @@ class PersonnelOrganizationAssignmentPage extends StatelessWidget {
       }
       if (snapshot.data?.canManageOrganization != true) return const AccessDeniedScaffold();
       return BlocProvider(
+        key: ValueKey('$company:$employeeId'),
         create: (_) => OrganizationCubit(
-          OrganizationRepository(context.read<FrappeApiClient>()), company)..load(),
+          repository ?? OrganizationRepository(context.read<FrappeApiClient>()), company)..load(),
         child: Directionality(
           textDirection: TextDirection.rtl,
           child: _OrganizationSessionGuard(
@@ -27,6 +29,74 @@ class PersonnelOrganizationAssignmentPage extends StatelessWidget {
       );
     },
   );
+}
+
+Set<String> _assignmentUnitIds(Map<String, dynamic> data) => {
+  for (final unit in (data['units'] as List? ?? const []).whereType<Map>())
+    if (unit['disabled'] != 1 && unit['disabled'] != true) '${unit['name']}',
+};
+
+// Personnel dossiers and chart actions use the same movement/reporting form and save.
+Future<bool> _editOrganizationAssignment(BuildContext context, OrgPosition selected,
+    String employee, {List<OrganizationEmployee>? employees}) async {
+  final cubit = context.read<OrganizationCubit>();
+  final snapshot = cubit.state.snapshot;
+  if (cubit.state.busy || snapshot.pending || snapshot.rejected || cubit.state.sessionChanged) return false;
+  final current = snapshot.rows.where((row) => row.code == selected.code).firstOrNull;
+  if (current == null || jsonEncode(current.toJson()) != jsonEncode(selected.toJson())) {
+    throw const FormatException('اطلاعات جایگاه تغییر کرده؛ دوباره بررسی کنید.');
+  }
+  final source = snapshot.rows.where((row) => row.activeEmployees.contains(employee)).firstOrNull;
+  final adding = source?.code != selected.code;
+  if (adding) {
+    final units = await cubit.repository.units(cubit.company);
+    if (!context.mounted) return false;
+    if (units['can_manage'] != true) throw const ApiException(kind: ApiFailureKind.forbidden, message: forbiddenFailureMessage);
+    if (!_assignmentUnitIds(units).contains(selected.departmentId) ||
+        selected.activeEmployees.length >= selected.capacity) {
+      throw const FormatException('واحد غیرفعال است یا جایگاه ظرفیت خالی ندارد.');
+    }
+  }
+  final people = employees ?? await cubit.repository.employees(cubit.company);
+  if (!context.mounted) return false;
+  if (adding && !people.any((row) => row.id == employee)) {
+    throw const FormatException('این پرونده در میان پرسنل فعال این دفتر نیست.');
+  }
+  final movement = source != null && adding
+      ? await showDialog<Map<String, dynamic>>(context: context,
+          builder: (_) => _OrganizationMovementDialog(destination: selected.displayTitle))
+      : null;
+  if (!context.mounted || (source != null && adding && movement == null)) return false;
+  final parent = snapshot.rows.where((row) => row.code == selected.parent).firstOrNull;
+  final managers = people.where((row) => row.id != employee &&
+      (parent?.activeEmployees.contains(row.id) ?? false)).toList();
+  final reporting = await showDialog<Map<String, dynamic>>(context: context,
+      builder: (_) => _OrganizationReportingDialog(employee: employee, employees: people,
+          adding: adding, suggestion: managers.length == 1
+              ? managers.single.displayName : 'مدیر معتبر یکتا وجود ندارد',
+          effectiveDate: movement?['effective_date'] as String?));
+  if (!context.mounted || reporting == null) return false;
+  if (cubit.state.snapshot != snapshot || cubit.state.sessionChanged) {
+    throw const FormatException('ساختار تغییر کرده است. دوباره جایگاه را انتخاب کنید.');
+  }
+  final rows = [
+    for (final row in snapshot.rows)
+      if (row.code == selected.code)
+        row.copyWith(occupants: [...row.activeEmployees, if (adding) employee],
+            reportingChanges: [reporting], assignmentChanges: [if (adding) {
+              'employee': employee, 'kind': 'assign',
+              'effective_date': reporting['effective_date'],
+              'reason': (reporting['reason'] as String).isEmpty ? 'انتصاب به جایگاه' : reporting['reason'],
+              ...?movement,
+            }])
+      else if (adding && row.code == source?.code)
+        row.copyWith(occupants: row.activeEmployees.where((id) => id != employee).toList())
+      else row,
+  ];
+  validateOrganization(rows);
+  final saved = await cubit.save(rows);
+  if (!saved && context.mounted) _orgMessage(context, cubit.state.error ?? 'ثبت تغییرات تأیید نشد.');
+  return saved;
 }
 
 class _PersonnelAssignmentEditor extends StatefulWidget {
@@ -42,68 +112,47 @@ class _PersonnelAssignmentEditorState extends State<_PersonnelAssignmentEditor> 
   String _unit = '';
   bool _choosing = false;
 
-  Future<void> _select(OrgPosition selected, OrganizationSnapshot original) async {
-    final cubit = context.read<OrganizationCubit>();
+  Set<String> _activeUnits = {};
+  bool _loadingUnits = true;
+  String? _unitsError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUnits();
+  }
+
+  Future<void> _loadUnits() async {
+    setState(() { _loadingUnits = true; _unitsError = null; });
+    try {
+      final cubit = context.read<OrganizationCubit>();
+      final data = await cubit.repository.units(cubit.company);
+      if (!mounted) return;
+      if (data['can_manage'] != true) {
+        throw const ApiException(kind: ApiFailureKind.forbidden, message: forbiddenFailureMessage);
+      }
+      setState(() => _activeUnits = _assignmentUnitIds(data));
+    } catch (error) {
+      if (mounted) setState(() => _unitsError = failureMessage(error));
+    } finally {
+      if (mounted) setState(() => _loadingUnits = false);
+    }
+  }
+
+  Future<void> _select(OrgPosition selected) async {
+    if (_choosing) return;
     setState(() => _choosing = true);
     try {
-      final people = await cubit.repository.employees(cubit.company);
-      if (!mounted) return;
-      final employee = widget.employee;
-      if (!people.any((row) => row.id == employee)) {
-        _orgMessage(context, 'این پرونده در میان پرسنل فعال این دفتر نیست.');
-        return;
-      }
-      final source = original.rows.where((row) => row.activeEmployees.contains(employee)).firstOrNull;
-      final parent = original.rows.where((row) => row.code == selected.parent).firstOrNull;
-      final suggested = people.where((row) => row.id != employee &&
-          (parent?.activeEmployees.contains(row.id) ?? false)).toList();
-      final adding = source?.code != selected.code;
-      final movement = source != null && adding
-          ? await showDialog<Map<String, dynamic>>(
-              context: context,
-              builder: (_) => _OrganizationMovementDialog(destination: selected.displayTitle),
-            )
-          : null;
-      if (!mounted || (source != null && adding && movement == null)) return;
-      final reporting = await showDialog<Map<String, dynamic>>(
-        context: context,
-        builder: (_) => _OrganizationReportingDialog(
-          employee: employee, employees: people, adding: adding,
-          suggestion: suggested.length == 1 ? suggested.single.displayName : 'مدیر معتبر یکتا وجود ندارد',
-        ),
-      );
-      if (!mounted || reporting == null) return;
-      if (cubit.state.snapshot != original) {
-        _orgMessage(context, 'ساختار تغییر کرده است. دوباره جایگاه را انتخاب کنید.');
-        return;
-      }
-      final saved = await cubit.save([
-        for (final row in original.rows)
-          if (row.code == selected.code)
-            row.copyWith(
-              occupants: [...row.activeEmployees, if (adding) employee],
-              reportingChanges: [reporting],
-              assignmentChanges: [if (adding) {
-                'employee': employee, 'kind': 'assign',
-                'effective_date': reporting['effective_date'],
-                'reason': (reporting['reason'] as String).isEmpty
-                    ? 'انتصاب به جایگاه'
-                    : reporting['reason'],
-                ...?movement,
-              }],
-            )
-          else if (adding && row.code == source?.code)
-            row.copyWith(occupants: row.activeEmployees.where((id) => id != employee).toList())
-          else row,
-      ]);
+      final saved = await _editOrganizationAssignment(context, selected, widget.employee);
       if (!mounted || !saved) return;
+      final cubit = context.read<OrganizationCubit>();
       if (cubit.state.snapshot.pending) {
         _orgMessage(context, 'انتصاب در انتظار همگام‌سازی است.');
-        return;
+      } else {
+        Navigator.pop(context, true);
       }
-      Navigator.pop(context, true);
     } catch (error) {
-      if (mounted) _orgMessage(context, failureMessage(error));
+      if (mounted) _orgMessage(context, error is FormatException ? error.message : failureMessage(error));
     } finally {
       if (mounted) setState(() => _choosing = false);
     }
@@ -112,10 +161,10 @@ class _PersonnelAssignmentEditorState extends State<_PersonnelAssignmentEditor> 
   @override
   Widget build(BuildContext context) => BlocBuilder<OrganizationCubit, OrganizationState>(
     builder: (context, state) {
-      final blocked = state.busy || _choosing || state.snapshot.pending || state.snapshot.rejected;
+      final blocked = state.busy || _choosing || _loadingUnits || _unitsError != null || state.error != null || state.snapshot.pending || state.snapshot.rejected;
       final eligible = state.snapshot.rows.where((row) =>
         row.activeEmployees.contains(widget.employee) ||
-        (row.departmentId.isNotEmpty && row.activeEmployees.length < row.capacity)).toList();
+        (_unitsError == null && _activeUnits.contains(row.departmentId) && row.activeEmployees.length < row.capacity)).toList();
       final units = {
         for (final row in eligible)
           if (row.departmentId.isNotEmpty) row.departmentId: row.displayDepartment,
@@ -142,15 +191,23 @@ class _PersonnelAssignmentEditorState extends State<_PersonnelAssignmentEditor> 
                 prefixIcon: Icon(Icons.search)),
             onChanged: (value) => setState(() => _query = value.trim()),
           ),
-          if (state.busy || _choosing) const LinearProgressIndicator(),
-          if (state.error case final error?) Text(error),
+          if (state.busy || _choosing || _loadingUnits) const LinearProgressIndicator(),
+          if (_unitsError case final error?) ...[
+            Text(error),
+            TextButton(onPressed: _loadingUnits ? null : _loadUnits, child: const Text('دریافت دوباره واحدها')),
+          ],
+          if (state.error case final error?) ...[
+            Text(error),
+            TextButton(onPressed: state.busy ? null : context.read<OrganizationCubit>().load,
+                child: const Text('دریافت دوباره ساختار')),
+          ],
           if (!blocked && rows.isEmpty) const Text('جایگاه دارای ظرفیت خالی پیدا نشد.'),
           for (final row in rows)
             ListTile(
               title: Text(row.displayTitle),
               subtitle: Text(row.displayDepartment),
               trailing: Icon(row.activeEmployees.contains(widget.employee) ? Icons.check : Icons.chevron_left),
-              onTap: blocked ? null : () => _select(row, state.snapshot),
+              onTap: blocked ? null : () => _select(row),
             ),
         ]),
       );
@@ -177,10 +234,30 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
   late Future<List<OrganizationEmployee>> people;
   late bool history = widget.initialHistory;
   bool saving = false;
+  Set<String> activeUnits = {};
+  bool loadingUnits = true;
+  String? unitsError;
   @override
   void initState() {
     super.initState();
     _loadPeople();
+    _loadUnits();
+  }
+
+  Future<void> _loadUnits() async {
+    setState(() { loadingUnits = true; unitsError = null; });
+    try {
+      final c = context.read<OrganizationCubit>();
+      final data = await c.repository.units(c.company);
+      if (widget.canManage && data['can_manage'] != true) {
+        throw const ApiException(kind: ApiFailureKind.forbidden, message: forbiddenFailureMessage);
+      }
+      if (mounted) setState(() => activeUnits = _assignmentUnitIds(data));
+    } catch (error) {
+      if (mounted) setState(() => unitsError = failureMessage(error));
+    } finally {
+      if (mounted) setState(() => loadingUnits = false);
+    }
   }
 
   void _loadPeople() {
@@ -189,8 +266,7 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
     people.ignore();
   }
 
-  Future<void> _change(OrgPosition original, List<String> occupants,
-      {Map<String, dynamic>? reporting, Map<String, dynamic>? assignment}) async {
+  Future<void> _change(OrgPosition original, List<String> occupants) async {
     final c = context.read<OrganizationCubit>();
     if (saving || c.state.busy || !widget.canManage) return;
     final latest =
@@ -203,8 +279,8 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
     final rows = [
       for (final r in c.state.snapshot.rows)
         if (r.code == original.code)
-          r.copyWith(occupants: occupants, reportingChanges: [if (reporting != null) reporting],
-              assignmentChanges: [if (assignment != null) assignment])
+          r.copyWith(occupants: occupants, reportingChanges: const [],
+              assignmentChanges: const [])
         else r
     ];
     await _save(c, rows);
@@ -232,63 +308,59 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
             : (c.state.error ?? 'ثبت تغییرات تأیید نشد.'));
   }
 
-  Future<void> _report(OrgPosition row, String id, List<OrganizationEmployee> employees,
-      {required bool adding}) async {
-    final snapshot = context.read<OrganizationCubit>().state.snapshot;
-    final parent = snapshot.rows.where((item) => item.code == row.parent).firstOrNull;
-    final managers = employees.where((person) =>
-        person.id != id && (parent?.activeEmployees.contains(person.id) ?? false)).toList();
-    final result = await showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (_) => _OrganizationReportingDialog(
-        employee: id, employees: employees, adding: adding,
-        suggestion: managers.length == 1 ? managers.single.displayName : 'مدیر معتبر یکتا وجود ندارد',
-      ),
-    );
-    if (result != null && mounted) {
-      await _change(row, [...row.activeEmployees, if (adding) id], reporting: result,
-          assignment: adding ? {
-            'employee': id, 'kind': 'assign', 'effective_date': result['effective_date'],
-            'reason': (result['reason'] as String).isEmpty ? 'انتصاب به جایگاه' : result['reason'],
-          } : null);
+  Future<void> _report(OrgPosition row, String id, List<OrganizationEmployee> employees) async {
+    if (saving || !widget.canManage) return;
+    setState(() => saving = true);
+    widget.onBusy?.call(true);
+    try {
+      final saved = await _editOrganizationAssignment(context, row, id, employees: employees);
+      if (!mounted || !saved) return;
+      final c = context.read<OrganizationCubit>();
+      _orgMessage(context, c.state.snapshot.pending
+          ? 'تغییرات محلی است و هنوز با سرور همگام نشده.' : 'تغییرات انتساب ثبت شد.');
+    } catch (error) {
+      if (mounted) _orgMessage(context, error is FormatException ? error.message : failureMessage(error));
+    } finally {
+      widget.onBusy?.call(false);
+      if (mounted) setState(() => saving = false);
     }
   }
 
-  Future<void> _move(OrgPosition source, String employee) async {
+  Future<void> _move(OrgPosition source, String employee, List<OrganizationEmployee> employees) async {
+    if (saving || !widget.canManage) return;
     final cubit = context.read<OrganizationCubit>();
     final snapshot = cubit.state.snapshot;
-    final destinations = snapshot.rows.where((row) =>
-        row.code != source.code && row.activeEmployees.length < row.capacity).toList();
-    if (destinations.isEmpty) {
-      _orgMessage(context, 'جایگاه دارای ظرفیت خالی برای انتخاب وجود ندارد.');
-      return;
+    setState(() => saving = true);
+    try {
+      final units = await cubit.repository.units(cubit.company);
+      if (!mounted) return;
+      if (units['can_manage'] != true) {
+        throw const ApiException(kind: ApiFailureKind.forbidden, message: forbiddenFailureMessage);
+      }
+      final activeUnits = _assignmentUnitIds(units);
+      final destinations = snapshot.rows.where((row) => row.code != source.code &&
+          activeUnits.contains(row.departmentId) && row.activeEmployees.length < row.capacity).toList();
+      if (destinations.isEmpty) {
+        _orgMessage(context, 'جایگاه دارای ظرفیت خالی برای انتخاب وجود ندارد.');
+        return;
+      }
+      final selected = await showAppOptionSheet(context, title: 'جایگاه مقصد',
+          searchable: true, options: [
+            for (final row in destinations)
+              AppOption(row.code, [row.displayTitle, row.displayDepartment]
+                  .where((part) => part.isNotEmpty).join(' · ')),
+          ]);
+      if (!mounted || selected == null) return;
+      if (cubit.state.snapshot != snapshot) {
+        throw const FormatException('ساختار تغییر کرده است؛ جایگاه مقصد را دوباره انتخاب کنید.');
+      }
+      setState(() => saving = false);
+      await _report(destinations.firstWhere((row) => row.code == selected), employee, employees);
+    } catch (error) {
+      if (mounted) _orgMessage(context, error is FormatException ? error.message : failureMessage(error));
+    } finally {
+      if (mounted) setState(() => saving = false);
     }
-    final code = await showAppOptionSheet(context, title: 'جایگاه مقصد',
-        searchable: true, options: [
-          for (final row in destinations)
-            AppOption(row.code, [row.displayTitle, row.displayDepartment]
-                .where((part) => part.isNotEmpty).join(' · ')),
-        ]);
-    if (!mounted || code == null) return;
-    final destination = destinations.firstWhere((row) => row.code == code);
-    final movement = await showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (_) => _OrganizationMovementDialog(destination: destination.displayTitle),
-    );
-    if (!mounted || movement == null || saving || cubit.state.busy) return;
-    if (cubit.state.snapshot.revision != snapshot.revision) {
-      _orgMessage(context, 'ساختار تغییر کرده است؛ جایگاه مقصد را دوباره انتخاب کنید.');
-      return;
-    }
-    await _save(cubit, [
-      for (final row in cubit.state.snapshot.rows)
-        if (row.code == source.code)
-          row.copyWith(occupants: row.activeEmployees.where((id) => id != employee).toList())
-        else if (row.code == destination.code)
-          row.copyWith(occupants: [...row.activeEmployees, employee],
-              assignmentChanges: [{...movement, 'employee': employee}])
-        else row,
-    ]);
   }
 
   Future<void> _end(OrgPosition row, String employee) async {
@@ -354,13 +426,14 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
                                         subtitle: row.displayDepartment,
                                         position: true),
                                     AppSelectField(
-                                        label: 'جایگاه شغلی',
+                                        label: 'جایگاه سازمانی',
                                         value: code,
                                         displayValue: row.displayTitle,
                                         enabled: !saving && !widget.embedded,
                                         onPick: () => showAppOptionSheet(
                                                 context,
                                                 title: 'انتخاب جایگاه',
+                                                searchable: true,
                                                 current: code,
                                                 options: [
                                                   for (final r
@@ -425,11 +498,19 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
                               if (snapshot.connectionState ==
                                   ConnectionState.waiting)
                                 const LinearProgressIndicator(),
-                              if (snapshot.hasError)
+                              if (snapshot.hasError) ...[
+                                Text(failureMessage(snapshot.error)),
                                 TextButton(
                                     onPressed: () => setState(_loadPeople),
                                     child: const Text(
                                         'دریافت پرسنل ناموفق بود؛ تلاش دوباره')),
+                              ],
+                              if (loadingUnits) const LinearProgressIndicator(),
+                              if (unitsError case final error?) ...[
+                                Text(error),
+                                TextButton(onPressed: loadingUnits ? null : _loadUnits,
+                                    child: const Text('دریافت دوباره واحدها')),
+                              ],
                               const SizedBox(height: 12),
                               Row(children: [
                                 for (final item in [
@@ -567,14 +648,14 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
                                                         }),
                                                       if (widget.canManage)
                                                         TextButton.icon(
-                                                          onPressed: blocked ? null
-                                                              : () => _report(row, id, employees, adding: false),
+                                                          onPressed: blocked || !snapshot.hasData || snapshot.hasError ? null
+                                                              : () => _report(row, id, employees),
                                                           icon: const Icon(Icons.manage_accounts_outlined),
                                                           label: const Text('تنظیم مدیر مستقیم'),
                                                         ),
                                                       if (widget.canManage)
                                                         TextButton.icon(
-                                                          onPressed: blocked ? null : () => _move(row, id),
+                                                          onPressed: blocked || !snapshot.hasData || snapshot.hasError ? null : () => _move(row, id, employees),
                                                           icon: const Icon(Icons.swap_horiz),
                                                           label: const Text('انتقال یا ارتقا'),
                                                         ),
@@ -594,7 +675,10 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
                                           if (widget.canManage)
                                             FilledButton.icon(
                                                 onPressed: blocked ||
+                                                        loadingUnits || unitsError != null ||
+                                                        !activeUnits.contains(row.departmentId) ||
                                                         !snapshot.hasData ||
+                                                        snapshot.hasError ||
                                                         row.activeEmployees
                                                                 .length >=
                                                             row.capacity
@@ -613,7 +697,7 @@ class _OrganizationAssignmentsState extends State<_OrganizationAssignments> {
                                                             id.isEmpty) {
                                                           return;
                                                         }
-                                                        await _report(row, id, employees, adding: true);
+                                                        await _report(row, id, employees);
                                                       },
                                                 icon: const Icon(
                                                     Icons.person_add_alt_1,
@@ -712,8 +796,9 @@ class _OrganizationMovementDialogState extends State<_OrganizationMovementDialog
 
 class _OrganizationReportingDialog extends StatefulWidget {
   const _OrganizationReportingDialog({required this.employee, required this.employees,
-      required this.adding, required this.suggestion});
+      required this.adding, required this.suggestion, this.effectiveDate});
   final String employee, suggestion;
+  final String? effectiveDate;
   final bool adding;
   final List<OrganizationEmployee> employees;
 
@@ -724,7 +809,7 @@ class _OrganizationReportingDialog extends StatefulWidget {
 class _OrganizationReportingDialogState extends State<_OrganizationReportingDialog> {
   final form = GlobalKey<FormState>();
   final reason = TextEditingController();
-  final date = TextEditingController(text: DateTime.now().toIso8601String().substring(0, 10));
+  late final date = TextEditingController(text: widget.effectiveDate ?? DateTime.now().toIso8601String().substring(0, 10));
   String mode = 'automatic', manager = '';
   String? error;
 
@@ -762,7 +847,10 @@ class _OrganizationReportingDialogState extends State<_OrganizationReportingDial
           ),
           AppTextField(controller: reason, label: 'دلیل تغییر', maxLines: 2),
         ],
-        AsoudFormDateField(controller: date, label: 'تاریخ مؤثر تغییر', required: true),
+        if (widget.effectiveDate == null)
+          AsoudFormDateField(controller: date, label: 'تاریخ مؤثر تغییر', required: true)
+        else
+          Text('تاریخ مؤثر تغییر: ${_assignmentDate(widget.effectiveDate)}'),
         if (error != null) Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
       ],
     ))),

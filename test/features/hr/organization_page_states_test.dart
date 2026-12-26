@@ -45,6 +45,19 @@ void main() {
     verify(() => repository.load('شرکت')).called(2);
   });
 
+  testWidgets('changing company reloads its chart instead of reusing the old cubit', (tester) async {
+    final repository = _Repository();
+    when(() => repository.load(any()))
+        .thenAnswer((_) async => const OrganizationSnapshot([], 0, false));
+    await pump(tester, repository);
+    await tester.pumpWidget(MaterialApp(
+        home: OrganizationPage(company: 'دفتر دوم', repository: repository)));
+    await tester.pumpAndSettle();
+    verify(() => repository.load('شرکت')).called(1);
+    verify(() => repository.load('دفتر دوم')).called(1);
+    verify(() => repository.units('دفتر دوم')).called(greaterThanOrEqualTo(1));
+  });
+
   for (final width in [320.0, 390.0, 430.0]) {
     testWidgets('empty organization chart explains how to add positions at $width',
         (tester) async {
@@ -62,7 +75,7 @@ void main() {
       final addUnit = find.widgetWithText(FilledButton, 'افزودن واحد به پیش‌نویس');
       await tester.scrollUntilVisible(addUnit, 100, scrollable: pageScroll);
       expect(addUnit, findsOneWidget);
-      final next = find.widgetWithText(FilledButton, 'ادامه: تعریف جایگاه‌های شغلی');
+      final next = find.widgetWithText(FilledButton, 'ادامه: تعریف جایگاه‌های سازمانی');
       await tester.scrollUntilVisible(next, 100, scrollable: pageScroll);
       expect(tester.widget<FilledButton>(next).onPressed, isNull);
 

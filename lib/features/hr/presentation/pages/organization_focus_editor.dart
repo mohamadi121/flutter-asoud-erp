@@ -10,6 +10,8 @@ class _OrganizationInlineEditor extends StatefulWidget {
       this.root = false,
       this.rootPosition,
       this.detailsMode = false,
+      this.standalone = false,
+      this.initialParent,
       this.background,
       required this.onBusy,
       required this.onCancel,
@@ -21,6 +23,8 @@ class _OrganizationInlineEditor extends StatefulWidget {
   final bool root;
   final OrgPosition? rootPosition;
   final bool detailsMode;
+  final bool standalone;
+  final String? initialParent;
   final Color? background;
   final ValueChanged<bool> onBusy;
   final Future<void> Function() onCancel;
@@ -45,14 +49,17 @@ class _OrganizationInlineEditorState extends State<_OrganizationInlineEditor> {
       TextEditingController(text: widget.position?.duties ?? '');
   late final description = TextEditingController(text: widget.action == _OrgEdit.addUnit ? '' : '${sourceUnit['description'] ?? ''}');
   late String parent = isPosition
-      ? widget.position?.parent ?? (cubit.state.snapshot.rows.where((r) => r.parent.isEmpty).length == 1
+      ? widget.position?.parent ?? widget.initialParent ?? (cubit.state.snapshot.rows.where((r) => r.parent.isEmpty).length == 1
           ? cubit.state.snapshot.rows.singleWhere((r) => r.parent.isEmpty).code : '')
       : '${sourceUnit['parent_department'] ?? ''}';
   late String destination =
       widget.position?.departmentId ?? (widget.root ? widget.rootPosition?.departmentId ?? '' : '${sourceUnit['name']}');
   late String? designationId = widget.position?.designationId;
   Map<String, String> designations = {};
-  late bool group = sourceUnit['is_group'] == 1;
+  List<String> designationTemplates = const [];
+  bool loadingDesignations = false, canAddDesignation = false;
+  String? designationError;
+  late bool group = widget.action == _OrgEdit.addUnit || sourceUnit['is_group'] == 1;
   late final String initial = fingerprint;
   late final int revision = cubit.state.snapshot.revision;
   late final String code = widget.position?.code ??
@@ -85,7 +92,7 @@ class _OrganizationInlineEditorState extends State<_OrganizationInlineEditor> {
     _OrgEdit.moveUnit: 'جابه‌جایی واحد',
     _OrgEdit.deleteUnit: 'حذف ایمن واحد',
     _OrgEdit.addPosition: 'جایگاه جدید',
-    _OrgEdit.editPosition: 'ویرایش جایگاه شغلی',
+    _OrgEdit.editPosition: 'ویرایش جایگاه سازمانی',
     _OrgEdit.movePosition: 'جابه‌جایی جایگاه',
     _OrgEdit.deletePosition: 'حذف ایمن جایگاه',
   };
@@ -95,16 +102,51 @@ class _OrganizationInlineEditorState extends State<_OrganizationInlineEditor> {
     initial;
     revision;
     code;
-    if (deleting) review = _review();
+    if (deleting) {
+      review = _review();
+    }
     if (isPosition && !deleting && !moving) _loadDesignations();
   }
 
   Future<void> _loadDesignations() async {
+    setState(() { loadingDesignations = true; designationError = null; });
     try {
-      final values = await cubit.repository.designations(cubit.company);
-      if (mounted) setState(() => designations = values);
-    } catch (_) {
-      // An unavailable master list never removes an existing link.
+      final values = await cubit.repository.designationOptions(cubit.company);
+      if (mounted) {
+        setState(() {
+          designations = {
+            for (final row in (values['designations'] as List? ?? const []).whereType<Map>())
+              if (row['name'] is String && row['designation_name'] is String)
+                row['name'] as String: row['designation_name'] as String,
+          };
+          designationTemplates = (values['templates'] as List? ?? const []).whereType<String>().toList();
+          canAddDesignation = values['can_add'] == true;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => designationError = failureMessage(e));
+    } finally {
+      if (mounted) setState(() => loadingDesignations = false);
+    }
+  }
+
+  Future<void> _addDesignation() async {
+    if (saving) return;
+    final value = await showDialog<String>(context: context,
+        builder: (_) => _OrganizationDesignationDialog(templates: designationTemplates));
+    if (!mounted || value == null) return;
+    setState(() { saving = true; error = null; });
+    widget.onBusy(true);
+    try {
+      final (id, label) = await cubit.repository.addDesignation(cubit.company, value);
+      if (!mounted) return;
+      setState(() { designations[id] = label; designationId = id; });
+      await _loadDesignations();
+    } catch (e) {
+      if (mounted) setState(() => error = failureMessage(e));
+    } finally {
+      if (mounted) setState(() => saving = false);
+      widget.onBusy(false);
     }
   }
 
@@ -197,7 +239,8 @@ class _OrganizationInlineEditorState extends State<_OrganizationInlineEditor> {
           departmentId: moving || widget.root ? destination : base.departmentId,
           designationId: designationId,
           department: moving || widget.root
-              ? '${nav.byId(destination)?['department_name'] ?? ''}'
+              ? (destination == base.departmentId ? base.department :
+                  '${nav.byId(destination)?['department_name'] ?? ''}')
               : base.department,
           occupants: base.activeEmployees,
         );
@@ -222,11 +265,11 @@ class _OrganizationInlineEditorState extends State<_OrganizationInlineEditor> {
               (adding ? '' : '${sourceUnit['description'] ?? ''}'.trim()))
             'description': description.text.trim(),
           'parent': adding
-              ? (widget.root ? '' : sourceUnit['name'])
+              ? (widget.standalone ? parent : widget.root ? '' : sourceUnit['name'])
               : moving
                   ? parent
                   : sourceUnit['parent_department'] ?? '',
-          'is_group': adding ? true : group,
+          'is_group': adding && !widget.standalone ? true : group,
         });
         if (adding) newId = saved['name']?.toString();
       }
@@ -336,19 +379,32 @@ class _OrganizationInlineEditorState extends State<_OrganizationInlineEditor> {
                       const SizedBox(height: 14),
                     ],
                     if (isPosition) ...[
-                      if (!moving && designations.isNotEmpty)
+                      if (!moving) ...[
+                        if (loadingDesignations) const LinearProgressIndicator(),
+                        if (designationError != null) ...[
+                          Text(designationError!),
+                          TextButton(onPressed: saving || loadingDesignations ? null : _loadDesignations,
+                              child: const Text('بازخوانی سمت‌ها')),
+                        ],
                         AppSelectField(
-                          label: 'عنوان شغلی پایه',
+                          label: 'سمت (عنوان شغلی)',
                           value: designationId ?? '',
-                          displayValue: designations[designationId],
-                          enabled: !saving,
-                          onPick: () => showAppOptionSheet(context, title: 'عنوان شغلی پایه',
+                          displayValue: designations[designationId] ??
+                              ((designationId ?? '').isEmpty ? 'بدون سمت' : 'سمت فعلی (حفظ می‌شود)'),
+                          enabled: !saving && !loadingDesignations && designationError == null,
+                          onPick: () => showAppOptionSheet(context, title: 'سمت (عنوان شغلی)',
                             current: designationId ?? '', searchable: true, options: [
                               const AppOption('', 'بدون عنوان پایه'),
                               for (final item in designations.entries) AppOption(item.key, item.value),
                             ]),
                           onChanged: (value) => setState(() => designationId = value),
                         ),
+                        if (!loadingDesignations && designationError == null && designations.isEmpty)
+                          const Text('هنوز سمتی برای این دفتر ثبت نشده است.'),
+                        if (canAddDesignation)
+                          TextButton.icon(onPressed: saving || loadingDesignations ? null : _addDesignation,
+                              icon: const Icon(Icons.add), label: const Text('تعریف عنوان شغلی')),
+                      ],
                       if (moving) ...[
                         _fixed('واحد مبدأ', organizationUnitLabel(sourceUnit)),
                         const SizedBox(height: 14),
@@ -468,6 +524,7 @@ class _OrganizationInlineEditorState extends State<_OrganizationInlineEditor> {
                           onPick: () => showAppOptionSheet(context,
                                   title: 'انتقال زیرشاخه به',
                                   current: parent,
+                                  searchable: true,
                                   options: [
                                     const AppOption('', 'سطح اصلی سازمان'),
                                     ...widget.units
@@ -491,13 +548,25 @@ class _OrganizationInlineEditorState extends State<_OrganizationInlineEditor> {
                           child: Text(
                               'کل زیرشاخه همراه واحد منتقل می‌شود. جایگاه‌ها، انتساب‌ها و سوابق حفظ می‌شوند و روابط گزارش‌دهی جایگاه‌ها تغییر نمی‌کند.')),
                     ] else ...[
-                      _fixed(
+                      if (adding && widget.standalone)
+                        AppSelectField(
+                          value: parent, label: 'واحد بالادستی', enabled: !saving,
+                          displayValue: _nullableOrgUnitLabel(nav.byId(parent)) ?? 'سطح اصلی سازمان',
+                          onPick: () => showAppOptionSheet(context, title: 'واحد بالادستی',
+                            current: parent, searchable: true, options: [
+                              const AppOption('', 'سطح اصلی سازمان'),
+                              for (final u in widget.units.where((u) => u['disabled'] != 1 && u['is_group'] == 1))
+                                AppOption('${u['name']}', organizationUnitLabel(u)),
+                            ]),
+                          onChanged: (value) => setState(() => parent = value),
+                        )
+                      else _fixed(
                           'واحد بالادستی',
                           adding
                               ? sourceTitle
                               : _nullableOrgUnitLabel(nav.byId(parent)) ??
                                   'ریشه بالادستی'),
-                      if (!adding && (!widget.detailsMode || sourceUnit['is_group'] != 1))
+                      if ((adding && widget.standalone) || (!adding && (!widget.detailsMode || sourceUnit['is_group'] != 1)))
                         Material(type: MaterialType.transparency, child: SwitchListTile(
                             contentPadding: EdgeInsets.zero,
                             value: group,
@@ -557,6 +626,38 @@ class _OrganizationInlineEditorState extends State<_OrganizationInlineEditor> {
           child: Row(children: [Expanded(child: Text(value, style: const TextStyle(fontSize: 12))),
             const Icon(Icons.lock_outline, size: 14, color: Color(0xff9facbf))])),
       ]);
+}
+
+class _OrganizationDesignationDialog extends StatefulWidget {
+  const _OrganizationDesignationDialog({required this.templates});
+  final List<String> templates;
+  @override
+  State<_OrganizationDesignationDialog> createState() => _OrganizationDesignationDialogState();
+}
+
+class _OrganizationDesignationDialogState extends State<_OrganizationDesignationDialog> {
+  final title = TextEditingController();
+  @override
+  void dispose() { title.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('تعریف عنوان شغلی برای دفتر'),
+    content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      TextField(controller: title, maxLength: 100,
+          decoration: const InputDecoration(labelText: 'عنوان فارسی'),
+          onChanged: (_) => setState(() {})),
+      Wrap(spacing: 4, children: [
+        for (final item in widget.templates)
+          ChoiceChip(label: Text(item), selected: item == title.text,
+              onSelected: (_) => setState(() => title.text = item)),
+      ]),
+    ])),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+      FilledButton(onPressed: title.text.trim().isEmpty ? null : () => Navigator.pop(context, title.text.trim()),
+          child: const Text('ثبت عنوان')),
+    ],
+  );
 }
 
 class _OrgBranchOption {
