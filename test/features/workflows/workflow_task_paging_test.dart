@@ -23,6 +23,25 @@ void main() {
     client = _MockClient();
   });
 
+  test('search scope and server totals survive cursor transport', () async {
+    final requests = <Map<String, dynamic>>[];
+    when(() => client.callAsoudMethod(any(), data: any(named: 'data'))).thenAnswer((inv) async {
+      requests.add(inv.namedArguments[#data] as Map<String, dynamic>);
+      return {'items': [_row('T-1')], 'next_cursor': null, 'total': 501,
+        'cartable_counts': {'open': 900, 'action': 700, 'overdue': 20}};
+    });
+    final repo = FrappeWorkflowTaskRepository(client);
+    final page = await repo.getTasksPage(company: 'A', query: 'needle', cartableCounts: true);
+    expect(page.total, 501);
+    expect(page.counts?['open'], 900);
+    expect(requests.single['company'], 'A');
+    expect(requests.single['query'], 'needle');
+    expect(requests.single['cartable_counts'], isTrue);
+    await repo.getInstancesPage(company: 'B', query: 'sent');
+    expect(requests.last['company'], 'B');
+    expect(requests.last['query'], 'sent');
+  });
+
   test('old server list response is accepted and marked partial', () async {
     when(() => client.callAsoudMethod(any(), data: any(named: 'data')))
         .thenAnswer((_) async => [_row('T-1'), _row('T-2')]);

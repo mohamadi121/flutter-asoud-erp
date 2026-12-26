@@ -112,7 +112,82 @@ Future<void> _pump(WidgetTester tester, double width, _Tasks tasks) async {
   await tester.pumpAndSettle();
 }
 
+class _PagedTasks extends _Tasks implements WorkflowPagedRepository, WorkflowInstanceSummariesRepository {
+  bool failSummaries = false;
+  @override
+  Future<List<WorkflowInstanceSummary>> getInstanceSummaries(List<String> names) async {
+    if (failSummaries) throw StateError('summary failed');
+    return [];
+  }
+  final calls = <String>[];
+  bool failPage = true;
+  @override
+  Future<WorkflowPage<WorkflowTask>> getTasksPage({String status = 'Open', String? company,
+      bool allOffices = false, String cursor = '0', String query = '', bool cartableCounts = false}) async {
+    calls.add('$status:$cursor:$query');
+    if (status != 'Open') return const WorkflowPage([]);
+    if (cursor == '1' && failPage) throw StateError('page failed');
+    WorkflowTask row(String id) => WorkflowTask(id: id, instance: failSummaries ? 'WFI-$id' : '', stage: '', title: id, status: 'Open');
+    return WorkflowPage(cursor == '0' ? [row('first$query')] : [row('first$query'), row('second$query')],
+      nextCursor: cursor == '0' ? '1' : null, total: 99,
+      counts: const {'open': 99, 'action': 99, 'overdue': 0});
+  }
+  @override
+  Future<WorkflowPage<WorkflowInstanceSummary>> getInstancesPage({String? status, String cursor = '0',
+      String? company, bool allOffices = false, String query = ''}) async => const WorkflowPage([]);
+}
+
 void main() {
+  testWidgets('a summary outage does not discard a successful next task page', (tester) async {
+    final tasks = _PagedTasks()..failPage = false..failSummaries = true;
+    await _pump(tester, 390, tasks);
+    expect(find.text('first'), findsOneWidget);
+    await tester.ensureVisible(find.byType(TextButton).last);
+    await tester.pumpAndSettle();
+    if (!tasks.calls.contains('Open:1:')) {
+      await tester.tap(find.byType(TextButton).last);
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('second'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('cartable debounces search and forwards only the final query', (tester) async {
+    final tasks = _PagedTasks();
+    await _pump(tester, 390, tasks);
+    final search = find.byWidgetPredicate((w) => w is TextField && w.controller?.text == '');
+    await tester.enterText(search.first, 'first-query');
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.enterText(find.byType(TextField).first, 'last-query');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(tasks.calls.where((c) => c.endsWith(':first-query')), isEmpty);
+    expect(tasks.calls.where((c) => c == 'Open:0:last-query'), hasLength(1));
+  });
+
+  testWidgets('cartable keeps rows after page error and retries only the failed cursor', (tester) async {
+    final tasks = _PagedTasks();
+    await _pump(tester, 390, tasks);
+    expect(tasks.calls.where((c) => c == 'Open:1:'), isEmpty);
+    expect(find.text('first'), findsOneWidget);
+    await tester.ensureVisible(find.byType(TextButton).last);
+    await tester.pumpAndSettle();
+    if (!tasks.calls.contains('Open:1:')) {
+      await tester.tap(find.byType(TextButton).last);
+      await tester.pumpAndSettle();
+    }
+    expect(tasks.calls.where((c) => c == 'Open:1:'), hasLength(1));
+    expect(find.text('first'), findsOneWidget);
+    tasks.failPage = false;
+    await tester.tap(find.byType(TextButton).last);
+    await tester.pumpAndSettle();
+    expect(tasks.calls.where((c) => c == 'Open:1:'), hasLength(2));
+    expect(tasks.calls.where((c) => c == 'Completed:0:'), hasLength(1));
+    expect(find.text('first'), findsOneWidget);
+    expect(find.text('second'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the office selector appears with two offices and defaults to the active one',
       (tester) async {
     for (final width in [320.0, 390.0]) {
