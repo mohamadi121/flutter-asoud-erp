@@ -1004,6 +1004,10 @@ class AttendancePage {
         shifts = _list(json['shifts'], AttendanceShift.fromJson),
         manualReasons = _object(json['manual_reasons']).map((key, value) => MapEntry(key, _string(value))),
         total = _int(json['total']),
+        workSummary = _object(json['work_summary']),
+        today = DateTime.tryParse(_string(json['today'])),
+        person = _object(json['person']),
+        canRequest = json['can_request'] as bool?,
         summary = json['summary'] is Map
             ? Map<String, int>.unmodifiable(_object(json['summary'])
                 .map((key, value) => MapEntry(key, _int(value))))
@@ -1017,6 +1021,9 @@ class AttendancePage {
   final List<AttendanceDay> rows;
   final int total;
   final Map<String, int>? summary;
+  final Map<String, dynamic> workSummary, person;
+  final DateTime? today;
+  final bool? canRequest;
 }
 
 class AttendanceShift {
@@ -1029,6 +1036,7 @@ class AttendanceShift {
 class AttendanceDay {
   AttendanceDay.fromJson(Map<String, dynamic> json)
       : date = _string(json['date']),
+        work = Map<String, dynamic>.unmodifiable(json),
         statusLabel = _string(json['status_label']),
         inTime = _string(json['in_time']),
         outTime = _string(json['out_time']),
@@ -1041,6 +1049,7 @@ class AttendanceDay {
   final double? workingHours;
   final bool lateEntry, earlyExit;
   final List<AttendanceCheckin> checkins;
+  final Map<String, dynamic> work;
 }
 
 class AttendanceCheckin {

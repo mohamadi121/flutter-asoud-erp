@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Route HR attendance to the monthly personnel work directory and reuse dossier details/private portraits. Display server minute totals, partial days, Jalali months and real retry states; preserve offline check-ins and prefill selected dates only in new self-owned request forms.
+
 - Unify cartable cursor loading, scoped server search and independent totals on the existing paging interface; preserve retries and keep workflow decisions out of the offline mutation queue. Requires the paired backend additive paging contract; older servers remain readable.
 
 - یکپارچه‌سازی فرم‌های ایجاد، ویرایش و جابه‌جایی ساختار سازمانی در ویرایشگر موجود؛ استفاده مشترک از منطق انتصاب در چارت و پرونده پرسنلی. سمت‌ها از اطلاعات دفتر دریافت می‌شوند و جایگاه‌های غیرفعال یا پر برای انتصاب جدید فیلتر می‌شوند؛ انتصاب فعلی و سوابق حفظ می‌شوند. نیازمند انتشار همراه بک‌اند؛ بدون Migration.

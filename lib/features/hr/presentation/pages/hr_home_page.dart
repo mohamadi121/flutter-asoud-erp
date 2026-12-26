@@ -20,8 +20,7 @@ import 'personnel_page.dart';
 import 'hiring_orders_page.dart';
 import '../../../../core/network/frappe_client.dart';
 import '../../data/personnel_repository.dart';
-import '../../../employee/data/self_service_repository.dart';
-import '../../../employee/presentation/pages/my_attendance_page.dart';
+import '../../data/personnel_file_repository.dart';
 import '../../../request_templates/presentation/pages/request_list_pages.dart';
 import '../../data/hr_contracts_repository.dart';
 import '../../data/hr_contract_template_repository.dart';
@@ -164,8 +163,8 @@ class _HrHome extends StatelessWidget {
                     AsoudTileColors.base,
                     () => _push(
                       context,
-                      MyAttendancePage(
-                        repository: SelfServiceRepository(
+                      PersonnelAttendanceManagementPage(company: company,
+                        repository: PersonnelFileRepository(
                           context.read<FrappeApiClient>(),
                         ),
                       ),
@@ -249,8 +248,8 @@ class _ManagerHrHome extends StatelessWidget {
               AsoudTileColors.base,
               () => _push(
                   context,
-                  MyAttendancePage(
-                      repository: SelfServiceRepository(
+                  PersonnelAttendanceManagementPage(company: company,
+                      repository: PersonnelFileRepository(
                           context.read<FrappeApiClient>())))),
           _Action(
               'گزارش کار روزانه',

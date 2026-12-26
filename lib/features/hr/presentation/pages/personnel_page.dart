@@ -45,7 +45,7 @@ import '../../../office_setup/domain/entities/office.dart';
 import '../../../parties/domain/entities/party_profile.dart';
 import '../../../auth/domain/identity_validators.dart';
 import '../../../parties/domain/repositories/party_repository.dart';
-import '../../../workflows/presentation/pages/generic_request_page.dart';
+import '../../../form_builder/forms_page.dart';
 import 'organization_page.dart';
 import 'salary_change_orders_page.dart';
 import 'contracts/hr_contract_issue_page.dart';
@@ -64,6 +64,7 @@ part 'personnel_file_capabilities.dart';
 part 'personnel_cap_contracts.dart';
 part 'personnel_cap_documents.dart';
 part 'personnel_cap_activity.dart';
+part 'personnel_attendance_management.dart';
 part 'personnel_photo_editor.dart';
 part 'personnel_create.dart';
 part 'personnel_registration_result.dart';
@@ -214,7 +215,7 @@ class _PersonnelPhotoState extends State<_PersonnelPhoto> {
           builder: (context, snapshot) {
             if (snapshot.hasError) {
               return const CircleAvatar(
-                  child: Icon(Icons.broken_image_outlined));
+                  child: Icon(Icons.person_outline_rounded));
             }
             final file = snapshot.connectionState == ConnectionState.done
                 ? (snapshot.data?['file'])
@@ -249,7 +250,7 @@ class _PersonnelPhotoState extends State<_PersonnelPhoto> {
             try {
               bytes = base64Decode(file);
             } on FormatException {
-              return const Icon(Icons.broken_image_outlined);
+              return const Icon(Icons.person_outline_rounded);
             }
             final image = ClipRRect(
                 borderRadius: BorderRadius.circular(12),
@@ -259,7 +260,7 @@ class _PersonnelPhotoState extends State<_PersonnelPhoto> {
                     fit: BoxFit.cover,
                     cacheWidth: (widget.size * 2).round(),
                     errorBuilder: (_, error, trace) =>
-                        const Icon(Icons.broken_image_outlined)));
+                        const Icon(Icons.person_outline_rounded)));
             if (!widget.portrait) return image;
             return InkWell(
               onTap: () => showDialog<void>(

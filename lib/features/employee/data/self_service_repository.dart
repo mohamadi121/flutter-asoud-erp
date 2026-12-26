@@ -20,6 +20,8 @@ class SelfServiceRepository {
       : _clock = clock ?? DateTime.now;
   final FrappeApiClient client;
   final DateTime Function() _clock;
+  Map<String, dynamic>? workSummary;
+  DateTime? attendanceToday;
 
   static const _module = 'asoud_erp.api.v1.hr_self_service';
   static const _previewLogKey = 'asoud_preview_checkins_v1';
@@ -63,7 +65,7 @@ class SelfServiceRepository {
     try {
       return _rows(await client.callAsoudMethod('$_module.list_my_checkin_reviews'));
     } on ApiException catch (error) {
-      if (error.statusCode == 417 || isRetryableOfflineFailure(error)) return const [];
+      if (error.statusCode == 417) return const [];
       rethrow;
     }
   }
@@ -92,9 +94,20 @@ class SelfServiceRepository {
 
   Future<List<Map<String, dynamic>>> attendance(
       String fromDate, String toDate) async {
+    workSummary = const {};
+    attendanceToday = null;
     if (isLocal) return demoAttendance(fromDate, toDate);
-    return _rows(await client.callAsoudMethod('$_module.list_my_attendance',
-        data: {'from_date': fromDate, 'to_date': toDate}));
+    final transport = client;
+    final scope = transport is FrappeClient ? transport.queueContext : null;
+    final result = await client.callAsoudMethod('$_module.list_my_attendance',
+        data: {'from_date': fromDate, 'to_date': toDate, 'report': 1});
+    if (transport is FrappeClient && transport.queueContext != scope) throw FrappeClient.queueContextChanged;
+    if (result is Map) {
+      attendanceToday = DateTime.tryParse('${result['today'] ?? ''}');
+      workSummary = Map<String, dynamic>.from(result['work_summary'] as Map? ?? const {});
+      return _rows(result['rows']).map((row) => {...row, 'attendance_date': row['date']}).toList();
+    }
+    return _rows(result);
   }
 
   List<Map<String, dynamic>> _rows(dynamic value) =>

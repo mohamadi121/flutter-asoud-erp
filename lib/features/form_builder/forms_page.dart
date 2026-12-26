@@ -43,6 +43,7 @@ class VersionedFormsPage extends StatefulWidget {
     this.fixedKind = false,
     this.personalRequestPicker = false,
     this.classicRequests,
+    this.attendanceDate,
     super.key,
   });
   final String company, initialKind;
@@ -50,6 +51,7 @@ class VersionedFormsPage extends StatefulWidget {
   final bool fixedKind;
   final bool personalRequestPicker;
   final GenericRequestRepository? classicRequests;
+  final String? attendanceDate;
   @override
   State<VersionedFormsPage> createState() => _VersionedFormsPageState();
 }
@@ -364,6 +366,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
             builder: (_) => FormEntryPage(
               repository: repository,
               record: data,
+              attendanceDate: widget.attendanceDate,
               previewOnly: action == 'preview' && widget.manage,
               returnEntryOnSubmit: widget.personalRequestPicker,
               trafficEntry: builtin == 'traffic_correction',
@@ -1326,6 +1329,7 @@ class FormEntryPage extends StatefulWidget {
     this.training = false,
     this.equipment = false,
     this.periodKind,
+    this.attendanceDate,
     super.key,
   });
   final FormRepository repository;
@@ -1340,6 +1344,7 @@ class FormEntryPage extends StatefulWidget {
   final bool training;
   final bool equipment;
   final String? periodKind;
+  final String? attendanceDate;
   @override
   State<FormEntryPage> createState() => _FormEntryPageState();
 }
@@ -1394,6 +1399,20 @@ class _FormEntryPageState extends State<FormEntryPage> {
           subject = '${draft['subject'] ?? ''}';
           subjectController.text = subject;
           requestKey = '${draft['request_key']}';
+        }
+      } else if (widget.attendanceDate != null) {
+        // Only editable mapped date fields of a new form are prefilled. The
+        // server still resolves the applicant and validates the submitted range.
+        for (final section in formMaps(_schema['sections'])) {
+          for (final field in formMaps(section['fields'])) {
+            final builtinDate = widget.trafficEntry && field['key'] == 'attendance_date' ||
+                widget.periodKind == 'overtime' && field['key'] == 'work_date' ||
+                widget.periodKind == 'mission' && const {'from_date', 'to_date'}.contains(field['key']);
+            if (field['type'] == 'Date' && field['readonly'] != true &&
+                (builtinDate || const {'date', 'work_date', 'from_date', 'to_date'}.contains(field['execution_key']))) {
+              values['${field['key']}'] = widget.attendanceDate;
+            }
+          }
         }
       }
     } catch (e) {

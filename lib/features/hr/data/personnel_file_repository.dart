@@ -252,6 +252,28 @@ class PersonnelFileRepository {
     return page;
   }
 
+  Future<Map<String, dynamic>> attendanceDirectory(String company, {
+    required String fromDate, required String toDate, int start = 0,
+    String query = '', String? department, bool reviewOnly = false,
+  }) async {
+    if (_preview) {
+      throw const ApiException(kind: ApiFailureKind.unauthenticated,
+        message: 'برای مشاهدهٔ کارکرد واقعی وارد حساب سازمانی شوید.');
+    }
+    final scope = sessionScope;
+    final result = await _remote('get_attendance', {
+      'company': company, 'from_date': fromDate, 'to_date': toDate,
+      'start': start, 'page_length': 30, 'query': query,
+      if (department != null) 'department': department,
+      'review_only': reviewOnly ? 1 : 0,
+    });
+    if (sessionScope != scope || !client.isAuthenticated) throw FrappeClient.queueContextChanged;
+    if (result is! Map || result['company'] != company || result['rows'] is! List) {
+      throw const ApiException.protocol();
+    }
+    return Map<String, dynamic>.from(result);
+  }
+
   Future<void> createManualCheckins(String profileId,
       {required Map<String, dynamic> values, required String requestId}) async {
     final scope = sessionScope;

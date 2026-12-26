@@ -1,9 +1,6 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../../../core/network/api_exception.dart';
-import '../../../../core/offline/offline_failure.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/utils/failure_message.dart';
@@ -11,6 +8,7 @@ import '../../../../core/utils/identity_request_id.dart';
 import '../../../../core/widgets/asoud_ui.dart';
 import '../../../../core/widgets/states.dart';
 import '../../data/self_service_repository.dart';
+import '../../../hr/presentation/pages/personnel_page.dart' show AttendanceWorkSummary;
 
 const attendanceStatusLabels = {
   'Present': 'حاضر',
@@ -39,34 +37,34 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
   bool saving = false;
   final List<Map<String, dynamic>> _pendingLogs = [];
 
-  DateTime get _today => widget.today ?? DateTime.now();
+  DateTime get _today => widget.today ?? widget.repository.attendanceToday ?? DateTime.now();
 
-  bool _offlineTolerable(Object error) =>
-      error is TimeoutException ||
-      isRetryableOfflineFailure(error) ||
-      isQueuedOffline(error);
+  @override
+  void didUpdateWidget(MyAttendancePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.repository != oldWidget.repository) {
+      _pendingLogs.clear();
+      future = _load();
+    }
+  }
 
   Future<({List<Map<String, dynamic>> days, List<Map<String, dynamic>> logs})>
       _load() async {
+    final repository = widget.repository;
     final today = _today;
-    final first = DateTime(today.year, today.month);
+    final jalali = JalaliDate.fromDateTime(today);
+    final first = parseJalaliDate('${jalali.year}/${jalali.month}/1')!;
     var days = const <Map<String, dynamic>>[];
     var logs = const <Map<String, dynamic>>[];
-    try {
-      days = await widget.repository.attendance(_iso(first), _iso(today));
-    } catch (error) {
-      if (!_offlineTolerable(error)) rethrow;
+    days = await repository.attendance(_iso(first), _iso(today));
+    final serverToday = repository.attendanceToday;
+    if (widget.today == null && serverToday != null && _iso(serverToday) != _iso(today)) {
+      final month = JalaliDate.fromDateTime(serverToday);
+      final start = parseJalaliDate('${month.year}/${month.month}/1')!;
+      days = await repository.attendance(_iso(start), _iso(serverToday));
     }
-    try {
-      logs = await widget.repository.checkins();
-    } catch (error) {
-      if (!_offlineTolerable(error)) rethrow;
-    }
-    try {
-      logs = [...await widget.repository.checkinReviews(), ...logs];
-    } catch (error) {
-      if (!_offlineTolerable(error)) rethrow;
-    }
+    logs = await repository.checkins();
+    logs = [...await repository.checkinReviews(), ...logs];
     return (days: days, logs: logs);
   }
 
@@ -123,6 +121,7 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
         child: Scaffold(
           appBar: const AsoudHeader(title: 'حضور و غیاب'),
           body: FutureBuilder(
+            key: ObjectKey(widget.repository),
             future: future,
             builder: (context, snapshot) {
               final serverLogs = snapshot.data?.logs ?? const [];
@@ -145,7 +144,7 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
                                   fontSize: 15, fontWeight: FontWeight.w900)),
                           const SizedBox(height: 4),
                           Text(
-                              last == null
+                              snapshot.hasError ? 'دریافت آخرین تردد انجام نشد.' : last == null
                                   ? 'امروز ورودی ثبت نشده است.'
                                   : 'آخرین ثبت: ${last['log_type'] == 'OUT' ? 'خروج' : 'ورود'} · '
                                       '${formatJalaliDateTimeIso('${last['time']}')}',
@@ -174,6 +173,8 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                if (!snapshot.hasError && snapshot.connectionState == ConnectionState.done && widget.repository.workSummary?.isNotEmpty == true)
+                  AttendanceWorkSummary(widget.repository.workSummary!),
                 if (snapshot.hasError)
                   ErrorState(
                       failure: snapshot.error ?? 'دریافت حضور ممکن نشد.',
@@ -198,8 +199,8 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
                         title:
                             Text(formatJalaliIso('${day['attendance_date']}')),
                         trailing: Text(
-                            attendanceStatusLabels['${day['status']}'] ??
-                                '${day['status']}',
+                            day['status_label'] as String? ?? attendanceStatusLabels['${day['status']}'] ??
+                                'پردازش‌نشده',
                             style:
                                 const TextStyle(fontWeight: FontWeight.w700)),
                       ),
