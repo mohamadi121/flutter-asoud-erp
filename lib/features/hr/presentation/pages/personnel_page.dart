@@ -227,16 +227,19 @@ class _PersonnelPhotoState extends State<_PersonnelPhoto> {
                           : const Color(0xFFE5F0FA),
                       borderRadius: BorderRadius.circular(12)),
                   child: widget.portrait
-                      ? const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.person_outline_rounded,
-                                size: 34, color: Color(0xFF789AAF)),
-                            SizedBox(height: 5),
-                            Text('عکس پرسنلی',
-                                style: TextStyle(
-                                    fontSize: 11, color: Color(0xFF536B8D))),
-                          ],
+                      ? const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.person_outline_rounded,
+                                  size: 34, color: Color(0xFF789AAF)),
+                              SizedBox(height: 5),
+                              Text('عکس پرسنلی',
+                                  style: TextStyle(
+                                      fontSize: 11, color: Color(0xFF536B8D))),
+                            ],
+                          ),
                         )
                       : Icon(Icons.person_outline_rounded,
                           color: const Color(0xFF8BAAC1),

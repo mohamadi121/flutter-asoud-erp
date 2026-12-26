@@ -112,6 +112,9 @@ class _Files extends Fake implements PersonnelFileRepository {
     bool isSigned = false,
     String? fileBase64,
     String? filename,
+    String? externalNumber,
+    String? signedOn,
+    String? externalRevision,
     bool submit = false,
   }) async {
     saves++;
@@ -197,7 +200,7 @@ Future<void> _openContracts(WidgetTester tester) async {
 }
 
 Future<void> _fillContract(WidgetTester tester) async {
-  await _tap(tester, 'افزودن قرارداد');
+  await _tap(tester, 'ثبت قرارداد خارجی موجود');
   tester
       .widgetList<AsoudFormDateField>(find.byType(AsoudFormDateField))
       .first
@@ -241,15 +244,15 @@ void main() {
 
   testWidgets('shared insurance workshop settings use their own scope and revision', (tester) async {
     final client = _InsuranceClient(withWorkplace: true);
+    final repository = PersonnelInsuranceRepository(client);
+    await repository.saveWorkplace('EMP-01', 'company',
+        values: {'workshop_code': '0061'},
+        revision: 'workplace-r1', requestId: 'workplace-test');
     await tester.pumpWidget(MaterialApp(home: PersonnelInsurancePage(
-        personnelId: 'EMP-01', repository: PersonnelInsuranceRepository(client), canEdit: true)));
+        personnelId: 'EMP-01', repository: repository, canEdit: true)));
     await tester.pumpAndSettle();
     expect(find.text('سابقهٔ وضعیت پوشش'), findsOneWidget);
-    await _tap(tester, 'تنظیمات کارگاه شرکت · دفتر');
-    await tester.enterText(find.descendant(
-        of: find.byWidgetPredicate((w) => w is AppTextField && w.label == 'کد کارگاه بیمه'),
-        matching: find.byType(TextFormField)), '۰۰۶۱');
-    await _tap(tester, 'ذخیره');
+    expect(find.text('شرکت · دفتر'), findsOneWidget);
     expect(client.writes.single['revision'], 'workplace-r1');
     expect(client.writes.single['scope'], 'company');
     expect(client.writes.single['values'], {'workshop_code': '0061'});

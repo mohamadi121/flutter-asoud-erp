@@ -522,7 +522,8 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
       child: Scaffold(
           backgroundColor: _canvas,
           appBar: PreferredSize(
-            preferredSize: const Size.fromHeight(54),
+            preferredSize: Size.fromHeight(_personnelToolbarHeight +
+                (_DossierScope.of(context) == null ? 0 : _dossierIdentityHeight)),
             child: FutureBuilder<_CategorySnapshot>(
               future: future,
               builder: (context, snapshot) {
