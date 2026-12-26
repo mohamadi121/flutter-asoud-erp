@@ -61,8 +61,9 @@ class _People extends Fake implements PersonnelRepository {
 }
 
 class _Files extends Fake implements PersonnelFileRepository {
-  _Files(this.json);
+  _Files(this.json, {this.extendedEducation = false});
   final Map<String, dynamic> json;
+  final bool extendedEducation;
   int saves = 0;
   Object? saveError;
   List<Map<String, dynamic>> saved = const [];
@@ -71,6 +72,8 @@ class _Files extends Fake implements PersonnelFileRepository {
 
   @override
   ({int office, int session})? get sessionScope => null;
+  @override
+  FrappeApiClient get client => extendedEducation ? _EducationCatalog() : throw StateError('no client');
 
   @override
   Future<PersonnelBackground> background(String personnelId, String section) async =>
@@ -78,6 +81,7 @@ class _Files extends Fake implements PersonnelFileRepository {
         'section': section, 'company_id': 'دفتر', 'employee_id': 'EMP-01',
         'revision': 'history-${backgroundWrites.length}', 'available': true, 'can_edit': true,
         'rows': academicRows, 'levels': ['Graduate', 'Under Graduate', 'Post Graduate'],
+        'extended': extendedEducation,
       });
 
   @override
@@ -89,7 +93,11 @@ class _Files extends Fake implements PersonnelFileRepository {
     expect(requestId, isNotEmpty);
     backgroundWrites.add(change);
     if (change['operation'] == 'create') {
-      academicRows.add({'id': 'native-row', ...change['values'] as Map<String, dynamic>});
+      final values = Map<String, dynamic>.from(change['values'] as Map);
+      if (values.remove('qualification_option') == 'preset:6') {
+        values.addAll({'qualification': 'کارشناسی', 'level': 'Graduate'});
+      }
+      academicRows.add({'id': 'native-row', ...values});
     } else if (change['operation'] == 'update') {
       final row = academicRows.singleWhere((row) => row['id'] == change['id']);
       row.addAll(change['values'] as Map<String, dynamic>);
@@ -127,6 +135,17 @@ class _Files extends Fake implements PersonnelFileRepository {
     }
     if (saveError != null) throw saveError!;
     return saved.map(ContractSummary.fromJson).toList();
+  }
+}
+
+class _EducationCatalog extends Fake implements FrappeApiClient {
+  @override
+  Future<Map<String, dynamic>> callMethod(String method, {Map<String, dynamic>? data}) async {
+    expect(method, 'asoud_erp.api.v1.personnel_file.get_personnel_catalog');
+    expect(data, containsPair('kind', 'qualification'));
+    return {'message': {'ok': true, 'data': {'state': 'ok', 'rows': [
+      {'id': 'preset:6', 'label': 'کارشناسی', 'native_level': 'Graduate', 'rank': 6, 'preset': true},
+    ]}}};
   }
 }
 
@@ -222,6 +241,44 @@ Future<void> _fillContract(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('education submits only the selected qualification and keeps dates coherent', (tester) async {
+    final files = _Files(_file({'background_available': true}), extendedEducation: true);
+    await _pump(tester, files, width: 390);
+    await _tap(tester, 'اطلاعات پرسنلی');
+    await _tap(tester, 'تحصیلات');
+    await _tap(tester, 'افزودن سابقه');
+
+    Finder select(String label) => find.byWidgetPredicate(
+        (w) => w is AppSelectField && w.label == label);
+    Future<void> choose(String label, String option) async {
+      final picker = find.descendant(of: select(label), matching: find.byType(InkWell));
+      await tester.ensureVisible(picker.first);
+      await tester.tap(picker.first);
+      await tester.pumpAndSettle();
+      await _tap(tester, option);
+    }
+
+    expect(select('سطح تحصیلات'), findsNothing);
+    await choose('مقطع تحصیلی', 'کارشناسی');
+    await choose('وضعیت تحصیل', 'تکمیل‌شده');
+    await _tap(tester, 'ذخیره');
+    expect(files.backgroundWrites, isEmpty);
+    expect(find.text('برای سابقهٔ تکمیل‌شده سال فراغت را مشخص کنید.'), findsOneWidget);
+
+    // The production picker offers past Jalali years, irrespective of test date.
+    final yearField = tester.widget<AppSelectField>(select('سال فراغت از تحصیل'));
+    yearField.onChanged!('1399');
+    await tester.pumpAndSettle();
+    await _tap(tester, 'ذخیره');
+    expect(files.backgroundWrites.single, {
+      'operation': 'create',
+      'values': {
+        'qualification_option': 'preset:6', 'year_of_passing': '1399',
+        'study_status': 'Completed', 'passing_year_basis': 'Solar Hijri',
+      },
+    });
+  });
+
   testWidgets('native education rows can be added edited and removed independently', (tester) async {
     final files = _Files(_file({'background_available': true}));
     await _pump(tester, files, width: 390);
