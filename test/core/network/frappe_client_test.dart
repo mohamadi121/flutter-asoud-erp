@@ -35,6 +35,17 @@ class _Adapter implements HttpClientAdapter {
 }
 
 void main() {
+  test('workflow decisions bypass the persisted mutation queue', () async {
+    final adapter = _Adapter();
+    final dio = Dio(BaseOptions(baseUrl: 'https://erp.example'))..httpClientAdapter = adapter;
+    final client = FrappeClient(baseUrl: 'https://erp.example', dio: dio);
+    await client.callAsoudMethod('asoud_erp.api.v1.workflow_runtime.complete_workflow_task',
+        data: {'task': 'T', 'action': 'Approve', 'request_id': 'req-12345678'});
+    expect(adapter.requests, hasLength(1));
+    expect(adapter.requests.single.path,
+        '/api/method/asoud_erp.api.v1.workflow_runtime.complete_workflow_task');
+  });
+
   test('automatic action options use a direct read-only request', () async {
     final adapter = _Adapter();
     final dio = Dio(BaseOptions(baseUrl: 'https://erp.example'))

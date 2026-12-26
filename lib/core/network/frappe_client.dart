@@ -697,6 +697,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     // Workbooks, correspondence and bank numbers must stay out of the
     // shared persisted mutation queue.
     if (_isReadOnlyAsoudMethod(method) ||
+        method == 'asoud_erp.api.v1.workflow_runtime.complete_workflow_task' ||
         _onlinePersonnelMethods.contains(method) ||
         (method == employeeCheckinMethod && currentCheckinScope == null) ||
         (method == 'asoud_erp.api.v1.party.save_party' &&

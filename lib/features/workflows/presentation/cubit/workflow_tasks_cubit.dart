@@ -17,6 +17,9 @@ class WorkflowTasksState extends Equatable {
     this.allOffices = false,
     this.taskCount,
     this.message,
+    this.nextCursor,
+    this.loadingMore = false,
+    this.pageError,
   });
   final WorkflowTasksStatus status;
   final List<WorkflowTask> tasks;
@@ -33,16 +36,23 @@ class WorkflowTasksState extends Equatable {
   /// `null` while loading or when the repository cannot report it.
   final int? taskCount;
   final String? message;
+  final String? nextCursor;
+  final bool loadingMore;
+  final String? pageError;
   @override
   List<Object?> get props =>
-      [status, tasks, offline, filter, company, allOffices, taskCount, message];
+      [status, tasks, offline, filter, company, allOffices, taskCount, message, nextCursor, loadingMore, pageError];
 }
 
 class WorkflowTasksCubit extends Cubit<WorkflowTasksState> {
   WorkflowTasksCubit(this._repository) : super(const WorkflowTasksState());
   final WorkflowTaskRepository _repository;
+  int _generation = 0;
+  bool _current(int generation) => !isClosed && generation == _generation;
 
   Future<void> load([String? filter, String? company, bool allOffices = false]) async {
+    if (isClosed) return;
+    final generation = ++_generation;
     final selected = filter ?? state.filter;
     // A new scope (office or all-offices) starts from an empty list so the
     // previous office's rows and counts never linger while the new one loads.
@@ -55,24 +65,65 @@ class WorkflowTasksCubit extends Cubit<WorkflowTasksState> {
       tasks: scopeChanged ? const [] : state.tasks,
     ));
     try {
-      final tasks = await _repository.getMyTasks(
-          status: selected, company: company, allOffices: allOffices);
+      final repository = _repository;
+      final page = repository is WorkflowTaskPages
+          ? await (repository as WorkflowTaskPages).getTaskPage(
+              status: selected, company: company, allOffices: allOffices)
+          : WorkflowPage(await repository.getMyTasks(
+              status: selected, company: company, allOffices: allOffices));
+      if (!_current(generation)) return;
+      final tasks = await _withSubjects(page.items);
+      if (!_current(generation)) return;
+      final count = selected == 'Open' ? (page.total ?? await _count(company, allOffices)) : null;
+      if (!_current(generation)) return;
       emit(WorkflowTasksState(
         status: WorkflowTasksStatus.ready,
-        tasks: await _withSubjects(tasks),
+        tasks: tasks,
+        nextCursor: page.nextCursor,
         offline: _repository.isOfflinePreview,
         filter: selected,
         company: company,
         allOffices: allOffices,
-        taskCount: await _count(company, allOffices),
+        taskCount: count,
       ));
     } catch (error) {
+      if (!_current(generation)) return;
       emit(WorkflowTasksState(
           status: WorkflowTasksStatus.failure,
           filter: selected,
           company: company,
           allOffices: allOffices,
           message: failureMessage(error)));
+    }
+  }
+
+  Future<void> loadMore() async {
+    final previous = state;
+    final repository = _repository;
+    if (isClosed || previous.loadingMore || previous.nextCursor == null ||
+        previous.status != WorkflowTasksStatus.ready || repository is! WorkflowTaskPages) { return; }
+    final generation = _generation;
+    void publish({List<WorkflowTask>? tasks, String? cursor, bool busy = false, String? error}) {
+      if (!_current(generation)) return;
+      emit(WorkflowTasksState(status: WorkflowTasksStatus.ready,
+          tasks: tasks ?? previous.tasks, offline: previous.offline,
+          filter: previous.filter, company: previous.company,
+          allOffices: previous.allOffices, taskCount: previous.taskCount,
+          nextCursor: cursor, loadingMore: busy, pageError: error));
+    }
+    publish(cursor: previous.nextCursor, busy: true);
+    try {
+      final page = await (repository as WorkflowTaskPages).getTaskPage(
+          status: previous.filter, company: previous.company,
+          allOffices: previous.allOffices, cursor: previous.nextCursor);
+      if (!_current(generation)) return;
+      final tasks = await _withSubjects(page.items);
+      if (!_current(generation)) return;
+      final merged = {for (final task in previous.tasks) task.id: task};
+      for (final task in tasks) { merged[task.id] = task; }
+      publish(tasks: merged.values.toList(), cursor: page.nextCursor);
+    } catch (error) {
+      publish(cursor: previous.nextCursor, error: failureMessage(error));
     }
   }
 
@@ -118,6 +169,8 @@ class WorkflowTasksCubit extends Cubit<WorkflowTasksState> {
   }
 
   Future<void> complete(WorkflowTask task, String action) async {
+    if (isClosed) return;
+    final generation = ++_generation;
     emit(WorkflowTasksState(
         status: WorkflowTasksStatus.saving,
         tasks: state.tasks,
@@ -127,10 +180,12 @@ class WorkflowTasksCubit extends Cubit<WorkflowTasksState> {
         allOffices: state.allOffices));
     try {
       await _repository.completeTask(task: task.id, action: action);
+      if (!_current(generation)) return;
       // Keep the current office scope so the counter and list refresh for the
       // same scope the user is viewing.
       await load(null, state.company, state.allOffices);
     } catch (error) {
+      if (!_current(generation)) return;
       emit(WorkflowTasksState(
           status: WorkflowTasksStatus.failure,
           tasks: state.tasks,

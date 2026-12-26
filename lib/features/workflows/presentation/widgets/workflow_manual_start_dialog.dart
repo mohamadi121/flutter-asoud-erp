@@ -28,6 +28,7 @@ class WorkflowManualStartDialog extends StatefulWidget {
 class _WorkflowManualStartDialogState extends State<WorkflowManualStartDialog> {
   late final subject = TextEditingController(text: widget.initialSubject);
   final reason = TextEditingController();
+  late final _execution = WorkflowStartExecutionRepository(widget.client);
   bool busy = false, unknown = false;
   String? error;
   @override
@@ -38,7 +39,7 @@ class _WorkflowManualStartDialogState extends State<WorkflowManualStartDialog> {
   }
 
   Future<void> start() async {
-    if (busy || unknown) return;
+    if (busy) return;
     if (subject.text.trim().length < 3 || reason.text.trim().isEmpty) {
       setState(() => error = 'عنوان حداقل سه نویسه و علت شروع را وارد کنید.');
       return;
@@ -48,8 +49,7 @@ class _WorkflowManualStartDialogState extends State<WorkflowManualStartDialog> {
       error = null;
     });
     try {
-      final instance = await WorkflowStartExecutionRepository(widget.client)
-          .start(
+      final instance = await _execution.start(
               definition: widget.definition,
               subject: subject.text.trim(),
               reason: reason.text.trim(),
@@ -72,7 +72,7 @@ class _WorkflowManualStartDialogState extends State<WorkflowManualStartDialog> {
                 ApiFailureKind.responseTooLarge
               }.contains(failure.kind);
           error = unknown
-              ? 'نتیجهٔ شروع هنوز مشخص نیست؛ پیش از شروع دوباره، فهرست اجراها را بررسی کنید.'
+              ? 'نتیجهٔ شروع هنوز مشخص نیست؛ دکمهٔ شروع را دوباره بزنید تا نتیجهٔ همان درخواست بررسی شود.'
               : failureDetail(failure);
         });
       }
@@ -123,7 +123,7 @@ class _WorkflowManualStartDialogState extends State<WorkflowManualStartDialog> {
                     onPressed: busy ? null : () => Navigator.pop(context),
                     child: const Text('انصراف')),
                 FilledButton(
-                    onPressed: busy || unknown ? null : start,
+                    onPressed: busy ? null : start,
                     child: Text(busy
                         ? 'در حال شروع…'
                         : widget.restarting

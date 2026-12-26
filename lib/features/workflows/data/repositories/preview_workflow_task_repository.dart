@@ -16,6 +16,7 @@ class PreviewWorkflowTaskRepository
     implements
         WorkflowTaskRepository,
         CompleteWorkflowLists,
+        WorkflowTaskPages,
         WorkflowTaskSupplementaryRepository,
         WorkflowInstanceSummariesRepository,
         WorkflowTaskCounts {
@@ -46,6 +47,41 @@ class PreviewWorkflowTaskRepository
       !_offline &&
       _remote is CompleteWorkflowLists &&
       (_remote as CompleteWorkflowLists).listsAreComplete;
+
+  @override
+  Future<WorkflowPage<WorkflowTask>> getTaskPage({String status = 'Open',
+      String? company, bool allOffices = false, String? cursor, String query = ''}) async {
+    if (_remote is WorkflowTaskPages) {
+      try {
+      final page = await (_remote as WorkflowTaskPages).getTaskPage(
+          status: status, company: company, allOffices: allOffices, cursor: cursor, query: query);
+      _offline = false;
+      return page;
+      } catch (error) {
+        if (cursor != null || !_networkFailure(error)) rethrow;
+        return WorkflowPage(await _previewTasks(status));
+      }
+    }
+    return WorkflowPage(await getMyTasks(status: status, company: company,
+        allOffices: allOffices));
+  }
+
+  @override
+  Future<WorkflowPage<WorkflowInstanceSummary>> getInstancePage(
+      {String? status, String? cursor, String? company, bool allOffices = false, String query = ''}) async {
+    if (_remote is WorkflowTaskPages) {
+      try {
+      final page = await (_remote as WorkflowTaskPages).getInstancePage(
+          status: status, cursor: cursor, company: company, allOffices: allOffices, query: query);
+      _offline = false;
+      return page;
+      } catch (error) {
+        if (cursor != null || !_networkFailure(error)) rethrow;
+        return WorkflowPage(await _previewInstances(status));
+      }
+    }
+    return WorkflowPage(await getMyInstances(status: status));
+  }
 
   bool _networkFailure(Object error) =>
       error is ApiException &&
@@ -111,22 +147,26 @@ class PreviewWorkflowTaskRepository
       return result;
     } catch (error) {
       if (!_networkFailure(error)) rethrow;
-      _offline = true;
-      final saved = await _read();
-      if (_isFreshSeed(saved)) {
-        // Fresh preview: demo tasks for the demo user.
-        if (status != 'Open') return const [];
-        final done = await _doneDemoTasks();
-        return demoTasks()
-            .where((task) => !done.contains(task.id))
-            .toList(growable: false);
-      }
-      final current = saved['status']?.toString() ?? 'Open';
-      final currentTask = saved['current_task']?.toString() ?? 'initial';
-      return current == status
-          ? [_offlineTask(current, current: currentTask)]
-          : const [];
+      return _previewTasks(status);
     }
+  }
+
+  Future<List<WorkflowTask>> _previewTasks(String? status) async {
+    _offline = true;
+    final saved = await _read();
+    if (_isFreshSeed(saved)) {
+      // Fresh preview: demo tasks for the demo user.
+      if (status != 'Open') return const [];
+      final done = await _doneDemoTasks();
+      return demoTasks()
+          .where((task) => !done.contains(task.id))
+          .toList(growable: false);
+    }
+    final current = saved['status']?.toString() ?? 'Open';
+    final currentTask = saved['current_task']?.toString() ?? 'initial';
+    return current == status
+        ? [_offlineTask(current, current: currentTask)]
+        : const [];
   }
 
   @override
@@ -155,32 +195,36 @@ class PreviewWorkflowTaskRepository
       return result;
     } catch (error) {
       if (!_networkFailure(error)) rethrow;
-      _offline = true;
-      final saved = await _read();
-      final localStatus = saved['status']?.toString() ?? 'Open';
-      final instanceStatus = switch (localStatus) {
-        'Rejected' => 'Rejected',
-        'Completed' => 'Completed',
-        _ => 'Running',
-      };
-      if (status != null && status != instanceStatus) return const [];
-      return [
-        WorkflowInstanceSummary(
-          id: 'WFI-OFFLINE-001',
-          subject: 'درخواست خرید آزمایشی',
-          status: instanceStatus,
-          currentStage: saved['current_task']?.toString() ?? 'initial',
-          currentStageTitle: _offlineTask(localStatus,
-                  current: saved['current_task']?.toString() ?? 'initial')
-              .title,
-          currentAssignees: const ['کاربر محلی'],
-          referenceDoctype: 'Material Request',
-          referenceName: 'LOCAL-MR-001',
-          startedOn: DateTime(2026, 8, 11, 9, 30),
-          localOnly: true,
-        ),
-      ];
+      return _previewInstances(status);
     }
+  }
+
+  Future<List<WorkflowInstanceSummary>> _previewInstances(String? status) async {
+    _offline = true;
+    final saved = await _read();
+    final localStatus = saved['status']?.toString() ?? 'Open';
+    final instanceStatus = switch (localStatus) {
+      'Rejected' => 'Rejected',
+      'Completed' => 'Completed',
+      _ => 'Running',
+    };
+    if (status != null && status != instanceStatus) return const [];
+    return [
+      WorkflowInstanceSummary(
+        id: 'WFI-OFFLINE-001',
+        subject: 'درخواست خرید آزمایشی',
+        status: instanceStatus,
+        currentStage: saved['current_task']?.toString() ?? 'initial',
+        currentStageTitle: _offlineTask(localStatus,
+                current: saved['current_task']?.toString() ?? 'initial')
+            .title,
+        currentAssignees: const ['کاربر محلی'],
+        referenceDoctype: 'Material Request',
+        referenceName: 'LOCAL-MR-001',
+        startedOn: DateTime(2026, 8, 11, 9, 30),
+        localOnly: true,
+      ),
+    ];
   }
 
   @override

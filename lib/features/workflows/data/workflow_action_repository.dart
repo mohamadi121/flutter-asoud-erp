@@ -1,3 +1,4 @@
+import 'workflow_mutation_attempts.dart';
 import '../../../core/network/api_exception.dart';
 import '../../form_builder/form_repository.dart';
 
@@ -10,6 +11,7 @@ class WorkflowActionRepository extends FormRepository
   final bool uploads;
   final void Function(bool)? onUploadChanged;
   int _uploadsInFlight = 0;
+  final _attempts = WorkflowMutationAttempts();
   final Map<String, String> labels = {};
   @override
   Future<FormMap> callEnvelope(String method, [FormMap data = const {}]) =>
@@ -40,14 +42,15 @@ class WorkflowActionRepository extends FormRepository
   }
 
   Future<void> perform(String action, FormMap values) async {
-    final result = await runtime(
-        'complete_workflow_task', {'action': action, 'response': values});
-    if (result['task'] != task ||
-        (action == 'Claim' && result['claimed'] != true) ||
-        ({'Follow Up', 'Blocked'}.contains(action) &&
-            result['saved'] != true)) {
-      throw const ApiException.protocol();
-    }
+    await _attempts.run('action', {'action': action, 'response': values}, (data) async {
+      final result = await runtime('complete_workflow_task', data);
+      if (result['task'] != task ||
+          (action == 'Claim' && result['claimed'] != true) ||
+          ({'Follow Up', 'Blocked'}.contains(action) && result['saved'] != true)) {
+        throw const ApiException.protocol();
+      }
+      return result;
+    });
   }
 
   Future<void> draft(FormMap values) async {

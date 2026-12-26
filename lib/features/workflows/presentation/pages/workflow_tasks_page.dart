@@ -40,6 +40,12 @@ class _WorkflowTasksPageState extends State<WorkflowTasksPage> {
     }
   }
 
+  @override
+  void didUpdateWidget(covariant WorkflowTasksPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.company != widget.company) _officeScope = widget.company;
+  }
+
   Future<void> _loadOffices() async {
     try {
       final offices = await context.read<OfficeRepository>().listOffices();
@@ -150,7 +156,8 @@ class _WorkflowTasksViewState extends State<_WorkflowTasksView> {
                       }
                       // The shared open-task count (same rule as the home card
                       // and the cartable), falling back to the visible list.
-                      final count = state.taskCount ?? state.tasks.length;
+                      final count = state.taskCount;
+                      if (count == null) return const SizedBox.shrink();
                       return Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
@@ -219,7 +226,14 @@ class _WorkflowTasksViewState extends State<_WorkflowTasksView> {
                                       .read<WorkflowTasksCubit>()
                                       .load(null, state.company,
                                           state.allOffices),
-                                  child: ListView.separated(
+                                  child: NotificationListener<ScrollNotification>(
+                                    onNotification: (notification) {
+                                      if (notification.metrics.extentAfter < 300 && state.pageError == null) {
+                                        context.read<WorkflowTasksCubit>().loadMore();
+                                      }
+                                      return false;
+                                    },
+                                    child: ListView.separated(
                                     padding: const EdgeInsets.all(16),
                                     itemCount: state.tasks.length,
                                     separatorBuilder: (_, __) =>
@@ -249,8 +263,13 @@ class _WorkflowTasksViewState extends State<_WorkflowTasksView> {
                                       },
                                     ),
                                   ),
+                                  ),
                                 ),
                         ),
+                        if (state.loadingMore) const LinearProgressIndicator(),
+                        if (state.nextCursor != null && !state.loadingMore)
+                          TextButton(onPressed: context.read<WorkflowTasksCubit>().loadMore,
+                            child: Text(state.pageError ?? 'ادامه')),
                       ]);
                     },
                   ),
@@ -287,15 +306,27 @@ class _SentInstances extends StatelessWidget {
             Expanded(
               child: RefreshIndicator(
                 onRefresh: context.read<WorkflowInstancesCubit>().load,
-                child: ListView.separated(
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: (notification) {
+                    if (notification.metrics.extentAfter < 300 && state.pageError == null) {
+                      context.read<WorkflowInstancesCubit>().load(more: true);
+                    }
+                    return false;
+                  },
+                  child: ListView.separated(
                   padding: const EdgeInsets.all(16),
                   itemCount: state.instances.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 9),
                   itemBuilder: (_, index) =>
                       _InstanceCard(item: state.instances[index]),
                 ),
+                ),
               ),
             ),
+            if (state.loadingMore) const LinearProgressIndicator(),
+            if (state.nextCursor != null && !state.loadingMore)
+              TextButton(onPressed: () => context.read<WorkflowInstancesCubit>().load(more: true),
+                  child: Text(state.pageError ?? '\u0627\u062f\u0627\u0645\u0647')),
           ]);
         },
       );

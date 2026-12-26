@@ -302,7 +302,7 @@ void main() {
   });
 
   testWidgets(
-      'an unknown start response never retries or reports a successful run',
+      'an unknown start response allows an explicit retry of the same request',
       (tester) async {
     final client = Client()..protocolFailure = true;
     await tester.pumpWidget(MaterialApp(
@@ -315,12 +315,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(client.calls, 1);
     expect(find.textContaining('نتیجهٔ شروع هنوز مشخص نیست'), findsOneWidget);
+    final requestId = client.sent?['request_id'];
     expect(
         tester
             .widget<FilledButton>(
                 find.widgetWithText(FilledButton, 'شروع گردش کار'))
             .onPressed,
-        isNull);
+        isNotNull);
+    await tester.tap(find.text('شروع گردش کار'));
+    await tester.pumpAndSettle();
+    expect(client.calls, 2);
+    expect(client.sent?['request_id'], requestId);
+    expect(find.byType(WorkflowManualStartDialog), findsOneWidget);
   });
 
   for (final width in [320.0, 390.0, 430.0]) {

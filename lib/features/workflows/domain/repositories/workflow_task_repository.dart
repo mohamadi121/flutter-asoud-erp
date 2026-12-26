@@ -51,3 +51,19 @@ abstract interface class WorkflowTaskRepository {
 abstract interface class WorkflowTaskCounts {
   Future<int> getMyTaskCount({String? company, bool allOffices = false});
 }
+
+/// Optional cursor capability; existing repositories retain their list contract.
+class WorkflowPage<T> {
+  const WorkflowPage(this.items, {this.nextCursor, this.total, this.counts});
+  final List<T> items;
+  final String? nextCursor;
+  final int? total;
+  final Map<String, int>? counts;
+}
+
+abstract interface class WorkflowTaskPages {
+  Future<WorkflowPage<WorkflowTask>> getTaskPage({String status = 'Open',
+    String? company, bool allOffices = false, String? cursor, String query = ''});
+  Future<WorkflowPage<WorkflowInstanceSummary>> getInstancePage({String? status,
+    String? cursor, String? company, bool allOffices = false, String query = ''});
+}

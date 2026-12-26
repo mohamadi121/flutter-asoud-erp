@@ -68,7 +68,9 @@ void main() {
       await tester.tap(find.text('شروع مجدد با ثبت علت'));
       await tester.pumpAndSettle();
       expect(client.calls, 1);
-      expect(client.sent, {
+      expect(client.sent?['request_id'], matches(r'^wf-[0-9a-f]{32}$'));
+      final payload = Map<String, dynamic>.from(client.sent!)..remove('request_id');
+      expect(payload, {
         'definition': 'definition',
         'subject': 'بررسی قرارداد',
         'reason': 'بازبینی مدیریتی',

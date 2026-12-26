@@ -25,7 +25,7 @@ void main() {
     verify(() => client.callAsoudMethod(
             'asoud_erp.api.v1.workflow_runtime.list_my_workflow_tasks',
             data: {
-              'status': 'Open',
+              'status': 'Open', 'cartable_counts': true,
               'company': 'شرکت الف',
               'start': '0',
               'paged': true,
@@ -40,7 +40,7 @@ void main() {
     verify(() => client.callAsoudMethod(
             'asoud_erp.api.v1.workflow_runtime.list_my_workflow_tasks',
             data: {
-              'status': 'Open',
+              'status': 'Open', 'cartable_counts': true,
               'all_offices': 1,
               'start': '0',
               'paged': true,
@@ -55,7 +55,7 @@ void main() {
     await repo.getMyTasks();
     verify(() => client.callAsoudMethod(
             'asoud_erp.api.v1.workflow_runtime.list_my_workflow_tasks',
-            data: {'status': 'Open', 'start': '0', 'paged': true})).called(1);
+            data: {'status': 'Open', 'cartable_counts': true, 'start': '0', 'paged': true})).called(1);
   });
 
   test('getMyTaskCount reads meta.total from one paged call', () async {

@@ -49,6 +49,24 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   bool _loading = true;
   int _loadGeneration = 0;
   bool _started = false;
+  final _taskPages = <String, WorkflowPage<WorkflowTask>>{};
+  WorkflowPage<WorkflowInstanceSummary>? _sentPage;
+  bool _loadingMore = false;
+  String? _pageError;
+  final _failedPages = <String>{};
+  bool get _hasMore => _taskPages.values.any((p) => p.nextCursor != null) ||
+      _sentPage?.nextCursor != null;
+
+  void _onScroll() {
+    if (_scroll.hasClients && _scroll.position.extentAfter < 300 &&
+        _pageError == null) { _loadMore(); }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loading || _loadingMore || !_hasMore) return;
+    await _load(more: true);
+  }
+
   bool _partial = false;
   bool _canIssue = false;
   bool _filtersOpen = false;
@@ -105,6 +123,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _scroll.addListener(_onScroll);
   }
 
   @override
@@ -166,11 +185,20 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
     }
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool more = false}) async {
+    final retryPages = more ? {..._failedPages} : <String>{};
+    _failedPages.clear();
     final generation = ++_loadGeneration;
     final scope = _scope;
     final activeOffice = widget.company;
-    if (!_loading) setState(() => _loading = true);
+    final query = _search.text.trim();
+    if (more) {
+      setState(() { _loadingMore = true; _pageError = null; });
+    } else {
+      _taskPages.clear();
+      _sentPage = null;
+      setState(() { _loading = true; _loadingMore = false; _pageError = null; });
+    }
     final warnings = <String>[];
     try {
       final repository = context.read<WorkflowTaskRepository>();
@@ -180,18 +208,63 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
       }
       final user = await client.getCurrentUser();
       if (!mounted || generation != _loadGeneration) return;
-      final groups = await Future.wait([
-        for (final status in ['Open', 'Completed', 'Rejected', 'Cancelled'])
-          repository.getMyTasks(
-              status: status,
-              company: scope.company,
-              allOffices: scope.allOffices),
-      ]);
-      final sent = await repository.getMyInstances();
+      final failures = <Object>[];
+      if (repository is WorkflowTaskPages) {
+        final paged = repository as WorkflowTaskPages;
+        await Future.wait([
+          for (final status in ['Open', 'Completed', 'Rejected', 'Cancelled'])
+            () async {
+              if (retryPages.isNotEmpty && !retryPages.contains(status)) return;
+              final previous = _taskPages[status];
+              if (more && previous?.nextCursor == null) return;
+              try {
+                final page = await paged.getTaskPage(status: status,
+                    company: scope.company, allOffices: scope.allOffices,
+                    cursor: more ? previous?.nextCursor : null, query: query);
+                if (!mounted || generation != _loadGeneration) return;
+                final rows = {for (final t in previous?.items ?? <WorkflowTask>[]) t.id: t};
+                for (final t in page.items) { rows[t.id] = t; }
+                _taskPages[status] = WorkflowPage(rows.values.toList(),
+                    nextCursor: page.nextCursor, total: page.total, counts: page.counts ?? previous?.counts);
+              } catch (error) {
+                if (!mounted || generation != _loadGeneration) return;
+                _failedPages.add(status); failures.add(error);
+              }
+            }(),
+          () async {
+            if (retryPages.isNotEmpty && !retryPages.contains('sent')) return;
+            final previous = _sentPage;
+            if (more && previous?.nextCursor == null) return;
+            try {
+              final page = await paged.getInstancePage(cursor: more ? previous?.nextCursor : null,
+                  company: scope.company, allOffices: scope.allOffices, query: query);
+              if (!mounted || generation != _loadGeneration) return;
+              final rows = {for (final i in previous?.items ?? <WorkflowInstanceSummary>[]) i.id: i};
+              for (final i in page.items) { rows[i.id] = i; }
+              _sentPage = WorkflowPage(rows.values.toList(), nextCursor: page.nextCursor, total: page.total, counts: page.counts ?? previous?.counts);
+            } catch (error) {
+              if (!mounted || generation != _loadGeneration) return;
+              _failedPages.add('sent'); failures.add(error);
+            }
+          }(),
+        ]);
+        if (!mounted || generation != _loadGeneration) return;
+        if (failures.isNotEmpty && !more) throw failures.first;
+      }
+      final groups = repository is WorkflowTaskPages
+          ? _taskPages.values.map((p) => p.items).toList()
+          : await Future.wait([
+              for (final status in ['Open', 'Completed', 'Rejected', 'Cancelled'])
+                repository.getMyTasks(status: status, company: scope.company,
+                    allOffices: scope.allOffices),
+            ]);
+      final sent = repository is WorkflowTaskPages
+          ? (_sentPage?.items ?? <WorkflowInstanceSummary>[])
+          : await repository.getMyInstances();
       if (!mounted || generation != _loadGeneration) return;
       final complete = repository is CompleteWorkflowLists &&
           (repository as CompleteWorkflowLists).listsAreComplete;
-      final capped = !complete &&
+      final capped = repository is! WorkflowTaskPages && !complete &&
           (groups.any((group) => group.length >= 200) || sent.length >= 200);
       var partial = capped;
       var canIssue = false;
@@ -269,9 +342,15 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
         _canIssue = canIssue;
         _error = null;
         _loading = false;
+        _loadingMore = false;
+        _pageError = failures.isEmpty ? null : failureMessage(failures.first);
       });
     } catch (error) {
       if (!mounted || generation != _loadGeneration) return;
+      if (more) {
+        setState(() { _loadingMore = false; _pageError = failureMessage(error); });
+        return;
+      }
       setState(() {
         // Do not retain possibly revoked records after an access/session error.
         _items = [];
@@ -371,12 +450,15 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
     return rows;
   }
 
-  void _clearFilters() => setState(() {
+  void _clearFilters() {
+    setState(() {
         _search.clear();
         _type = null;
         _metric = null;
         _sort = _Sort.newest;
       });
+    _load();
+  }
 
   /// Switches the office scope and reloads the list, counters and filters
   /// together. The previous office's rows are cleared first so nothing stale
@@ -454,8 +536,8 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                       _recoveryButton(),
                     Text(
                         _partial
-                            ? 'آمار داده‌های دریافت‌شده · مستقل از تب و فیلتر'
-                            : 'آمار موارد مرتبط دریافت‌شده · مستقل از تب و فیلتر',
+                            ? 'بخشی از اطلاعات در دسترس نیست · مستقل از تب و فیلتر'
+                            : 'آمار موارد مرتبط · مستقل از تب و فیلتر',
                         style: const TextStyle(
                             fontSize: 10, color: AsoudColors.muted)),
                     const SizedBox(height: 12),
@@ -473,7 +555,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                       Expanded(
                           child: TextField(
                         controller: _search,
-                        onChanged: (_) => setState(() {}),
+                        onChanged: (_) => _load(),
                         decoration: InputDecoration(
                           hintText: 'جست‌وجوی کارتابل',
                           prefixIcon: const Icon(Icons.search),
@@ -482,7 +564,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                               : IconButton(
                                   tooltip: 'پاک کردن جست‌وجو',
                                   icon: const Icon(Icons.close),
-                                  onPressed: () => setState(_search.clear),
+                                  onPressed: () { _search.clear(); _load(); },
                                 ),
                           filled: true,
                           fillColor: AsoudColors.surface,
@@ -540,6 +622,8 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                           ])),
                   ]),
                 ),
+                if (_loadingMore)
+                  const SliverToBoxAdapter(child: LinearProgressIndicator()),
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                   sliver: SliverList.builder(
@@ -547,6 +631,9 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                     itemBuilder: (_, index) => _card(visible[index]),
                   ),
                 ),
+                if (_hasMore && !_loadingMore)
+                  SliverToBoxAdapter(child: TextButton(
+                    onPressed: _loadMore, child: Text(_pageError ?? 'ادامه'))),
               ],
             ),
           ),
@@ -694,7 +781,10 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
 
   Widget _metricCard(_Metric metric, String label, IconData icon, Color color) {
     final selected = _metric == metric;
-    final count = _items.where((item) => item.matches(metric)).length;
+    final serverCount = _taskPages['Open']?.counts?[metric.name];
+    final count = serverCount == null
+        ? (_taskPages.isNotEmpty ? null : _items.where((item) => item.matches(metric)).length)
+        : serverCount + _items.where((item) => item.directiveData != null && item.matches(metric)).length;
     return Expanded(
         child: Semantics(
       selected: selected,
@@ -708,13 +798,13 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: () => setState(() => _metric = selected ? null : metric),
+          onTap: () { setState(() => _metric = selected ? null : metric); _load(); },
           child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
               child: Column(children: [
                 Icon(icon, color: color, size: 23),
                 const SizedBox(height: 5),
-                Text(_loading || _error != null ? '—' : toPersianDigits(count),
+                Text(_loading || _error != null || count == null ? '—' : toPersianDigits(count),
                     style: TextStyle(
                         color: color,
                         fontSize: 23,
@@ -748,7 +838,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
             borderRadius: BorderRadius.circular(12),
             child: InkWell(
               borderRadius: BorderRadius.circular(12),
-              onTap: () => setState(() => _box = tab.$1),
+              onTap: () { setState(() => _box = tab.$1); _load(); },
               child: Padding(
                   padding:
                       const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
@@ -791,8 +881,9 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                 for (final type in types)
                   DropdownMenuItem(value: type, child: Text(type)),
               ],
-              onChanged: (value) =>
-                  setState(() => _type = value == '' ? null : value),
+              onChanged: (value) {
+                setState(() => _type = value == '' ? null : value); _load();
+              },
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<_Sort>(
@@ -808,8 +899,9 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                 DropdownMenuItem(
                     value: _Sort.priority, child: Text('اولویت بالاتر ابتدا')),
               ],
-              onChanged: (value) =>
-                  setState(() => _sort = value ?? _Sort.newest),
+              onChanged: (value) {
+                setState(() => _sort = value ?? _Sort.newest); _load();
+              },
             ),
             if (_sort == _Sort.priority)
               const Padding(

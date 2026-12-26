@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Retain workflow mutation IDs across uncertain retries, distinguish changed decisions, reject stale inbox responses, and load cursor pages on demand with preserved rows and independent counts. Existing page layouts and routes remain in place.
+
 - بالاترین مقطع از سوابق تحصیلی تکمیل‌شده به دست می‌آید و سطح استاندارد از مقطع انتخابی تعیین می‌شود.
 - تنظیمات منابع انسانی وضعیت بیمه‌گران و محدودهٔ تخصیص هر دفتر را نشان می‌دهد. نام بیمه‌گر غیرفعال در سوابق باقی می‌ماند.
 - سربرگ کوچک پرونده با عکس ۶۲ در صفحهٔ اصلی، کنترل‌های عکس و نمایش جداگانهٔ عنوان شغلی، جایگاه و محل خدمت حفظ شده است. عنوان‌های قدیمی غیرفارسی برای بازبینی مشخص می‌شوند.

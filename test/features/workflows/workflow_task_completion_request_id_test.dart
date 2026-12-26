@@ -54,6 +54,14 @@ void main() {
     expect(sentRequestIds[0], sentRequestIds[1]);
   });
 
+  test('Approve timeout then Reject uses a different operation ID', () async {
+    stubComplete();
+    final repo = FrappeWorkflowTaskRepository(client);
+    await expectLater(repo.completeTask(task: 'T-1', action: 'Approve'), throwsA(isA<ApiException>()));
+    await repo.completeTask(task: 'T-1', action: 'Reject', comment: 'reason');
+    expect(sentRequestIds[1], isNot(sentRequestIds[0]));
+  });
+
   test('a different task gets a fresh request_id', () async {
     stubComplete();
     final repo = FrappeWorkflowTaskRepository(client);

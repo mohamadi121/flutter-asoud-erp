@@ -32,7 +32,7 @@ void main() {
     expect(repo.listsAreComplete, isFalse);
   });
 
-  test('paged response is followed to the end and the preview wrapper forwards completeness',
+  test('only first page is fetched until the caller requests the next cursor',
       () async {
     when(() => client.callAsoudMethod(any(), data: any(named: 'data')))
         .thenAnswer((inv) async {
@@ -46,7 +46,12 @@ void main() {
     final WorkflowTaskRepository asInterface = preview;
     expect(asInterface, isA<CompleteWorkflowLists>());
     final tasks = await preview.getMyTasks();
-    expect(tasks.map((t) => t.id), ['T-1', 'T-2']);
+    expect(tasks.map((t) => t.id), ['T-1']);
+    expect(preview.listsAreComplete, isFalse);
+    verify(() => client.callAsoudMethod(any(), data: any(named: 'data'))).called(1);
+    final next = await preview.getTaskPage(cursor: '1');
+    expect(next.items.map((t) => t.id), ['T-2']);
+    expect(next.nextCursor, isNull);
     expect(preview.listsAreComplete, isTrue);
   });
 }
