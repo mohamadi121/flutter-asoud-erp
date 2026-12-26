@@ -6,6 +6,7 @@
 - بالاترین مقطع از سوابق تحصیلی تکمیل‌شده به دست می‌آید و سطح استاندارد از مقطع انتخابی تعیین می‌شود.
 - تنظیمات منابع انسانی وضعیت بیمه‌گران و محدودهٔ تخصیص هر دفتر را نشان می‌دهد. نام بیمه‌گر غیرفعال در سوابق باقی می‌ماند.
 - سربرگ کوچک پرونده با عکس ۶۲ در صفحهٔ اصلی، کنترل‌های عکس و نمایش جداگانهٔ عنوان شغلی، جایگاه و محل خدمت حفظ شده است. عنوان‌های قدیمی غیرفارسی برای بازبینی مشخص می‌شوند.
+- Preserve workflow operation identifiers across uncertain responses, recover the original result before accepting a changed action, and paginate inbox/sent lists on scroll. Ignore stale company/filter responses, retain rows on next-page errors, and keep server-wide counters. Existing page layout and cards are unchanged.
 
 - Preserve task drafts, supplementary form values and attachment references across validation errors, uploads, reassignment and task refreshes. Use a shared state copy operation without changing the existing screens or API.
 

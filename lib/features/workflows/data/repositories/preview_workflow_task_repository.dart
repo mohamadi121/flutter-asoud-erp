@@ -15,6 +15,7 @@ import '../demo/task_notification_demo_data.dart';
 class PreviewWorkflowTaskRepository
     implements
         WorkflowTaskRepository,
+        WorkflowPagedRepository,
         CompleteWorkflowLists,
         WorkflowTaskSupplementaryRepository,
         WorkflowInstanceSummariesRepository,
@@ -98,6 +99,39 @@ class PreviewWorkflowTaskRepository
         dueOn: DateTime(2026, 8, 10, 17),
         localOnly: true,
       );
+
+  @override
+  Future<WorkflowPage<WorkflowTask>> getTasksPage({String status = 'Open',
+      String? company, bool allOffices = false, String cursor = '0'}) async {
+    final remote = _remote;
+    if (remote is WorkflowPagedRepository) {
+      try {
+        final page = await (remote as WorkflowPagedRepository).getTasksPage(
+          status: status, company: company, allOffices: allOffices, cursor: cursor);
+        _offline = false;
+        return page;
+      } catch (error) {
+        if (cursor != '0' || !_networkFailure(error)) rethrow;
+      }
+    }
+    return WorkflowPage(await getMyTasks(status: status, company: company, allOffices: allOffices));
+  }
+
+  @override
+  Future<WorkflowPage<WorkflowInstanceSummary>> getInstancesPage({String? status,
+      String cursor = '0'}) async {
+    final remote = _remote;
+    if (remote is WorkflowPagedRepository) {
+      try {
+        final page = await (remote as WorkflowPagedRepository).getInstancesPage(status: status, cursor: cursor);
+        _offline = false;
+        return page;
+      } catch (error) {
+        if (cursor != '0' || !_networkFailure(error)) rethrow;
+      }
+    }
+    return WorkflowPage(await getMyInstances(status: status));
+  }
 
   @override
   Future<List<WorkflowTask>> getMyTasks(

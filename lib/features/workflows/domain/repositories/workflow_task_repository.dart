@@ -1,5 +1,18 @@
 import '../entities/workflow_task.dart';
 
+class WorkflowPage<T> {
+  const WorkflowPage(this.items, {this.nextCursor});
+  final List<T> items;
+  final String? nextCursor;
+}
+
+abstract interface class WorkflowPagedRepository {
+  Future<WorkflowPage<WorkflowTask>> getTasksPage({String status = 'Open',
+    String? company, bool allOffices = false, String cursor = '0'});
+  Future<WorkflowPage<WorkflowInstanceSummary>> getInstancesPage({String? status,
+    String cursor = '0'});
+}
+
 /// Optional capability for repositories that fetch every server page.
 abstract interface class CompleteWorkflowLists {
   bool get listsAreComplete;
