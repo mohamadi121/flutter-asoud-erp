@@ -97,26 +97,25 @@ void main() {
             findsOneWidget);
         expect(find.text(formatJalaliIso(profile['birth_date'] as String)),
             findsOneWidget);
-        expect(find.text(toPersianDigits(profile['mobile'] as String)), findsOneWidget);
         expect(find.text(profile['father_name'] as String), findsOneWidget);
+        _filled(tester, '$code personal', allowUnknown: true);
+        await _pop(tester);
+        await _tap(tester, 'ارتباطی و نشانی');
+        expect(find.text(toPersianDigits(profile['mobile'] as String)), findsOneWidget);
         expect(find.text(profile['company_email'] as String), findsOneWidget);
         expect(find.text(profile['emergency_contact_name'] as String),
             findsOneWidget);
         expect(find.text('موقعیت مکانی'), findsOneWidget);
-        _filled(tester, '$code personal');
+        _filled(tester, '$code contact', allowUnknown: true);
         await _pop(tester);
         await _tap(tester, 'اطلاعات سازمانی');
-        expect(find.text(profile['job_title'] as String), findsNWidgets(2));
-        expect(find.text(profile['department'] as String), findsNWidgets(2));
+        expect(find.text(profile['job_title'] as String), findsOneWidget);
+        expect(find.text(profile['department'] as String), findsOneWidget);
         _filled(tester, '$code organization', allowUnknown: true);
         await _pop(tester);
         await _tap(tester, 'اطلاعات استخدامی');
-        final personnelCodeCard = find.ancestor(
-          of: find.text('کد پرسنلی'),
-          matching: find.byType(Column),
-        ).first;
         expect(find.descendant(
-          of: personnelCodeCard,
+          of: find.byType(AppBar),
           matching: find.text(profile['shared_person_code'] as String),
         ), findsOneWidget);
         expect(find.text(formatJalaliIso(profile['date_of_joining'] as String)),
