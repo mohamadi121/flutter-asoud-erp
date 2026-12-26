@@ -6,6 +6,8 @@
 - تنظیمات منابع انسانی وضعیت بیمه‌گران و محدودهٔ تخصیص هر دفتر را نشان می‌دهد. نام بیمه‌گر غیرفعال در سوابق باقی می‌ماند.
 - سربرگ کوچک پرونده با عکس ۶۲ در صفحهٔ اصلی، کنترل‌های عکس و نمایش جداگانهٔ عنوان شغلی، جایگاه و محل خدمت حفظ شده است. عنوان‌های قدیمی غیرفارسی برای بازبینی مشخص می‌شوند.
 
+- Preserve task drafts, supplementary form values and attachment references across validation errors, uploads, reassignment and task refreshes. Use a shared state copy operation without changing the existing screens or API.
+
 - مدیران مجاز می‌توانند از صفحهٔ قراردادهای پرسنلی به مدیریت قالب قرارداد کار دسترسی داشته باشند.
 
 - فهرست نوع ساختار دفتر در نمایشگر باریک بدون سرریز نمایش داده می‌شود.
