@@ -1,7 +1,7 @@
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/frappe_client.dart';
 import 'dart:convert';
-import 'dart:math';
+import '../workflow_pending_operation.dart';
 import '../../domain/entities/workflow_task.dart';
 import '../../domain/entities/workflow_definition.dart';
 import '../../domain/repositories/workflow_task_repository.dart';
@@ -10,6 +10,7 @@ import '../../domain/repositories/workflow_task_supplementary_repository.dart';
 class FrappeWorkflowTaskRepository
     implements
         WorkflowTaskRepository,
+        WorkflowPagedRepository,
         CompleteWorkflowLists,
         WorkflowTaskSupplementaryRepository,
         WorkflowInstanceSummariesRepository,
@@ -18,21 +19,7 @@ class FrappeWorkflowTaskRepository
   final FrappeClient _client;
   bool _complete = true;
 
-  /// The `request_id` of the last completion whose outcome is still unknown
-  /// (a network/timeout failure means the server may have applied the
-  /// decision). Kept per task so a retry of the same decision re-sends the
-  /// same id and the server replays the stored result instead of erroring.
-  final Map<String, String> _pendingRequestIds = {};
-
-  static String _newRequestId() =>
-      'task-${List.generate(16, (_) => Random.secure().nextInt(16)).map((n) => n.toRadixString(16)).join()}';
-
-  /// A failure whose outcome is unknown: the request may have reached the
-  /// server, so the same `request_id` must be reused on retry.
-  static bool _outcomeUnknown(Object error) =>
-      error is ApiException &&
-      (error.kind == ApiFailureKind.network ||
-          error.kind == ApiFailureKind.timeout);
+  final _pending = <String, WorkflowPendingOperation>{};
 
   @override
   bool get isOfflinePreview => false;
@@ -89,46 +76,36 @@ class FrappeWorkflowTaskRepository
     }
   }
 
-  Future<List<dynamic>> _allPages(
-      String method, Map<String, dynamic> filters) async {
-    final rows = <dynamic>[];
-    final visited = <String>{};
-    String? cursor = '0';
-    do {
-      if (!visited.add(cursor!)) {
-        throw StateError('صفحه‌بندی کارتابل معتبر نیست.');
-      }
-      final response = await _client.callAsoudMethod(method,
-          data: {...filters, 'start': cursor, 'paged': true});
-      if (response is List) {
-        // Older server without paging: the whole list is the answer.
-        _complete = false;
-        return response;
-      }
-      if (response is! Map || response['items'] is! List) {
-        throw StateError('پاسخ کارتابل از سرور معتبر نیست.');
-      }
-      rows.addAll(response['items'] as List);
-      cursor = response['next_cursor']?.toString();
-    } while (cursor != null);
-    return rows;
+  Future<WorkflowPage<dynamic>> _page(String method,
+      Map<String, dynamic> filters, String cursor) async {
+    final response = await _client.callAsoudMethod(method,
+        data: {...filters, 'start': cursor, 'paged': true});
+    if (response is List) {
+      _complete = false;
+      return WorkflowPage(response);
+    }
+    if (response is! Map || response['items'] is! List) {
+      throw const ApiException.protocol();
+    }
+    final next = response['next_cursor']?.toString();
+    if (next == cursor) throw const ApiException.protocol();
+    _complete = next == null;
+    return WorkflowPage(response['items'] as List, nextCursor: next);
   }
 
   @override
-  Future<List<WorkflowTask>> getMyTasks(
-      {String status = 'Open',
-      String? company,
-      bool allOffices = false}) async {
-    final data = await _allPages(
+  Future<List<WorkflowTask>> getMyTasks({String status = 'Open', String? company,
+      bool allOffices = false}) async =>
+      (await getTasksPage(status: status, company: company, allOffices: allOffices)).items;
+
+  @override
+  Future<WorkflowPage<WorkflowTask>> getTasksPage({String status = 'Open',
+      String? company, bool allOffices = false, String cursor = '0'}) async {
+    final page = await _page(
       'asoud_erp.api.v1.workflow_runtime.list_my_workflow_tasks',
-      {
-        'status': status,
-        if (allOffices) 'all_offices': 1,
-        if (!allOffices && company != null && company.isNotEmpty)
-          'company': company,
-      },
-    );
-    return data.whereType<Map>().map((raw) {
+      {'status': status, if (allOffices) 'all_offices': 1,
+       if (!allOffices && company != null && company.isNotEmpty) 'company': company}, cursor);
+    final items = page.items.whereType<Map>().map((raw) {
       final item = Map<String, dynamic>.from(raw);
       return WorkflowTask(
         id: item['name']?.toString() ?? '',
@@ -145,6 +122,7 @@ class FrappeWorkflowTaskRepository
         action: item['action']?.toString() ?? '',
       );
     }).toList(growable: false);
+    return WorkflowPage(items, nextCursor: page.nextCursor);
   }
 
   @override
@@ -173,15 +151,18 @@ class FrappeWorkflowTaskRepository
   }
 
   @override
-  Future<List<WorkflowInstanceSummary>> getMyInstances({String? status}) async {
-    final data = await _allPages(
+  Future<List<WorkflowInstanceSummary>> getMyInstances({String? status}) async =>
+      (await getInstancesPage(status: status)).items;
+
+  @override
+  Future<WorkflowPage<WorkflowInstanceSummary>> getInstancesPage({String? status,
+      String cursor = '0'}) async {
+    final page = await _page(
       'asoud_erp.api.v1.workflow_runtime.list_my_workflow_instances',
-      {if (status != null) 'status': status},
-    );
-    return data
-        .whereType<Map>()
-        .map((raw) => _instance(Map<String, dynamic>.from(raw)))
-        .toList(growable: false);
+      {if (status != null) 'status': status}, cursor);
+    return WorkflowPage(page.items.whereType<Map>()
+        .map((raw) => _instance(Map<String, dynamic>.from(raw))).toList(),
+        nextCursor: page.nextCursor);
   }
 
   @override
@@ -232,26 +213,17 @@ class FrappeWorkflowTaskRepository
     Map<String, dynamic> response = const {},
     Map<String, dynamic>? supplementaryValues,
   }) async {
-    final requestId = _pendingRequestIds[task] ?? _newRequestId();
-    // Remember the id before sending so a network/timeout failure (unknown
-    // outcome) reuses it on the retry; a definitive answer clears it.
-    _pendingRequestIds[task] = requestId;
-    try {
-      await _client.callAsoudMethod(
-        'asoud_erp.api.v1.workflow_runtime.complete_workflow_task',
-        data: _completeData(
-            task: task,
-            action: action,
-            comment: comment,
-            response: response,
-            supplementaryValues: supplementaryValues,
-            requestId: requestId),
-      );
-      _pendingRequestIds.remove(task);
-    } catch (error) {
-      if (!_outcomeUnknown(error)) _pendingRequestIds.remove(task);
-      rethrow;
-    }
+    await _pending.putIfAbsent(task, WorkflowPendingOperation.new).run<void>(
+      _completeData(task: task, action: action, comment: comment,
+        response: response, supplementaryValues: supplementaryValues,
+        requestId: '')..remove('request_id'),
+      (data) async {
+        final result = await _client.callAsoudMethod(
+          'asoud_erp.api.v1.workflow_runtime.complete_workflow_task', data: data);
+        if (result is! Map || result['task'] != data['task'] || result['instance_status'] is! String) {
+          throw const ApiException.protocol();
+        }
+      });
   }
 
   @override

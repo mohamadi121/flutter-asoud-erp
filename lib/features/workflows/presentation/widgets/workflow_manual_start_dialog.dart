@@ -26,6 +26,7 @@ class WorkflowManualStartDialog extends StatefulWidget {
 }
 
 class _WorkflowManualStartDialogState extends State<WorkflowManualStartDialog> {
+  late final _repository = WorkflowStartExecutionRepository(widget.client);
   late final subject = TextEditingController(text: widget.initialSubject);
   final reason = TextEditingController();
   bool busy = false, unknown = false;
@@ -38,7 +39,7 @@ class _WorkflowManualStartDialogState extends State<WorkflowManualStartDialog> {
   }
 
   Future<void> start() async {
-    if (busy || unknown) return;
+    if (busy) return;
     if (subject.text.trim().length < 3 || reason.text.trim().isEmpty) {
       setState(() => error = 'عنوان حداقل سه نویسه و علت شروع را وارد کنید.');
       return;
@@ -48,7 +49,7 @@ class _WorkflowManualStartDialogState extends State<WorkflowManualStartDialog> {
       error = null;
     });
     try {
-      final instance = await WorkflowStartExecutionRepository(widget.client)
+      final instance = await _repository
           .start(
               definition: widget.definition,
               subject: subject.text.trim(),
@@ -72,7 +73,7 @@ class _WorkflowManualStartDialogState extends State<WorkflowManualStartDialog> {
                 ApiFailureKind.responseTooLarge
               }.contains(failure.kind);
           error = unknown
-              ? 'نتیجهٔ شروع هنوز مشخص نیست؛ پیش از شروع دوباره، فهرست اجراها را بررسی کنید.'
+              ? 'نتیجهٔ شروع هنوز مشخص نیست؛ با بررسی دوباره، نتیجهٔ همین درخواست بازیابی می‌شود.'
               : failureDetail(failure);
         });
       }
@@ -123,10 +124,10 @@ class _WorkflowManualStartDialogState extends State<WorkflowManualStartDialog> {
                     onPressed: busy ? null : () => Navigator.pop(context),
                     child: const Text('انصراف')),
                 FilledButton(
-                    onPressed: busy || unknown ? null : start,
+                    onPressed: busy ? null : start,
                     child: Text(busy
                         ? 'در حال شروع…'
-                        : widget.restarting
+                        : unknown ? 'بررسی نتیجهٔ شروع' : widget.restarting
                             ? 'شروع مجدد با ثبت علت'
                             : 'شروع گردش کار'))
               ])));

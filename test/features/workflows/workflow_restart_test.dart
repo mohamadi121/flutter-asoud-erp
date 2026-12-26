@@ -68,13 +68,15 @@ void main() {
       await tester.tap(find.text('شروع مجدد با ثبت علت'));
       await tester.pumpAndSettle();
       expect(client.calls, 1);
+      expect(client.sent!['request_id'], isNotEmpty);
       expect(client.sent, {
         'definition': 'definition',
         'subject': 'بررسی قرارداد',
         'reason': 'بازبینی مدیریتی',
         'reference_doctype': 'ASOUD Form Entry',
         'reference_name': 'entry',
-        'restart': 1
+        'restart': 1,
+        'request_id': client.sent!['request_id'],
       });
       expect(tester.takeException(), isNull);
     });
