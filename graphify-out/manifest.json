@@ -444,9 +444,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_design.dart": {
-    "mtime": 1798309431.933651,
-    "seen": 1798310069.2415683,
-    "ast_hash": "35192c829cb273f8be1b6bfe7245ad63",
+    "mtime": 1798310681.7361479,
+    "seen": 1798311123.5401387,
+    "ast_hash": "09c058e78d4dac32087ee66d73ee4c27",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_forms.dart": {
@@ -1326,9 +1326,9 @@
     "semantic_hash": ""
   },
   "test/ui/goldens/personnel_detail_390.png": {
-    "mtime": 1798309062.7651007,
-    "seen": 1798310069.2455666,
-    "ast_hash": "5e26fa304b5a3d5936330cba5387aa41",
+    "mtime": 1798311000.7330482,
+    "seen": 1798311123.5431297,
+    "ast_hash": "22eef47ee40c8cc6c5a1c1447bb5289f",
     "semantic_hash": ""
   },
   "test/ui/goldens/personnel_form_closed_390.png": {
@@ -1350,9 +1350,9 @@
     "semantic_hash": ""
   },
   "test/ui/goldens/personnel_personal_390.png": {
-    "mtime": 1798309062.7661006,
-    "seen": 1798310069.2455666,
-    "ast_hash": "682038a862f5c1fe3ba38219b7bdca6c",
+    "mtime": 1798311006.1734092,
+    "seen": 1798311123.5431297,
+    "ast_hash": "79d55effe180cfd80f9b35c8a7df1b56",
     "semantic_hash": ""
   },
   "test/ui/goldens/personnel_record_detail_390.png": {
@@ -1362,9 +1362,9 @@
     "semantic_hash": ""
   },
   "test/ui/goldens/personnel_records_390.png": {
-    "mtime": 1798309062.7670994,
-    "seen": 1798310069.2455666,
-    "ast_hash": "c0afe9968f78c5ecc335e1dad5b5d50b",
+    "mtime": 1798311002.3288867,
+    "seen": 1798311123.5431297,
+    "ast_hash": "446fb41c3aa0f11af97ebdcc89897939",
     "semantic_hash": ""
   },
   "test/ui/goldens/workflow_designer_390.png": {
@@ -6630,9 +6630,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_header.dart": {
-    "mtime": 1798310058.8696995,
-    "seen": 1798310069.2415683,
-    "ast_hash": "fdf74e51d5133e48cfab2c18eef01669",
+    "mtime": 1798310929.0873294,
+    "seen": 1798311123.5401387,
+    "ast_hash": "b616aa067258deb74faf312488f225c4",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/salary_structure_settings_page.dart": {
