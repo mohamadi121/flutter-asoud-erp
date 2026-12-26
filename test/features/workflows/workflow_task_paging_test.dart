@@ -32,7 +32,7 @@ void main() {
     expect(repo.listsAreComplete, isFalse);
   });
 
-  test('paged response is followed to the end and the preview wrapper forwards completeness',
+  test('first page is returned immediately and preview forwards the cursor',
       () async {
     when(() => client.callAsoudMethod(any(), data: any(named: 'data')))
         .thenAnswer((inv) async {
@@ -45,8 +45,12 @@ void main() {
     final preview = PreviewWorkflowTaskRepository(remote);
     final WorkflowTaskRepository asInterface = preview;
     expect(asInterface, isA<CompleteWorkflowLists>());
-    final tasks = await preview.getMyTasks();
-    expect(tasks.map((t) => t.id), ['T-1', 'T-2']);
-    expect(preview.listsAreComplete, isTrue);
+    final first = await preview.getTasksPage();
+    expect(first.items.map((t) => t.id), ['T-1']);
+    expect(first.nextCursor, '1');
+    expect(preview.listsAreComplete, isFalse);
+    final second = await preview.getTasksPage(cursor: first.nextCursor!);
+    expect(second.items.map((t) => t.id), ['T-2']);
+    expect(second.nextCursor, isNull);
   });
 }

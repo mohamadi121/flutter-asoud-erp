@@ -150,6 +150,7 @@ class _WorkflowTasksViewState extends State<_WorkflowTasksView> {
                       }
                       // The shared open-task count (same rule as the home card
                       // and the cartable), falling back to the visible list.
+                      if (state.taskCount == null && state.nextCursor != null) return const SizedBox.shrink();
                       final count = state.taskCount ?? state.tasks.length;
                       return Padding(
                           padding: const EdgeInsets.only(top: 6),
@@ -219,7 +220,11 @@ class _WorkflowTasksViewState extends State<_WorkflowTasksView> {
                                       .read<WorkflowTasksCubit>()
                                       .load(null, state.company,
                                           state.allOffices),
-                                  child: ListView.separated(
+                                  child: _PagedScroll(
+                                    hasMore: state.nextCursor != null,
+                                    loading: state.loadingMore, error: state.pageError,
+                                    onMore: context.read<WorkflowTasksCubit>().loadMore,
+                                    child: ListView.separated(
                                     padding: const EdgeInsets.all(16),
                                     itemCount: state.tasks.length,
                                     separatorBuilder: (_, __) =>
@@ -249,6 +254,7 @@ class _WorkflowTasksViewState extends State<_WorkflowTasksView> {
                                       },
                                     ),
                                   ),
+                                  ),
                                 ),
                         ),
                       ]);
@@ -257,6 +263,36 @@ class _WorkflowTasksViewState extends State<_WorkflowTasksView> {
           ),
         ]),
       );
+}
+
+class _PagedScroll extends StatelessWidget {
+  const _PagedScroll({required this.child, required this.hasMore,
+    required this.loading, required this.error, required this.onMore});
+  final Widget child;
+  final bool hasMore;
+  final bool loading;
+  final String? error;
+  final Future<void> Function() onMore;
+
+  void _nearEnd(ScrollMetrics metrics) {
+    if (hasMore && !loading && error == null && metrics.extentAfter < 200) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => onMore().ignore());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+    Expanded(child: NotificationListener<ScrollMetricsNotification>(
+      onNotification: (event) { _nearEnd(event.metrics); return false; },
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (event) { _nearEnd(event.metrics); return false; },
+        child: child))),
+    if (loading) const LinearProgressIndicator(),
+    if (error != null) Padding(padding: const EdgeInsets.all(8),
+      child: Column(children: [Text(error!, textAlign: TextAlign.center),
+        TextButton.icon(onPressed: onMore, icon: const Icon(Icons.refresh),
+          label: const Text('تلاش دوباره'))])),
+  ]);
 }
 
 class _SentInstances extends StatelessWidget {
@@ -287,12 +323,17 @@ class _SentInstances extends StatelessWidget {
             Expanded(
               child: RefreshIndicator(
                 onRefresh: context.read<WorkflowInstancesCubit>().load,
-                child: ListView.separated(
+                child: _PagedScroll(
+                  hasMore: state.nextCursor != null,
+                  loading: state.loadingMore, error: state.pageError,
+                  onMore: context.read<WorkflowInstancesCubit>().loadMore,
+                  child: ListView.separated(
                   padding: const EdgeInsets.all(16),
                   itemCount: state.instances.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 9),
                   itemBuilder: (_, index) =>
                       _InstanceCard(item: state.instances[index]),
+                ),
                 ),
               ),
             ),

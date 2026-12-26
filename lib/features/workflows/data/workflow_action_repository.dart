@@ -1,3 +1,4 @@
+import 'workflow_pending_operation.dart';
 import '../../../core/network/api_exception.dart';
 import '../../form_builder/form_repository.dart';
 
@@ -7,6 +8,7 @@ class WorkflowActionRepository extends FormRepository
   WorkflowActionRepository(super.client, super.company, this.task,
       {required this.uploads, this.onUploadChanged});
   final String task;
+  final _pending = WorkflowPendingOperation();
   final bool uploads;
   final void Function(bool)? onUploadChanged;
   int _uploadsInFlight = 0;
@@ -40,14 +42,20 @@ class WorkflowActionRepository extends FormRepository
   }
 
   Future<void> perform(String action, FormMap values) async {
-    final result = await runtime(
-        'complete_workflow_task', {'action': action, 'response': values});
+    await _pending.run({'action': action, 'response': values}, _sendAction);
+  }
+
+  Future<FormMap> _sendAction(FormMap data) async {
+    final result = await runtime('complete_workflow_task', data);
+    final action = data['action'];
     if (result['task'] != task ||
         (action == 'Claim' && result['claimed'] != true) ||
+        (action == 'Reassign' && result['reassigned'] != true) ||
         ({'Follow Up', 'Blocked'}.contains(action) &&
             result['saved'] != true)) {
       throw const ApiException.protocol();
     }
+    return result;
   }
 
   Future<void> draft(FormMap values) async {
@@ -62,10 +70,7 @@ class WorkflowActionRepository extends FormRepository
       'get_workflow_task', {'candidate_query': query, 'candidate_start': start});
 
   Future<void> reassign(String user) async {
-    final result = await runtime('complete_workflow_task', {'action': 'Reassign', 'assignee': user});
-    if (result['task'] != task || result['reassigned'] != true) {
-      throw const ApiException.protocol();
-    }
+    await _pending.run({'action': 'Reassign', 'assignee': user}, _sendAction);
   }
 
   @override

@@ -471,6 +471,11 @@ class _StageSettingsPageState extends State<StageSettingsPage> {
           (reminder < 1 || reminder > 525600)) {
         return 'زمان یادآوری باید عددی مثبت و حداکثر ۵۲۵۶۰۰ دقیقه باشد.';
       }
+      final duration = (_deadlineValue ?? 0) *
+          (deadlineUnit == 'Day' ? 1440 : deadlineUnit == 'Hour' ? 60 : 1);
+      if (reminder != null && reminder > duration) {
+        return 'زمان یادآوری نباید قبل از شروع مهلت باشد.';
+      }
       if (reassignOnOverdue && escalationRoles.isEmpty) {
         return 'برای ارجاع خودکار پس از سررسید، حداقل یک نقش تشدید انتخاب کنید.';
       }
