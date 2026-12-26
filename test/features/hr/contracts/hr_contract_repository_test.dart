@@ -68,16 +68,16 @@ void main() {
   });
   test('issuance only accepts a confirmed published revision', () async {
     final templateApi = ServerHrContractTemplateRepository(client);
-    final get = when(() => client.callAsoudMethod('${prefix}get_contract_template',
-      data: {'company': 'شرکت', 'published_only': 1}));
-    get.thenAnswer((_) async => {
+    Future<dynamic> getPublished() => client.callAsoudMethod('${prefix}get_contract_template',
+      data: {'company': 'شرکت', 'published_only': 1});
+    when(getPublished).thenAnswer((_) async => {
       'template_id': 'template-1', 'version': 2, 'has_draft': true,
       'clauses': detail['rendered_clauses'], 'can_edit_template': true,
     });
     final draft = await templateApi.getPublishedTemplate(company: 'شرکت');
     expect(draft.isPublished, isFalse);
     expect(draft.canEditTemplate, isTrue);
-    get.thenAnswer((_) async => {
+    when(getPublished).thenAnswer((_) async => {
       'template_id': 'template-1', 'version': 2, 'published_revision': 'rev-2',
       'is_published': true, 'clauses': detail['rendered_clauses'],
     });
