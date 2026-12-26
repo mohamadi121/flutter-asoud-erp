@@ -121,6 +121,9 @@ class _FakeSetupClient extends Fake implements FrappeApiClient {
         'complete': false,
       };
     }
+    if (method == 'asoud_erp.api.v1.setup.get_office_organization_options') {
+      return <Map<String, dynamic>>[];
+    }
     if (method == 'asoud_erp.api.v1.setup.get_setup_status') {
       return {
         'company': 'شرکت تست آسود',

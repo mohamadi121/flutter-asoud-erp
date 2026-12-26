@@ -48,6 +48,22 @@ class _PortraitPicker extends ImagePicker {
   }
 }
 
+class _GeoClient extends Fake implements FrappeApiClient {
+  @override
+  bool get isAuthenticated => false;
+
+  @override
+  Future<dynamic> callAsoudMethod(String method,
+      {Map<String, dynamic>? data}) async {
+    expect(method, 'asoud_erp.api.v1.party.get_geo_options');
+    return {
+      'provinces': [
+        {'name': 'تهران', 'cities': ['تهران']},
+      ],
+    };
+  }
+}
+
 class _FakeFileRepo extends Fake implements PersonnelFileRepository {
   PersonnelFile? fileResult;
   Object? fileError;
@@ -80,6 +96,9 @@ class _FakeFileRepo extends Fake implements PersonnelFileRepository {
     bool isSigned = false,
     String? fileBase64,
     String? filename,
+    String? externalNumber,
+    String? signedOn,
+    String? externalRevision,
     bool submit = false,
   }) async {
     savedContractCalled = true;
@@ -123,6 +142,9 @@ class _FakeFileRepo extends Fake implements PersonnelFileRepository {
 }
 
 class _FakePeopleRepo extends Fake implements PersonnelRepository {
+  @override
+  final FrappeApiClient client = _GeoClient();
+
   @override
   void dispose() {}
 
@@ -477,7 +499,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(people.detailReads, 0);
-    expect(find.text('افزودن عکس'), findsOneWidget);
+    expect(find.byTooltip('افزودن عکس'), findsOneWidget);
     expect(find.text('تعویض عکس'), findsNothing);
     await _tapText(tester, 'اطلاعات پرسنلی');
     await _tapText(tester, 'اطلاعات استخدامی');
@@ -508,7 +530,7 @@ void main() {
       )),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('افزودن عکس'), findsOneWidget);
+    expect(find.byTooltip('افزودن عکس'), findsOneWidget);
     expect(find.text('همکاری ثبت نشده'), findsOneWidget);
     expect(find.text('ویرایش اطلاعات'), findsNothing);
     await _tapText(tester, 'اطلاعات پرسنلی');
@@ -548,7 +570,7 @@ void main() {
     await tester.pumpAndSettle();
     final editor = find.text('ویرایش و برش عکس');
     Future<void> open(String action, String source) async {
-      await tester.tap(find.text(action));
+      await tester.tap(find.byTooltip(action));
       await tester.pumpAndSettle();
       await tester.tap(find.text(source));
       await tester.pumpAndSettle();
@@ -574,7 +596,7 @@ void main() {
     await tester.tap(find.text('تأیید و ذخیره عکس'));
     await waitFor(tester, () => people.portraitRecord == 'portrait-new');
     expect(people.portraitWrites, 1);
-    expect(find.text('تعویض عکس'), findsOneWidget);
+    expect(find.byTooltip('تعویض عکس'), findsOneWidget);
     await tester.runAsync(() async {
       final codec = await ui.instantiateImageCodec(base64Decode(people.uploadedPortrait!));
       final frame = await codec.getNextFrame();
@@ -591,7 +613,7 @@ void main() {
     expect(people.portraitRecord, 'portrait-new');
     await tester.tap(find.byTooltip('انصراف از ویرایش عکس'));
     await tester.pumpAndSettle();
-    expect(find.text('تعویض عکس'), findsOneWidget);
+    expect(find.byTooltip('تعویض عکس'), findsOneWidget);
   });
 
   testWidgets('HR must confirm before detaching the current portrait', (tester) async {
@@ -615,7 +637,7 @@ void main() {
     await tester.tap(find.text('حذف عکس'));
     await tester.pumpAndSettle();
     expect(people.portraitRemovals, 1);
-    expect(find.text('افزودن عکس'), findsOneWidget);
+    expect(find.byTooltip('افزودن عکس'), findsOneWidget);
   });
 
   testWidgets('overview shows at most three real important events with detail links', (tester) async {
@@ -1010,8 +1032,9 @@ void main() {
       await _pumpDetail(tester, people: _FakePeopleRepo(), fileRepo: fileRepo);
       await _tapText(tester, 'اطلاعات پرسنلی');
       await _tapText(tester, 'قراردادها');
-      expect(find.text('پیش‌نویس قراردادها'), findsOneWidget);
-      expect(find.text('قراردادهای آینده'), findsOneWidget);
+      expect(find.text('سوابق قراردادها'), findsOneWidget);
+      expect(find.text('پیش‌نویس'), findsOneWidget);
+      expect(find.text('آینده'), findsOneWidget);
     });
 
     testWidgets('benefits show the effective HRMS assignment instead of legacy amounts',
@@ -1049,10 +1072,8 @@ void main() {
 
       expect(find.text('قرارداد فعلی'), findsOneWidget);
       expect(find.text('سوابق قراردادها'), findsOneWidget);
-      expect(find.text('قراردادهای آینده'), findsOneWidget);
-      expect(find.text('نوع همکاری'), findsOneWidget);
-      expect(find.text('سابقه همکاری'), findsOneWidget);
-      expect(find.text('کد پرسنلی'), findsOneWidget);
+      expect(find.text('تاریخ شروع'), findsNWidgets(4));
+      expect(find.text('تاریخ پایان'), findsNWidgets(4));
 
       // State chips
       expect(find.text('در جریان'), findsOneWidget);
@@ -1087,7 +1108,7 @@ void main() {
       expect(find.widgetWithText(PersonnelContractsSlot, '-'), findsNothing);
     });
 
-    testWidgets('HR manager sees افزودن قرارداد and can save a new contract',
+    testWidgets('HR manager can register an existing external contract',
         (tester) async {
       final people = _FakePeopleRepo()..canEdit = true;
       final fileRepo = _FakeFileRepo();
@@ -1097,7 +1118,7 @@ void main() {
       await _tapText(tester, 'اطلاعات پرسنلی');
       await _tapText(tester, 'قراردادها');
 
-      await _tapText(tester, 'افزودن قرارداد');
+      await _tapText(tester, 'ثبت قرارداد خارجی موجود');
       expect(find.text('اطلاعات قرارداد'), findsOneWidget);
 
       expect(find.byType(ExpansionTile), findsNothing);
@@ -1123,6 +1144,11 @@ void main() {
 
       // Toggle signed switch
       await _tapText(tester, 'امضا شده');
+      tester
+          .widgetList<AsoudFormDateField>(find.byType(AsoudFormDateField))
+          .singleWhere((field) => field.label == 'تاریخ واقعی امضای فیزیکی')
+          .controller
+          .text = '2025-03-21';
 
       // Save contract
       await _tapText(tester, 'ذخیره');
@@ -1132,7 +1158,7 @@ void main() {
       expect(fileRepo.lastSavedContract!['isSigned'], isTrue);
     });
 
-    testWidgets('non-HR manager does NOT see افزودن قرارداد', (tester) async {
+    testWidgets('non-HR manager cannot register an external contract', (tester) async {
       final people = _FakePeopleRepo()..canEdit = false;
       final fileRepo = _FakeFileRepo();
 
@@ -1141,7 +1167,7 @@ void main() {
       await _tapText(tester, 'اطلاعات پرسنلی');
       await _tapText(tester, 'قراردادها');
 
-      expect(find.text('افزودن قرارداد'), findsNothing);
+      expect(find.text('ثبت قرارداد خارجی موجود'), findsNothing);
     });
   });
 
@@ -1156,7 +1182,7 @@ void main() {
       await _tapText(tester, 'اطلاعات پرسنلی');
       await _tapText(tester, 'اطلاعات استخدامی');
       expect(find.text('ثبت تغییرات سازمانی'), findsNothing);
-      expect(find.text('سابقه همکاری'), findsNWidgets(2));
+      expect(find.text('سابقه همکاری'), findsOneWidget);
       tester.state<NavigatorState>(find.byType(Navigator)).pop();
       await tester.pumpAndSettle();
       await _tapText(tester, 'اطلاعات سازمانی');
@@ -1212,26 +1238,31 @@ void main() {
     });
   });
 
-  testWidgets('personal view and edit share the existing header and RTL metric strip',
+  testWidgets('personal view and edit share the dossier header and preserve RTL',
       (tester) async {
     final people = _FakePeopleRepo();
+    final detail = await people.detail('PARTY-42');
+    people.customDetail = {
+      ...detail,
+      'profile': {...detail['profile'] as Map, 'alias_name': 'نام فعلی'},
+    };
     await _pumpDetail(tester, people: people, fileRepo: _FakeFileRepo(), width: 320);
     await _tapText(tester, 'اطلاعات پرسنلی');
     await _tapText(tester, 'اطلاعات فردی');
     expect(find.byTooltip('ویرایش اطلاعات فردی'), findsOneWidget);
     expect(find.text('ویرایش اطلاعات فردی'), findsNothing);
-    expect(tester.getCenter(find.text('نوع همکاری')).dx,
-        greaterThan(tester.getCenter(find.text('سابقه همکاری')).dx));
-    expect(tester.getCenter(find.text('سابقه همکاری')).dx,
-        greaterThan(tester.getCenter(find.text('کد پرسنلی')).dx));
-    expect(find.text('موقعیت مکانی'), findsOneWidget);
+    final header = find.descendant(
+        of: find.byType(AppBar), matching: find.text('امیر موفق'));
+    expect(header, findsOneWidget);
+    expect(Directionality.of(tester.element(header)), TextDirection.rtl);
+    expect(tester.getCenter(find.text('نام مستعار')).dx,
+        greaterThan(tester.getCenter(find.text('نام فعلی')).dx));
     expect(find.byType(VerticalDivider), findsWidgets);
     expect(find.byType(NavigationBar), findsNothing);
     await tester.tap(find.byTooltip('ویرایش اطلاعات فردی'));
     await tester.pumpAndSettle();
-    expect(find.text('نوع همکاری'), findsOneWidget);
-    expect(find.text('سابقه همکاری'), findsOneWidget);
-    expect(find.text('کد پرسنلی'), findsOneWidget);
+    expect(header, findsOneWidget);
+    expect(Directionality.of(tester.element(header)), TextDirection.rtl);
     final alias = find.descendant(
       of: find.byWidgetPredicate(
         (widget) => widget is AppTextField && widget.label == 'نام مستعار'),
@@ -1249,7 +1280,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('خروج بدون ذخیره'));
     await tester.pumpAndSettle();
-    expect(find.text('موقعیت مکانی'), findsOneWidget);
+    expect(find.text('نام فعلی'), findsOneWidget);
     expect(find.text('نام تازه'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -1263,6 +1294,7 @@ void main() {
       'profile': {
         ...detail['profile'] as Map,
         'company': 'OFFICE',
+        'employee_id': 'HR-EMP-0042',
         'office_label': 'دفتر فروش',
         'organization_label': 'سازمان نمونه',
         'department_label': 'واحد نمونه',
@@ -1275,7 +1307,7 @@ void main() {
     await _tapText(tester, 'اطلاعات پرسنلی');
     await _tapText(tester, 'اطلاعات سازمانی');
     expect(find.text('دفتر فروش'), findsOneWidget);
-    expect(find.text('متصدی چارت'), findsNWidgets(2));
+    expect(find.text('متصدی چارت'), findsOneWidget);
     expect(find.text('تاریخ استخدام'), findsNothing);
     expect(find.text('پایان قرارداد'), findsNothing);
     await tester.tap(find.byTooltip('ویرایش اطلاعات سازمانی'));

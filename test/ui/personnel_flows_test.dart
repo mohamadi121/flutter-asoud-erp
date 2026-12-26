@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/core/widgets/asoud_form.dart';
 import 'package:asoud_erp/core/widgets/app_fields.dart';
@@ -23,6 +24,9 @@ const _kinds = {
 };
 
 class _Repository extends Mock implements PersonnelRepository {
+  @override
+  final FrappeApiClient client = _GeoClient();
+
   @override
   bool get localDemo => false;
   @override
@@ -93,6 +97,22 @@ class _Repository extends Mock implements PersonnelRepository {
     edits++;
     profile.addAll(values);
     return detail(id);
+  }
+}
+
+class _GeoClient extends Fake implements FrappeApiClient {
+  @override
+  bool get isAuthenticated => false;
+
+  @override
+  Future<dynamic> callAsoudMethod(String method,
+      {Map<String, dynamic>? data}) async {
+    expect(method, 'asoud_erp.api.v1.party.get_geo_options');
+    return {
+      'provinces': [
+        {'name': 'تهران', 'cities': ['تهران']},
+      ],
+    };
   }
 }
 

@@ -4,6 +4,8 @@ const _ink = Color(0xFF24266B);
 const _blue = Color(0xFF087CFF);
 const _canvas = Color(0xFFF8FBFF);
 const _line = Color(0xFFE9EEFA);
+const _personnelToolbarHeight = 54.0;
+const _dossierIdentityHeight = 84.0;
 
 AppBar _personnelHeader(BuildContext context, String title,
         {Widget? action, VoidCallback? onEdit, String? editLabel}) {
@@ -13,7 +15,7 @@ AppBar _personnelHeader(BuildContext context, String title,
       surfaceTintColor: Colors.transparent,
       foregroundColor: _ink,
       centerTitle: true,
-      toolbarHeight: 54,
+      toolbarHeight: _personnelToolbarHeight,
       automaticallyImplyLeading: false,
       leading: onEdit == null
           ? action
@@ -31,8 +33,8 @@ AppBar _personnelHeader(BuildContext context, String title,
       title: Text(title,
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
       bottom: scope == null ? null : PreferredSize(
-        preferredSize: const Size.fromHeight(72),
-        child: SizedBox(height: 72, child: _DossierIdentityHeader(
+        preferredSize: const Size.fromHeight(_dossierIdentityHeight),
+        child: SizedBox(height: _dossierIdentityHeight, child: _DossierIdentityHeader(
             profile: scope.profile, repository: scope.repository))),
       actions: [
         IconButton(

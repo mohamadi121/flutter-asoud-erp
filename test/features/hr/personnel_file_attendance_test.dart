@@ -65,7 +65,7 @@ class _Files extends Fake implements PersonnelFileRepository {
 
   @override
   Future<AttendancePage> attendance(String profileId,
-      {String? fromDate, String? toDate, int start = 0}) async {
+      {String? fromDate, String? toDate, int start = 0, String? query}) async {
     calls.add((fromDate, toDate));
     return AttendancePage.fromJson(_attendance(state));
   }
@@ -97,16 +97,18 @@ void main() {
         (tester) async {
       final files = await _open(tester, 'ok', width);
       expect(find.textContaining('حاضر'), findsWidgets);
-      expect(find.text('ورود ۰۸:۰۵'), findsOneWidget);
-      expect(find.textContaining('خروج ۰'), findsNothing);
-      expect(find.text('تأخیر در ورود'), findsOneWidget);
+      await tester.tap(find.textContaining('· حاضر'));
+      await tester.pumpAndSettle();
+      expect(find.text('ورود پردازش‌شده · ۰۸:۰۵'), findsOneWidget);
+      expect(find.textContaining('خروج پردازش‌شده'), findsNothing);
+      expect(find.textContaining('تأخیر در ورود'), findsWidgets);
       expect(find.text('اضافه‌کاری: راه‌اندازی نشده'), findsOneWidget);
       tester
           .widgetList<AsoudFormDateField>(find.byType(AsoudFormDateField))
           .first
           .controller
           .text = '2026-12-01';
-      await tester.tap(find.text('جست‌وجو'));
+      await tester.tap(find.text('اعمال بازه و جست‌وجو'));
       await tester.pumpAndSettle();
       expect(files.calls, [(null, null), ('2026-12-01', '2026-12-23')]);
       expect(tester.takeException(), isNull);

@@ -174,6 +174,11 @@ void main() {
     tester.view.physicalSize = const Size(390, 4000);
     await tester.pumpAndSettle();
     expect(_input('کد ملی'), findsNothing);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    await _edit(tester, 'ارتباطی و نشانی');
     await tester.enterText(_input('نشانی کامل'), '');
     await _tap(tester, find.text('ذخیره'));
     expect(client.updates.single['name'], 'HR-EMP-42');
@@ -192,8 +197,11 @@ void main() {
     tester.view.physicalSize = const Size(390, 4000);
     await tester.pumpAndSettle();
     expect(find.text('۰۰۱۲۳۴۵۶۷۸'), findsOneWidget);
-    expect(find.text('۱۲۳۴۵۶۷۸۹۰'), findsOneWidget);
     expect(find.text('0012345678'), findsNothing);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('ارتباطی و نشانی'));
+    expect(find.text('۱۲۳۴۵۶۷۸۹۰'), findsOneWidget);
   });
 
   testWidgets('the file has no route to the comprehensive person form',
@@ -249,7 +257,7 @@ void main() {
       (tester) async {
     final client = _Client();
     await _open(tester, client);
-    await _edit(tester, 'اطلاعات فردی');
+    await _edit(tester, 'ارتباطی و نشانی');
     await tester.enterText(_input('پلاک'), '۱۲');
     await tester.enterText(_input('نشانی کامل'), '');
     await _tap(tester, find.text('ذخیره'));
@@ -272,7 +280,7 @@ void main() {
       ..profile['residence_country'] = 'Iran'
       ..staleOnce = true;
     await _open(tester, client);
-    await _edit(tester, 'اطلاعات فردی');
+    await _edit(tester, 'ارتباطی و نشانی');
     await tester.enterText(_input('پلاک'), '7');
     await _tap(tester, find.text('ذخیره'));
     expect(find.textContaining('نسخهٔ تازه را دریافت کنید'), findsOneWidget);

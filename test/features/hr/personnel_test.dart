@@ -666,6 +666,10 @@ void main() {
           'can_complete_employment': true,
         });
     when(() => repo.profileOptions('party-1')).thenAnswer((_) async => {});
+    final client = _Client();
+    when(() => repo.client).thenReturn(client);
+    when(() => client.callAsoudMethod('asoud_erp.api.v1.party.get_geo_options'))
+        .thenAnswer((_) async => {'provinces': <Map<String, dynamic>>[]});
 
     await tester.pumpWidget(
         MaterialApp(home: PersonnelPage(company: 'office', repository: repo)));

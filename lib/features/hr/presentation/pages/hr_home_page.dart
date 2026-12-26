@@ -843,6 +843,7 @@ class _HrDocumentActionsState extends State<HrDocumentActions> {
           _Action('قراردادهای پرسنلی', 'صدور، پیگیری و چاپ قراردادهای کار',
             Icons.badge_outlined, AsoudTileColors.base,
             () => _open(HrContractsPage(company: company,
+              canManageTemplate: caps.canManageContractTemplates,
               repository: ServerHrContractsRepository(context.read<FrappeApiClient>()),
               templateRepository: ServerHrContractTemplateRepository(context.read<FrappeApiClient>())))),
           _Action('گواهی‌های اشتغال به کار', 'صدور، مشاهده و چاپ اسناد پرسنلی',

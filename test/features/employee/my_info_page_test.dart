@@ -166,7 +166,14 @@ Future<void> _back(WidgetTester tester) async {
 }
 
 Future<void> _tab(WidgetTester tester, String label) async {
-  await tester.tap(find.text(label).last);
+  final target = find.text(label).last;
+  if (target.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(target, 160,
+        scrollable: find.byType(Scrollable).last);
+  }
+  await Scrollable.ensureVisible(tester.element(target), alignment: 0.5);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
   await tester.pumpAndSettle();
 }
 
@@ -204,7 +211,6 @@ void main() {
         'نام و نام خانوادگی': 'امیر موفق',
         'کد ملی': '۰۰۱۲۳۴۵۶۷۸',
         'تاریخ تولد': '۱۳۶۹/۰۱/۰۱',
-        'وضعیت تأهل': 'متأهل',
       }.entries) {
         final row =
             find.ancestor(of: find.text(pair.key), matching: find.byType(Row));
@@ -226,6 +232,11 @@ void main() {
         expect(find.textContaining(forbidden), findsNothing);
       }
       expect(tester.takeException(), isNull);
+      await _back(tester);
+
+      await _tab(tester, 'اطلاعات خانوادگی');
+      expect(find.text('وضعیت تأهل'), findsOneWidget);
+      expect(find.text('متأهل'), findsOneWidget);
       await _back(tester);
 
       // Organisation info.
@@ -268,8 +279,7 @@ void main() {
             find.ancestor(of: find.text(pair.key), matching: find.byType(Row));
         expect(
             find.descendant(of: row, matching: find.text(pair.value)),
-            // The metric strip repeats these two values above the card.
-            pair.key == 'تاریخ شروع همکاری' ? findsOneWidget : findsNWidgets(2),
+            findsOneWidget,
             reason: '${pair.key}: ${pair.value}');
       }
       for (final forbidden in [
@@ -317,7 +327,7 @@ void main() {
       await _back(tester);
 
       // Contact info.
-      await _tab(tester, 'اطلاعات فردی');
+      await _tab(tester, 'ارتباطی و نشانی');
       // The contact card is below the fold at 320 px and is built on scroll.
       await tester.dragUntilVisible(find.text('ایمیل شخصی'),
           find.byType(ListView).last, const Offset(0, -200));
@@ -357,8 +367,9 @@ void main() {
       await _back(tester);
 
       // The personal dossier is strictly read-only.
-      await _tab(tester, 'اطلاعات پرسنلی');
       await _tab(tester, 'اطلاعات فردی');
+      expect(find.descendant(of: find.byType(AppBar),
+          matching: find.text('اطلاعات فردی')), findsOneWidget);
       expect(find.byTooltip('ویرایش اطلاعات فردی'), findsNothing);
       expect(tester.takeException(), isNull);
     });
@@ -371,12 +382,12 @@ void main() {
       // No shared person code: the placeholder shows, not the local code.
       expect(find.textContaining('کد پرسنلی: ثبت نشده'), findsOneWidget);
       expect(find.textContaining('LOCAL-'), findsNothing);
+      await _tab(tester, 'اطلاعات پرسنلی');
       for (final tab in [
         'اطلاعات فردی',
         'اطلاعات سازمانی',
         'اطلاعات استخدامی'
       ]) {
-        await _tab(tester, 'اطلاعات پرسنلی');
         await _tab(tester, tab);
         expect(find.text('ثبت نشده'), findsWidgets);
         expect(find.textContaining('LOCAL-'), findsNothing);
@@ -392,7 +403,7 @@ void main() {
           .pumpWidget(app(MyInfoPage(repository: Files(emptyMobile: true))));
       await tester.pumpAndSettle();
       await _tab(tester, 'اطلاعات پرسنلی');
-      await _tab(tester, 'اطلاعات فردی');
+      await _tab(tester, 'ارتباطی و نشانی');
       // The contact card is below the fold and is built on scroll.
       await tester.dragUntilVisible(find.text('ایمیل شخصی'),
           find.byType(ListView).last, const Offset(0, -200));

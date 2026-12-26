@@ -215,7 +215,7 @@ void main() {
         await _tap(tester, label);
         expect(observer.routes, hasLength(1));
         final portrait = find.byKey(const ValueKey('personnel-file-portrait'));
-        expect(tester.getSize(portrait), const Size(130, 130));
+        expect(tester.getSize(portrait), const Size.square(62));
         expect(tester.takeException(), isNull);
       }
       await _tap(tester, 'اطلاعات پرسنلی');

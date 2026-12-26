@@ -130,10 +130,14 @@ class _OfficeFormViewState extends State<_OfficeFormView> {
         if (_canEditStructure)
           DropdownButtonFormField<String>(
             initialValue: _structure,
+            isExpanded: true,
             decoration: InputDecoration(labelText: 'نوع ساختار', errorText: state.errors['structure']),
             items: [for (final entry in _structureLabels.entries)
               if (!widget.firstOffice || entry.key != 'member')
-                DropdownMenuItem(value: entry.key, child: Text(entry.value))],
+                DropdownMenuItem(
+                  value: entry.key,
+                  child: Text(entry.value, overflow: TextOverflow.ellipsis),
+                )],
             onChanged: !enabled ? null : (value) => setState(() {
               _structure = value ?? 'independent';
               _parent = _structure == 'member' ? widget.office?.parentCompany : null;
