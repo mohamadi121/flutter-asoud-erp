@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve task drafts, supplementary form values and attachment references across validation errors, uploads, reassignment and task refreshes. Use a shared state copy operation without changing the existing screens or API.
+
 - مدیران مجاز می‌توانند از صفحهٔ قراردادهای پرسنلی به مدیریت قالب قرارداد کار دسترسی داشته باشند.
 
 - فهرست نوع ساختار دفتر در نمایشگر باریک بدون سرریز نمایش داده می‌شود.

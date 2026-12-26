@@ -30,6 +30,25 @@ class WorkflowTaskDetailState extends Equatable {
   final String? message;
   final bool offline;
   final Object? failure;
+  WorkflowTaskDetailState copyWith({
+    WorkflowTaskDetailStatus? status,
+    WorkflowTaskDetail? detail,
+    Map<String, dynamic>? values,
+    Map<String, dynamic>? supplementaryValues,
+    String? message,
+    bool? offline,
+    Object? failure,
+    bool clearFeedback = false,
+  }) => WorkflowTaskDetailState(
+    status: status ?? this.status,
+    detail: detail ?? this.detail,
+    values: values ?? this.values,
+    supplementaryValues: supplementaryValues ?? this.supplementaryValues,
+    message: message ?? (clearFeedback ? null : this.message),
+    offline: offline ?? this.offline,
+    failure: failure ?? (clearFeedback ? null : this.failure),
+  );
+
   @override
   List<Object?> get props =>
       [status, detail, values, supplementaryValues, message, offline, failure];
@@ -40,17 +59,25 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
       : super(const WorkflowTaskDetailState());
   final WorkflowTaskRepository _repository;
   final String task;
+  bool _valuesEdited = false;
+  bool _supplementaryEdited = false;
   final FrappeApiClient? actionClient;
   WorkflowActionRepository get _action => WorkflowActionRepository(actionClient!, state.detail!.actionCompany, task,
     uploads: state.detail!.allowAddAttachments);
 
-  void setValues(Map<String, dynamic> values) => emit(WorkflowTaskDetailState(
-    status: WorkflowTaskDetailStatus.ready, detail: state.detail, values: values,
-    supplementaryValues: state.supplementaryValues, offline: state.offline));
+  void setValues(Map<String, dynamic> values) {
+    _valuesEdited = true;
+    emit(state.copyWith(clearFeedback: true,
+    status: WorkflowTaskDetailStatus.ready, values: values,
+    ));
+  }
 
-  void setSupplementaryValues(Map<String, dynamic> values) => emit(WorkflowTaskDetailState(
-    status: WorkflowTaskDetailStatus.ready, detail: state.detail, values: state.values,
-    supplementaryValues: values, offline: state.offline));
+  void setSupplementaryValues(Map<String, dynamic> values) {
+    _supplementaryEdited = true;
+    emit(state.copyWith(clearFeedback: true,
+    status: WorkflowTaskDetailStatus.ready,
+    supplementaryValues: values));
+  }
 
   /// True when the task's stage has a supplementary form binding.
   bool get _hasSupplementaryForm =>
@@ -71,41 +98,41 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
     if (actionClient == null || state.offline || !actionClient!.isAuthenticated) {
       _failure(StateError('ثبت اقدام نیازمند ارتباط واقعی با سرور است.')); return false;
     }
-    emit(WorkflowTaskDetailState(status: WorkflowTaskDetailStatus.saving, detail: state.detail,
-      values: state.values, offline: state.offline));
+    emit(state.copyWith(clearFeedback: true, status: WorkflowTaskDetailStatus.saving,
+      ));
     try {
       await _action.perform(action, state.values);
       if (isClosed) return false;
       if (action == 'Complete') {
-        emit(WorkflowTaskDetailState(status: WorkflowTaskDetailStatus.success, detail: state.detail,
-          values: state.values, message: 'اقدام ثبت و تکمیل شد.')); return true;
+        emit(state.copyWith(clearFeedback: true, status: WorkflowTaskDetailStatus.success,
+          message: 'اقدام ثبت و تکمیل شد.')); return true;
       }
       await load();
       if (isClosed || state.status == WorkflowTaskDetailStatus.failure) return false;
-      emit(WorkflowTaskDetailState(status: WorkflowTaskDetailStatus.ready, detail: state.detail, values: state.values,
+      emit(state.copyWith(clearFeedback: true, status: WorkflowTaskDetailStatus.ready,
         message: action == 'Claim' ? 'اقدام دریافت شد.' : 'وضعیت اقدام ثبت شد؛ گردش کار در همین مرحله باقی ماند.'));
       return true;
     } catch (error) { if (!isClosed) _failure(error); return false; }
   }
 
   Future<void> load() async {
-    emit(const WorkflowTaskDetailState());
+    emit(state.copyWith(status: WorkflowTaskDetailStatus.loading, clearFeedback: true));
     try {
       final detail = await _repository.getTask(task);
       if (isClosed) return;
       final rawSupplementary = detail.supplementaryForm['values'];
-      emit(WorkflowTaskDetailState(
+      emit(state.copyWith(clearFeedback: true,
         status: WorkflowTaskDetailStatus.ready,
         detail: detail,
-        values: detail.values,
-        supplementaryValues: rawSupplementary is Map
+        values: _valuesEdited ? state.values : detail.values,
+        supplementaryValues: _supplementaryEdited ? state.supplementaryValues : rawSupplementary is Map
             ? Map<String, dynamic>.from(rawSupplementary)
             : const {},
         offline: _repository.isOfflinePreview,
       ));
     } catch (error) {
       if (isClosed) return;
-      emit(WorkflowTaskDetailState(
+      emit(state.copyWith(clearFeedback: true,
           status: WorkflowTaskDetailStatus.failure, message: failureDetail(error), failure: error));
     }
   }
@@ -117,12 +144,12 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
       _failure(StateError('واگذاری این اقدام در وضعیت فعلی مجاز نیست.'));
       return false;
     }
-    emit(WorkflowTaskDetailState(status: WorkflowTaskDetailStatus.saving, detail: state.detail, values: state.values));
+    emit(state.copyWith(clearFeedback: true, status: WorkflowTaskDetailStatus.saving));
     try {
       await _action.reassign(user);
       if (isClosed) return false;
-      emit(WorkflowTaskDetailState(status: WorkflowTaskDetailStatus.success, detail: state.detail,
-          values: state.values, message: 'وظیفه به مسئول جدید واگذار شد.'));
+      emit(state.copyWith(clearFeedback: true, status: WorkflowTaskDetailStatus.success,
+          message: 'وظیفه به مسئول جدید واگذار شد.'));
       return true;
     } catch (error) {
       if (!isClosed) _failure(error);
@@ -130,13 +157,13 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
     }
   }
 
-  void setValue(String key, dynamic value) => emit(WorkflowTaskDetailState(
+  void setValue(String key, dynamic value) {
+    _valuesEdited = true;
+    emit(state.copyWith(clearFeedback: true,
         status: WorkflowTaskDetailStatus.ready,
-        detail: state.detail,
         values: {...state.values, key: value},
-        supplementaryValues: state.supplementaryValues,
-        offline: state.offline,
       ));
+  }
 
   String? validate() {
     final detail = state.detail;
@@ -194,12 +221,8 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
       state.supplementaryValues.isNotEmpty;
 
   void _supplementaryUnsupported() {
-    emit(WorkflowTaskDetailState(
+    emit(state.copyWith(clearFeedback: true,
         status: WorkflowTaskDetailStatus.failure,
-        detail: state.detail,
-        values: state.values,
-        supplementaryValues: state.supplementaryValues,
-        offline: state.offline,
         message: 'این نسخه از برنامه امکان ثبت فرم تکمیلی را ندارد.'));
   }
 
@@ -209,11 +232,8 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
       _supplementaryUnsupported();
       return false;
     }
-    emit(WorkflowTaskDetailState(
+    emit(state.copyWith(clearFeedback: true,
         status: WorkflowTaskDetailStatus.saving,
-        detail: state.detail,
-        values: state.values,
-        supplementaryValues: state.supplementaryValues,
         offline: state.offline));
     try {
       if (state.detail?.actionSchema.isNotEmpty == true) {
@@ -227,11 +247,8 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
         } else { await _repository.saveDraft(task, state.values); }
       }
       if (isClosed) return false;
-      emit(WorkflowTaskDetailState(
+      emit(state.copyWith(clearFeedback: true,
           status: WorkflowTaskDetailStatus.ready,
-          detail: state.detail,
-          values: state.values,
-          supplementaryValues: state.supplementaryValues,
           offline: _repository.isOfflinePreview,
           message: _repository.isOfflinePreview
               ? 'پیش‌نویس داخل گوشی ذخیره شد.'
@@ -245,10 +262,8 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
 
   Future<void> setAttachment(
       String key, String filename, List<int> bytes) async {
-    emit(WorkflowTaskDetailState(
+    emit(state.copyWith(clearFeedback: true,
         status: WorkflowTaskDetailStatus.saving,
-        detail: state.detail,
-        values: state.values,
         offline: state.offline));
     try {
       final url = await _repository.uploadAttachment(
@@ -261,18 +276,14 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
 
   Future<String?> uploadTableAttachment(
       String filename, List<int> bytes) async {
-    emit(WorkflowTaskDetailState(
+    emit(state.copyWith(clearFeedback: true,
         status: WorkflowTaskDetailStatus.saving,
-        detail: state.detail,
-        values: state.values,
         offline: state.offline));
     try {
       final url = await _repository.uploadAttachment(
           task: task, filename: filename, bytes: bytes);
-      emit(WorkflowTaskDetailState(
+      emit(state.copyWith(clearFeedback: true,
           status: WorkflowTaskDetailStatus.ready,
-          detail: state.detail,
-          values: state.values,
           offline: state.offline));
       return url;
     } catch (error) {
@@ -284,11 +295,8 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
   Future<bool> submit(String action, {String? comment}) async {
     final error = validate();
     if ({'Complete', 'Approve'}.contains(action) && error != null) {
-      emit(WorkflowTaskDetailState(
+      emit(state.copyWith(clearFeedback: true,
           status: WorkflowTaskDetailStatus.failure,
-          detail: state.detail,
-          values: state.values,
-          offline: state.offline,
           message: error));
       return false;
     }
@@ -296,11 +304,8 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
       _supplementaryUnsupported();
       return false;
     }
-    emit(WorkflowTaskDetailState(
+    emit(state.copyWith(clearFeedback: true,
         status: WorkflowTaskDetailStatus.saving,
-        detail: state.detail,
-        values: state.values,
-        supplementaryValues: state.supplementaryValues,
         offline: state.offline));
     try {
       final supplementary = _supplementaryRepository;
@@ -315,11 +320,8 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
         await _repository.completeTask(
             task: task, action: action, comment: comment, response: state.values);
       }
-      emit(WorkflowTaskDetailState(
+      emit(state.copyWith(clearFeedback: true,
           status: WorkflowTaskDetailStatus.success,
-          detail: state.detail,
-          values: state.values,
-          supplementaryValues: state.supplementaryValues,
           offline: _repository.isOfflinePreview,
           message: _repository.isOfflinePreview
               ? 'اقدام محلی ثبت شد و هنوز به سرور ارسال نشده است.'
@@ -333,12 +335,8 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
 
   void _failure(Object error) {
     if (isClosed) return;
-    emit(WorkflowTaskDetailState(
+    emit(state.copyWith(clearFeedback: true,
       status: WorkflowTaskDetailStatus.failure,
-      detail: state.detail,
-      values: state.values,
-      supplementaryValues: state.supplementaryValues,
-      offline: state.offline,
       message: failureDetail(error), failure: error));
   }
 }
