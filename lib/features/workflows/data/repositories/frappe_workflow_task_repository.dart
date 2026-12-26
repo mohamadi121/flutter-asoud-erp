@@ -88,9 +88,12 @@ class FrappeWorkflowTaskRepository
       throw const ApiException.protocol();
     }
     final next = response['next_cursor']?.toString();
-    if (next == cursor) throw const ApiException.protocol();
+    if (next != null && (int.tryParse(next) == null || int.parse(next) <= int.parse(cursor))) { throw const ApiException.protocol(); }
     _complete = next == null;
-    return WorkflowPage(response['items'] as List, nextCursor: next);
+    return WorkflowPage(response['items'] as List, nextCursor: next,
+        total: response['total'] is int ? response['total'] as int : null,
+        counts: response['cartable_counts'] is Map
+            ? Map<String, int>.from(response['cartable_counts'] as Map) : null);
   }
 
   @override
@@ -100,10 +103,11 @@ class FrappeWorkflowTaskRepository
 
   @override
   Future<WorkflowPage<WorkflowTask>> getTasksPage({String status = 'Open',
-      String? company, bool allOffices = false, String cursor = '0'}) async {
+      String? company, bool allOffices = false, String cursor = '0', String query = '', bool cartableCounts = false}) async {
     final page = await _page(
       'asoud_erp.api.v1.workflow_runtime.list_my_workflow_tasks',
-      {'status': status, if (allOffices) 'all_offices': 1,
+      {'status': status, if (query.isNotEmpty) 'query': query,
+       if (cartableCounts && status == 'Open' && cursor == '0') 'cartable_counts': true, if (allOffices) 'all_offices': 1,
        if (!allOffices && company != null && company.isNotEmpty) 'company': company}, cursor);
     final items = page.items.whereType<Map>().map((raw) {
       final item = Map<String, dynamic>.from(raw);
@@ -122,7 +126,7 @@ class FrappeWorkflowTaskRepository
         action: item['action']?.toString() ?? '',
       );
     }).toList(growable: false);
-    return WorkflowPage(items, nextCursor: page.nextCursor);
+    return WorkflowPage(items, nextCursor: page.nextCursor, total: page.total, counts: page.counts);
   }
 
   @override
@@ -156,13 +160,14 @@ class FrappeWorkflowTaskRepository
 
   @override
   Future<WorkflowPage<WorkflowInstanceSummary>> getInstancesPage({String? status,
-      String cursor = '0'}) async {
+      String cursor = '0', String? company, bool allOffices = false, String query = ''}) async {
     final page = await _page(
       'asoud_erp.api.v1.workflow_runtime.list_my_workflow_instances',
-      {if (status != null) 'status': status}, cursor);
+      {if (status != null) 'status': status, if (company != null) 'company': company,
+       if (allOffices) 'all_offices': 1, if (query.isNotEmpty) 'query': query}, cursor);
     return WorkflowPage(page.items.whereType<Map>()
         .map((raw) => _instance(Map<String, dynamic>.from(raw))).toList(),
-        nextCursor: page.nextCursor);
+        nextCursor: page.nextCursor, total: page.total);
   }
 
   @override

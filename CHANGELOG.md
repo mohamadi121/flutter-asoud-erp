@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Unify cartable cursor loading, scoped server search and independent totals on the existing paging interface; preserve retries and keep workflow decisions out of the offline mutation queue. Requires the paired backend additive paging contract; older servers remain readable.
+
 - یکپارچه‌سازی فرم‌های ایجاد، ویرایش و جابه‌جایی ساختار سازمانی در ویرایشگر موجود؛ استفاده مشترک از منطق انتصاب در چارت و پرونده پرسنلی. سمت‌ها از اطلاعات دفتر دریافت می‌شوند و جایگاه‌های غیرفعال یا پر برای انتصاب جدید فیلتر می‌شوند؛ انتصاب فعلی و سوابق حفظ می‌شوند. نیازمند انتشار همراه بک‌اند؛ بدون Migration.
 - بالاترین مقطع از سوابق تحصیلی تکمیل‌شده به دست می‌آید و سطح استاندارد از مقطع انتخابی تعیین می‌شود.
 - تنظیمات منابع انسانی وضعیت بیمه‌گران و محدودهٔ تخصیص هر دفتر را نشان می‌دهد. نام بیمه‌گر غیرفعال در سوابق باقی می‌ماند.
