@@ -61,7 +61,7 @@ class _DossierAssignmentLines extends StatelessWidget {
       children: [
         if (job.isNotEmpty) line('عنوان شغلی: $job'),
         if (position.isNotEmpty) line('جایگاه: $position'),
-        if (!compact && unit.isNotEmpty) line('واحد: $unit'),
+        if (!compact && unit.isNotEmpty) line(unit),
         if (workplace.isNotEmpty) line(workplace, maxLines: 2),
       ],
     );
