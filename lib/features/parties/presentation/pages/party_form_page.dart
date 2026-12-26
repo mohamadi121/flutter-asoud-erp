@@ -75,6 +75,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
   bool searchingExisting = false;
   bool dirty = false, allowLeave = false, confirmingLeave = false;
   Map<String, dynamic> options = {};
+  bool loadingOptions = false;
   String? optionsError, birthError;
   Map get _policy => options['coding_policy'] is Map ? options['coding_policy'] as Map : const {};
   bool get _manual => current == null && kind == PartyKind.individual && _policy['allocation'] == 'manual';
@@ -173,6 +174,8 @@ class _PartyFormPageState extends State<PartyFormPage> {
   }
 
   Future<void> _loadOptions() async {
+    if (loadingOptions) return;
+    setState(() => loadingOptions = true);
     try {
       final client = context.read<FrappeApiClient>();
       final result = await client.callAsoudMethod(
@@ -188,9 +191,10 @@ class _PartyFormPageState extends State<PartyFormPage> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() =>
-            optionsError = 'فهرست‌های فرم دریافت نشدند؛ برای تلاش مجدد بزنید.');
+        setState(() => optionsError = failureMessage(e));
       }
+    } finally {
+      if (mounted) setState(() => loadingOptions = false);
     }
   }
 
@@ -976,6 +980,8 @@ class _PartyFormPageState extends State<PartyFormPage> {
                       if (current?.positionCode == null) ...[
                         _choice('department', 'department', 'واحد سازمانی'),
                         _positionField(),
+                        if (_selectedPosition != null)
+                          Text('سمت (عنوان شغلی): ${_selectedDesignationLabel()}'),
                         if (_selectedPosition == null &&
                             fields['job']!.text.isNotEmpty)
                           Text(
@@ -1231,6 +1237,8 @@ class _PartyFormPageState extends State<PartyFormPage> {
   /// Why there is nothing to pick, or what the list leaves out.
   String? _chartMessage(String department, bool empty) {
     final state = options['chart_jobs_state'];
+    if (loadingOptions) return 'در حال دریافت جایگاه‌های سازمانی…';
+    if (optionsError != null) return optionsError;
     if (options.isEmpty) return 'اطلاعات در دسترس نیست';
     if (state == 'not_permitted') {
       return 'دسترسی مجاز نیست: حساب شما جایگاه‌های سازمانی را نمی‌بیند.';
@@ -1239,6 +1247,10 @@ class _PartyFormPageState extends State<PartyFormPage> {
       return 'هنوز جایگاهی در ساختار سازمانی تعریف نشده است.';
     }
     if (empty && department.isNotEmpty) {
+      if ((options['chart_jobs'] as List? ?? []).whereType<Map>()
+          .any((row) => row['department'] == department)) {
+        return 'در این واحد جایگاه فعال با ظرفیت خالی وجود ندارد.';
+      }
       return 'برای این واحد جایگاهی تعریف نشده است';
     }
     final unlinked = options['chart_jobs_unlinked'];
@@ -1261,13 +1273,16 @@ class _PartyFormPageState extends State<PartyFormPage> {
       for (final row in (options['chart_jobs'] as List? ?? []).whereType<Map>())
         if (row['code'] is String &&
             row['department'] == department &&
+            row['department_disabled'] != true &&
+            (row['available_capacity'] is! num ||
+                (row['available_capacity'] as num) > 0) &&
             department.isNotEmpty)
           row['code'] as String: organizationLabel('${row['title']}'),
     };
     return AppSelectField(
       label: 'جایگاه سازمانی',
       labelOutside: true,
-      enabled: !saving && rows.isNotEmpty,
+      enabled: !saving && !loadingOptions && rows.isNotEmpty,
       value: _selectedPosition ?? '',
       displayValue: rows[_selectedPosition],
       hint: department.isEmpty
@@ -1279,10 +1294,11 @@ class _PartyFormPageState extends State<PartyFormPage> {
       onPick: () => showAppOptionSheet(context,
           title: 'جایگاه سازمانی',
           current: _selectedPosition ?? '',
+          searchable: true,
           options: [
             const AppOption('', 'بدون انتساب'),
             for (final row in rows.entries)
-              AppOption(row.key, '${row.value} · ${row.key}'),
+              AppOption(row.key, row.value),
           ]),
       onChanged: (value) => setState(() {
         _selectedPosition = value.isEmpty ? null : value;
@@ -1291,18 +1307,21 @@ class _PartyFormPageState extends State<PartyFormPage> {
     );
   }
 
+  String _selectedDesignationLabel() {
+    final row = (options['chart_jobs'] as List? ?? []).whereType<Map>()
+        .where((row) => row['code'] == _selectedPosition).firstOrNull;
+    final designation = row?['designation']?.toString() ?? '';
+    final labels = options['job_title_labels'];
+    return designation.isEmpty ? 'ثبت نشده' : designationDisplayLabel(
+        labels is Map ? '${labels[designation] ?? designation}' : designation);
+  }
+
   Widget _choice(String field, String source, String label,
       {bool required = false}) {
     final department = fields['department']!.text;
     final chart = (options['chart_jobs'] as List? ?? []).whereType<Map>();
-    final choices = source == 'job_title'
-        ? {
-            for (final row in chart)
-              if (row['title'] is String &&
-                  (department.isEmpty || row['department'] == department))
-                row['title'] as String,
-          }.toList()
-        : (options[source] as List? ?? []).map((v) => '$v').toList();
+    final choices = (options[source] as List? ?? [])
+        .map((v) => '$v').toSet().toList();
     final value = fields[field]!.text;
     String title(String id) {
       if (source == 'gender') return partyGenderLabel(id);
@@ -1311,20 +1330,25 @@ class _PartyFormPageState extends State<PartyFormPage> {
         final labels = options['department_labels'];
         return organizationLabel(labels is Map ? '${labels[id] ?? id}' : id);
       }
-      return source == 'job_title' ? organizationLabel(id) : id;
+      if (source == 'job_title') {
+        final labels = options['job_title_labels'];
+        return designationDisplayLabel(labels is Map ? '${labels[id] ?? id}' : id);
+      }
+      return id;
     }
 
     return AppSelectField(
         label: label,
         labelOutside: true,
         inputMinHeight: AsoudFormStyle.uniformInputHeight,
-        enabled: !saving && (choices.isNotEmpty || value.isNotEmpty),
+        enabled: !saving && !loadingOptions && (choices.isNotEmpty || value.isNotEmpty),
         value: value,
         required: required,
         displayValue: title(value),
         hint: choices.isEmpty ? 'گزینه‌ای در دسترس نیست' : 'انتخاب کنید',
         onPick: () =>
-            showAppOptionSheet(context, title: label, current: value, options: [
+            showAppOptionSheet(context, title: label, current: value,
+              searchable: true, options: [
               if (value.isNotEmpty) const AppOption('', 'پاک‌کردن انتخاب'),
               for (final id in choices) AppOption(id, title(id)),
             ]),
@@ -1334,10 +1358,12 @@ class _PartyFormPageState extends State<PartyFormPage> {
               }
               fields[field]!.text = value;
               if (field == 'department' &&
+                  department != value &&
                   value.isNotEmpty &&
+                  chart.any((row) => row['designation'] == fields['job']!.text) &&
                   !chart.any((row) =>
                       row['department'] == value &&
-                      row['title'] == fields['job']!.text)) {
+                      row['designation'] == fields['job']!.text)) {
                 fields['job']!.clear();
               }
               dirty = true;

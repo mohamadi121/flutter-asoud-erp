@@ -90,7 +90,8 @@ Future<void> _open(
     WidgetTester tester, PartyRole role, PartyRepository repository,
     {double width = 390,
     PartyProfile? profile,
-    bool canEditFinancial = true}) async {
+    bool canEditFinancial = true,
+    Map<String, dynamic> formOptions = const {}}) async {
   tester.view.physicalSize = Size(width, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -113,6 +114,7 @@ Future<void> _open(
               },
             ],
             'bank': ['Bank'],
+            ...formOptions,
           });
   await tester.pumpWidget(MultiRepositoryProvider(
     providers: [
@@ -514,8 +516,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(position);
     await tester.pumpAndSettle();
-    expect(find.text('کارشناس پشتیبانی · P-3'), findsNothing);
-    await tester.tap(find.text('کارشناس فروش · P-2'));
+    expect(find.text('کارشناس پشتیبانی'), findsNothing);
+    await tester.tap(find.text('کارشناس فروش').last);
     await tester.pumpAndSettle();
     expect(tester.widget<AppSelectField>(position).value, 'P-2');
     await tester.tap(unit);
@@ -524,6 +526,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<AppSelectField>(position).value, isEmpty);
   });
+
+  for (final width in [320.0, 390.0, 430.0]) {
+    testWidgets('new assignments hide full and disabled positions at $width',
+        (tester) async {
+      await _open(tester, PartyRole.employee, _CapturingPartyRepository(),
+          width: width, formOptions: {
+        'chart_jobs': [
+          {'code': 'FULL', 'title': 'تکمیل ظرفیت', 'department': 'Sales',
+            'available_capacity': 0, 'department_disabled': false},
+          {'code': 'DISABLED', 'title': 'واحد غیرفعال', 'department': 'Sales',
+            'available_capacity': 1, 'department_disabled': true},
+          {'code': 'OPEN', 'title': 'جایگاه آزاد', 'department': 'Sales',
+            'designation': 'حسابدار', 'available_capacity': 1,
+            'department_disabled': false},
+        ],
+        'job_title_labels': {'حسابدار': 'حسابدار'},
+      });
+      await _expand(tester, 'اطلاعات شغلی و سازمانی');
+      final unit = find.widgetWithText(AppSelectField, 'واحد سازمانی');
+      await tester.ensureVisible(unit);
+      await tester.tap(unit);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('فروش').last);
+      await tester.pumpAndSettle();
+      final position = find.widgetWithText(AppSelectField, 'جایگاه سازمانی');
+      await tester.ensureVisible(position);
+      await tester.tap(position);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('تکمیل ظرفیت'), findsNothing);
+      expect(find.textContaining('واحد غیرفعال'), findsNothing);
+      await tester.tap(find.text('جایگاه آزاد'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<AppSelectField>(position).value, 'OPEN');
+      expect(find.text('سمت (عنوان شغلی): حسابدار'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('the party form normalises Persian digits in the credit limit',
       (tester) async {

@@ -91,7 +91,7 @@ class _OrganizationChartState extends State<_OrganizationChart> {
                         action: 'جایگاه جدید',
                         canManage: widget.canManage,
                         onCreate: state.busy ? null : () => _openOrganizationPage<bool>(
-                          context, const _OrganizationCreateForm(position: true)),
+                          context, const _OrganizationEditorPage(action: _OrgEdit.addPosition)),
                       ),
                       const SizedBox(height: 12),
                     ],
@@ -142,8 +142,8 @@ class _OrganizationChartState extends State<_OrganizationChart> {
                                 ? null
                                 : () => _openOrganizationPage<bool>(
                                     context,
-                                    _OrganizationCreateForm(
-                                        position: true, parent: parent)),
+                                    _OrganizationEditorPage(
+                                        action: _OrgEdit.addPosition, parent: parent)),
                             icon: const Icon(Icons.add),
                             label: const Text('افزودن زیرمجموعه'),
                           ),
@@ -453,109 +453,18 @@ class _OrganizationMenu extends StatelessWidget {
               PopupMenuItem(value: 'move', child: Text('انتقال جایگاه')),
               PopupMenuItem(value: 'delete', child: Text('حذف جایگاه')),
             ],
-            onSelected: (action) async {
-              if (action == 'move') {
-                await _move(context);
-                return;
-              }
-              if (action == 'add') {
-                await _openOrganizationPage<bool>(context,
-                    _OrganizationCreateForm(position: true, parent: position));
-                return;
-              }
-              if (action == 'edit') {
-                await _orgSheet<bool>(
-                    context, _OrganizationPositionForm(item: position));
-                return;
-              }
-              final cubit = context.read<OrganizationCubit>();
-              if (cubit.state.snapshot.rows
-                      .any((row) => row.parent == position.code) ||
-                  position.activeEmployees.isNotEmpty ||
-                  position.history.isNotEmpty) {
-                _orgMessage(context,
-                    'ابتدا زیرمجموعه‌ها و انتصاب پرسنل را تغییر دهید.');
-                return;
-              }
-              final yes = await showDialog<bool>(
-                  context: context,
-                  builder: (c) => AlertDialog(
-                        title: const Text('حذف جایگاه'),
-                        content: Text('جایگاه «${position.displayTitle}» حذف شود؟'),
-                        actions: [
-                          TextButton(
-                              onPressed: () => Navigator.pop(c, false),
-                              child: const Text('انصراف')),
-                          FilledButton(
-                              onPressed: () => Navigator.pop(c, true),
-                              child: const Text('حذف')),
-                        ],
-                      ));
-              if (yes == true && context.mounted && !cubit.state.busy) {
-                final rows = cubit.state.snapshot.rows;
-                if (rows.any((row) =>
-                    row.parent == position.code ||
-                    (row.code == position.code &&
-                        (row.activeEmployees.isNotEmpty ||
-                            row.history.isNotEmpty)))) {
-                  return;
-                }
-                await cubit.save(
-                    rows.where((row) => row.code != position.code).toList());
-              }
-            },
+            onSelected: (action) => _openOrganizationPage<bool>(context,
+                _OrganizationEditorPage(
+                  action: switch (action) {
+                    'add' => _OrgEdit.addPosition,
+                    'move' => _OrgEdit.movePosition,
+                    'delete' => _OrgEdit.deletePosition,
+                    _ => _OrgEdit.editPosition,
+                  },
+                  position: action == 'add' ? null : position,
+                  parent: action == 'add' ? position : null,
+                )),
           ),
         ),
       );
-
-  Future<void> _move(BuildContext context) async {
-    final cubit = context.read<OrganizationCubit>();
-    final rows = cubit.state.snapshot.rows;
-    final blocked = <String>{position.code};
-    var changed = true;
-    while (changed) {
-      changed = false;
-      for (final row in rows) {
-        if (blocked.contains(row.parent) && blocked.add(row.code)) {
-          changed = true;
-        }
-      }
-    }
-    final parent = await showDialog<String>(
-        context: context,
-        builder: (context) => SimpleDialog(
-              title: Text('انتقال «${position.displayTitle}» و زیرمجموعه‌هایش'),
-              children: [
-                const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text(
-                        'بالادست جدید را انتخاب کنید. فقط مدیران در حالت خودکار با چارت هماهنگ می‌شوند.')),
-                SimpleDialogOption(
-                    onPressed: () => Navigator.pop(context, ''),
-                    child: const Text('جایگاه اصلی؛ بدون بالادست')),
-                for (final row in _sortedPositions(
-                    rows.where((row) => !blocked.contains(row.code))))
-                  SimpleDialogOption(
-                      onPressed: () => Navigator.pop(context, row.code),
-                      child: Text('${row.code} — ${row.displayTitle}')),
-              ],
-            ));
-    if (parent == null || !context.mounted || cubit.state.busy) return;
-    final latest = cubit.state.snapshot.rows;
-    final matches = latest.where((row) => row.code == position.code);
-    if (matches.isEmpty) return;
-    final current = matches.first;
-    if (current.parent == parent) return;
-    final candidate = latest
-        .map((row) =>
-            row.code != current.code ? row : row.copyWith(parent: parent))
-        .toList();
-    try {
-      validateOrganization(candidate);
-    } on FormatException catch (e) {
-      _orgMessage(context, e.message);
-      return;
-    }
-    await cubit.save(candidate);
-  }
 }

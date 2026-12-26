@@ -27,6 +27,9 @@ class _OrgClient extends Fake implements FrappeApiClient {
   int resetCalls = 0;
   Map<String, dynamic>? lastUnitPayload;
   final writes = <String>[];
+  final designations = <Map<String, dynamic>>[];
+  bool failDesignations = false;
+  int designationReads = 0;
   Map<String, dynamic>? lastSavePayload;
 
   @override
@@ -53,6 +56,16 @@ class _OrgClient extends Fake implements FrappeApiClient {
   @override
   Future<Map<String, dynamic>> callMethod(String method,
       {Map<String, dynamic>? data}) async {
+    if (method == 'asoud_erp.api.v1.organization.list_designations') {
+      designationReads++;
+      if (failDesignations) throw const ApiException(kind: ApiFailureKind.forbidden, message: 'forbidden');
+      return _envelope({'designations': designations, 'can_add': manage, 'templates': ['حسابدار']});
+    }
+    if (method == 'asoud_erp.api.v1.organization.save_designation') {
+      final row = {'name': data!['title'], 'designation_name': data['title']};
+      designations.add(row);
+      return _envelope(row);
+    }
     if (method == 'asoud_erp.api.v1.organization.reset_chart') {
       resetCalls++;
       if (rejectReset) throw const ApiException(kind: ApiFailureKind.network, message: 'offline');
@@ -183,6 +196,39 @@ Future<void> _openStructureTool(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets('legacy position route uses shared inline editor', (tester) async {
+    await _openCreateForm(tester, _OrgClient());
+    expect(find.byKey(const ValueKey('focus-editor-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('focus-editor-save')), findsOneWidget);
+  });
+  testWidgets('shared editor creates a designation and reloads office options', (tester) async {
+    final client = _OrgClient();
+    await _openCreateForm(tester, client);
+    await tester.tap(find.text('تعریف عنوان شغلی'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حسابدار'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ثبت عنوان'));
+    await tester.pumpAndSettle();
+    expect(client.designationReads, 2);
+    expect(find.text('حسابدار'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('focus-editor-save')));
+    await tester.pumpAndSettle();
+    expect((client.lastSavePayload!['rows'] as List).single['designation_id'], 'حسابدار');
+  });
+  testWidgets('designation load failure preserves the existing link on save', (tester) async {
+    final client = _OrgClient(positions: [
+      {'code': 'CEO', 'title': 'مدیرعامل', 'parent': '', 'department': 'مدیریت',
+        'designation_id': 'مدیر', 'occupants': <String>[], 'capacity': 1},
+    ])..failDesignations = true;
+    await _openCreateForm(tester, client);
+    expect(find.text('بازخوانی سمت‌ها'), findsOneWidget);
+    expect(find.text('سمت فعلی (حفظ می‌شود)'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('focus-editor-save')));
+    await tester.pumpAndSettle();
+    expect((client.lastSavePayload!['rows'] as List).single['designation_id'], 'مدیر');
+  });
+
   if (const bool.fromEnvironment('ORG_VISUAL')) {
     setUpAll(() async {
       await (FontLoader('Vazirmatn')
@@ -1038,29 +1084,30 @@ void main() {
 
     expect(find.text('عنوان جایگاه *'), findsOneWidget);
     expect(find.text('کد جایگاه *'), findsNothing);
-    expect(find.widgetWithText(AppSelectField, 'واحد سازمانی'), findsOneWidget);
+    expect(find.widgetWithText(AppSelectField, 'واحد سازمانی مربوط'), findsOneWidget);
     expect(find.byType(AppTextField), findsNWidgets(3));
     expect(find.byType(AppSelectField), findsNWidgets(3));
-    expect(find.text('عنوان شغلی پایه'), findsOneWidget);
-    expect(find.text('ظرفیت *'), findsOneWidget);
+    expect(find.text('سمت (عنوان شغلی)'), findsOneWidget);
+    expect(find.text('ظرفیت جایگاه *'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('position edit keeps its code and occupants', (tester) async {
     final client = _OrgClient();
     await _openCreateForm(tester, client);
-    final title = find.widgetWithText(TextFormField, 'عنوان جایگاه *');
+    final title = find.descendant(of: find.byKey(const ValueKey('focus-editor-title')), matching: find.byType(TextFormField));
     await tester.enterText(title, '');
-    await tester.tap(find.text('ثبت تغییرات'));
+    await tester.tap(find.byKey(const ValueKey('focus-editor-save')));
     await tester.pumpAndSettle();
-    expect(find.text('عنوان جایگاه را وارد کنید.'), findsOneWidget);
+    expect(find.text('عنوان الزامی است.'), findsOneWidget);
     await tester.enterText(title, 'مدیر ارشد');
-    await tester.tap(find.text('ثبت تغییرات'));
+    await tester.tap(find.byKey(const ValueKey('focus-editor-save')));
     await tester.pumpAndSettle();
     final rows = (client.lastSavePayload!['rows'] as List).cast<Map>();
     final edited = rows.singleWhere((r) => r['code'] == 'CEO');
     expect(edited['title'], 'مدیر ارشد');
     expect(edited['occupants'], ['EMP-001']);
+    expect(edited['department'], 'مدیریت');
     expect(rows.length, 1);
     expect(tester.takeException(), isNull);
   });

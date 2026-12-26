@@ -329,7 +329,7 @@ void main() {
     await tester.tap(find.text('واحد جدید'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, 'واحد فناوری');
-    await tester.tap(find.byKey(const ValueKey('organization-compact-create-submit')));
+    await tester.tap(find.byKey(const ValueKey('focus-editor-save')));
     await tester.pumpAndSettle();
 
     expect(find.text('boom'), findsNothing);

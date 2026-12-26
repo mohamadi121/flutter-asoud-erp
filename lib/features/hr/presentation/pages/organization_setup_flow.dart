@@ -38,7 +38,7 @@ class _OrganizationExcelImportState extends State<_OrganizationExcelImport> {
               const Text('۱. دریافت الگوی اکسل'),
               const SizedBox(height: 8),
               const Text(
-                  'ابتدا الگو را دریافت و اطلاعات واحدها و جایگاه‌های شغلی را در آن تکمیل کنید.'),
+                  'ابتدا الگو را دریافت و اطلاعات واحدها و جایگاه‌های سازمانی را در آن تکمیل کنید.'),
               const SizedBox(height: 12),
               OutlinedButton.icon(
                   onPressed: downloading || busy
@@ -713,7 +713,7 @@ class _OrganizationManualSetupState extends State<_OrganizationManualSetup> {
                       ? null
                       : () => setState(() => stage++),
                   child: Text(stage == 0
-                      ? 'ادامه: تعریف جایگاه‌های شغلی'
+                      ? 'ادامه: تعریف جایگاه‌های سازمانی'
                       : 'ادامه: بررسی ساختار')),
             const SizedBox(height: 12),
             const Text(

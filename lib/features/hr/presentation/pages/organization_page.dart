@@ -26,7 +26,6 @@ import '../../domain/organization_templates.dart';
 import '../cubit/organization_cubit.dart';
 
 part 'organization_chart_view.dart';
-part 'organization_position_form.dart';
 part 'organization_workspace.dart';
 part 'organization_style.dart';
 part 'organization_create.dart';
@@ -51,6 +50,9 @@ class OrganizationPage extends StatelessWidget {
   Widget build(BuildContext context) => FutureBuilder<Capabilities>(
         future: capabilitiesOf(context),
         builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Scaffold(body: ErrorState(failure: snapshot.error!));
+          }
           if (!snapshot.hasData) {
             return const Scaffold(
                 body: Center(child: CircularProgressIndicator()));
@@ -60,6 +62,7 @@ class OrganizationPage extends StatelessWidget {
             return const AccessDeniedScaffold();
           }
           return BlocProvider(
+            key: ValueKey(company),
             create: (_) => OrganizationCubit(
                 repository ??
                     OrganizationRepository(context.read<FrappeApiClient>()),
@@ -248,7 +251,7 @@ class _OrganizationSetup extends StatelessWidget {
                     icon: Icons.add_rounded,
                     color: AsoudColors.success,
                     title: 'ایجاد ساختار دستی',
-                    subtitle: 'تعریف واحدها، زیرواحدها و جایگاه‌های شغلی',
+                    subtitle: 'تعریف واحدها، زیرواحدها و جایگاه‌های سازمانی',
                     action: 'شروع ایجاد ساختار',
                     onTap: state.busy
                         ? null
@@ -273,7 +276,7 @@ class _OrganizationSetup extends StatelessWidget {
                 title: 'پیش از ایجاد ساختار',
                 color: AsoudColors.primary,
                 text:
-                    'قبل از ثبت نهایی، اطلاعات ساختار بررسی می‌شوند.\nجایگاه‌های شغلی می‌توانند بدون انتساب پرسنل ایجاد شوند. ایجاد ساختار به‌تنهایی دسترسی کاربری ایجاد نمی‌کند.',
+                    'قبل از ثبت نهایی، اطلاعات ساختار بررسی می‌شوند.\nجایگاه‌های سازمانی می‌توانند بدون انتساب پرسنل ایجاد شوند. ایجاد ساختار به‌تنهایی دسترسی کاربری ایجاد نمی‌کند.',
               ),
             ],
           ),

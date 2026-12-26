@@ -284,7 +284,7 @@ class _OrganizationUnitListState extends State<_OrganizationUnitList> {
           action: 'واحد جدید',
           canManage: widget.canManage,
           onCreate: () => _openOrganizationPage<bool>(
-              context, const _OrganizationCreateForm(position: false))),
+              context, const _OrganizationEditorPage(action: _OrgEdit.addUnit))),
       const SizedBox(height: 16),
       _OrgViewSwitch(value: view, onChanged: (value) => setState(() {
         view = value;

@@ -318,8 +318,19 @@ void main() {
     await _open(tester, client);
     await _edit(tester, 'اطلاعات سازمانی');
     await _pick(tester, 'واحد سازمانی', 'فروش');
-    expect(_selected(tester, 'جایگاه شغلی').value, '');
-    expect(_selected(tester, 'جایگاه شغلی').helperText, contains('پاک شد'));
+    expect(_selected(tester, 'سمت (عنوان شغلی)').value, '');
+    expect(_selected(tester, 'سمت (عنوان شغلی)').helperText, contains('پاک شد'));
+  });
+
+  testWidgets('designation choices use the master label, not a position title',
+      (tester) async {
+    final client = _Client()..options = chart([
+      {'code': '1', 'title': 'مسئول حساب‌های شعبه',
+        'department': 'DEP-A', 'designation': 'Accountant'},
+    ]);
+    await _open(tester, client);
+    await _edit(tester, 'اطلاعات سازمانی');
+    expect(_selected(tester, 'سمت (عنوان شغلی)').displayValue, 'حسابدار');
   });
 
   testWidgets('a job without a chart position is not shown as unrecorded',
@@ -333,7 +344,7 @@ void main() {
   testWidgets('a missing chart is named', (tester) async {
     await _open(tester, _Client()..options = chart([]));
     await _edit(tester, 'اطلاعات سازمانی');
-    expect(_selected(tester, 'جایگاه شغلی').helperText,
+    expect(_selected(tester, 'سمت (عنوان شغلی)').helperText,
         contains('ساختار سازمانی این دفتر هنوز تعریف نشده'));
   });
 
