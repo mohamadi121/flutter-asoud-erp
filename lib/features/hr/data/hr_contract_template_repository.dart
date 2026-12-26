@@ -105,7 +105,6 @@ class FakeHrContractTemplateRepository implements HrContractTemplateRepository {
     return defaultCatalogGroups;
   }
 }
-
 class ServerHrContractTemplateRepository implements HrContractTemplateRepository {
   ServerHrContractTemplateRepository(this.client);
   final FrappeApiClient client;
@@ -245,5 +244,20 @@ class ServerHrContractTemplateRepository implements HrContractTemplateRepository
         }
       }
     return const {};
+  }
+
+  Future<HrContractTemplate> getPublishedTemplate({
+    required String company,
+    int? version,
+  }) async {
+    final res = await client.callAsoudMethod(
+      'asoud_erp.api.v1.employment_contracts.get_contract_template',
+      data: {'company': company, 'published_only': 1, if (version != null) 'version': version},
+    );
+    if (res is! Map) throw const FormatException('پاسخ قالب قرارداد معتبر نیست.');
+    final data = Map<String, dynamic>.from(res['data'] is Map ? res['data'] as Map : res);
+    final confirmed = data['is_published'] == true &&
+        data['published_revision'] is String && (data['published_revision'] as String).isNotEmpty;
+    return HrContractTemplate.fromJson({...data, 'is_published': confirmed});
   }
 }

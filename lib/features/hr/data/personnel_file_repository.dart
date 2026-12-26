@@ -8,6 +8,7 @@ import '../../../core/network/frappe_client.dart';
 import '../../../core/offline/local_database_store.dart';
 import '../../../core/offline/offline_failure.dart';
 import '../domain/personnel_file.dart';
+import '../domain/hr_contract_models.dart';
 import 'demo/hr_demo_data.dart';
 import 'personnel_cache.dart';
 
@@ -288,10 +289,12 @@ class PersonnelFileRepository {
     String? filename,
     String? externalNumber,
     String? signedOn,
+    String? signatureMethod,
     String? externalRevision,
+    String? overlapConfirmation,
     bool submit = false,
-  }) async =>
-      (await _remote('save_contract', {
+  }) async {
+    final result = await _remote('save_contract', {
         'name': profileId,
         'start_date': startDate,
         'terms': terms,
@@ -302,12 +305,19 @@ class PersonnelFileRepository {
         if (filename != null) 'filename': filename,
         if (externalNumber != null) 'external_number': externalNumber,
         if (signedOn != null) 'signed_on': signedOn,
+        if (signatureMethod != null) 'signature_method': signatureMethod,
         if (externalRevision != null) 'external_revision': externalRevision,
+        if (overlapConfirmation != null) 'overlap_confirmation': overlapConfirmation,
         'submit': submit ? 1 : 0,
-      }) as List)
-          .map((row) =>
-              ContractSummary.fromJson(Map<String, dynamic>.from(row as Map)))
-          .toList();
+    });
+    if (result is Map) {
+      final warning = ContractOverlapWarning.fromResponse(result);
+      if (warning != null) throw warning;
+    }
+    if (result is! List) throw const ApiException.protocol();
+    return result.map((row) =>
+        ContractSummary.fromJson(Map<String, dynamic>.from(row as Map))).toList();
+  }
 
   Future<void> addPromotion({
     required String profileId,

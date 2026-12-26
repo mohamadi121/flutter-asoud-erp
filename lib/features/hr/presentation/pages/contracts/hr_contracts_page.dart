@@ -197,8 +197,8 @@ class _HrContractsPageState extends State<HrContractsPage> {
   }
 
   Future<void> _continueDraft(HrContractRecord contract) async {
-    final draft = contract.addendum == null ? contract : await _loadAddendumDraft(contract);
-    if (draft == null || !mounted) return;
+    final draft = await _loadContractDetails(contract);
+    if (draft == null || draft.externalRecord || !mounted) return;
     final result = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
@@ -207,6 +207,7 @@ class _HrContractsPageState extends State<HrContractsPage> {
           repository: repository,
           templateRepository: templateRepository,
           initialDraft: draft,
+          initialEmployee: widget.scopedEmployee,
         ),
       ),
     );
@@ -215,9 +216,14 @@ class _HrContractsPageState extends State<HrContractsPage> {
     }
   }
 
-  Future<HrContractRecord?> _loadAddendumDraft(HrContractRecord contract) async {
+  Future<HrContractRecord?> _loadContractDetails(HrContractRecord contract) async {
     try {
-      return await repository.getContract(company: widget.company, id: contract.id);
+      final detail = await repository.getContract(company: widget.company, id: contract.id);
+      if (detail.id != contract.id || detail.staffId != contract.staffId ||
+          (widget.scopedEmployee != null && detail.staffId != widget.scopedEmployee!.id)) {
+        throw const FormatException('قرارداد به پرسنل انتخاب‌شده تعلق ندارد.');
+      }
+      return detail;
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failureMessage(error))));
       return null;
@@ -247,7 +253,7 @@ class _HrContractsPageState extends State<HrContractsPage> {
   }
 
   Future<void> _openAddendum(BuildContext context, HrContractRecord contract) async {
-    final parent = await _loadAddendumDraft(contract);
+    final parent = await _loadContractDetails(contract);
     if (parent == null || !context.mounted) return;
     final saved = await Navigator.push<bool>(context, MaterialPageRoute(
       builder: (_) => HrContractIssuePage(company: widget.company, repository: repository,

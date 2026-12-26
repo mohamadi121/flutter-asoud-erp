@@ -98,7 +98,9 @@ class _FakeFileRepo extends Fake implements PersonnelFileRepository {
     String? filename,
     String? externalNumber,
     String? signedOn,
+    String? signatureMethod,
     String? externalRevision,
+    String? overlapConfirmation,
     bool submit = false,
   }) async {
     savedContractCalled = true;

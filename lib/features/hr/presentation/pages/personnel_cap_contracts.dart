@@ -147,7 +147,7 @@ class PersonnelContractsSlot extends StatelessWidget {
                           repository: repo,
                           profile: profile,
                           personnel: personnel,
-                          existing: {for (final row in file.contracts) row.name})));
+                        )));
               if (saved == true && onRefresh != null) await onRefresh!();
             },
             icon: const Icon(Icons.add, size: 18),
@@ -230,6 +230,7 @@ class _CapContractCard extends StatelessWidget {
           'تاریخ پایان': capDate(contract.endDate),
           if (contract.signedOn.isNotEmpty) 'تاریخ واقعی امضا': capDate(contract.signedOn.split(' ').first),
           if (contract.signatureMethod == 'physical') 'روش امضا': 'امضای فیزیکی ثبت‌شده',
+          if (contract.signatureMethod == 'digital') 'روش امضا': 'امضای دیجیتال ثبت‌شده',
           'زمان باقی‌مانده': daysRemainingLabel(contract),
           if (contract.file == null) 'فایل قرارداد': 'پیوست نشده',
         }),
@@ -276,7 +277,6 @@ class ContractFormPage extends StatefulWidget {
       required this.repository,
       this.profile,
       this.personnel,
-      this.existing = const {},
       this.existingContract,
       this.existingTerms,
       this.existingRevision,
@@ -286,8 +286,6 @@ class ContractFormPage extends StatefulWidget {
   final Map<String, dynamic>? profile;
   final PersonnelRepository? personnel;
 
-  /// Contracts before this save, to tell which row the server added.
-  final Set<String> existing;
   final ContractSummary? existingContract;
   final String? existingTerms;
   final String? existingRevision;
@@ -303,6 +301,7 @@ class _ContractFormPageState extends State<ContractFormPage> {
       externalNumber = TextEditingController(),
       signedOn = TextEditingController();
   bool signed = false, submit = false, saving = false, confirming = false;
+  String signatureMethod = 'physical';
   PlatformFile? attachment;
   String? error;
 
@@ -316,16 +315,8 @@ class _ContractFormPageState extends State<ContractFormPage> {
     externalNumber.text = existing.number;
     terms.text = widget.existingTerms ?? '';
     signed = existing.isSigned;
+    signatureMethod = existing.signatureMethod == 'digital' ? 'digital' : 'physical';
     signedOn.text = existing.signedOn.split(' ').first;
-  }
-
-  FrappeApiClient? get _contractClient {
-    try {
-      final client = widget.personnel?.client;
-      return client?.isAuthenticated == true ? client : null;
-    } catch (_) {
-      return null;
-    }
   }
 
   @override
@@ -415,7 +406,13 @@ class _ContractFormPageState extends State<ContractFormPage> {
       error = null;
     });
     try {
-      final contracts = await widget.repository.saveContract(
+      final client = widget.repository.client;
+      final scope = client is FrappeClient ? client.queueContext : null;
+      final contracts = await confirmContractOverlap(context, (confirmation) {
+        if (client is FrappeClient && client.queueContext != scope) {
+          throw FrappeClient.queueContextChanged;
+        }
+        return widget.repository.saveContract(
           profileId: widget.profileId,
           startDate: startText,
           endDate: endText.isEmpty ? null : endText,
@@ -425,16 +422,14 @@ class _ContractFormPageState extends State<ContractFormPage> {
           isSigned: signed,
           externalNumber: externalNumber.text.trim().isEmpty ? null : externalNumber.text.trim(),
           signedOn: signed ? signedOn.text : null,
+          signatureMethod: signed ? signatureMethod : null,
+          overlapConfirmation: confirmation,
           submit: submit,
           filename: attachment?.name,
           fileBase64:
               attachment == null ? null : base64Encode(attachment!.bytes!));
-      if (!mounted) return;
-      if (contracts.any((row) =>
-          !widget.existing.contains(row.name) && row.overlaps.isNotEmpty)) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('ثبت شد. بازهٔ این قرارداد با قرارداد دیگری هم‌پوشانی دارد.')));
-      }
+      });
+      if (!mounted || contracts == null) return;
       Navigator.pop(context, true);
     } catch (e) {
       if (mounted) setState(() => error = capError(e));
@@ -475,39 +470,6 @@ class _ContractFormPageState extends State<ContractFormPage> {
                       enabled: !saving),
                   const Text(
                       'اینجا قرارداد موجود را در پرونده ثبت می‌کنید. در شرح، موضوع یا شمارهٔ قرارداد را بنویسید و در صورت وجود، فایل را پیوست کنید. برای ساخت و چاپ متن رسمی از «صدور سند قرارداد کار» استفاده کنید.'),
-                if (_contractClient != null &&
-                      (widget.profile?['company'] as String?)?.isNotEmpty ==
-                          true &&
-                      widget.profile?['needs_employee_details'] != true)
-                    OutlinedButton.icon(
-                      onPressed: saving
-                          ? null
-                          : () async {
-                            final client = _contractClient;
-                            if (client == null) return;
-                              final issued = await Navigator.push<bool>(
-                                  context,
-                                  MaterialPageRoute(
-                                      builder: (_) => HrContractIssuePage(
-                                            company: widget.profile!['company']
-                                                as String,
-                                            initialEmployeeId:
-                                                widget.profile!['employee_code']
-                                                    as String?,
-                                            repository:
-                                                ServerHrContractsRepository(
-                                                    client),
-                                            templateRepository:
-                                                ServerHrContractTemplateRepository(
-                                                    client),
-                                          )));
-                              if (issued == true && context.mounted) {
-                                Navigator.pop(context, true);
-                              }
-                            },
-                      icon: const Icon(Icons.description_outlined),
-                      label: const Text('صدور سند قرارداد کار'),
-                    ),
                   AppTextField(controller: externalNumber, label: 'شماره قرارداد خارجی',
                     labelOutside: true, enabled: !saving, ltr: true),
                   AppTextField(
@@ -525,13 +487,24 @@ class _ContractFormPageState extends State<ContractFormPage> {
                   SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('امضا شده'),
-                      subtitle: const Text('فقط وضعیت امضای قرارداد موجود را ثبت می‌کند؛ امضای دیجیتال نیست.'),
+                      subtitle: const Text('روش و تاریخ امضایی را که قبلاً انجام شده ثبت کنید.'),
                       value: signed,
                       onChanged: saving
                           ? null
                           : (value) => setState(() => signed = value)),
-                  if (signed) AsoudFormDateField(controller: signedOn,
-                    label: 'تاریخ واقعی امضای فیزیکی', required: true, enabled: !saving),
+                  if (signed) ...[
+                    DropdownButtonFormField<String>(
+                      initialValue: signatureMethod,
+                      decoration: const InputDecoration(labelText: 'روش امضا'),
+                      items: const [
+                        DropdownMenuItem(value: 'physical', child: Text('امضای فیزیکی')),
+                        DropdownMenuItem(value: 'digital', child: Text('امضای دیجیتال موجود')),
+                      ],
+                      onChanged: saving ? null : (value) => setState(() => signatureMethod = value!),
+                    ),
+                    AsoudFormDateField(controller: signedOn,
+                      label: 'تاریخ واقعی امضا', required: true, enabled: !saving),
+                  ],
                   SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('ثبت نهایی'),

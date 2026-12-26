@@ -114,11 +114,17 @@ class _Files extends Fake implements PersonnelFileRepository {
     String? filename,
     String? externalNumber,
     String? signedOn,
+    String? signatureMethod,
     String? externalRevision,
+    String? overlapConfirmation,
     bool submit = false,
   }) async {
     saves++;
     await Future<void>.delayed(const Duration(milliseconds: 50));
+    if (saveError case final ContractOverlapWarning warning) {
+      if (overlapConfirmation != warning.token) throw warning;
+      return saved.map(ContractSummary.fromJson).toList();
+    }
     if (saveError != null) throw saveError!;
     return saved.map(ContractSummary.fromJson).toList();
   }
@@ -487,9 +493,12 @@ void main() {
     expect(find.byKey(const ValueKey('missing-national_id')), findsOneWidget);
   });
 
-  testWidgets('a double tap saves one contract and warns about an overlap',
+  testWidgets('a double tap requests one save and overlap waits for confirmation',
       (tester) async {
     final files = _Files(_file())
+      ..saveError = const ContractOverlapWarning('ack', [
+        (name: 'OLD', start: '2026-01-01', end: '2026-12-31'),
+      ])
       ..saved = [
         {'name': 'NEW', 'overlaps': ['OLD']}
       ];
@@ -501,7 +510,11 @@ void main() {
     await tester.tap(find.text('ذخیره').last, warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(files.saves, 1);
-    expect(find.textContaining('هم‌پوشانی دارد'), findsOneWidget);
+    expect(find.text('هم‌پوشانی بازهٔ قرارداد'), findsOneWidget);
+    expect(find.textContaining('OLD'), findsOneWidget);
+    await _tap(tester, 'تأیید هم‌پوشانی و ادامه');
+    expect(files.saves, 2);
+    expect(find.text('هم‌پوشانی بازهٔ قرارداد'), findsNothing);
   });
 
   testWidgets('a duplicate contract is refused with the server message',

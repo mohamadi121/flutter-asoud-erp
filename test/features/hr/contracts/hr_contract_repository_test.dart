@@ -66,6 +66,37 @@ void main() {
     expect(template.payrollRows.single.toJson()['id'], 'row_base');
     expect(template.isPublished, false);
   });
+  test('issuance only accepts a confirmed published revision', () async {
+    final templateApi = ServerHrContractTemplateRepository(client);
+    final get = when(() => client.callAsoudMethod('${prefix}get_contract_template',
+      data: {'company': 'شرکت', 'published_only': 1}));
+    get.thenAnswer((_) async => {
+      'template_id': 'template-1', 'version': 2, 'has_draft': true,
+      'clauses': detail['rendered_clauses'], 'can_edit_template': true,
+    });
+    final draft = await templateApi.getPublishedTemplate(company: 'شرکت');
+    expect(draft.isPublished, isFalse);
+    expect(draft.canEditTemplate, isTrue);
+    get.thenAnswer((_) async => {
+      'template_id': 'template-1', 'version': 2, 'published_revision': 'rev-2',
+      'is_published': true, 'clauses': detail['rendered_clauses'],
+    });
+    final published = await templateApi.getPublishedTemplate(company: 'شرکت');
+    expect(published.isPublished, isTrue);
+    expect(published.clauses.single.body, 'متن مصوب');
+  });
+  test('a server overlap warning never finalizes before explicit confirmation', () async {
+    final record = HrContractRecord.fromJson(detail).copyWith(id: '', status: 'پیش‌نویس');
+    when(() => client.callAsoudMethod('${prefix}save_contract_draft', data: any(named: 'data')))
+        .thenAnswer((_) async => {
+              'requires_overlap_confirmation': true,
+              'overlap_token': 'ack',
+              'overlapping_contracts': [{'name': 'CONT-OLD', 'start_date': '2026-10-23', 'end_date': ''}],
+            });
+    await expectLater(repository.submitContract(company: 'شرکت', draft: record),
+      throwsA(isA<ContractOverlapWarning>().having((e) => e.token, 'token', 'ack')));
+    verifyNever(() => client.callAsoudMethod('${prefix}finalize_contract', data: any(named: 'data')));
+  });
   test('catalog binding uses server field ids and payroll null stays missing', () async {
     when(() => client.callAsoudMethod('${prefix}get_contract_field_catalog', data: any(named: 'data'))).thenAnswer((_) async => {
       'categories': [{'key': 'personnel', 'authorized': true, 'fields': [{'id': 'personnel.employee_name', 'label': 'نام', 'type': 'Data'}]}],

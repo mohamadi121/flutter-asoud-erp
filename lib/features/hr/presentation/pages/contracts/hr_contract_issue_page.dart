@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:math';
 
 import 'package:asoud_erp/core/theme/asoud_colors.dart';
+import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/utils/jalali_date.dart';
 import 'package:asoud_erp/core/utils/failure_message.dart';
 import 'package:asoud_erp/core/widgets/asoud_ui.dart';
@@ -9,7 +10,43 @@ import 'package:asoud_erp/core/widgets/states.dart';
 import 'package:asoud_erp/features/hr/data/hr_contracts_repository.dart';
 import 'package:asoud_erp/features/hr/data/hr_contract_template_repository.dart';
 import 'package:asoud_erp/features/hr/domain/hr_contract_models.dart';
+import 'hr_contract_builder_page.dart';
 import 'hr_contract_print_page.dart';
+
+Future<T?> confirmContractOverlap<T>(BuildContext context,
+    Future<T> Function(String? confirmation) write) async {
+  String? confirmation;
+  while (context.mounted) {
+    try {
+      return await write(confirmation);
+    } on ContractOverlapWarning catch (warning) {
+      if (!context.mounted) return null;
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('هم‌پوشانی بازهٔ قرارداد'),
+          content: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('این بازه با قراردادهای زیر مشترک است. آیا با آگاهی از این هم‌پوشانی ادامه می‌دهید؟'),
+              for (final period in warning.periods)
+                Text('${period.name} · ${formatJalaliIso(period.start)} تا ${period.end.isEmpty ? 'بدون تاریخ پایان' : formatJalaliIso(period.end)}'),
+            ],
+          )),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('انصراف')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('تأیید هم‌پوشانی و ادامه')),
+          ],
+        ),
+      );
+      if (accepted != true) return null;
+      confirmation = warning.token;
+    }
+  }
+  return null;
+}
 
 class HrContractIssuePage extends StatefulWidget {
   const HrContractIssuePage({
@@ -42,6 +79,7 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
   late final String _clientId = widget.initialDraft?.clientId ??
       List.generate(24, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join();
   late String? _savedContractId = widget.initialDraft?.id;
+  late int? _revision = widget.initialDraft?.revision;
   bool get _renewal => widget.renewalOf != null || widget.initialDraft?.renewedFrom != null;
   bool get _addendum => widget.addendumOf != null || widget.initialDraft?.addendum != null;
   HrContractRecord? _addendumBase;
@@ -51,6 +89,7 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
   bool saving = false;
   String? errorMessage;
   String? loadError;
+  bool _templateMissing = false;
 
   late HrContractTemplate template;
   List<EmployeeOption> staffList = [];
@@ -97,13 +136,29 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
     setState(() {
       loading = true;
       loadError = null;
+      _templateMissing = false;
     });
     try {
-      final t = await widget.templateRepository.getTemplate(company: widget.company);
+      final initial = widget.initialDraft;
+      final source = widget.templateRepository;
+      final t = _addendum
+          ? const HrContractTemplate(id: '', title: '', clauses: [], payrollRows: [])
+          : source is ServerHrContractTemplateRepository
+              ? await source.getPublishedTemplate(company: widget.company,
+                  version: initial?.publishedRevision != null ? initial?.templateVersion : null)
+              : await source.getTemplate(company: widget.company);
+      if (!mounted) return;
+      if (!_addendum && (!t.isPublished || t.clauses.isEmpty)) {
+        setState(() {
+          template = t;
+          loading = false;
+          _templateMissing = true;
+        });
+        return;
+      }
       final staff = widget.initialEmployee != null
           ? [widget.initialEmployee!]
           : await widget.repository.getStaffList(company: widget.company);
-      final initial = widget.initialDraft;
       final parentId = initial?.addendum?['parent']?.toString();
       if (_addendum) {
         _addendumBase = widget.addendumOf ?? await widget.repository.getContract(company: widget.company, id: parentId!);
@@ -175,11 +230,12 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
 
     if (initialSalaries == null && _startDateError(startDate) == null) {
       try {
-        final salaries = await widget.repository.getStaffSalaries(
-          company: widget.company,
-          staffId: employee.id,
-          startDate: startDate,
-        );
+        final repository = widget.repository;
+        final salaries = repository is ServerHrContractsRepository
+            ? await repository.getStaffSalaries(company: widget.company, staffId: employee.id,
+                startDate: startDate, templateVersion: template.version)
+            : await repository.getStaffSalaries(company: widget.company, staffId: employee.id,
+                startDate: startDate);
         if (mounted && request == _salaryRequest) {
           setState(() {
             currentSalaries = salaries;
@@ -260,6 +316,7 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
       notes: notesController.text.trim().isEmpty ? null : notesController.text.trim(),
       salaries: currentSalaries,
       templateVersion: template.version,
+      revision: _revision,
       snapshotClauses: template.clauses,
       snapshotPayrollRows: template.payrollRows,
     );
@@ -316,11 +373,8 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
 
     try {
       final record = _buildContractRecord(status: 'پیش‌نویس');
-      await widget.repository.saveDraftContract(
-        company: widget.company,
-        draft: record,
-      );
-      if (mounted) {
+      final saved = await _write(record);
+      if (mounted && saved != null) {
         Navigator.pop(context, true);
       }
     } catch (error) {
@@ -356,11 +410,8 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
 
     try {
       final record = _buildContractRecord(status: 'نهایی');
-      await widget.repository.submitContract(
-        company: widget.company,
-        draft: record,
-      );
-      if (mounted) {
+      final saved = await _write(record, finalize: true);
+      if (mounted && saved != null) {
         Navigator.pop(context, true);
       }
     } catch (error) {
@@ -383,8 +434,10 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
         status: widget.initialDraft?.status ?? 'پیش‌نویس');
     setState(() => saving = true);
     try {
-    final saved = await widget.repository.saveDraftContract(company: widget.company, draft: record);
+    final saved = await _write(record);
+    if (saved == null) return;
     _savedContractId = saved.id;
+    _revision = saved.revision;
     if (!mounted) return;
     Navigator.push(
       context,
@@ -401,6 +454,29 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
     } finally {
       if (mounted) setState(() => saving = false);
     }
+  }
+
+  Future<HrContractRecord?> _write(HrContractRecord record, {bool finalize = false}) {
+    final repository = widget.repository;
+    final client = repository is ServerHrContractsRepository ? repository.client : null;
+    final scope = client is FrappeClient ? client.queueContext : null;
+    return confirmContractOverlap(context, (confirmation) {
+      if (client is FrappeClient && client.queueContext != scope) {
+        throw FrappeClient.queueContextChanged;
+      }
+      final draft = record.copyWith(overlapConfirmation: confirmation);
+      return finalize
+          ? repository.submitContract(company: widget.company, draft: draft)
+          : repository.saveDraftContract(company: widget.company, draft: draft);
+    });
+  }
+
+  Future<void> _manageTemplates() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => HrContractBuilderPage(company: widget.company,
+          repository: widget.templateRepository, canManageTemplate: true),
+    ));
+    if (mounted) await _load();
   }
 
   Widget _buildAddendumSection() {
@@ -461,12 +537,18 @@ class _HrContractIssuePageState extends State<HrContractIssuePage> {
             ? const Center(child: CircularProgressIndicator())
             : loadError != null
             ? ErrorState(failure: loadError!, onRetry: _load)
+            : _templateMissing
+            ? SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
+                const Text('برای صدور قرارداد، ابتدا یک قالب معتبر در فرمساز منتشر کنید.'),
+                if (template.canEditTemplate)
+                  TextButton(onPressed: _manageTemplates, child: const Text('مدیریت قالب قرارداد در فرمساز')),
+              ]))
             : Form(
                 key: _formKey,
                 child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
-                    Container(
+                    if (!_addendum) Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: const Color(0xFFF0F6FC),
