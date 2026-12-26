@@ -1,4 +1,5 @@
 import 'package:asoud_erp/core/network/api_exception.dart';
+import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/core/utils/failure_message.dart';
 import 'package:asoud_erp/features/hr/data/personnel_repository.dart';
@@ -10,6 +11,9 @@ import 'package:mocktail/mocktail.dart';
 // Same detail contract as personnel_shared_fields_test; offline/pending_sync
 // are the local result flags set by PersonnelRepository for queued writes.
 class _Repository extends Mock implements PersonnelRepository {
+  @override
+  final FrappeApiClient client = _GeoClient();
+
   Object? failure;
   int updates = 0;
   Map<String, dynamic>? submitted;
@@ -31,6 +35,15 @@ class _Repository extends Mock implements PersonnelRepository {
     submitted = values;
     if (failure != null) throw failure!;
     return {...await detail(id), 'offline': true};
+  }
+}
+
+class _GeoClient extends Fake implements FrappeApiClient {
+  @override
+  Future<dynamic> callAsoudMethod(String method,
+      {Map<String, dynamic>? data}) async {
+    expect(method, 'asoud_erp.api.v1.party.get_geo_options');
+    return {'provinces': <Map<String, dynamic>>[]};
   }
 }
 
