@@ -5,11 +5,13 @@ const _blue = Color(0xFF087CFF);
 const _canvas = Color(0xFFF8FBFF);
 const _line = Color(0xFFE9EEFA);
 const _personnelToolbarHeight = 54.0;
-const _dossierIdentityHeight = 84.0;
+
+double _dossierIdentityHeight(BuildContext context) => MediaQuery.textScalerOf(context).scale(84) + 12;
 
 AppBar _personnelHeader(BuildContext context, String title,
         {Widget? action, VoidCallback? onEdit, String? editLabel}) {
     final scope = _DossierScope.of(context);
+    final identityHeight = _dossierIdentityHeight(context);
     return AppBar(
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
@@ -33,8 +35,8 @@ AppBar _personnelHeader(BuildContext context, String title,
       title: Text(title,
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
       bottom: scope == null ? null : PreferredSize(
-        preferredSize: const Size.fromHeight(_dossierIdentityHeight),
-        child: SizedBox(height: _dossierIdentityHeight, child: _DossierIdentityHeader(
+        preferredSize: Size.fromHeight(identityHeight),
+        child: SizedBox(height: identityHeight, child: _DossierIdentityHeader(
             profile: scope.profile, repository: scope.repository))),
       actions: [
         IconButton(
