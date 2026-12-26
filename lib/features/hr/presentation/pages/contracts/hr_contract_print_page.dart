@@ -199,12 +199,11 @@ class HrContractPrintLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     final clauses = contract.snapshotClauses.isNotEmpty
         ? contract.snapshotClauses
-        : (template?.clauses ?? HrContractTemplate.defaultTemplate().clauses);
+        : (template?.clauses ?? const <HrContractClause>[]);
 
     final payrollRows = contract.snapshotPayrollRows.isNotEmpty
         ? contract.snapshotPayrollRows
-        : (template?.payrollRows ??
-            HrContractTemplate.defaultTemplate().payrollRows);
+        : (template?.payrollRows ?? const <HrPayrollTableRow>[]);
 
     final monthlyRows = payrollRows.where((r) => r.period == 'monthly').toList();
     final bool allMonthlyFilled = monthlyRows

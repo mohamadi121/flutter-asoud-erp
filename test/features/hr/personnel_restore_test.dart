@@ -230,6 +230,59 @@ void main() {
     });
   }
 
+  for (final width in [320.0, 390.0, 430.0]) {
+    testWidgets('dossier keeps the company and workplace separate from the position at $width',
+        (tester) async {
+      tester.view.physicalSize = Size(width, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final people = _People()
+        ..offline = false
+        ..failed = false;
+      people.profile.addAll({
+        'company': 'TEAM-B',
+        'office_label': 'شرکت سپهر',
+        'organization_label': 'هلدینگ آسمان',
+        'branch': 'BR-7',
+        'branch_label': 'شعبه غرب',
+        'position_label': 'سرپرست گروه',
+        'job_label': 'سرپرست گروه',
+      });
+      await tester.pumpWidget(MaterialApp(
+        theme: AsoudTheme.light,
+        home: PersonnelDetailPage(id: 'PARTY-1', repository: people),
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byKey(const ValueKey('personnel-file-portrait'))), const Size.square(62));
+      expect(find.text('عنوان شغلی: کارشناس فروش'), findsOneWidget);
+      expect(find.text('جایگاه: سرپرست گروه'), findsOneWidget);
+      expect(find.textContaining('شرکت سپهر'), findsOneWidget);
+      expect(find.textContaining('هلدینگ آسمان'), findsOneWidget);
+      expect(find.textContaining('شعبه غرب'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a historical English title flags review without repeating the independent office',
+      (tester) async {
+    final people = _People()..failed = false;
+    people.profile.addAll({
+      'office_label': 'دفتر مهر',
+      'organization_label': 'دفتر مهر',
+      'job_title': 'Associate',
+      'position_label': 'نماینده فروش',
+    });
+    await tester.pumpWidget(MaterialApp(
+      theme: AsoudTheme.light,
+      home: PersonnelDetailPage(id: 'PARTY-1', repository: people),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('عنوان شغلی: نیازمند تعیین عنوان فارسی'), findsOneWidget);
+    expect(find.text('جایگاه: نماینده فروش'), findsOneWidget);
+    expect(find.text('شرکت و محل خدمت: دفتر مهر'), findsOneWidget);
+    expect(find.textContaining('عنوان شغلی قدیمی'), findsNothing);
+  });
+
   testWidgets('sync notice retries failed sends and refreshes state',
       (tester) async {
     final people = _People();

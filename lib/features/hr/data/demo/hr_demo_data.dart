@@ -826,6 +826,7 @@ class HrDemoData {
     return {
       'id': person['code'],
       'company': hrDemoCompany,
+      'office_label': 'آسود',
       'disabled': false,
       'is_sample': true,
       'is_user_created': false,

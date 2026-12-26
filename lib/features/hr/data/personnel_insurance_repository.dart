@@ -9,6 +9,8 @@ class PersonnelInsurance {
         companyId = _required(json['company_id']),
         providerId = _optional(json['provider_id']),
         providerLabel = _optional(json['provider_label']),
+        providerActive = json['provider_active'] as bool?,
+        providerAssignable = json['provider_assignable'] as bool?,
         number = _optional(json['insurance_number']),
         revision = _required(json['revision']),
         canEdit = json['can_edit'] == true,
@@ -44,6 +46,7 @@ class PersonnelInsurance {
   final String? providerId, providerLabel, number;
   final bool canEdit, supplementaryAvailable;
   final String? providerAccess;
+  final bool? providerActive, providerAssignable;
   final Map<String, String> providers;
   final Map<String, dynamic>? coverage;
   final List<Map<String, dynamic>> coverageHistory;

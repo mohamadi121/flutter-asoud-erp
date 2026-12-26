@@ -196,12 +196,33 @@ const defaultCatalogGroups = <String, List<String>>{
   ],
 };
 
+class ContractOverlapWarning implements Exception {
+  const ContractOverlapWarning(this.token, this.periods);
+
+  static ContractOverlapWarning? fromResponse(Map data) {
+    if (data['requires_overlap_confirmation'] != true) return null;
+    final token = data['overlap_token'];
+    final rows = data['overlapping_contracts'];
+    if (token is! String || token.isEmpty || rows is! List) {
+      throw const FormatException('پاسخ هم‌پوشانی قرارداد معتبر نیست.');
+    }
+    return ContractOverlapWarning(token, rows.whereType<Map>().map((row) =>
+        (name: row['name']?.toString() ?? '',
+         start: row['start_date']?.toString() ?? '',
+         end: row['end_date']?.toString() ?? '')).toList());
+  }
+
+  final String token;
+  final List<({String name, String start, String end})> periods;
+}
+
 class HrContractTemplate {
   const HrContractTemplate({
     required this.id,
     required this.title,
     this.version = 1,
     this.isPublished = true,
+    this.canEditTemplate = false,
     required this.clauses,
     required this.payrollRows,
     this.company = '',
@@ -215,6 +236,7 @@ class HrContractTemplate {
             ? json['version'] as int
             : int.tryParse('${json['version']}') ?? 1,
         isPublished: json['has_draft'] != true && json['isPublished'] != false && json['is_published'] != false,
+        canEditTemplate: json['can_edit_template'] == true,
         clauses: (json['clauses'] as List<dynamic>?)
                 ?.whereType<Map<String, dynamic>>()
                 .map(HrContractClause.fromJson)
@@ -232,6 +254,7 @@ class HrContractTemplate {
   final String title;
   final int version;
   final bool isPublished;
+  final bool canEditTemplate;
   final List<HrContractClause> clauses;
   final List<HrPayrollTableRow> payrollRows;
   final String company;
@@ -250,6 +273,7 @@ class HrContractTemplate {
         title: title ?? this.title,
         version: version ?? this.version,
         isPublished: isPublished ?? this.isPublished,
+        canEditTemplate: canEditTemplate,
         clauses: clauses ?? this.clauses,
         payrollRows: payrollRows ?? this.payrollRows,
         company: company ?? this.company,
@@ -351,6 +375,9 @@ class HrContractRecord {
     this.notes,
     required this.salaries,
     this.templateVersion = 1,
+    this.publishedRevision,
+    this.revision,
+    this.overlapConfirmation,
     this.snapshotClauses = const [],
     this.snapshotPayrollRows = const [],
     this.externalRecord = false,
@@ -398,6 +425,8 @@ class HrContractRecord {
             ) ??
             const {},
         templateVersion: int.tryParse('${json['template_version'] ?? json['templateVersion']}') ?? 1,
+        publishedRevision: json['published_revision']?.toString(),
+        revision: int.tryParse('${json['revision']}'),
         snapshotClauses: ((json['rendered_clauses'] ?? json['snapshotClauses']) as List<dynamic>?)
                 ?.whereType<Map<String, dynamic>>()
                 .map(HrContractClause.fromJson)
@@ -441,6 +470,8 @@ class HrContractRecord {
   final String? notes;
   final Map<String, int?> salaries;
   final int templateVersion;
+  final int? revision;
+  final String? publishedRevision, overlapConfirmation;
   final List<HrContractClause> snapshotClauses;
   final List<HrPayrollTableRow> snapshotPayrollRows;
   final bool externalRecord;
@@ -494,6 +525,7 @@ class HrContractRecord {
     String? notes,
     Map<String, int?>? salaries,
     int? templateVersion,
+    String? overlapConfirmation,
     List<HrContractClause>? snapshotClauses,
     List<HrPayrollTableRow>? snapshotPayrollRows,
   }) =>
@@ -520,6 +552,9 @@ class HrContractRecord {
         notes: notes ?? this.notes,
         salaries: salaries ?? this.salaries,
         templateVersion: templateVersion ?? this.templateVersion,
+        revision: revision,
+        publishedRevision: publishedRevision,
+        overlapConfirmation: overlapConfirmation ?? this.overlapConfirmation,
         snapshotClauses: snapshotClauses ?? this.snapshotClauses,
         snapshotPayrollRows: snapshotPayrollRows ?? this.snapshotPayrollRows,
       );
@@ -544,6 +579,8 @@ class HrContractRecord {
         'notes': notes,
         'salaries': salaries,
         'templateVersion': templateVersion,
+        if (publishedRevision != null) 'published_revision': publishedRevision,
+        if (revision != null) 'revision': revision,
         'snapshotClauses': snapshotClauses.map((c) => c.toJson()).toList(),
         'snapshotPayrollRows':
             snapshotPayrollRows.map((r) => r.toJson()).toList(),

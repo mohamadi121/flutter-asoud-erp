@@ -98,13 +98,18 @@ const organizationLabels = <String, String>{
 String organizationLabel(String? value) {
   final text = value ?? '';
   final key = text.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
-  if (key == 'associate') return 'عنوان شغلی قدیمی';
   return organizationLabels[key] ?? text;
 }
 
+const designationReviewLabel = 'نیازمند تعیین عنوان فارسی';
+
 String designationDisplayLabel(String? value) {
-  final label = organizationLabel(value);
-  return RegExp(r'[A-Za-z]').hasMatch(label) ? 'عنوان شغلی ثبت‌شده' : label;
+  final label = value?.trim() ?? '';
+  if (label.isEmpty) return '';
+  return RegExp(r'[آاأإءئؤبپتثجچحخدذرزژسشصضطظعغفقکگلمنوهیيكۀة]').hasMatch(label) &&
+          !RegExp(r'[A-Za-z]').hasMatch(label) && label != 'عنوان شغلی قدیمی'
+      ? label
+      : designationReviewLabel;
 }
 
 String organizationUnitLabel(Map? unit) => organizationLabel(

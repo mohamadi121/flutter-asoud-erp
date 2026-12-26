@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:asoud_erp/core/theme/asoud_colors.dart';
 import 'package:asoud_erp/core/utils/jalali_date.dart';
+import 'package:asoud_erp/core/utils/failure_message.dart';
 import 'package:asoud_erp/core/widgets/asoud_ui.dart';
 import 'package:asoud_erp/core/widgets/template_text.dart';
 import 'package:asoud_erp/features/hr/data/hr_contracts_repository.dart';
@@ -31,8 +32,12 @@ class _HrContractBuilderPageState extends State<HrContractBuilderPage> {
       widget.repository ?? FakeHrContractTemplateRepository();
 
   bool loading = true;
+  bool publishing = false;
+  Future<void> _pendingSave = Future<void>.value();
   String? error;
   late HrContractTemplate template;
+  bool get _canManage => widget.canManageTemplate &&
+      (repository is! ServerHrContractTemplateRepository || template.canEditTemplate);
   int currentTab = 0; // 0: template, 1: contract preview, 2: print preview
 
   Object? expandedClauseId;
@@ -140,7 +145,7 @@ class _HrContractBuilderPageState extends State<HrContractBuilderPage> {
       );
       editingClauseId = null;
     });
-    repository.saveDraft(company: widget.company, template: template);
+    _saveDraft();
   }
 
   void _saveNewArticle() {
@@ -160,7 +165,7 @@ class _HrContractBuilderPageState extends State<HrContractBuilderPage> {
       newBodyController.clear();
       expandedClauseId = nextId;
     });
-    repository.saveDraft(company: widget.company, template: template);
+    _saveDraft();
   }
 
   void _moveClause(int index, int delta) {
@@ -174,7 +179,38 @@ class _HrContractBuilderPageState extends State<HrContractBuilderPage> {
     setState(() {
       template = template.copyWith(clauses: clauses);
     });
-    repository.saveDraft(company: widget.company, template: template);
+    _saveDraft();
+  }
+
+  void _saveDraft() {
+    final snapshot = template;
+    _pendingSave = _pendingSave.then((_) async {
+      try {
+        await repository.saveDraft(company: widget.company, template: snapshot);
+      } catch (error) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failureMessage(error))));
+      }
+    });
+  }
+
+  Future<void> _publish() async {
+    if (!_canManage || publishing || template.clauses.isEmpty) return;
+    final snapshot = template;
+    setState(() => publishing = true);
+    try {
+      await _pendingSave;
+      final saved = await repository.saveDraft(company: widget.company, template: snapshot);
+      await repository.publishTemplate(company: widget.company, template: saved);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('نسخه جدید قالب با موفقیت منتشر شد.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failureMessage(error))));
+    } finally {
+      if (mounted) setState(() => publishing = false);
+    }
   }
 
   void _openInsertDrawer(TextEditingController controller) {
@@ -298,7 +334,7 @@ class _HrContractBuilderPageState extends State<HrContractBuilderPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        if (!widget.canManageTemplate)
+        if (!_canManage)
           Container(
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(12),
@@ -340,15 +376,10 @@ class _HrContractBuilderPageState extends State<HrContractBuilderPage> {
                 ),
               ],
             ),
-            if (widget.canManageTemplate)
+            if (_canManage)
               InkWell(
-                onTap: () {
-                  repository.publishTemplate(
-                      company: widget.company, template: template);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('نسخه جدید قالب با موفقیت منتشر شد.')),
-                  );
-                },
+                onTap: publishing || template.clauses.isEmpty || editingClauseId != null || isNewArticleOpen
+                    ? null : _publish,
                 borderRadius: BorderRadius.circular(6),
                 child: Container(
                   padding:
@@ -384,7 +415,7 @@ class _HrContractBuilderPageState extends State<HrContractBuilderPage> {
             index: i,
             isExpanded: expandedClauseId == template.clauses[i].id,
             isEditing: editingClauseId == template.clauses[i].id,
-            canManage: widget.canManageTemplate,
+            canManage: _canManage && !publishing,
             isFirst: i == 0,
             isLast: i == template.clauses.length - 1,
             payrollRows: template.payrollRows,
@@ -409,7 +440,7 @@ class _HrContractBuilderPageState extends State<HrContractBuilderPage> {
             onDeleteDraftPayrollRow: _deleteDraftPayrollRow,
           ),
         ],
-        if (widget.canManageTemplate) ...[
+        if (_canManage && !publishing) ...[
           const SizedBox(height: 8),
           if (isNewArticleOpen)
             NewArticleForm(

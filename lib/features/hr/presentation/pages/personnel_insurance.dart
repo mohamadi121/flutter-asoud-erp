@@ -88,6 +88,11 @@ class _PersonnelInsurancePageState extends State<PersonnelInsurancePage> {
                           capSectionTitle('بیمه پایه'),
                           CapRows(values: {
                             'بیمه‌گر': capText(record?.providerLabel),
+                            if (record?.providerId != null && record?.providerActive == false)
+                              'وضعیت بیمه‌گر': 'غیرفعال؛ در سابقه حفظ شده است',
+                            if (record?.providerId != null && record?.providerActive == true &&
+                                record?.providerAssignable == false)
+                              'وضعیت بیمه‌گر': 'برای تخصیص در این دفتر مجاز نیست',
                             'شماره بیمه': capText(record?.number),
                             if (record?.coverage != null) ...{
                               'نوع بیمه': capText(record?.coverageText('coverage_type')),
@@ -318,6 +323,11 @@ class _PersonnelInsuranceEditorState extends State<_PersonnelInsuranceEditor> {
           displayValue: providerId == null ? null : selectedProviderLabel ??
               record.providers[providerId] ?? record.providerLabel,
           enabled: !busy && record.providerAccess != 'forbidden',
+          helperText: record.providerAccess == 'forbidden'
+              ? 'مجوز مشاهدهٔ فهرست بیمه‌گران وجود ندارد.'
+              : record.providerAccess == 'empty'
+                  ? 'دفتر بیمه‌گر فعال و مجاز ندارد.'
+                  : null,
           hint: 'انتخاب کنید',
           onPick: () async {
             if (record.providerAccess != null) {

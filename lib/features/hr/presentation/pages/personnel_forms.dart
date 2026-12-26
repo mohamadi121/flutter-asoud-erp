@@ -128,9 +128,13 @@ Map<String, dynamic> _fileProfile(Map data, PersonnelFile? file) {
     if (text(header['name']).isNotEmpty) {
       profile['display_name'] = header['name'];
     }
-    if (text(header['job_label']).isNotEmpty) {
-      profile['job_label'] = header['job_label'];
-    } else if (profile['chart_managed'] != true &&
+    if (header.containsKey('designation_persian_label')) {
+      profile['designation_persian_label'] = header['designation_persian_label'];
+    }
+    if (header.containsKey('designation_requires_review')) {
+      profile['designation_requires_review'] = header['designation_requires_review'];
+    }
+    if (text(profile['job_title_label']).isEmpty &&
         text(header['designation_label']).isNotEmpty) {
       profile['job_title_label'] = header['designation_label'];
     }
@@ -167,16 +171,19 @@ const _genderOptions = {
 String _unitOf(Map profile, [String fallback = '—']) =>
     _valueOf(profile, 'department', fallback);
 
-/// The job line: the server's label, the job title, else the position title.
+/// The role from Designation. A chart position has its own field and line.
 String _jobOf(Map profile, [String fallback = '—']) {
-  final job = '${profile['job_label'] ?? ''}'.trim();
-  if (job.isNotEmpty) return designationDisplayLabel(job);
-  final title = _valueOf(profile, 'job_title', '');
-  if (title.isNotEmpty) return title;
-  final position =
-      '${profile['position_label'] ?? profile['legacy_position_title'] ?? ''}'
-          .trim();
-  return position.isEmpty ? fallback : organizationLabel(position);
+  if (profile['designation_requires_review'] == true) return designationReviewLabel;
+  for (final key in const ['designation_persian_label', 'job_title_label', 'job_title']) {
+    final title = '${profile[key] ?? ''}'.trim();
+    if (title.isNotEmpty) return designationDisplayLabel(title);
+  }
+  return fallback;
+}
+
+String _positionOf(Map profile, [String fallback = '']) {
+  final title = '${profile['position_label'] ?? profile['legacy_position_title'] ?? ''}'.trim();
+  return title.isEmpty ? fallback : organizationLabel(title);
 }
 
 String _typeOf(Map profile) => _valueOf(profile, 'employment_type', capEmpty);
@@ -523,7 +530,7 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
           backgroundColor: _canvas,
           appBar: PreferredSize(
             preferredSize: Size.fromHeight(_personnelToolbarHeight +
-                (_DossierScope.of(context) == null ? 0 : _dossierIdentityHeight)),
+                (_DossierScope.of(context) == null ? 0 : _dossierIdentityHeight(context))),
             child: FutureBuilder<_CategorySnapshot>(
               future: future,
               builder: (context, snapshot) {
@@ -1959,7 +1966,8 @@ class _ProfileEditorState extends State<_ProfileEditor> {
           'دفتر کار': capText(profile['office_label']?.toString()),
         if (chartManaged) ...{
           'واحد سازمانی': _valueOf(profile, 'department', capEmpty),
-          'جایگاه شغلی': _jobOf(profile, capEmpty),
+          'عنوان شغلی': _jobOf(profile, capEmpty),
+          'جایگاه سازمانی': _positionOf(profile, capEmpty),
           if ('${profile['assignment_date'] ?? ''}'.isNotEmpty)
             'تاریخ تخصیص جایگاه': capDate('${profile['assignment_date']}'),
         },
@@ -1992,6 +2000,10 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                 title: 'اطلاعات سازمانی',
                 personal: true,
                 values: _organizationRows),
+          if (organizationOnly && _jobOf(profile, '') == designationReviewLabel)
+            Text(chartManaged
+                ? 'عنوان فارسی واقعی را در تنظیمات این جایگاه در چارت تعیین کنید.'
+                : 'عنوان فارسی واقعی را از فهرست عنوان‌های شغلی همین شرکت انتخاب کنید.'),
           if (organizationOnly && !needsEmployee && '${profile['employee_id'] ?? profile['employee'] ?? ''}'.isNotEmpty)
             TextButton(
               onPressed: saving ? null : () async {

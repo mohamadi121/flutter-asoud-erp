@@ -65,6 +65,9 @@ class _GeoClient extends Fake implements FrappeApiClient {
 }
 
 class _FakeFileRepo extends Fake implements PersonnelFileRepository {
+  @override
+  ({int office, int session})? get sessionScope => null;
+
   PersonnelFile? fileResult;
   Object? fileError;
   bool savedContractCalled = false;
@@ -98,7 +101,9 @@ class _FakeFileRepo extends Fake implements PersonnelFileRepository {
     String? filename,
     String? externalNumber,
     String? signedOn,
+    String? signatureMethod,
     String? externalRevision,
+    String? overlapConfirmation,
     bool submit = false,
   }) async {
     savedContractCalled = true;
@@ -108,6 +113,8 @@ class _FakeFileRepo extends Fake implements PersonnelFileRepository {
       'endDate': endDate,
       'terms': terms,
       'isSigned': isSigned,
+      'signatureMethod': signatureMethod,
+      'signedOn': signedOn,
       'submit': submit,
       'filename': filename,
       'fileBase64': fileBase64,
@@ -1146,7 +1153,7 @@ void main() {
       await _tapText(tester, 'امضا شده');
       tester
           .widgetList<AsoudFormDateField>(find.byType(AsoudFormDateField))
-          .singleWhere((field) => field.label == 'تاریخ واقعی امضای فیزیکی')
+          .singleWhere((field) => field.label == 'تاریخ واقعی امضا')
           .controller
           .text = '2025-03-21';
 
@@ -1156,6 +1163,8 @@ void main() {
       expect(fileRepo.savedContractCalled, isTrue);
       expect(fileRepo.lastSavedContract!['terms'], 'قرارداد آزمایشی جدید');
       expect(fileRepo.lastSavedContract!['isSigned'], isTrue);
+      expect(fileRepo.lastSavedContract!['signatureMethod'], 'physical');
+      expect(fileRepo.lastSavedContract!['signedOn'], '2025-03-21');
     });
 
     testWidgets('non-HR manager cannot register an external contract', (tester) async {

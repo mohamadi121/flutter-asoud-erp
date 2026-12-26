@@ -37,6 +37,11 @@ const _onlinePersonnelMethods = {
   'asoud_erp.api.v1.hr_onboarding.manage_personnel_account',
   'asoud_erp.api.v1.hr_onboarding.issue_temporary_password',
   'asoud_erp.api.v1.party.review_person_identity',
+  'asoud_erp.api.v1.employment_contracts.save_contract_draft',
+  'asoud_erp.api.v1.employment_contracts.finalize_contract',
+  'asoud_erp.api.v1.employment_contracts.save_contract_template',
+  'asoud_erp.api.v1.employment_contracts.publish_contract_template',
+  'asoud_erp.api.v1.personnel_file.save_contract',
   'asoud_erp.api.v1.personnel_file.save_insurance',
 };
 

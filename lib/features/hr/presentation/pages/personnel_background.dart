@@ -283,9 +283,19 @@ class _BackgroundRowEditorState extends State<_BackgroundRowEditor> {
         };
       }
     }
-    if (qualificationOption != null) values['qualification_option'] = qualificationOption;
+    if (qualificationOption != null) {
+      values.remove('qualification');
+      values['qualification_option'] = qualificationOption;
+    }
     if (data.extended && values.containsKey('year_of_passing') && values['year_of_passing'] != null) {
       values['passing_year_basis'] = 'Solar Hijri';
+    }
+    if (widget.dossier.section == _PersonnelBackground.education && data.extended) {
+      final failure = _educationValidation(values);
+      if (failure != null) {
+        setState(() => error = failure);
+        return;
+      }
     }
     if (values.isEmpty) {
       if (original != null) {
@@ -300,6 +310,37 @@ class _BackgroundRowEditorState extends State<_BackgroundRowEditor> {
       if (original != null) 'id': original!.id,
       'values': values,
     });
+  }
+
+  String? _educationValidation(Map<String, dynamic> changes) {
+    final study = controllers['study_status']?.text;
+    final first = int.tryParse(controllers['start_year']?.text ?? '');
+    final completion = int.tryParse(controllers['year_of_passing']?.text ?? '');
+    final changeDates = changes.keys.any(
+      const {'start_year', 'year_of_passing', 'study_status'}.contains,
+    );
+    if (changeDates && study == 'Completed' && completion == null) {
+      return 'برای سابقهٔ تکمیل‌شده سال فراغت را مشخص کنید.';
+    }
+    if (changeDates && completion != null &&
+        (changes['passing_year_basis'] ?? original?.text('passing_year_basis')) == 'Solar Hijri') {
+      if (first != null && completion < first) {
+        return 'سال فراغت نمی‌تواند قبل از شروع تحصیل باشد.';
+      }
+      if (study == 'Completed' && completion > JalaliDate.fromDateTime(DateTime.now()).year) {
+        return 'سال فراغت سابقهٔ تکمیل‌شده نمی‌تواند در آینده باشد.';
+      }
+    }
+    final scale = num.tryParse(controllers['grade_scale']?.text ?? '');
+    final grade = controllers['grade']?.text.trim() ?? '';
+    if (grade.isNotEmpty && scale != null &&
+        (changes.containsKey('grade') || changes.containsKey('grade_scale'))) {
+      final value = num.tryParse(toLatinDigits(grade));
+      if (value == null || !value.isFinite || value < 0 || value > scale) {
+        return 'نمره را مطابق مقیاس انتخاب‌شده وارد کنید.';
+      }
+    }
+    return null;
   }
 
   Future<void> _remove() async {

@@ -355,6 +355,9 @@ class ServerHrContractsRepository
       final data = res['data'] is Map<String, dynamic>
           ? res['data'] as Map<String, dynamic>
           : res;
+      if (data['company'] != null && data['company'] != company) {
+        throw const FormatException('قرارداد به دفتر انتخاب‌شده تعلق ندارد.');
+      }
       return HrContractRecord.fromJson(data);
     }
     throw Exception('قرارداد با شناسه $id یافت نشد.');
@@ -380,6 +383,9 @@ class ServerHrContractsRepository
         if (draft.subject != null) 'subject': draft.subject,
         if (draft.notes != null) 'notes': draft.notes,
         'salary_values': draft.salaries,
+        if (draft.addendum == null) 'template_version': draft.templateVersion,
+        if (draft.revision != null) 'revision': draft.revision,
+        if (draft.overlapConfirmation != null) 'overlap_confirmation': draft.overlapConfirmation,
         if (draft.id.isNotEmpty && draft.id != 'شماره پس از صدور' && !draft.id.startsWith('پیش‌نویس'))
           'contract_id': draft.id,
       },
@@ -388,6 +394,8 @@ class ServerHrContractsRepository
       final data = res['data'] is Map<String, dynamic>
           ? res['data'] as Map<String, dynamic>
           : res;
+      final warning = ContractOverlapWarning.fromResponse(data);
+      if (warning != null) throw warning;
       return HrContractRecord.fromJson({...draft.toJson(), ...data});
     }
     throw const FormatException('پاسخ ذخیره قرارداد معتبر نیست.');
@@ -403,6 +411,7 @@ class ServerHrContractsRepository
       'asoud_erp.api.v1.employment_contracts.finalize_contract',
       data: {
         'contract_id': saved.id,
+        if (saved.revision != null) 'revision': saved.revision,
         if (draft.clientId != null) 'client_id': draft.clientId,
       },
     );
@@ -430,10 +439,12 @@ class ServerHrContractsRepository
     required String company,
     required String staffId,
     String? startDate,
+    int? templateVersion,
   }) async {
       final res = await client.callAsoudMethod(
         'asoud_erp.api.v1.employment_contracts.prepare_contract',
         data: {'company': company, 'employee': staffId,
+          if (templateVersion != null) 'template_version': templateVersion,
           if (startDate != null) 'start_date': _isoDate(startDate)},
       );
       if (res is Map<String, dynamic>) {
