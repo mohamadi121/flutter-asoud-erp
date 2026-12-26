@@ -372,7 +372,7 @@ class _ContractFormPageState extends State<ContractFormPage> {
     final actualSignature = DateTime.tryParse(signedOn.text);
     final now = DateTime.now();
     if (signed && (actualSignature == null || actualSignature.isAfter(DateTime(now.year, now.month, now.day)))) {
-      setState(() => error = 'تاریخ واقعی امضای فیزیکی را وارد کنید.');
+      setState(() => error = 'تاریخ واقعی امضا را وارد کنید.');
       return;
     }
     if (startText.isNotEmpty && endText.isNotEmpty) {
@@ -383,6 +383,7 @@ class _ContractFormPageState extends State<ContractFormPage> {
         }
       } catch (_) {}
     }
+    final scope = widget.repository.sessionScope;
     if (submit) {
       confirming = true;
       final confirmed = await showDialog<bool>(
@@ -406,10 +407,8 @@ class _ContractFormPageState extends State<ContractFormPage> {
       error = null;
     });
     try {
-      final client = widget.repository.client;
-      final scope = client is FrappeClient ? client.queueContext : null;
       final contracts = await confirmContractOverlap(context, (confirmation) {
-        if (client is FrappeClient && client.queueContext != scope) {
+        if (widget.repository.sessionScope != scope) {
           throw FrappeClient.queueContextChanged;
         }
         return widget.repository.saveContract(
@@ -495,6 +494,7 @@ class _ContractFormPageState extends State<ContractFormPage> {
                   if (signed) ...[
                     DropdownButtonFormField<String>(
                       initialValue: signatureMethod,
+                      isExpanded: true,
                       decoration: const InputDecoration(labelText: 'روش امضا'),
                       items: const [
                         DropdownMenuItem(value: 'physical', child: Text('امضای فیزیکی')),
