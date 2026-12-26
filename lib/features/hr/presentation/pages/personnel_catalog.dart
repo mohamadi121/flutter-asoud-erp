@@ -63,6 +63,7 @@ class _DossierCatalogSheetState extends State<_DossierCatalogSheet> {
   bool loading = false;
   Object? failure;
   String query = '';
+  bool get managingProviders => widget.manage && widget.catalog.kind == 'insurance_provider';
 
   @override
   void initState() {
@@ -84,8 +85,10 @@ class _DossierCatalogSheetState extends State<_DossierCatalogSheet> {
       failure = null;
     });
     try {
-      final next = await widget.catalog
-          .call('get_personnel_catalog', {'search': query, 'start': start});
+      final next = await widget.catalog.call('get_personnel_catalog', {
+        'search': query, 'start': start,
+        if (managingProviders) 'manage': true,
+      });
       if (!mounted) return;
       setState(() {
         if (start == 0) rows.clear();
@@ -111,15 +114,53 @@ class _DossierCatalogSheetState extends State<_DossierCatalogSheet> {
         builder: (_) => _DossierCatalogEditor(
             catalog: widget.catalog,
             row: row,
+            providerStatus: page['scope_restricted'] is bool || row?['active'] is bool,
             presets: (page['presets'] as List? ?? const [])
                 .whereType<String>()
                 .toList()));
     if (!mounted || saved == null) return;
-    if (widget.manage) {
+    if (widget.manage || saved['active'] == false) {
       await _load();
     } else {
       Navigator.pop(context, saved);
     }
+  }
+
+  Future<void> _updateScope({Map<String, dynamic>? row}) async {
+    if (loading || !widget.catalog.sameScope) return;
+    if (row == null) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('فعال‌سازی محدودهٔ دفتر'),
+          content: const Text('از این پس فقط بیمه‌گران فعالِ تأییدشده برای این دفتر قابل تخصیص‌اند.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('انصراف')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('فعال‌سازی')),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true || loading || !widget.catalog.sameScope) return;
+    }
+    setState(() {
+      loading = true;
+      failure = null;
+    });
+    try {
+      await widget.catalog.call('save_personnel_catalog', {
+        'action': 'office_scope',
+        if (row == null) 'restricted': true,
+        if (row != null) ...{
+          'name': row['id'],
+          'allowed': row['allowed'] != true,
+        },
+      });
+    } catch (error) {
+      if (mounted) setState(() => failure = error);
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+    if (mounted && failure == null) await _load();
   }
 
   @override
@@ -138,6 +179,10 @@ class _DossierCatalogSheetState extends State<_DossierCatalogSheet> {
                 height: MediaQuery.sizeOf(context).height * .62,
                 child: Column(children: [
                   capSectionTitle(_catalogLabels[widget.catalog.kind]!),
+                  if (managingProviders && page['scope_restricted'] is bool)
+                    Text(page['scope_restricted'] == true
+                        ? 'فقط بیمه‌گران تأییدشدهٔ دفتر قابل تخصیص‌اند.'
+                        : 'دفتر از بیمه‌گران مشترک فعال استفاده می‌کند.'),
                   Row(children: [
                     Expanded(
                         child: TextField(
@@ -164,7 +209,9 @@ class _DossierCatalogSheetState extends State<_DossierCatalogSheet> {
                                     'مرجع در این سایت پیکربندی نشده است.',
                                   _ => loading
                                       ? 'در حال دریافت اطلاعات'
-                                      : 'گزینه‌ای یافت نشد.',
+                                      : widget.catalog.kind == 'insurance_provider' && query.isEmpty
+                                          ? 'بیمه‌گر قابل انتخابی یافت نشد.'
+                                          : 'گزینه‌ای یافت نشد.',
                                 }))
                               : ListView.builder(
                                   itemCount: rows.length,
@@ -172,6 +219,9 @@ class _DossierCatalogSheetState extends State<_DossierCatalogSheet> {
                                     final row = rows[i];
                                     return ListTile(
                                         title: Text('${row['label'] ?? ''}'),
+                                        subtitle: managingProviders && row['active'] is bool
+                                            ? Text(row['active'] == true ? 'فعال' : 'غیرفعال')
+                                            : null,
                                         onTap: widget.manage
                                             ? null
                                             : () {
@@ -181,9 +231,25 @@ class _DossierCatalogSheetState extends State<_DossierCatalogSheet> {
                                                   setState(() {});
                                                 }
                                               },
-                                        trailing: page['can_write'] == true &&
-                                                row['preset'] != true
-                                            ? IconButton(
+                                        trailing: managingProviders
+                                            ? Row(mainAxisSize: MainAxisSize.min, children: [
+                                                if (page['can_manage_scope'] == true)
+                                                  IconButton(
+                                                    icon: Icon(row['allowed'] == true
+                                                      ? Icons.check_box_outlined : Icons.check_box_outline_blank),
+                                                    tooltip: row['allowed'] == true ? 'برداشتن تأیید دفتر' : 'تأیید برای دفتر',
+                                                    onPressed: loading ? null : () => _updateScope(row: row),
+                                                  ),
+                                                if (row['can_edit'] == true ||
+                                                    row['can_edit'] == null && page['can_write'] == true)
+                                                  IconButton(
+                                                    icon: const Icon(Icons.edit_outlined), tooltip: 'ویرایش گزینه',
+                                                    onPressed: loading ? null : () => _edit(row),
+                                                  ),
+                                              ])
+                                            : page['can_write'] == true && row['preset'] != true &&
+                                                widget.catalog.kind != 'insurance_provider'
+                                              ? IconButton(
                                                 icon: const Icon(
                                                     Icons.edit_outlined),
                                                 tooltip: 'ویرایش گزینه',
@@ -193,6 +259,11 @@ class _DossierCatalogSheetState extends State<_DossierCatalogSheet> {
                                             : null);
                                   })),
                   Wrap(spacing: 8, children: [
+                    if (managingProviders && page['can_manage_scope'] == true && page['scope_restricted'] == false)
+                      TextButton(
+                        onPressed: loading ? null : _updateScope,
+                        child: const Text('فعال‌سازی محدودهٔ دفتر'),
+                      ),
                     if (widget.clearable)
                       TextButton(
                           onPressed: () =>
@@ -216,10 +287,11 @@ class _DossierCatalogSheetState extends State<_DossierCatalogSheet> {
 
 class _DossierCatalogEditor extends StatefulWidget {
   const _DossierCatalogEditor(
-      {required this.catalog, required this.presets, this.row});
+      {required this.catalog, required this.presets, this.row, this.providerStatus = false});
   final _DossierCatalog catalog;
   final Map<String, dynamic>? row;
   final List<String> presets;
+  final bool providerStatus;
 
   @override
   State<_DossierCatalogEditor> createState() => _DossierCatalogEditorState();
@@ -230,6 +302,7 @@ class _DossierCatalogEditorState extends State<_DossierCatalogEditor> {
       TextEditingController(text: '${widget.row?['label'] ?? ''}');
   late final rank = TextEditingController(text: '${widget.row?['rank'] ?? ''}');
   late String level = '${widget.row?['native_level'] ?? 'Under Graduate'}';
+  late bool active = widget.row?['active'] != false;
   String? error;
   bool saving = false;
 
@@ -257,6 +330,7 @@ class _DossierCatalogEditorState extends State<_DossierCatalogEditor> {
         'label': label.text.trim(),
         if (widget.row != null) 'name': widget.row!['id'],
         if (qualification) ...{'native_level': level, 'rank': value},
+        if (widget.providerStatus) 'active': active,
       });
       if (mounted) Navigator.pop(context, saved);
     } catch (e) {
@@ -314,6 +388,13 @@ class _DossierCatalogEditorState extends State<_DossierCatalogEditor> {
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(labelText: 'ترتیب مقطع')),
             ],
+            if (widget.providerStatus)
+              SwitchListTile(
+                title: const Text('فعال برای تخصیص'),
+                contentPadding: EdgeInsets.zero,
+                value: active,
+                onChanged: saving ? null : (value) => setState(() => active = value),
+              ),
             if (error != null) Text(error!),
           ]),
           actions: [
