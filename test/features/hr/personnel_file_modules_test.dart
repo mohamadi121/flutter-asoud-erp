@@ -565,11 +565,14 @@ void main() {
     await tester.ensureVisible(find.text('ذخیره').last);
     await tester.tap(find.text('ذخیره').last);
     await tester.tap(find.text('ذخیره').last, warnIfMissed: false);
-    await tester.pumpAndSettle();
+    // The form keeps the save indicator active while waiting for the decision.
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 300));
     expect(files.saves, 1);
     expect(find.text('هم‌پوشانی بازهٔ قرارداد'), findsOneWidget);
     expect(find.textContaining('OLD'), findsOneWidget);
-    await _tap(tester, 'تأیید هم‌پوشانی و ادامه');
+    await tester.tap(find.text('تأیید هم‌پوشانی و ادامه'));
+    await tester.pumpAndSettle();
     expect(files.saves, 2);
     expect(find.text('هم‌پوشانی بازهٔ قرارداد'), findsNothing);
   });
