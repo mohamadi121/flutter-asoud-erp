@@ -80,6 +80,63 @@ class _Repository implements WorkflowTaskRepository {
 }
 
 void main() {
+  test('validation failure preserves supplementary draft and offline state', () async {
+    final cubit = WorkflowTaskDetailCubit(_Repository(), 'TASK-1');
+    addTearDown(cubit.close);
+    await cubit.load();
+    cubit.setSupplementaryValues({'note': 'unsaved', 'file': 'private-file'});
+    expect(await cubit.submit('Complete'), isFalse);
+    expect(cubit.state.supplementaryValues,
+        {'note': 'unsaved', 'file': 'private-file'});
+    expect(cubit.state.offline, isTrue);
+  });
+
+  for (final table in [false, true]) {
+    test('attachment upload preserves supplementary values (table=$table)', () async {
+      final cubit = WorkflowTaskDetailCubit(_Repository(), 'TASK-1');
+      addTearDown(cubit.close);
+      await cubit.load();
+      cubit.setValue('title', 'draft');
+      cubit.setSupplementaryValues({'note': 'unsaved'});
+      final states = <WorkflowTaskDetailState>[];
+      final subscription = cubit.stream.listen(states.add);
+      addTearDown(subscription.cancel);
+      if (table) {
+        expect(await cubit.uploadTableAttachment('a.pdf', [1]), 'local://a.pdf');
+      } else {
+        await cubit.setAttachment('attachment', 'a.pdf', [1]);
+        expect(cubit.state.values['attachment'], 'local://a.pdf');
+      }
+      await Future<void>.delayed(Duration.zero);
+      expect(states, isNotEmpty);
+      for (final state in states) {
+        expect(state.supplementaryValues, {'note': 'unsaved'});
+        expect(state.values['title'], 'draft');
+        expect(state.offline, isTrue);
+      }
+    });
+  }
+
+  for (final fail in [false, true]) {
+    test('reload preserves unsaved fields and attachments (failure=$fail)', () async {
+      final repository = _Repository();
+      final cubit = WorkflowTaskDetailCubit(repository, 'TASK-1');
+      addTearDown(cubit.close);
+      await cubit.load();
+      final detail = cubit.state.detail;
+      cubit.setValues({'title': 'draft', 'attachment': 'private-file'});
+      cubit.setSupplementaryValues({'note': 'unsaved'});
+      if (fail) repository.failure = const ApiException.protocol();
+      await cubit.load();
+      expect(cubit.state.values, {'title': 'draft', 'attachment': 'private-file'});
+      expect(cubit.state.supplementaryValues, {'note': 'unsaved'});
+      expect(cubit.state.detail, detail);
+      expect(cubit.state.offline, isTrue);
+      expect(cubit.state.status, fail
+          ? WorkflowTaskDetailStatus.failure : WorkflowTaskDetailStatus.ready);
+    });
+  }
+
   test('کارتابل فقط کارهای تخصیص‌یافته را بارگذاری می‌کند', () async {
     final repository = _Repository();
     final cubit = WorkflowTasksCubit(repository);

@@ -1,17 +1,17 @@
-# Graph Report - arch01-flutter  (2026-12-26)
+# Graph Report - workflow-frontend  (2026-12-26)
 
 ## Corpus Check
-- 1058 files · ~964,956 words
+- 1058 files · ~965,526 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 20 file(s) not represented in the graph (top: .xml 9, (none) 4, .properties 2)
+- Unclassified: 21 file(s) not represented in the graph (top: .xml 9, (none) 5, .properties 2)
 
 ## Summary
-- 20275 nodes · 32108 edges · 650 communities (615 shown, 35 thin omitted)
+- 20294 nodes · 32145 edges · 639 communities (603 shown, 36 thin omitted)
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS · INFERRED: 18 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `6523d825`
+- Built from commit: `cf886195`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -23,7 +23,7 @@
 - workflow_definition.dart
 - dashboard_page.dart
 - package:flutter/material.dart
-- ChartOfAccountsRepository
+- accounting_setup_pages_test.dart
 - party_form_page.dart
 - office_form_page.dart
 - app.dart
@@ -41,13 +41,13 @@
 - offices_page.dart
 - workflow_designer_page.dart
 - party_profile.dart
-- package:asoud_erp/core/network/api_exception.dart
+- personnel_save_feedback_test.dart
 - server_first_party_repository.dart
-- Map
+- forms_page_test.dart
 - cartable_office_selector_test.dart
 - generic_request_page.dart
 - Equatable
-- dart:typed_data
+- request_field_widgets_test.dart
 - base_setup_cubit.dart
 - party_links_page.dart
 - office_form_bloc.dart
@@ -63,18 +63,18 @@
 - Changelog
 - package:asoud_erp/core/network/frappe_client.dart
 - workflow_graph_canvas.dart
-- ../../helpers/fake_local_record_store.dart
+- ../helpers/fake_local_record_store.dart
 - offline_sync_service_test.dart
-- ../../../../core/utils/persian_format.dart
+- detail_groups_page.dart
 - StatelessWidget
 - frappe_workflow_repository.dart
 - workflow_tasks_page.dart
 - workflow_check_phase10_test.dart
-- fiscal_years_page.dart
+- ValueChanged
 - base_setup_repository.dart
 - workflow_designer_cubit.dart
 - server_first_chart_of_accounts_repository.dart
-- directive_navigation.dart
+- ../../../../core/theme/asoud_colors.dart
 - server_first_accounting_repositories_test.dart
 - secretariat_repository.dart
 - personnel_background.dart
@@ -83,35 +83,35 @@
 - form_repository.dart
 - report_filters.dart
 - personnel_compensation.dart
-- local_database_store.dart
+- dart:convert
 - offline_sync_lifecycle.dart
-- String?
+- chart_of_accounts_page.dart
 - preview_workflow_task_repository.dart
 - organization_position_form.dart
 - offices_state.dart
 - organization_setup_flow.dart
 - request_list_view_test.dart
-- purchase_request_page.dart
+- purchase_request_cubit.dart
 - workflow_task_detail_cubit.dart
 - bank_fields.dart
 - vouchers_page.dart
-- asoud_colors.dart
+- static const
 - server_first_detail_group_repository.dart
 - office.dart
-- package:asoud_erp/features/workflows/domain/entities/workflow_task.dart
+- ../../../../core/utils/persian_format.dart
 - workflow_list_cubit_test.dart
 - approval_supplementary_form_test.dart
 - personnel_cubit.dart
 - secretariat_home_page.dart
 - organization_page.dart
 - change_password_page.dart
-- FormRepository
+- FrappeApiClient
 - request_models.dart
 - cartable_batch_summaries_test.dart
 - personnel_file.dart
 - organization_position_form_fields_test.dart
-- VoidCallback
-- ../../../../core/theme/asoud_colors.dart
+- workflow_check_sheet.dart
+- leave_widgets.dart
 - post_login_routing_test.dart
 - login_page.dart
 - personnel_file_modules_test.dart
@@ -121,7 +121,7 @@
 - local_record.dart
 - personnel_bank.dart
 - states.dart
-- WorkflowRepository
+- Map
 - frappe_client_response_size_test.dart
 - form_preview_page.dart
 - personnel_records.dart
@@ -129,22 +129,22 @@
 - ../../../../core/network/frappe_client.dart
 - stage_settings_page.dart
 - request_flow_pages_test.dart
-- secretariat_home_page_test.dart
+- settings_navigation_test.dart
 - server_first_base_setup_repository.dart
 - hr_demo_data.dart
 - admin_profile_page.dart
 - chart_of_accounts_repository.dart
-- DateTime
+- accounting_voucher.dart
 - request_custom_table.dart
 - personnel_flows_test.dart
 - ledger_page.dart
 - organization_repository.dart
 - frappe_workflow_task_repository.dart
 - secretariat_workflows_page.dart
-- package:asoud_erp/features/workflows/domain/repositories/workflow_task_repository.dart
-- FrappeApiClient
+- personnel_shared_fields_test.dart
+- bool get
 - document_template_wizard_page.dart
-- forms_management_page.dart
+- request_form_preview_step.dart
 - request_detail_scaffold.dart
 - form_excel_page.dart
 - request_form_controller.dart
@@ -156,8 +156,8 @@
 - personnel_insurance_repository.dart
 - stage_settings_page_test.dart
 - PartyRepository
-- workflow_task_history_fields_test.dart
-- stage_routes_phase8_test.dart
+- WorkflowTaskRepository
+- role_summary_sheet_test.dart
 - personnel_insurance.dart
 - party_form_fields_test.dart
 - setup_reset_preview.dart
@@ -171,14 +171,14 @@
 - document_template.dart
 - workflow_start_settings_test.dart
 - office_users_page.dart
-- office_repository.dart
-- MaterialPageRoute
+- OfficeRepository
+- employment_certificates_page.dart
 - organization_chart.dart
 - role_repository.dart
 - organization_cubit.dart
 - calm_tile_colors_test.dart
 - request_field_editor_page.dart
-- WorkflowTaskRepository
+- workflow_task_repository.dart
 - workflow_graph_geometry_test.dart
 - create_secretariat_register_page.dart
 - create_document_settings_page.dart
@@ -192,7 +192,7 @@
 - request_type_catalog.dart
 - MainActivity.kt
 - form-style.md
-- document_template_visuals.dart
+- VoidCallback
 - secretariat_members_page.dart
 - secretariat_registers.dart
 - jalali_date.dart
@@ -204,20 +204,20 @@
 - ../../../../core/widgets/asoud_ui.dart
 - secretariat_details_page.dart
 - document_templates_page_test.dart
-- detail_info_card.dart
+- request_detail_pages.dart
 - edit_secretariat_page_test.dart
 - RoleCubit
 - offline_preview_data.dart
 - request_list_view.dart
 - organization_workspace.dart
-- accounting_setup.dart
+- fake_account_repository.dart
 - frappe_replay_transport_test.dart
 - _
 - organization_focus_editor.dart
 - forms_page.dart
-- request_execution_test.dart
+- personnel_sections_test.dart
 - bundled_role_catalog.dart
-- role_summary_sheet_test.dart
+- Stream
 - dashboard_summary_sections.dart
 - hiring_order_repository.dart
 - editor_field_sheet.dart
@@ -238,7 +238,7 @@
 - hr_contract_models.dart
 - workflow_repository.dart
 - hr_contract_builder_widgets.dart
-- request_type_user_builder_continue_test.dart
+- user_picker_test.dart
 - sync_queue_page.dart
 - app_fields.dart
 - hr_contract_issue_page.dart
@@ -255,22 +255,22 @@
 - login_state.dart
 - server_first_hr_repository.dart
 - test_support.dart
-- workflow_task_detail_decision_test.dart
+- forms_management_page.dart
 - employment_certificate_test.dart
 - secretariat_offline_test.dart
 - personnel_design.dart
 - first_office_setup_page.dart
 - table.dart
-- dart:math
+- ../../domain/entities/workflow_definition.dart
 - leave_form_page.dart
 - dart:async
-- my_info_page.dart
+- Future
 - record_links.dart
 - hiring_orders_cubit.dart
 - organization_style.dart
 - workflow_start_settings.dart
 - hr_contracts_page.dart
-- ../../../../core/utils/jalali_date.dart
+- employment_certificate_form_page.dart
 - editor_page.dart
 - personnel_introduction_letter_form_page.dart
 - secretariat_numbering_format.dart
@@ -298,12 +298,12 @@
 - hr_contracts_repository.dart
 - organization_assignments.dart
 - organization_create.dart
-- GenericRequestRepository
-- Object?
+- edit_secretariat_page.dart
+- personnel_add_screen_test.dart
 - DetailGroupRepository
 - my_attendance_page.dart
 - personnel_bank_test.dart
-- request_detail_scaffold_test.dart
+- employee_home_page_test.dart
 - new_request_catalog.dart
 - secretariat_numbering_page.dart
 - sync_status_indicator.dart
@@ -315,7 +315,7 @@
 - workflow_wait_settings_page.dart
 - setup_reset_page.dart
 - request_status.dart
-- request_review_editor.dart
+- request_type_builder_page.dart
 - voucher_form_fields_test.dart
 - saved_credentials_store.dart
 - workflow_details_dialog_test.dart
@@ -329,14 +329,14 @@
 - iran_address_fields.dart
 - leave_form_page_test.dart
 - smart_link_picker.dart
-- frappe_hr_repository.dart
+- personnel_role_gating_test.dart
 - request_viewer_cards.dart
-- frappe_office_repository.dart
+- receipt_confirmation_bar.dart
 - link_inputs.dart
 - schema_migration.dart
 - personnel_introduction_letters_page.dart
 - secretariat_register_details_page.dart
-- sign_out.dart
+- personnel_file_demo_page_test.dart
 - action_result_form_picker.dart
 - workflow_system_copy_dialog.dart
 - office_account_create.dart
@@ -347,22 +347,22 @@
 - traffic_entry_style.dart
 - stage_form_source_picker.dart
 - personnel_bank_offline_test.dart
-- request_void_test.dart
+- account_repository.dart
 - package:flutter/services.dart
 - demo_transfer_page.dart
 - truncation_banners_test.dart
 - chart_excel_import_page.dart
-- request_flow_pages.dart
+- request_form_step.dart
 - secretariat_workflows_page_test.dart
 - workflow_action_repository.dart
 - home_inbox_summary.dart
 - request_templates/request_templates.dart
 - بررسی فرم‌ساز مشترک آسود — مرحله اول
-- splash_page.dart
-- receipt_confirmation_page_test.dart
-- field_sheet_preview.dart
+- MaterialPageRoute
+- request_info_step.dart
+- request_review_editor.dart
 - request_comments.dart
-- OfficeFormBloc
+- employment_certificate_preview_page.dart
 - ParsPack S3 image upload (Next.js App Router)
 - Software Development
 - execution_settings.dart
@@ -372,33 +372,33 @@
 - hr_contract_template_repository.dart
 - hr_contract_print_page.dart
 - personnel_family.dart
-- ../../../../core/offline/offline_failure.dart
-- first_office_setup_page_test.dart
+- request_types_page.dart
+- Object?
 - form_excel_page_test.dart
 - workflow_end_settings_page.dart
 - request_certificate_card.dart
-- employee_shell.dart
+- date_time_inputs.dart
 - queued_request_adapter.dart
 - section_palette.dart
 - workflow_activity_timeline.dart
 - secretariat_members_page_test.dart
 - personnel_documents_test.dart
-- workflow_tasks_cubit_test.dart
+- chart_template_page.dart
 - person_policy_editor.dart
 - ../../domain/entities/request_models.dart
-- workflow_designer_add_stage_test.dart
+- party_details_page.dart
 - server_url_policy.dart
 - schedule_field.dart
 - organization_unit_details.dart
 - personnel_cap_documents.dart
 - request_demo_source.dart
 - 1. Rulebook
-- accounting_setup_pages_test.dart
+- chart_of_accounts_cubit.dart
 - bank_repository.dart
 - preview_hr_repository.dart
-- static const
+- Office
 - choice_options.dart
-- certificate_parallel_failure_test.dart
+- request_form_layout.dart
 - templates_demo_source.dart
 - server_first_party_repository_test.dart
 - workflow_tasks_office_switch_test.dart
@@ -409,15 +409,15 @@
 - Data Isolation and Lifecycle Hunting
 - role_templates_page.dart
 - request_demo_data.dart
-- workflow_instances_cubit.dart
-- employment_certificate_chip_test.dart
+- entities/workflow_condition_test.dart
+- office_details_page.dart
 - personnel_create.dart
 - Iranian validation (اعتبارسنجی ایرانی)
 - Kavenegar SMS / OTP (implementation guide)
-- package:equatable/equatable.dart
+- frappe_chart_of_accounts_repository.dart
 - workflow_manual_start_dialog.dart
 - stage_people_sheet.dart
-- task_request_edit_gate_test.dart
+- frappe_office_repository.dart
 - Persian / RTL rules for this project
 - Persian RTL UI (رابط راست‌چین)
 - Persian UI copy (متن رابط کاربری)
@@ -426,7 +426,7 @@
 - derived_fields.dart
 - Color
 - account_node.dart
-- purchase_requests_page_readonly_test.dart
+- gregorian_and_latin_regression_test.dart
 - Workflow: test, delegate, review, release, deploy, merge
 - Client-Side and Browser Hunting
 - Desktop, Mobile, and Local IPC Hunting
@@ -443,21 +443,21 @@
 - Persian typography guide (راهنمای تایپوگرافی فارسی)
 - Soroush's working style
 - table_field.dart
-- workflow_task_detail_summary_test.dart
+- login_router.dart
 - personnel_cap_activity.dart
 - secretariat_form_widgets.dart
 - Condition / If-Else v2 — implementation and verification
-- ledger_report.dart
+- package:equatable/equatable.dart
 - Full organizational unit details and management
 - personnel_roles_page.dart
-- editor_design_step.dart
-- salary_change_orders_chip_test.dart
-- first_office_bootstrap_repository.dart
+- session_vault.dart
+- text_truncation_guard_test.dart
+- request_review_dialog.dart
 - Desktop apps, system tooling and network clients (sub-skill of software-development)
 - ERP / business-app development (sub-skill of software-development)
 - QA / Testing (sub-skill of software-development)
 - ساختار سازمانی — تغییرات ۲۰۲۶/۱۰/۲۰
-- frappe_purchase_request_repository.dart
+- ../../../../core/offline/offline_failure.dart
 - designer_shell.dart
 - Login, first-login onboarding, roles — audit and client contract
 - Focused organization workspace — 2026-10-25
@@ -483,10 +483,10 @@
 - Android end-to-end tests
 - اصلاح جریان ساختار سازمانی — ۱۴۰۵/۰۷/۳۰
 - فایل‌های تغییرکرده در اصلاح پنجرهٔ جزئیات گردش‌کار
-- ../../../../core/utils/failure_message.dart
+- calendar_navigation.dart
 - اجرای فرم‌ساز
 - خانه شخصی آسود
-- user_access_fakes.dart
+- role_summary_sheet.dart
 - Context pack: put this block (15 to 30 lines) at the top of every worker task
 - تنظیمات مرحله و پیش‌نویس اقدام خودکار
 - Workflow creation and user actions
@@ -499,67 +499,62 @@
 - e2e.dart
 - user_action_execution.dart
 - asoud_header_test.dart
-- employee_self_home_test.dart
+- Fake
 - offline_failure.dart
 - رابط پرسنل | ASOUD-ARCH-03
 - request_review_text.dart
 - workflow_list_cubit.dart
 - hr_document_designs.dart
-- designer_order_item.dart
-- voucher_form_cubit.dart
+- int?
+- frappe_client_error_test.dart
 - ۳۷ — معماری واقعی، API و مدل داده
 - validate-findings.test.cjs
 - geo_repository.dart
-- insert_field_drawer.dart
+- asoud_jalali_picker.dart
 - account_shared_fields_test.dart
 - personnel_contact_actions.dart
-- vouchers_cubit.dart
+- list_pages_test.dart
 - تصاویر و بررسی رابط | ASOUD-ARCH-03
 - Set
 - package:flutter_test/flutter_test.dart
 - ۲۱. موجودیت‌ها و رکوردهای مرتبط (Entities and Related Records)
-- frappe_vouchers_repository.dart
+- package:flutter/widgets.dart
 - offline_mutation_store.dart
-- rules_engine.dart
+- ../../../../core/utils/jalali_date.dart
 - secretariat_permission_groups.dart
 - ۴۶ — محدودیت‌ها و موارد بررسی‌نشده
 - template_text.dart
-- persian_time_zone.dart
+- template_demo_data.dart
 - role_excel_page.dart
 - ۳۹ — گزارش هفت مرحله
 - ۳. ممیزی جامع کارتابل سازمانی (بخش ۲۷)
 - ۲. ردیابی چرخه حیات ۱۳ مرحله‌ای موتور اجرا (بخش ۲۴ و خروجی ۴۲)
 - ../form_repository.dart
 - party_pages_test.dart
-- setup_reset_cache_test.dart
+- designer_status_banner.dart
 - hr_repository.dart
 - ۱. حوزه پوشش و چک‌لیست کامل بندبه‌بند (بخش‌های ۶ تا ۱۱)
-- hr_cubit.dart
-- Fake
+- AsoudErpApp
+- my_info_page_test.dart
 - execution_contract.dart
-- frappe_base_setup_repository.dart
-- personnel_add_screen_test.dart
+- Cubit
+- request_form_preview_step_test.dart
 - ۵.۱. ساختار کامل فیلدهای ۱۱ داک‌تایپ مرتبط با فرایندساز و فرم‌ساز (استخراج قطعی از فایل‌های JSON)
 - failure_message.dart
 - file_name_label.dart
-- build
+- FormulaAdvancedConfig
 - personnel_benefits.dart
-- hr_document_print_test.dart
-- String get
+- dart:typed_data
 - personnel_header.dart
-- dart:convert
-- ../../../../core/offline/local_database_store.dart
-- salary_structure_settings_page.dart
-- asoud_tile_colors.dart
+- ../../../../core/utils/failure_message.dart
 - Protocols, RPC, and Messaging Hunting
 - session_record_store.dart
 - گزارش کنترل کیفیت Flutter | ASOUD-ARCH-05
 - ۲۰. اتصال به فرم‌ساز (Form Builder Integration)
-- personnel_record.dart
+- String?
 - ../../../../core/widgets/app_fields.dart
-- hr_demo_data_test.dart
+- package:asoud_erp/features/hr/data/personnel_file_repository.dart
 - main.dart
-- VouchersRepository
 - frappe_client_download_test.dart
 - 00-README.md
 - ۴۴ — زیرساخت تست و حدود پوشش
@@ -573,7 +568,7 @@
 - PA-008 — بن‌بست قطعی و توقف دائمی فرایند در صورت انتساب مرحله تأیید به آغازکننده به عنوان تنها مسئول (Self-Approval Deadlock)
 - PA-015 — شکست نمونه‌های در حال اجرا بر اثر تغییر ساختار مراحل در Designer
 - PA-049 — فرم‌ساز در زمان اتصال به گردش‌کار، از مپینگ فیلدهای فایل، تصویر و امضا پشتیبانی نمی‌کند
-- workflow_card_repository.dart
+- workflow_template_repository.dart
 - CHANGELOG.md
 - PA-047 — وجود بیش از ۶۰ رشته خطای هاردکد انگلیسی در کنترلرهای گردش‌کار که بدون ترجمه به کلاینت ارسال می‌شوند
 - package:flutter/foundation.dart
@@ -625,13 +620,10 @@
 - PA-070 — محدودیت غیرضروری متد کپی فرم (copy_form) صرفاً به فرم‌های نوع مرحله (Stage)
 - PA-071 — مغایرت نسخه پین‌شده Flutter در گردش‌کار CI با محیط توسعه و اجرای محلی
 - pr-106-follow-up.md
-- account_security_page.dart
 - پرونده و سوابق پرسنل | ASOUD-ARCH-04
 - _OfficeAccountCreateState
-- FormMap
-- package:file_picker/file_picker.dart
+- editor_design_step.dart
 - personnel_file_capabilities_test.dart
-- section_colors.dart
 - personnel-data-compatibility.md
 - AccessProfileEditor
 - workflow_notifications_cubit.dart
@@ -651,18 +643,15 @@
 - pubspec.yaml
 - flutter
 - asoud_api_response.dart
-- organization_unit_navigation.dart
-- vouchers_page_states_test.dart
 - access_denied.dart
 - tags
-- NavigatorObserver
-- ImagePicker?
+- personnel_restore_test.dart
 - _VersionedFormsPageState
 - flutter
 - flutter_localizations
 
 ## God Nodes (most connected - your core abstractions)
-1. `FrappeApiClient` - 357 edges
+1. `FrappeApiClient` - 364 edges
 2. `WorkflowRepository` - 71 edges
 3. `WorkflowTaskRepository` - 56 edges
 4. `_` - 48 edges
@@ -674,21 +663,21 @@
 10. `PartyRepository` - 32 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `main` --references--> `WorkflowTaskDetailCubit`  [EXTRACTED]
+  test/features/workflows/workflow_submitted_form_test.dart → lib/features/workflows/presentation/cubit/workflow_task_detail_cubit.dart
+- `_Personnel` --inherits--> `PersonnelRepository`  [EXTRACTED]
+  test/ui/arch03_screenshots_test.dart → lib/features/hr/data/personnel_repository.dart
 - `Vendored reference (MIT, copied unmodified from TronIsHere/vibafarsiui, license in `frontend/vibefarsi/LICENSE`)` --references--> `toJalali()`  [INFERRED]
   .claude/skills/software-development/frontend/FRONTEND.md → .claude/skills/software-development/frontend/vibefarsi/jalali.ts
-- `_OfficeRepository` --implements--> `OfficeRepository`  [EXTRACTED]
-  test/features/base_setup/base_setup_page_layout_test.dart → lib/features/office_setup/domain/repositories/office_repository.dart
-- `_MockOfficeRepo` --implements--> `OfficeRepository`  [EXTRACTED]
-  test/features/dashboard/settings_and_workflow_localization_regression_test.dart → lib/features/office_setup/domain/repositories/office_repository.dart
-- `_Remote` --implements--> `OfficeRepository`  [EXTRACTED]
-  test/features/office_setup/office_preview_demo_test.dart → lib/features/office_setup/domain/repositories/office_repository.dart
-- `_OfficeRepository` --implements--> `OfficeRepository`  [EXTRACTED]
-  test/features/office_setup/offices_cubit_test.dart → lib/features/office_setup/domain/repositories/office_repository.dart
+- `_BaseRepository` --implements--> `BaseSetupRepository`  [EXTRACTED]
+  test/features/base_setup/server_first_base_setup_repository_test.dart → lib/features/base_setup/domain/repositories/base_setup_repository.dart
+- `_FakeBaseSetupRepository` --implements--> `BaseSetupRepository`  [EXTRACTED]
+  test/ui/fiscal_years_page_test.dart → lib/features/base_setup/domain/repositories/base_setup_repository.dart
 
 ## Import Cycles
 - None detected.
 
-## Communities (650 total, 35 thin omitted)
+## Communities (639 total, 36 thin omitted)
 
 ### Community 0 - "personnel_page.dart"
 Cohesion: 0.02
@@ -696,7 +685,7 @@ Nodes (187): accent, _cancelPersonalEdit, _canEditField, category, _CategoryCard
 
 ### Community 1 - "base_accounting_setup_page.dart"
 Cohesion: 0.04
-Nodes (56): FrappeBaseSetupRepository, ServerFirstBaseSetupRepository, BaseSetupRepository, BaseSetupCubit, _AccountCodeModeCard, AccountingBaseSetupPage, _AccountingBasisCard, AccountingPreferencesPage (+48 more)
+Nodes (42): ServerFirstBaseSetupRepository, BaseSetupRepository, BaseSetupCubit, _AccountCodeModeCard, AccountingBaseSetupPage, _AccountingBasisCard, AccountingPreferencesPage, _BaseAccountingSetupView (+34 more)
 
 ### Community 2 - "frappe_client.dart"
 Cohesion: 0.02
@@ -712,15 +701,15 @@ Nodes (91): attachment, auto, available, canDelete, canStartManual, category, ch
 
 ### Community 5 - "dashboard_page.dart"
 Cohesion: 0.03
-Nodes (45): AccountingHomePage, build, _comingSoon, company, _capabilities, company, _ConnectionBanner, createState (+37 more)
+Nodes (43): AccountingHomePage, build, _comingSoon, company, _capabilities, company, _ConnectionBanner, createState (+35 more)
 
 ### Community 6 - "package:flutter/material.dart"
 Cohesion: 0.01
-Nodes (186): showUnsavedChangesDialog, UnsavedChangesAction, main, pump, callMethod, calls, Client, main (+178 more)
+Nodes (170): showUnsavedChangesDialog, UnsavedChangesAction, callMethod, calls, Client, main, state, app (+162 more)
 
-### Community 7 - "ChartOfAccountsRepository"
-Cohesion: 0.08
-Nodes (17): FrappeChartOfAccountsRepository, ServerFirstChartOfAccountsRepository, ChartOfAccountsRepository, ChartSetupPage, _Groups, main, _Repository, main (+9 more)
+### Community 7 - "accounting_setup_pages_test.dart"
+Cohesion: 0.06
+Nodes (32): FrappeChartOfAccountsRepository, ServerFirstChartOfAccountsRepository, ChartOfAccountsRepository, AccountFormCubit, ChartSetupPage, _Groups, main, _Repository (+24 more)
 
 ### Community 8 - "party_form_page.dart"
 Cohesion: 0.02
@@ -732,11 +721,11 @@ Nodes (48): _allowClose, allowOfflinePreview, _BaseSection, _branchChanges, buil
 
 ### Community 10 - "app.dart"
 Cohesion: 0.03
-Nodes (19): AsoudErpApp, _AsoudErpAppState, build, _calendarSession, client, createState, dispose, _exitRepresentation (+11 more)
+Nodes (17): build, _calendarSession, client, createState, dispose, _exitRepresentation, initState, _localPreview (+9 more)
 
 ### Community 11 - "workflow_stage_settings_page.dart"
 Cohesion: 0.03
-Nodes (106): after, anchor, choices, collectErrors, combine, condition, _ConditionDraft, _conditionOperators (+98 more)
+Nodes (105): after, anchor, choices, collectErrors, combine, condition, _ConditionDraft, _conditionOperators (+97 more)
 
 ### Community 12 - "personnel_repository.dart"
 Cohesion: 0.04
@@ -752,15 +741,15 @@ Nodes (65): asoudDateValidator, AsoudFormDateValue, _AsoudFormDateValueState, As
 
 ### Community 15 - "workflow_list_page.dart"
 Cohesion: 0.06
-Nodes (32): WorkflowCardRepository, WorkflowListCubit, build, _busy, canManageWorkflows, company, _copySystem, createState (+24 more)
+Nodes (32): WorkflowListState, WorkflowCardRepository, WorkflowListCubit, build, _busy, canManageWorkflows, company, _copySystem (+24 more)
 
 ### Community 16 - "workflow_task.dart"
-Cohesion: 0.03
-Nodes (49): action, actionMode, actionSchema, activities, activityType, after, allowAddAttachments, allowOriginalAccess (+41 more)
+Cohesion: 0.04
+Nodes (46): action, actionMode, actionSchema, activities, activityType, after, allowAddAttachments, allowOriginalAccess (+38 more)
 
 ### Community 17 - "hiring_orders_chip_test.dart"
-Cohesion: 0.05
-Nodes (37): HiringOrderPayroll, HiringOrderPrint, HiringOrderRepository, SalaryChangeOrderPrint, SalaryChangePayrollResult, main, main, _Repository (+29 more)
+Cohesion: 0.06
+Nodes (36): HiringOrderPayroll, HiringOrderPrint, HiringOrderRepository, SalaryChangeOrderPrint, SalaryChangePayrollResult, main, main, _Repository (+28 more)
 
 ### Community 18 - "asoud_ui.dart"
 Cohesion: 0.05
@@ -768,19 +757,19 @@ Nodes (35): action, AsoudBottomActions, AsoudIdChip, AsoudOfflinePreviewBanner, 
 
 ### Community 19 - "State"
 Cohesion: 0.04
-Nodes (72): _AccountFormView, _AccountFormViewState, AccountLevelPage, _AccountLevelPageState, ChartTemplatePage, _ChartTemplatePageState, DashboardPage, _DashboardPageState (+64 more)
+Nodes (70): _AccountFormView, _AccountFormViewState, AccountLevelPage, _AccountLevelPageState, AdminProfilePage, _AdminProfilePageState, DemoTransferPage, _DemoTransferPageState (+62 more)
 
 ### Community 20 - "account_form_cubit.dart"
 Cohesion: 0.08
 Nodes (36): AccountFormMode, AccountFormState, AccountFormStatus, accountType, autoCode, code, copyWith, detailGroupIds (+28 more)
 
 ### Community 21 - "hr_home_page.dart"
-Cohesion: 0.05
-Nodes (39): HrRepository, HrCubit, _Action, _activity, _add, build, capabilities, color (+31 more)
+Cohesion: 0.02
+Nodes (72): _call, client, communications, dashboard, FrappeHrRepository, myProfile, notifications, _object (+64 more)
 
 ### Community 22 - "offices_page.dart"
-Cohesion: 0.03
-Nodes (64): OfficesState, _abbreviation, _chartTemplateToPersian, _cityToPersian, _fiscalYearToPersian, fromEntity, fromJson, fromSetup (+56 more)
+Cohesion: 0.06
+Nodes (34): OfficesState, OfficesCubit, _Badge, _body, build, _canCreate, color, _create (+26 more)
 
 ### Community 23 - "workflow_designer_page.dart"
 Cohesion: 0.03
@@ -788,47 +777,47 @@ Nodes (65): _openApprovalDestination, runTest, WorkflowDesignerCubit, save, _val
 
 ### Community 24 - "party_profile.dart"
 Cohesion: 0.03
-Nodes (47): accountHolder, accountNumber, bankChanged, bankHidden, bankUnavailable, birthCertificateIssuePlace, birthCertificateNumber, canReviewIdentity (+39 more)
+Nodes (46): accountHolder, accountNumber, bankChanged, bankHidden, bankUnavailable, birthCertificateIssuePlace, birthCertificateNumber, canReviewIdentity (+38 more)
 
-### Community 25 - "package:asoud_erp/core/network/api_exception.dart"
-Cohesion: 0.02
-Nodes (111): ApiException, ApiFailureKind, main, main, callMethod, calls, empty, ExecutionClient (+103 more)
+### Community 25 - "personnel_save_feedback_test.dart"
+Cohesion: 0.04
+Nodes (42): fallback, main, main, main, callMethod, calls, empty, ExecutionClient (+34 more)
 
 ### Community 26 - "server_first_party_repository.dart"
 Cohesion: 0.04
 Nodes (46): bankOfflineCode, _cacheDetail, _cacheProfile, _checkScope, _copyProfile, createDetail, _creationKeys, _detailFromMap (+38 more)
 
-### Community 27 - "Map"
-Cohesion: 0.09
-Nodes (18): callMethod, _CapturingClient, getCurrentUser, isAuthenticated, main, sent, comments, detail (+10 more)
+### Community 27 - "forms_page_test.dart"
+Cohesion: 0.02
+Nodes (71): main, callMethod, _FakeManagerClient, getCurrentUser, isAuthenticated, main, _wrap, accepted (+63 more)
 
 ### Community 28 - "cartable_office_selector_test.dart"
-Cohesion: 0.06
-Nodes (32): _Api, byOffice, completeTask, getInstance, getMyInstances, getMyTasks, getTask, isOfflinePreview (+24 more)
+Cohesion: 0.04
+Nodes (47): _Api, byOffice, completeTask, getInstance, getMyInstances, getMyTasks, getTask, isOfflinePreview (+39 more)
 
 ### Community 29 - "generic_request_page.dart"
 Cohesion: 0.04
 Nodes (42): _banner, build, _card, company, createOnOpen, _createPersonal, createState, definition (+34 more)
 
 ### Community 30 - "Equatable"
-Cohesion: 0.05
-Nodes (41): AccountProfile, LoginState, NextRoute, OfficeRef, activities, blocker, companyId, confidential (+33 more)
+Cohesion: 0.04
+Nodes (44): NextRoute, activities, blocker, companyId, confidential, date, employee, employeeId (+36 more)
 
-### Community 31 - "dart:typed_data"
-Cohesion: 0.06
-Nodes (25): AsoudSegmentedControl, close, fetch, main, requests, _host, main, _types (+17 more)
+### Community 31 - "request_field_widgets_test.dart"
+Cohesion: 0.15
+Nodes (11): AsoudSegmentedControl, call, calls, _form, _Loader, main, masters, _png (+3 more)
 
 ### Community 32 - "base_setup_cubit.dart"
-Cohesion: 0.09
-Nodes (31): autoGenerateAccountCode, autoGenerateDetailCodes, BaseSetupState, BaseSetupStatus, basis, chartTemplate, codingPolicy, copyWith (+23 more)
+Cohesion: 0.07
+Nodes (39): autoGenerateAccountCode, autoGenerateDetailCodes, BaseSetupState, BaseSetupStatus, basis, chartTemplate, codingPolicy, copyWith (+31 more)
 
 ### Community 33 - "party_links_page.dart"
 Cohesion: 0.07
 Nodes (26): FloatingDetail, build, code, _connectExisting, _createNew, createState, detail, _DetailRow (+18 more)
 
 ### Community 34 - "office_form_bloc.dart"
-Cohesion: 0.10
-Nodes (27): copyWith, createdOffice, description, errors, hasIndependentPersonality, inputValues, isDirty, landline (+19 more)
+Cohesion: 0.07
+Nodes (45): bytes, copyWith, createdOffice, description, errors, field, hasIndependentPersonality, inputValues (+37 more)
 
 ### Community 35 - "preview_fallback_workflow_repository.dart"
 Cohesion: 0.05
@@ -847,8 +836,8 @@ Cohesion: 0.06
 Nodes (29): build, comparisonRequest, count, createState, dispose, _edit, error, field (+21 more)
 
 ### Community 39 - "party_management_page.dart"
-Cohesion: 0.04
-Nodes (44): demoParties, _marker, company, items, load, _loadVersion, message, offlineSaved (+36 more)
+Cohesion: 0.05
+Nodes (37): demoParties, _marker, company, items, load, _loadVersion, message, offlineSaved (+29 more)
 
 ### Community 40 - "party_demo_page_test.dart"
 Cohesion: 0.10
@@ -859,8 +848,8 @@ Cohesion: 0.07
 Nodes (31): colorHex, copyWith, createdDraft, failure, message, offlinePreview, options, props (+23 more)
 
 ### Community 42 - "voucher_form_page.dart"
-Cohesion: 0.09
-Nodes (22): account, _addRow, build, createState, credit, _cubit, debit, _description (+14 more)
+Cohesion: 0.06
+Nodes (36): canSave, _copy, copyWith, message, props, replaceLines, _repository, save (+28 more)
 
 ### Community 43 - "generic_request_repository.dart"
 Cohesion: 0.04
@@ -872,43 +861,43 @@ Nodes (47): 0.10.0+16, 0.11.0+17, 0.12.0+18, 0.13.0+19, 0.17.0+30, 0.18.0+31, 0.
 
 ### Community 45 - "package:asoud_erp/core/network/frappe_client.dart"
 Cohesion: 0.01
-Nodes (181): FrappeClient, DemoChoiceStore, isDemoChosen, key, setDemoChosen, SalaryChangeOrderRepository, WorkflowWaitRepository, main (+173 more)
+Nodes (173): ApiException, FrappeClient, SalaryChangeOrderRepository, WorkflowWaitRepository, main, main, main, pump (+165 more)
 
 ### Community 46 - "workflow_graph_canvas.dart"
 Cohesion: 0.03
 Nodes (52): _ApprovalBranches, _ApprovalShapePainter, _DashedBorderPainter, WorkflowStageType, _DotGridPainter, _appliedScale, build, color (+44 more)
 
-### Community 47 - "../../helpers/fake_local_record_store.dart"
+### Community 47 - "../helpers/fake_local_record_store.dart"
 Cohesion: 0.01
-Nodes (189): delete, _key, read, SecureServerAddressStore, SecureSessionVault, ServerAddressStore, SessionVault, _storage (+181 more)
+Nodes (178): OfflineSyncService, delete, dio, main, _offlineDio, read, server, _session (+170 more)
 
 ### Community 48 - "offline_sync_service_test.dart"
 Cohesion: 0.09
 Nodes (21): authenticationChanges, callAsoudMethod, callMethod, createResource, error, gate, getCurrentUser, getResourceList (+13 more)
 
-### Community 49 - "../../../../core/utils/persian_format.dart"
-Cohesion: 0.08
-Nodes (23): DetailGroupsCubit, DetailGroupsState, build, code, createState, cubit, _DetailGroupsView, dispose (+15 more)
+### Community 49 - "detail_groups_page.dart"
+Cohesion: 0.05
+Nodes (39): _client, disableGroup, FrappeDetailGroupRepository, getGroups, _parse, saveGroup, seedDefaults, canRetry (+31 more)
 
 ### Community 50 - "StatelessWidget"
 Cohesion: 0.02
-Nodes (98): _OrganizationReferenceHeader, _OfficeAccessHeader, AsoudHeader, _CreateFormHeader, DesignerHeader, build, DesignerStatusBanner, isError (+90 more)
+Nodes (94): _OrganizationReferenceHeader, _OfficeAccessHeader, AsoudHeader, _CreateFormHeader, DesignerHeader, actionStatus, _applicantText, applicantView (+86 more)
 
 ### Community 51 - "frappe_workflow_repository.dart"
 Cohesion: 0.06
 Nodes (32): addConditionBranch, addStage, _call, _callConditionTest, _client, configureStart, connectStages, createDraft (+24 more)
 
 ### Community 52 - "workflow_tasks_page.dart"
-Cohesion: 0.06
-Nodes (29): WorkflowTask, _allOffices, company, createState, didChangeDependencies, _EmptyTasks, _InstanceCard, _instanceStatus (+21 more)
+Cohesion: 0.05
+Nodes (40): WorkflowTask, instances, load, message, offline, props, _repository, status (+32 more)
 
 ### Community 53 - "workflow_check_phase10_test.dart"
-Cohesion: 0.05
-Nodes (29): _balance, main, _wrap, main, table, callAsoudMethod, decisionsSent, _design (+21 more)
+Cohesion: 0.07
+Nodes (23): callAsoudMethod, decisionsSent, _design, _designId, getCurrentUser, getDesign, getFormOptions, isAuthenticated (+15 more)
 
-### Community 54 - "fiscal_years_page.dart"
+### Community 54 - "ValueChanged"
 Cohesion: 0.06
-Nodes (30): company, create, FiscalYearsCubit, FiscalYearsState, FiscalYearsStatus, items, load, message (+22 more)
+Nodes (24): build, company, createState, day, digits, FiscalYearsPage, month, _months (+16 more)
 
 ### Community 55 - "base_setup_repository.dart"
 Cohesion: 0.09
@@ -919,12 +908,12 @@ Cohesion: 0.12
 Nodes (21): copyWith, design, message, offlinePreview, options, props, status, WorkflowDesignerState (+13 more)
 
 ### Community 57 - "server_first_chart_of_accounts_repository.dart"
-Cohesion: 0.10
-Nodes (20): applyTemplate, _cacheRemote, createAccount, _decode, deleteAccount, _encode, getAccounts, _id (+12 more)
+Cohesion: 0.05
+Nodes (32): applyTemplate, _cacheRemote, createAccount, _decode, deleteAccount, _encode, getAccounts, _id (+24 more)
 
-### Community 58 - "directive_navigation.dart"
-Cohesion: 0.17
-Nodes (5): build, company, DirectiveBottomBar, enabled, selectedIndex
+### Community 58 - "../../../../core/theme/asoud_colors.dart"
+Cohesion: 0.05
+Nodes (36): Capabilities, build, child, DesignerPreviewFrame, DesignerPreviewHeader, subtitle, title, PurchaseRequestSummary (+28 more)
 
 ### Community 59 - "server_first_accounting_repositories_test.dart"
 Cohesion: 0.10
@@ -947,8 +936,8 @@ Cohesion: 0.11
 Nodes (17): accounts, applyTemplate, build, createAccount, deleteAccount, _DetailGroupsHost, disableGroup, getAccounts (+9 more)
 
 ### Community 64 - "form_repository.dart"
-Cohesion: 0.05
-Nodes (41): a, allowUploads, appendUploads, b, bulkExcelAvailable, cachedHrTemplateFamily, call, callEnvelope (+33 more)
+Cohesion: 0.04
+Nodes (44): generate, newIdentityRequestId, random, a, allowUploads, appendUploads, b, bulkExcelAvailable (+36 more)
 
 ### Community 65 - "report_filters.dart"
 Cohesion: 0.11
@@ -958,17 +947,17 @@ Nodes (18): _account, allowParty, build, _canSubmit, _company, createState, _Dat
 Cohesion: 0.06
 Nodes (33): amount, _CompensationDraft, _CompensationDraftState, _CompensationRecords, _CompensationRecordsState, component, currency, end (+25 more)
 
-### Community 67 - "local_database_store.dart"
-Cohesion: 0.07
-Nodes (25): _addRetryColumns, _createMigrationTable, database, _databasePath, delete, _digest, forPath, _importLegacyRow (+17 more)
+### Community 67 - "dart:convert"
+Cohesion: 0.04
+Nodes (43): _addRetryColumns, _createMigrationTable, database, _databasePath, delete, _digest, forPath, _importLegacyRow (+35 more)
 
 ### Community 68 - "offline_sync_lifecycle.dart"
-Cohesion: 0.07
-Nodes (21): openForEmployeeRow, build, child, _connectivity, connectivityDebounce, createState, _deviceConnectivity, didChangeAppLifecycleState (+13 more)
+Cohesion: 0.09
+Nodes (19): build, child, _connectivity, connectivityDebounce, createState, _deviceConnectivity, didChangeAppLifecycleState, dispose (+11 more)
 
-### Community 69 - "String?"
-Cohesion: 0.03
-Nodes (67): accounts, ChartOfAccountsState, ChartStatus, message, props, status, a, an (+59 more)
+### Community 69 - "chart_of_accounts_page.dart"
+Cohesion: 0.10
+Nodes (25): ChartOfAccountsCubit, account, _AccountMenu, _AccountTile, _addChild, _addTo, build, ChartOfAccountsPage (+17 more)
 
 ### Community 70 - "preview_workflow_task_repository.dart"
 Cohesion: 0.06
@@ -990,37 +979,37 @@ Nodes (38): allPositions, allUnits, confirmDiscard, downloading, hasInput, nextC
 Cohesion: 0.06
 Nodes (28): _app, cached, _count, cursorPages, cursors, dateTo, documentQueries, failure (+20 more)
 
-### Community 75 - "purchase_request_page.dart"
-Cohesion: 0.04
-Nodes (54): items, localOnly, props, PurchaseItemOption, PurchaseRequestLine, PurchaseRequestOptions, PurchaseRequestResult, qty (+46 more)
+### Community 75 - "purchase_request_cubit.dart"
+Cohesion: 0.06
+Nodes (31): items, localOnly, props, PurchaseItemOption, PurchaseRequestLine, PurchaseRequestOptions, PurchaseRequestResult, qty (+23 more)
 
 ### Community 76 - "workflow_task_detail_cubit.dart"
 Cohesion: 0.06
-Nodes (28): _action, actionClient, detail, failure, _hasSupplementaryForm, load, message, offline (+20 more)
+Nodes (31): _action, actionClient, copyWith, detail, failure, _hasSupplementaryForm, load, message (+23 more)
 
 ### Community 77 - "bank_fields.dart"
 Cohesion: 0.03
 Nodes (71): accountError, accountErrorMessage, accountLengthErrorMessage, AccountNumberField, allowed, bank, bankMismatchWarnings, _BankNumberField (+63 more)
 
 ### Community 78 - "vouchers_page.dart"
-Cohesion: 0.12
-Nodes (14): build, _company, createState, _cubit, dispose, initState, _openForm, _reject (+6 more)
+Cohesion: 0.04
+Nodes (46): approve, _call, _client, FrappeVouchersRepository, _fromJson, getVouchers, _list, _map (+38 more)
 
-### Community 79 - "asoud_colors.dart"
-Cohesion: 0.10
-Nodes (19): accounting, AsoudColors, background, border, cyan, danger, dangerSurface, legalOffice (+11 more)
+### Community 79 - "static const"
+Cohesion: 0.05
+Nodes (36): accounting, AsoudColors, background, border, cyan, danger, dangerSurface, legalOffice (+28 more)
 
 ### Community 80 - "server_first_detail_group_repository.dart"
-Cohesion: 0.07
-Nodes (24): _client, disableGroup, FrappeDetailGroupRepository, getGroups, _parse, saveGroup, seedDefaults, _cacheRemote (+16 more)
+Cohesion: 0.11
+Nodes (17): _cacheRemote, disableGroup, _entityType, firstOrNull, getGroups, _id, _isPreview, _key (+9 more)
 
 ### Community 81 - "office.dart"
 Cohesion: 0.06
 Nodes (27): accountingSaved, activityType, branches, canCreateBranch, codingPolicy, _companyId, companyType, description (+19 more)
 
-### Community 82 - "package:asoud_erp/features/workflows/domain/entities/workflow_task.dart"
+### Community 82 - "../../../../core/utils/persian_format.dart"
 Cohesion: 0.05
-Nodes (33): WorkflowInstanceDetail, _Api, completeTask, getInstance, getMyInstances, getMyTasks, getTask, isOfflinePreview (+25 more)
+Nodes (35): build, _buildMobilePreviewCard, busy, EditorPreviewStep, onError, onNotice, onPreviewChanged, options (+27 more)
 
 ### Community 83 - "workflow_list_cubit_test.dart"
 Cohesion: 0.09
@@ -1036,19 +1025,19 @@ Nodes (19): canEdit, close, collaborationLabel, collaborationOf, company, error,
 
 ### Community 86 - "secretariat_home_page.dart"
 Cohesion: 0.03
-Nodes (68): OfflineSyncService, _Action, _amber, _blue, _brick, build, _choose, color (+60 more)
+Nodes (66): _Action, _amber, _blue, _brick, build, _choose, color, company (+58 more)
 
 ### Community 87 - "organization_page.dart"
 Cohesion: 0.03
 Nodes (80): actionAnchor, assigningPosition, branchOpen, _build, _connector, deletePosition, _detail, didChangeDependencies (+72 more)
 
 ### Community 88 - "change_password_page.dart"
-Cohesion: 0.06
-Nodes (32): AuthRepository, getCurrentUser, isAuthenticated, signIn, signOut, build, _busy, ChangePasswordPage (+24 more)
+Cohesion: 0.04
+Nodes (42): _client, FrappeAuthRepository, getCurrentUser, isAuthenticated, signIn, signOut, AuthRepository, getCurrentUser (+34 more)
 
-### Community 89 - "FormRepository"
+### Community 89 - "FrappeApiClient"
 Cohesion: 0.03
-Nodes (57): _DummyRepository, _Repository, _Repository, _Repository, build, _Client, companyToken, createState (+49 more)
+Nodes (72): FrappeApiClient, FrappeBinaryDownload, HrCubit, _add, _HrHome, _send, WorkReportsPage, OrganizationPage (+64 more)
 
 ### Community 90 - "request_models.dart"
 Cohesion: 0.02
@@ -1064,23 +1053,23 @@ Nodes (201): activity, ActivityItem, _addMonths, adminIdentity, amount, announce
 
 ### Community 93 - "organization_position_form_fields_test.dart"
 Cohesion: 0.02
-Nodes (94): main, main, _PreviewClient, main, asoudWrites, authenticationChanges, callAsoudMethod, callMethod (+86 more)
+Nodes (77): main, main, _PreviewClient, main, asoudWrites, authenticationChanges, callAsoudMethod, callMethod (+69 more)
 
-### Community 94 - "VoidCallback"
-Cohesion: 0.03
-Nodes (62): build, FirstOfficeCard, onCreated, build, busy, EditorBottomBar, onSave, onTogglePreview (+54 more)
+### Community 94 - "workflow_check_sheet.dart"
+Cohesion: 0.04
+Nodes (44): _Banner, build, client, color, createState, definition, design, errors (+36 more)
 
-### Community 95 - "../../../../core/theme/asoud_colors.dart"
-Cohesion: 0.05
-Nodes (33): balance, build, duration, highlightCategory, LeaveBalancePanel, leaveCategoryIcon, LeaveDurationBadge, leavePanelCategories (+25 more)
+### Community 95 - "leave_widgets.dart"
+Cohesion: 0.12
+Nodes (14): balance, build, duration, highlightCategory, LeaveBalancePanel, leaveCategoryIcon, LeaveDurationBadge, leavePanelCategories (+6 more)
 
 ### Community 96 - "post_login_routing_test.dart"
 Cohesion: 0.02
-Nodes (82): ensureVisible, enterText, main, _profile, pump, _submit, _type, _wrap (+74 more)
+Nodes (72): ensureVisible, enterText, main, _profile, pump, _submit, _type, _wrap (+64 more)
 
 ### Community 97 - "login_page.dart"
-Cohesion: 0.05
-Nodes (39): _afterLogin, _bindToServer, _boundServer, build, _busy, _checkRecovery, _clearSaved, createState (+31 more)
+Cohesion: 0.04
+Nodes (49): AccountRepository, FrappeAccountRepository, SavedCredentialsStore, build, _clearSaved, credentials, _afterLogin, _bindToServer (+41 more)
 
 ### Community 98 - "personnel_file_modules_test.dart"
 Cohesion: 0.05
@@ -1095,8 +1084,8 @@ Cohesion: 0.06
 Nodes (35): _app, callAsoudMethod, callMethod, chartState, direct, directFailures, ensureVisible, _expand (+27 more)
 
 ### Community 101 - "workflow_instance_detail_page.dart"
-Cohesion: 0.08
-Nodes (17): choice, client, directiveAccess, push, showAsoudCreateMenu, DirectiveOptions, WorkflowInstanceSummary, build (+9 more)
+Cohesion: 0.10
+Nodes (16): current, demoNotifications, demoTaskDetail, demoTasks, taskFor, WorkflowInstanceSummary, build, _EmptyTimeline (+8 more)
 
 ### Community 102 - "local_record.dart"
 Cohesion: 0.09
@@ -1110,13 +1099,13 @@ Nodes (30): bankData, _bankFieldLabels, banks, cleared, didChangeAppLifecycleSta
 Cohesion: 0.05
 Nodes (31): AsoudBottomBar, AsoudBottomBarItem, build, icon, _item, items, label, onSelected (+23 more)
 
-### Community 105 - "WorkflowRepository"
+### Community 105 - "Map"
 Cohesion: 0.01
-Nodes (242): company, main, company, main, pathJson, definition, main, writes (+234 more)
+Nodes (291): definition, main, writes, definition, main, writes, ApiFailureKind, WorkflowRepository (+283 more)
 
 ### Community 106 - "frappe_client_response_size_test.dart"
-Cohesion: 0.15
-Nodes (12): _BoundedHttpAdapter, _Adapter, chunks, _client, close, dio, fetch, main (+4 more)
+Cohesion: 0.11
+Nodes (16): _BoundedHttpAdapter, _Adapter, chunks, _client, close, dio, fetch, main (+8 more)
 
 ### Community 107 - "form_preview_page.dart"
 Cohesion: 0.11
@@ -1131,24 +1120,24 @@ Cohesion: 0.06
 Nodes (35): call, catalog, _catalogLabels, clearable, _DossierCatalog, _DossierCatalogEditor, _DossierCatalogEditorState, _DossierCatalogSheet (+27 more)
 
 ### Community 110 - "../../../../core/network/frappe_client.dart"
-Cohesion: 0.04
-Nodes (47): activateAccount, adminProfile, _base, _call, changed, changePassword, _client, confirmPasswordReset (+39 more)
+Cohesion: 0.05
+Nodes (35): isEmployeeOnly, managerRoles, _api, client, list, _online, PersonnelCompensationRepository, save (+27 more)
 
 ### Community 111 - "stage_settings_page.dart"
 Cohesion: 0.01
 Nodes (173): _actionAssignment, _actionCapability, _actionExtras, _actionOwner, _actionPickUnit, _actionResultSection, _actionTitleFields, _approvalDestinations (+165 more)
 
 ### Community 112 - "request_flow_pages_test.dart"
-Cohesion: 0.06
-Nodes (27): _app, bytes, end, ensureVisible, _foldPresentation, font, fonts, getInstance (+19 more)
+Cohesion: 0.04
+Nodes (35): main, company, main, company, main, pathJson, AppTextField, RequestSubmittedPage (+27 more)
 
-### Community 113 - "secretariat_home_page_test.dart"
-Cohesion: 0.11
-Nodes (12): details, ensureVisible, list, main, multiple, offsets, _open, pumpAndSettle (+4 more)
+### Community 113 - "settings_navigation_test.dart"
+Cohesion: 0.07
+Nodes (20): details, ensureVisible, list, main, multiple, offsets, _open, pumpAndSettle (+12 more)
 
 ### Community 114 - "server_first_base_setup_repository.dart"
-Cohesion: 0.10
-Nodes (20): LocalDatabaseStore, LocalRecordStore, _codeFromPayload, _codeId, _codePayload, createFiscalYear, _fiscalId, getAccountCodeSettings (+12 more)
+Cohesion: 0.11
+Nodes (17): _codeFromPayload, _codeId, _codePayload, createFiscalYear, _fiscalId, getAccountCodeSettings, getFiscalYears, getSettings (+9 more)
 
 ### Community 115 - "hr_demo_data.dart"
 Cohesion: 0.02
@@ -1156,71 +1145,71 @@ Nodes (90): a, _activity, _admin, _amount, announcements, _attendance, _avatar, 
 
 ### Community 116 - "admin_profile_page.dart"
 Cohesion: 0.07
-Nodes (29): AdminProfilePage, _AdminProfilePageState, build, _busy, _card, _changePassword, createState, dispose (+21 more)
+Nodes (27): build, _busy, _card, _changePassword, createState, dispose, _email, _emailError (+19 more)
 
 ### Community 117 - "chart_of_accounts_repository.dart"
 Cohesion: 0.15
 Nodes (10): applyTemplate, ChartTemplateRow, createAccount, deleteAccount, getAccounts, importAccounts, parentKey, previewTemplate (+2 more)
 
-### Community 118 - "DateTime"
-Cohesion: 0.05
-Nodes (36): build, createState, initial, initialDate, _JalaliPicker, _JalaliPickerState, month, _move (+28 more)
+### Community 118 - "accounting_voucher.dart"
+Cohesion: 0.10
+Nodes (19): account, company, credit, debit, description, floatingDetail, id, isBalanced (+11 more)
 
 ### Community 119 - "request_custom_table.dart"
 Cohesion: 0.11
 Nodes (17): WorkflowFormFieldDefinition, attachments, build, _cell, createState, field, ids, initialValue (+9 more)
 
 ### Community 120 - "personnel_flows_test.dart"
-Cohesion: 0.06
-Nodes (30): accordion, add, creates, detail, ensureVisible, failSave, _field, file (+22 more)
+Cohesion: 0.05
+Nodes (38): _Files, RequestReviewFilePicker, accordion, add, callAsoudMethod, client, creates, detail (+30 more)
 
 ### Community 121 - "ledger_page.dart"
-Cohesion: 0.04
-Nodes (44): _client, _date, FrappeReportsRepository, getLedger, getTrialBalance, _map, _number, _trialRow (+36 more)
+Cohesion: 0.03
+Nodes (56): _client, _date, FrappeReportsRepository, getLedger, getTrialBalance, _map, _number, _trialRow (+48 more)
 
 ### Community 122 - "organization_repository.dart"
 Cohesion: 0.04
 Nodes (45): _acquirePhotoSlot, _activePhotos, applyImport, authenticationChanges, _call, _check, client, decode (+37 more)
 
 ### Community 123 - "frappe_workflow_task_repository.dart"
-Cohesion: 0.05
-Nodes (38): _activity, _allPages, _client, _complete, _completeData, completeTask, completeTaskWithSupplementary, _fetchSummariesOneByOne (+30 more)
+Cohesion: 0.07
+Nodes (27): _activity, _allPages, _client, _complete, _completeData, completeTask, completeTaskWithSupplementary, _fetchSummariesOneByOne (+19 more)
 
 ### Community 124 - "secretariat_workflows_page.dart"
 Cohesion: 0.03
 Nodes (67): _allowPop, _blocked, build, _cancel, _canNominate, _canSave, _card, _change (+59 more)
 
-### Community 125 - "package:asoud_erp/features/workflows/domain/repositories/workflow_task_repository.dart"
-Cohesion: 0.07
-Nodes (25): completeTask, _fail, getInstance, getMyInstances, getMyTasks, getTask, isOfflinePreview, main (+17 more)
+### Community 125 - "personnel_shared_fields_test.dart"
+Cohesion: 0.05
+Nodes (34): AsoudFormDateField, _AsoudFormDateFieldState, attendance, _attendance, calls, dispose, file, localDemo (+26 more)
 
-### Community 126 - "FrappeApiClient"
+### Community 126 - "bool get"
 Cohesion: 0.01
-Nodes (245): FrappeApiClient, _ActionCard, build, color, company, _confirmLogout, createState, icon (+237 more)
+Nodes (204): DesignerOrderItem, down, up, build, FormSpecCard, onEdit, record, schema (+196 more)
 
 ### Community 127 - "document_template_wizard_page.dart"
 Cohesion: 0.04
 Nodes (46): autoSubmit, _baseInfo, build, company, createState, _describe, description, dispose (+38 more)
 
-### Community 128 - "forms_management_page.dart"
-Cohesion: 0.02
-Nodes (126): RequestTypeBuilderState, allowed, fullWidth, key, normalizeRequestLayout, requestBaseLayout, RequestFieldPlacement, result (+118 more)
+### Community 128 - "request_form_preview_step.dart"
+Cohesion: 0.07
+Nodes (27): RequestTypeBuilderState, RequestTypeBuilderCubit, build, RequestAccessStep, _baseValue, build, controller, createState (+19 more)
 
 ### Community 129 - "request_detail_scaffold.dart"
 Cohesion: 0.02
-Nodes (85): RequestVoidRepository, _actions, activities, _barButton, _body, build, _busy, canCancel (+77 more)
+Nodes (83): _actions, activities, _barButton, _body, build, _busy, canCancel, cancel (+75 more)
 
 ### Community 130 - "form_excel_page.dart"
-Cohesion: 0.05
-Nodes (37): _basis, build, _busy, bytes, _card, _commit, createState, _download (+29 more)
+Cohesion: 0.04
+Nodes (42): _ResponseTooLarge, _basis, build, _busy, bytes, _card, _commit, createState (+34 more)
 
 ### Community 131 - "request_form_controller.dart"
 Cohesion: 0.02
 Nodes (81): addAttachment, attachmentError, attachmentLabel, attachmentUploads, _autoText, bytes, _clearReferences, _copy (+73 more)
 
 ### Community 132 - "package:asoud_erp/features/hr/domain/hr_contract_models.dart"
-Cohesion: 0.06
-Nodes (29): FakeHrContractsRepository, HrContractRecord, fieldTag, main, keys, main, _RetryRepository, saveDraftContract (+21 more)
+Cohesion: 0.07
+Nodes (27): FakeHrContractsRepository, HrContractRecord, keys, main, _RetryRepository, saveDraftContract, draft, _DraftCapture (+19 more)
 
 ### Community 133 - "automatic_action_page.dart"
 Cohesion: 0.03
@@ -1228,7 +1217,7 @@ Nodes (74): anchors, build, _changed, _changeDestination, _changeType, _confirmR
 
 ### Community 134 - "roles_page.dart"
 Cohesion: 0.03
-Nodes (119): _accessActionLabel, _accessActions, _AccessUserEdit, _AccessUserEditState, _AccessWizard, _AccessWizardState, advanced, advancedList (+111 more)
+Nodes (118): _accessActionLabel, _accessActions, _AccessUserEdit, _AccessUserEditState, _AccessWizard, _AccessWizardState, advanced, advancedList (+110 more)
 
 ### Community 135 - "access_profiles_page.dart"
 Cohesion: 0.03
@@ -1236,7 +1225,7 @@ Nodes (58): accessGrants, AccessPermissionMatrix, accessRows, actionRequest, act
 
 ### Community 136 - "stage_form_sheet.dart"
 Cohesion: 0.08
-Nodes (26): _body, build, builtinKey, _card, _color, company, createState, _defaultOrder (+18 more)
+Nodes (25): _body, build, builtinKey, _card, _color, company, createState, _defaultOrder (+17 more)
 
 ### Community 137 - "personnel_insurance_repository.dart"
 Cohesion: 0.07
@@ -1244,19 +1233,19 @@ Nodes (23): _call, client, coverage, coverageHistory, coverageText, InsuranceWor
 
 ### Community 138 - "stage_settings_page_test.dart"
 Cohesion: 0.02
-Nodes (89): cubit, _design, ensureVisible, finder, getDesign, getFormOptions, isLocal, load (+81 more)
+Nodes (125): WorkflowDesign, cubit, _design, ensureVisible, finder, getDesign, getFormOptions, isLocal (+117 more)
 
 ### Community 139 - "PartyRepository"
 Cohesion: 0.08
 Nodes (28): FrappePartyRepository, ServerFirstPartyRepository, createDetail, disableParty, IdentityReviewOptions, IdentityReviewSource, linkDetail, list (+20 more)
 
-### Community 140 - "workflow_task_history_fields_test.dart"
-Cohesion: 0.05
-Nodes (36): main, Client, getTask, isAuthenticated, isOfflinePreview, main, open, pumpAndSettle (+28 more)
+### Community 140 - "WorkflowTaskRepository"
+Cohesion: 0.01
+Nodes (217): FormFieldsView, WorkflowInstanceDetail, WorkflowTaskDetail, WorkflowTaskRepository, _load, _openPage, WorkflowTaskDetailPage, build (+209 more)
 
-### Community 141 - "stage_routes_phase8_test.dart"
-Cohesion: 0.08
-Nodes (24): cubit, _design, ensureVisible, finder, getDesign, getFormOptions, isLocal, load (+16 more)
+### Community 141 - "role_summary_sheet_test.dart"
+Cohesion: 0.07
+Nodes (29): authenticationChanges, callAsoudMethod, callMethod, calls, catalog, catalogCalls, categories, _CategoryCreateClient (+21 more)
 
 ### Community 142 - "personnel_insurance.dart"
 Cohesion: 0.06
@@ -1272,7 +1261,7 @@ Nodes (12): contains, fromJson, hasBlockers, _hasPersian, label, roles, SetupRes
 
 ### Community 145 - "workflow_bottom_nav_session_test.dart"
 Cohesion: 0.03
-Nodes (58): WorkflowNotificationRepository, _refresh, _FakeNotificationRepository, getNotifications, isOfflinePreview, main, markRead, Notifications (+50 more)
+Nodes (55): _FakeNotificationRepository, getNotifications, isOfflinePreview, main, markRead, _Client, completeTask, error (+47 more)
 
 ### Community 146 - "salary_change_order_repository.dart"
 Cohesion: 0.03
@@ -1280,7 +1269,7 @@ Nodes (72): amends, applicationStatus, applicationStatusLabel, applyToPayroll, a
 
 ### Community 147 - "formula_advanced_config.dart"
 Cohesion: 0.03
-Nodes (70): _advanced, _allNumericFields, _applyDraft, _availableFieldsCard, _availableFieldsExpanded, _baseNumericFields, _binaryOperations, build (+62 more)
+Nodes (68): _advanced, _allNumericFields, _applyDraft, _availableFieldsCard, _availableFieldsExpanded, _baseNumericFields, _binaryOperations, build (+60 more)
 
 ### Community 148 - "salary_change_orders_page.dart"
 Cohesion: 0.03
@@ -1304,19 +1293,19 @@ Nodes (33): available, copyWith, description, DocumentModule, DocumentTargetFiel
 
 ### Community 153 - "workflow_start_settings_test.dart"
 Cohesion: 0.05
-Nodes (36): allowed, callAsoudMethod, InstanceClient, main, capture, getFormOptions, isAuthenticated, main (+28 more)
+Nodes (32): capture, getFormOptions, isAuthenticated, main, _PreviewClient, runAsync, _TwoModuleRepository, AtomicClient (+24 more)
 
 ### Community 154 - "office_users_page.dart"
 Cohesion: 0.03
 Nodes (55): account, _accountEventLabel, accountRow, _AccountStateConfirmation, _AccountStateConfirmationState, actionGroups, actionPreview, actionRequest (+47 more)
 
-### Community 155 - "office_repository.dart"
-Cohesion: 0.14
-Nodes (18): FrappeOfficeRepository, ServerFirstOfficeRepository, BranchRepository, createBranch, createFirstOffice, createOffice, FirstOfficeRepository, getDefaultOffice (+10 more)
+### Community 155 - "OfficeRepository"
+Cohesion: 0.09
+Nodes (28): _loadLanding, FrappeOfficeRepository, ServerFirstOfficeRepository, BranchRepository, createBranch, createFirstOffice, createOffice, FirstOfficeRepository (+20 more)
 
-### Community 156 - "MaterialPageRoute"
-Cohesion: 0.05
-Nodes (38): _represent, _content, _notificationOpened, build, _operations, _push, editor, _openPrintPreview (+30 more)
+### Community 156 - "employment_certificates_page.dart"
+Cohesion: 0.09
+Nodes (19): build, _buildStatusCountBox, canManageTemplate, company, createState, dispose, EmploymentCertificatesPage, _EmploymentCertificatesPageState (+11 more)
 
 ### Community 157 - "organization_chart.dart"
 Cohesion: 0.10
@@ -1338,9 +1327,9 @@ Nodes (12): AsoudIconBox, _dayColor, label, load, main, material, notificationSc
 Cohesion: 0.05
 Nodes (38): _addColumn, build, _ColumnDraft, columns, columnsError, createState, defaultValue, dispose (+30 more)
 
-### Community 162 - "WorkflowTaskRepository"
-Cohesion: 0.07
-Nodes (35): FrappeWorkflowTaskRepository, PreviewWorkflowTaskRepository, completeTask, CompleteWorkflowLists, getInstance, getInstanceSummaries, getMyInstances, getMyTaskCount (+27 more)
+### Community 162 - "workflow_task_repository.dart"
+Cohesion: 0.09
+Nodes (24): FrappeWorkflowTaskRepository, PreviewWorkflowTaskRepository, completeTask, CompleteWorkflowLists, getInstance, getInstanceSummaries, getMyInstances, getMyTaskCount (+16 more)
 
 ### Community 163 - "workflow_graph_geometry_test.dart"
 Cohesion: 0.09
@@ -1359,12 +1348,12 @@ Cohesion: 0.05
 Nodes (39): WorkflowTargetOption, build, _children, createState, department, directManagerRole, employee, employees (+31 more)
 
 ### Community 167 - "post_login_page.dart"
-Cohesion: 0.06
-Nodes (27): AccountRepository, FrappeAccountRepository, _openActivation, _openForgotPassword, _accounts, _allowOfflineSecretariat, _auth, build (+19 more)
+Cohesion: 0.07
+Nodes (21): _accounts, _allowOfflineSecretariat, _auth, build, _client, createState, _error, _go (+13 more)
 
 ### Community 168 - "List"
-Cohesion: 0.04
-Nodes (57): leaveTemplateFields, purchaseTemplateFields, supplyTemplateFields, _add, build, bytes, createState, _debounce (+49 more)
+Cohesion: 0.03
+Nodes (64): byId, children, OrganizationUnitNavigation, page, path, subtree, units, leaveTemplateFields (+56 more)
 
 ### Community 170 - "employee_home_page.dart"
 Cohesion: 0.03
@@ -1383,12 +1372,12 @@ Cohesion: 0.04
 Nodes (62): HiringOrdersCubit, HiringOrdersState, _addNewArticle, _articleBodyController, _articleTitleController, _beginEditArticle, build, _buildBody (+54 more)
 
 ### Community 174 - "request_type_catalog.dart"
-Cohesion: 0.11
-Nodes (16): color, hex, icon, label, requestBaseFields, requestCategories, RequestCategory, requestFieldKeyPattern (+8 more)
+Cohesion: 0.10
+Nodes (17): color, hex, icon, label, requestBaseFields, requestCategories, RequestCategory, requestFieldKeyPattern (+9 more)
 
-### Community 177 - "document_template_visuals.dart"
-Cohesion: 0.07
-Nodes (23): AsoudPickerIcon, build, color, confirmLabel, createState, documentTypeVisual, fieldTypeIcon, icon (+15 more)
+### Community 177 - "VoidCallback"
+Cohesion: 0.03
+Nodes (52): build, FirstOfficeCard, onCreated, build, busy, EditorBottomBar, onSave, onTogglePreview (+44 more)
 
 ### Community 178 - "secretariat_members_page.dart"
 Cohesion: 0.03
@@ -1423,28 +1412,28 @@ Cohesion: 0.04
 Nodes (55): applyEdit, capture, createdDrafts, createFailure, createRegister, deviceDrafts, editFailure, events (+47 more)
 
 ### Community 189 - "../../../../core/widgets/asoud_ui.dart"
-Cohesion: 0.04
-Nodes (36): _access, build, _catalog, company, createState, dispose, financeNeedsSetup, initState (+28 more)
+Cohesion: 0.02
+Nodes (57): _access, build, _catalog, company, createState, dispose, financeNeedsSetup, initState (+49 more)
 
 ### Community 190 - "secretariat_details_page.dart"
-Cohesion: 0.04
-Nodes (49): SecretariatEditData, active, ask, baseline, build, cancel, contact, createState (+41 more)
+Cohesion: 0.07
+Nodes (26): build, _card, coverageOpen, createState, currentOffice, detail, _DetailsBody, didUpdateWidget (+18 more)
 
 ### Community 191 - "document_templates_page_test.dart"
 Cohesion: 0.09
 Nodes (20): DocumentTemplate, _app, _custom, ensureVisible, getWorkflows, isLocal, kinds, linkOptions (+12 more)
 
-### Community 192 - "detail_info_card.dart"
+### Community 192 - "request_detail_pages.dart"
 Cohesion: 0.03
-Nodes (62): accent, build, cardTitle, _clock, _date, detail, duration, hourly (+54 more)
+Nodes (51): accent, build, cardTitle, _clock, _date, detail, duration, hourly (+43 more)
 
 ### Community 193 - "edit_secretariat_page_test.dart"
 Cohesion: 0.08
 Nodes (24): SecretariatChoice, back, boundaryKey, contact, coverage, coverageHistory, editData, editPeople (+16 more)
 
 ### Community 194 - "RoleCubit"
-Cohesion: 0.06
-Nodes (37): _baseline, _basic, _createCategory, _descendants, _description, _form, parent, _reload (+29 more)
+Cohesion: 0.07
+Nodes (31): _baseline, _basic, _createCategory, _descendants, _description, _form, _openSharedEditor, parent (+23 more)
 
 ### Community 195 - "offline_preview_data.dart"
 Cohesion: 0.05
@@ -1452,19 +1441,19 @@ Nodes (38): all, balance, base, config, dailyHours, designs, duration, error (+3
 
 ### Community 196 - "request_list_view.dart"
 Cohesion: 0.02
-Nodes (86): RequestListPage, active, build, _cached, change, _clearPersonal, _controls, count (+78 more)
+Nodes (85): active, build, _cached, change, _clearPersonal, _controls, count, _counts (+77 more)
 
 ### Community 197 - "organization_workspace.dart"
 Cohesion: 0.03
 Nodes (76): _apply, _AssignmentHistoryState, _confirmOrgDiscard, data, departments, existingUnits, hierarchy, _importExcel (+68 more)
 
-### Community 198 - "accounting_setup.dart"
-Cohesion: 0.22
-Nodes (8): AccountingBasis, AccountingSetup, autoGenerateDetailCodes, basis, ChartTemplate, fiscalYearStartMonth, MoneyUnit, props
+### Community 198 - "fake_account_repository.dart"
+Cohesion: 0.07
+Nodes (28): AccountProfile, LoginState, activateAccount, activateCalls, adminProfile, changeCalls, changeError, changePassword (+20 more)
 
 ### Community 199 - "frappe_replay_transport_test.dart"
-Cohesion: 0.07
-Nodes (22): _client, dio, _failure, main, _messages, _server, body, dio (+14 more)
+Cohesion: 0.08
+Nodes (21): localId, message, queuedFeedback, QueuedOfflineException, toString, body, dio, directory (+13 more)
 
 ### Community 200 - "_"
 Cohesion: 0.05
@@ -1478,17 +1467,17 @@ Nodes (51): deleting, description, detailsMode, editingRootPosition, fingerprint
 Cohesion: 0.02
 Nodes (84): _acting, action, _attendance, _attendanceDay, _attendanceError, _attendanceLoading, _attendanceNotice, _attendanceToken (+76 more)
 
-### Community 203 - "request_execution_test.dart"
+### Community 203 - "personnel_sections_test.dart"
 Cohesion: 0.07
-Nodes (23): activities, _approved, _block, _blocks, comments, detail, detailMap, _done (+15 more)
+Nodes (27): AppSelectField, authenticationChanges, callAsoudMethod, callMethod, chart, _Client, _date, _edit (+19 more)
 
-### Community 205 - "role_summary_sheet_test.dart"
+### Community 205 - "Stream"
 Cohesion: 0.02
-Nodes (83): RoleRepository, main, main, authenticationChanges, callMethod, _CategoryClient, client, getCurrentUser (+75 more)
+Nodes (101): RoleRepository, authenticationChanges, callMethod, getCurrentUser, isAuthenticated, main, offline, _UnitsClient (+93 more)
 
 ### Community 206 - "dashboard_summary_sections.dart"
 Cohesion: 0.04
-Nodes (49): _bankHint, build, color, columns, company, createState, demo, _demoHomeIcons (+41 more)
+Nodes (53): _bankHint, build, color, columns, company, createState, demo, _demoHomeIcons (+45 more)
 
 ### Community 207 - "hiring_order_repository.dart"
 Cohesion: 0.04
@@ -1559,20 +1548,20 @@ Cohesion: 0.04
 Nodes (54): addendum, addendumFields, body, canAddendum, canRenew, clauses, clientId, company (+46 more)
 
 ### Community 224 - "workflow_repository.dart"
-Cohesion: 0.12
-Nodes (15): addConditionBranch, addStage, connectStages, createDraft, getConditionFields, getDesign, getFormOptions, getWorkflows (+7 more)
+Cohesion: 0.09
+Nodes (19): addConditionBranch, addStage, connectStages, createDraft, getConditionFields, getDesign, getFormOptions, getWorkflows (+11 more)
 
 ### Community 225 - "hr_contract_builder_widgets.dart"
 Cohesion: 0.05
 Nodes (41): HrContractClause, ArticleCard, bodyController, build, canManage, clause, clauseIndex, createState (+33 more)
 
-### Community 226 - "request_type_user_builder_continue_test.dart"
-Cohesion: 0.03
-Nodes (51): callAsoudMethod, _Client, data, isAuthenticated, main, _options, _person, _pick (+43 more)
+### Community 226 - "user_picker_test.dart"
+Cohesion: 0.09
+Nodes (16): _host, main, _types, callAsoudMethod, _Client, data, isAuthenticated, main (+8 more)
 
 ### Community 227 - "sync_queue_page.dart"
-Cohesion: 0.06
-Nodes (29): countUnsentOfflineRows, records, _act, build, _busy, _confirmDiscard, createState, enabled (+21 more)
+Cohesion: 0.07
+Nodes (27): _act, build, _busy, _confirmDiscard, createState, enabled, initState, _load (+19 more)
 
 ### Community 228 - "app_fields.dart"
 Cohesion: 0.04
@@ -1584,7 +1573,7 @@ Nodes (54): _addendum, _addendumBase, addendumOf, build, _buildAddendumSection, 
 
 ### Community 230 - "personnel_introduction_letter_template_builder_page.dart"
 Cohesion: 0.03
-Nodes (57): _acceptTemplate, _actionError, _addNewClause, _applyOpenClause, _back, _beginEditClause, build, _buildClauseCard (+49 more)
+Nodes (59): _acceptTemplate, _actionError, _addNewClause, _applyOpenClause, _back, _beginEditClause, build, _buildClauseCard (+51 more)
 
 ### Community 231 - "frappe_party_repository.dart"
 Cohesion: 0.10
@@ -1616,7 +1605,7 @@ Nodes (39): Frontend (sub-skill of software-development), Generic frontend defau
 
 ### Community 238 - "hr_contract_builder_page.dart"
 Cohesion: 0.04
-Nodes (49): _addDraftPayrollRow, build, _buildPreviewContractTab, _buildPrintPreviewTab, _buildTemplateTab, _cancelEdit, canManageTemplate, catalogFields (+41 more)
+Nodes (48): _addDraftPayrollRow, build, _buildPreviewContractTab, _buildPrintPreviewTab, _buildTemplateTab, _cancelEdit, canManageTemplate, catalogFields (+40 more)
 
 ### Community 239 - "salary_change_orders_cubit.dart"
 Cohesion: 0.05
@@ -1624,55 +1613,55 @@ Nodes (42): SalaryChangeOrderDetail, applicationStatusFilter, applyToPayroll, ap
 
 ### Community 240 - "login_state.dart"
 Cohesion: 0.05
-Nodes (41): accountActive, active, adminProfileComplete, canCreateOffice, canDelegateRoles, canManageRoles, canRegisterPersonnel, email (+33 more)
+Nodes (42): accountActive, active, adminProfileComplete, canCreateOffice, canDelegateRoles, canManageRoles, canRegisterPersonnel, email (+34 more)
 
 ### Community 241 - "server_first_hr_repository.dart"
 Cohesion: 0.09
-Nodes (21): _canUseLocalFallback, communications, dashboard, dashboardTimeout, _dashboardToJson, _employeeCache, _HrCacheScope, local (+13 more)
+Nodes (20): _canUseLocalFallback, communications, dashboard, dashboardTimeout, _dashboardToJson, _employeeCache, _HrCacheScope, local (+12 more)
 
 ### Community 242 - "test_support.dart"
 Cohesion: 0.04
-Nodes (41): addComment, balance, cancel, cancelled, client, comments, company, costCenterRequired (+33 more)
+Nodes (43): fixture, main, addComment, balance, cancel, cancelled, client, comments (+35 more)
 
-### Community 243 - "workflow_task_detail_decision_test.dart"
+### Community 243 - "forms_management_page.dart"
 Cohesion: 0.08
-Nodes (22): action, _app, _button, _Call, calls, comment, completeTask, detail (+14 more)
+Nodes (22): build, company, create, createState, details, dispose, documents, documentTab (+14 more)
 
 ### Community 244 - "employment_certificate_test.dart"
-Cohesion: 0.09
-Nodes (18): certificates, convertHtml, finalizeCertificate, getCertificate, getEmployeeOptions, getTemplate, html, layoutCalls (+10 more)
+Cohesion: 0.05
+Nodes (36): EmploymentCertificateRepository, EmploymentCertificateTemplate, getEmployeeOptions, getTemplate, main, people, _Repository, _bodyController (+28 more)
 
 ### Community 245 - "secretariat_offline_test.dart"
-Cohesion: 0.08
-Nodes (24): _ResponseTooLarge, QueuedOfflineException, _WorkbookUiError, _FormulaException, ConditionTestUnsupportedException, RequestAttachmentException, client, _company (+16 more)
+Cohesion: 0.07
+Nodes (25): columnsOf, createV1Database, databasePath, directory, main, directory, main, client (+17 more)
 
 ### Community 246 - "personnel_design.dart"
 Cohesion: 0.09
-Nodes (22): _blue, _canvas, _department, _departments, _ink, _line, _personnelHeader, _PersonnelList (+14 more)
+Nodes (24): _blue, _canvas, _department, _departments, _dossierIdentityHeight, _ink, _line, _personnelHeader (+16 more)
 
 ### Community 247 - "first_office_setup_page.dart"
-Cohesion: 0.05
-Nodes (32): bootstrap, bootstrapRepository, bootstrapRequestRunning, build, canvas, card, company, continueLater (+24 more)
+Cohesion: 0.06
+Nodes (30): bootstrap, bootstrapRepository, bootstrapRequestRunning, build, canvas, card, company, continueLater (+22 more)
 
 ### Community 248 - "table.dart"
 Cohesion: 0.09
 Nodes (19): buildFormulaAdvancedTab, buildFormulaConfig, allTables, _buildColumnCard, buildTableAdvancedTab, buildTableConfig, _columnBgColor, _columnIcon (+11 more)
 
-### Community 249 - "dart:math"
-Cohesion: 0.12
-Nodes (13): generate, newIdentityRequestId, random, action, approvalDirection, boundary, decision, edge (+5 more)
+### Community 249 - "../../domain/entities/workflow_definition.dart"
+Cohesion: 0.06
+Nodes (27): authoritativeListing, _call, client, delete, _requireSession, setStatus, choices, client (+19 more)
 
 ### Community 250 - "leave_form_page.dart"
 Cohesion: 0.05
 Nodes (33): _applyPreview, balance, balanceLoading, build, canSubmit, createState, _debounce, dispose (+25 more)
 
 ### Community 251 - "dart:async"
-Cohesion: 0.06
-Nodes (26): _legacy, main, boundaryKey, create, createOptions, list, loads, main (+18 more)
+Cohesion: 0.10
+Nodes (18): _legacy, main, boundaryKey, create, createOptions, list, loads, main (+10 more)
 
-### Community 252 - "my_info_page.dart"
-Cohesion: 0.12
-Nodes (12): build, createState, dispose, future, MyInfoPage, _MyInfoPageState, _ownedPeople, _people (+4 more)
+### Community 252 - "Future"
+Cohesion: 0.04
+Nodes (43): build, createState, dispose, future, MyInfoPage, _MyInfoPageState, _ownedPeople, _people (+35 more)
 
 ### Community 253 - "record_links.dart"
 Cohesion: 0.05
@@ -1687,16 +1676,16 @@ Cohesion: 0.05
 Nodes (41): addKey, children, compact, onAdd, onCreate, onOpen, _orgAccents, _OrganizationUnitList (+33 more)
 
 ### Community 256 - "workflow_start_settings.dart"
-Cohesion: 0.05
-Nodes (31): decideLoginRoute, hashCode, hasOffice, _localRoute, LoginRoute, LoginStep, message, next (+23 more)
+Cohesion: 0.10
+Nodes (17): configureStart, copyWith, createInitializedDraft, fromDesign, hashCode, hasVersion1, _listEquals, localStartSettings (+9 more)
 
 ### Community 257 - "hr_contracts_page.dart"
 Cohesion: 0.05
 Nodes (35): build, _buildContractCard, canIssue, canManageTemplate, company, _continueDraft, createState, dispose (+27 more)
 
-### Community 258 - "../../../../core/utils/jalali_date.dart"
-Cohesion: 0.02
-Nodes (75): EmploymentCertificateDetail, _addresseeNameController, _addresseeTitleController, _addresseeTypeController, _allMonthlySalaryFilled, build, _calculateMonthlySalaryTotal, _certificateName (+67 more)
+### Community 258 - "employment_certificate_form_page.dart"
+Cohesion: 0.06
+Nodes (33): _addresseeNameController, _addresseeTitleController, _addresseeTypeController, _allMonthlySalaryFilled, build, _calculateMonthlySalaryTotal, _certificateName, company (+25 more)
 
 ### Community 259 - "editor_page.dart"
 Cohesion: 0.06
@@ -1727,8 +1716,8 @@ Cohesion: 0.06
 Nodes (34): ActivateAccountPage, _ActivateAccountPageState, build, _busy, _code, _codeError, CodePasswordPage, _CodePasswordPageState (+26 more)
 
 ### Community 266 - "request_attachments.dart"
-Cohesion: 0.04
-Nodes (39): build, FieldSpanControl, onChanged, span, build, ColumnTypeCards, onSelectType, selectedType (+31 more)
+Cohesion: 0.06
+Nodes (31): RequestAttachment, attachment, build, bytes, controller, createState, _download, enabled (+23 more)
 
 ### Community 267 - "persian_format.dart"
 Cohesion: 0.06
@@ -1759,8 +1748,8 @@ Cohesion: 0.06
 Nodes (28): TemplateTextController, availableColors, build, _confirmLeave, CreateFormPage, _CreateFormPageState, createState, _descController (+20 more)
 
 ### Community 274 - "calendar_repository.dart"
-Cohesion: 0.06
-Nodes (30): actionCounts, calendarDate, calendarId, calendarMap, calendarRows, _call, client, company (+22 more)
+Cohesion: 0.05
+Nodes (34): actionCounts, calendarDate, calendarId, calendarMap, calendarRows, _call, client, company (+26 more)
 
 ### Community 275 - "template_form_session.dart"
 Cohesion: 0.06
@@ -1806,29 +1795,29 @@ Nodes (43): _change, _choosing, _date, embedded, employeeId, employees, _end, in
 Cohesion: 0.08
 Nodes (25): _content, decoration, _OrganizationCreateForm, _OrganizationCreateFormState, parentPosition, ready, capacity, close (+17 more)
 
-### Community 286 - "GenericRequestRepository"
-Cohesion: 0.09
-Nodes (22): GenericRequestRepository, FakeRequestRepository, _Repo, _Repo, _Repo, _Repo, _Repo, _Repo (+14 more)
+### Community 286 - "edit_secretariat_page.dart"
+Cohesion: 0.08
+Nodes (23): SecretariatEditData, active, ask, baseline, build, cancel, contact, createState (+15 more)
 
-### Community 287 - "Object?"
-Cohesion: 0.09
-Nodes (20): _approved, comments, detail, detailMap, failure, main, _open, options (+12 more)
+### Community 287 - "personnel_add_screen_test.dart"
+Cohesion: 0.08
+Nodes (23): accountRequests, callAsoudMethod, callMethod, canAssignManual, candidateFirstName, _Client, ensureVisible, existing (+15 more)
 
 ### Community 288 - "DetailGroupRepository"
 Cohesion: 0.11
 Nodes (16): ServerFirstDetailGroupRepository, DetailGroupRepository, disableGroup, getGroups, saveGroup, seedDefaults, DetailGroupsPage, _loadGroups (+8 more)
 
 ### Community 289 - "my_attendance_page.dart"
-Cohesion: 0.13
-Nodes (13): attendanceStatusLabels, build, _checkin, _confirmedByServer, createState, _iso, MyAttendancePage, _MyAttendancePageState (+5 more)
+Cohesion: 0.07
+Nodes (23): attendance, checkin, CheckinResult, checkinReviews, checkins, client, isLocal, _module (+15 more)
 
 ### Community 290 - "personnel_bank_test.dart"
-Cohesion: 0.09
-Nodes (21): _banks, callAsoudMethod, calls, _Client, details, _empty, ensureVisible, _iban (+13 more)
+Cohesion: 0.07
+Nodes (22): _banks, callAsoudMethod, calls, _Client, details, _empty, ensureVisible, _iban (+14 more)
 
-### Community 291 - "request_detail_scaffold_test.dart"
+### Community 291 - "employee_home_page_test.dart"
 Cohesion: 0.09
-Nodes (21): activities, addComment, added, addFailure, cancel, cancelFailure, cancelled, comments (+13 more)
+Nodes (22): _AdminFiles, announcements, _app, attendance, calls, checkin, checkinReviews, checkins (+14 more)
 
 ### Community 292 - "new_request_catalog.dart"
 Cohesion: 0.05
@@ -1843,8 +1832,8 @@ Cohesion: 0.12
 Nodes (16): build, _changes, createState, dispose, _failed, _generation, hideWhenClear, initState (+8 more)
 
 ### Community 295 - "workflow_template_picker.dart"
-Cohesion: 0.05
-Nodes (43): code, isUnauthorized, kind, message, protocol, statusCode, toString, catalog (+35 more)
+Cohesion: 0.09
+Nodes (22): build, company, createState, debounce, dispose, epoch, error, includeExisting (+14 more)
 
 ### Community 296 - "hr_onboarding_repository.dart"
 Cohesion: 0.03
@@ -1860,27 +1849,27 @@ Nodes (44): PA-002 — رونویسی کلید SHA-256 با native_key و شکس
 
 ### Community 299 - "secretariat_registers_page.dart"
 Cohesion: 0.04
-Nodes (44): SecretariatRegisterPageData, body, build, chooseType, clearFilters, createState, current, currentOffice (+36 more)
+Nodes (44): RegisterStatus, body, build, chooseType, clearFilters, createState, current, currentOffice (+36 more)
 
 ### Community 300 - "workflow_wait_settings_page.dart"
 Cohesion: 0.05
 Nodes (36): anchors, build, clockText, config, createState, date, definition, didChangeDependencies (+28 more)
 
 ### Community 301 - "setup_reset_page.dart"
-Cohesion: 0.07
-Nodes (25): build, call, checking, checkStatus, client, createState, dispose, error (+17 more)
+Cohesion: 0.08
+Nodes (23): build, call, checking, checkStatus, client, createState, dispose, error (+15 more)
 
 ### Community 302 - "request_status.dart"
 Cohesion: 0.07
 Nodes (26): RequestNative, base, build, data, display, endOutcome, instanceStatus, key (+18 more)
 
-### Community 303 - "request_review_editor.dart"
-Cohesion: 0.08
-Nodes (20): build, _controller, createState, dispose, _edit, _editing, field, _fields (+12 more)
+### Community 303 - "request_type_builder_page.dart"
+Cohesion: 0.09
+Nodes (18): build, _BuilderView, _BuilderViewState, company, createState, existing, infoForm, label (+10 more)
 
 ### Community 304 - "voucher_form_fields_test.dart"
-Cohesion: 0.11
-Nodes (14): AccountingVoucher, main, approve, getVouchers, main, _pump, pumpAndSettle, pumpWidget (+6 more)
+Cohesion: 0.08
+Nodes (18): AccountingVoucher, main, approve, getVouchers, main, _pump, pumpAndSettle, pumpWidget (+10 more)
 
 ### Community 305 - "saved_credentials_store.dart"
 Cohesion: 0.09
@@ -1899,8 +1888,8 @@ Cohesion: 0.08
 Nodes (23): 10. Code hygiene, 11. Git and pull requests, 12. Before you say "done", 13. Lessons from the November 2026 review (each item was found in merged code), 1. Structure, 2. Text, dates and layout, 3. Calling the backend, 4. States and controls (+15 more)
 
 ### Community 309 - "workflow_start_section.dart"
-Cohesion: 0.10
-Nodes (19): additionalController, build, company, createState, dispose, enabled, moduleKey, notice (+11 more)
+Cohesion: 0.09
+Nodes (20): WorkflowStartSettings, additionalController, build, company, createState, dispose, enabled, moduleKey (+12 more)
 
 ### Community 310 - "request_screen_registry.dart"
 Cohesion: 0.08
@@ -1923,44 +1912,44 @@ Cohesion: 0.05
 Nodes (32): build, city, CoordinateFields, _CoordinateFieldsState, coordinateValue, createState, didUpdateWidget, dispose (+24 more)
 
 ### Community 315 - "leave_form_page_test.dart"
-Cohesion: 0.04
-Nodes (41): main, RequestSubmittedPage, RequestFieldWidget, main, _pump, pumpAndSettle, pumpWidget, _confirmReview (+33 more)
+Cohesion: 0.05
+Nodes (39): RequestFieldWidget, main, _pump, pumpAndSettle, pumpWidget, main, _pump, pumpAndSettle (+31 more)
 
 ### Community 316 - "smart_link_picker.dart"
 Cohesion: 0.10
 Nodes (21): build, company, createState, debounceTimer, dispose, errorMessage, _fetchResults, initState (+13 more)
 
-### Community 317 - "frappe_hr_repository.dart"
-Cohesion: 0.12
-Nodes (14): _call, client, communications, dashboard, FrappeHrRepository, myProfile, notifications, _object (+6 more)
+### Community 317 - "personnel_role_gating_test.dart"
+Cohesion: 0.09
+Nodes (22): PersonnelFileRepository, Files, _FileRepository, _Files, _FakeFileRepo, _Files, _Files, _Files (+14 more)
 
 ### Community 318 - "request_viewer_cards.dart"
 Cohesion: 0.09
 Nodes (20): _ActionCard, _ActionCardState, build, _busy, _card, createState, data, _decide (+12 more)
 
-### Community 319 - "frappe_office_repository.dart"
-Cohesion: 0.06
-Nodes (32): _chartTemplateToBackend, _client, createBranch, createFirstOffice, createOffice, _details, getDefaultOffice, listOffices (+24 more)
+### Community 319 - "receipt_confirmation_bar.dart"
+Cohesion: 0.10
+Nodes (20): _client, confirm, FrappeReceiptConfirmationRepository, _prefix, ReceiptConfirmationRepository, reject, _answer, build (+12 more)
 
 ### Community 320 - "link_inputs.dart"
-Cohesion: 0.05
-Nodes (35): buildDateTimeConfig, buildChoiceInput, compact, key, null, segmented, type, buildDateTimeInput (+27 more)
+Cohesion: 0.09
+Nodes (22): build, buildLinkInput, compact, createState, excludeSelf, filterField, filterValue, formName (+14 more)
 
 ### Community 321 - "schema_migration.dart"
 Cohesion: 0.09
 Nodes (21): choiceOptionId, choiceOptionLabel, choiceOptions, deletedChoiceOptionLabel, formSchemaVersion, labelsByField, migrated, migrateFields (+13 more)
 
 ### Community 322 - "personnel_introduction_letters_page.dart"
-Cohesion: 0.08
-Nodes (22): FrappePersonnelIntroductionLetterRepository, PersonnelIntroductionLetterRepository, PersonnelIntroductionLetterTemplateBuilderPage, _PersonnelIntroductionLetterTemplateBuilderPageState, build, _buildStatusTile, canManageTemplate, company (+14 more)
+Cohesion: 0.09
+Nodes (20): FrappePersonnelIntroductionLetterRepository, PersonnelIntroductionLetterRepository, build, _buildStatusTile, canManageTemplate, company, createState, dispose (+12 more)
 
 ### Community 323 - "secretariat_register_details_page.dart"
 Cohesion: 0.05
 Nodes (37): RegisterSecretariat, SecretariatRegister, _action, build, color, createState, currentOffice, data (+29 more)
 
-### Community 324 - "sign_out.dart"
-Cohesion: 0.12
-Nodes (10): _client, FrappeAuthRepository, getCurrentUser, isAuthenticated, signIn, signOut, notice, serverUrl (+2 more)
+### Community 324 - "personnel_file_demo_page_test.dart"
+Cohesion: 0.10
+Nodes (16): main, _Repository, main, _Client, ensureVisible, _filled, finder, main (+8 more)
 
 ### Community 325 - "action_result_form_picker.dart"
 Cohesion: 0.10
@@ -1999,20 +1988,20 @@ Cohesion: 0.10
 Nodes (21): build, cache, confirm, confirming, createState, errors, height, initialModule (+13 more)
 
 ### Community 334 - "personnel_bank_offline_test.dart"
-Cohesion: 0.10
-Nodes (17): columnsOf, createV1Database, databasePath, directory, main, directory, main, _account (+9 more)
+Cohesion: 0.17
+Nodes (10): _account, _card, directory, everythingStored, expectNoNumbers, _iban, main, offline (+2 more)
 
-### Community 335 - "request_void_test.dart"
-Cohesion: 0.07
-Nodes (23): calls, client, comments, current, detail, _execution, failure, _FakeClient (+15 more)
+### Community 335 - "account_repository.dart"
+Cohesion: 0.10
+Nodes (19): activateAccount, adminProfile, _base, _call, changed, changePassword, _client, confirmPasswordReset (+11 more)
 
 ### Community 336 - "package:flutter/services.dart"
-Cohesion: 0.07
-Nodes (21): main, manifest, main, workflow, app, element, main, node (+13 more)
+Cohesion: 0.05
+Nodes (29): main, manifest, main, workflow, app, element, main, node (+21 more)
 
 ### Community 337 - "demo_transfer_page.dart"
-Cohesion: 0.11
-Nodes (17): DemoTransferService, build, _busyId, _card, createState, DemoTransferPage, _DemoTransferPageState, _error (+9 more)
+Cohesion: 0.06
+Nodes (23): DemoTransferService, build, _busyId, _card, createState, _error, _finish, _ignore (+15 more)
 
 ### Community 338 - "truncation_banners_test.dart"
 Cohesion: 0.07
@@ -2022,9 +2011,9 @@ Nodes (22): main, _Repository, main, pump, _Repository, build, _chartHint, _deta
 Cohesion: 0.13
 Nodes (14): _apiLevel, build, _cellText, ChartExcelImportPage, _ChartExcelImportPageState, company, createState, fileName (+6 more)
 
-### Community 340 - "request_flow_pages.dart"
-Cohesion: 0.06
-Nodes (26): build, child, DesignerPreviewFrame, DesignerPreviewHeader, subtitle, title, build, child (+18 more)
+### Community 340 - "request_form_step.dart"
+Cohesion: 0.05
+Nodes (29): _AddFieldButton, base, _BaseTile, _EmptyFields, enabled, field, _FieldRow, icon (+21 more)
 
 ### Community 341 - "secretariat_workflows_page_test.dart"
 Cohesion: 0.04
@@ -2042,25 +2031,25 @@ Nodes (12): CalendarRow, build, company, createState, future, HomeInboxSummary, 
 Cohesion: 0.11
 Nodes (17): استقرار, بررسی, فرم‌ساز نسخه‌دار آسود, قابلیت‌های پیاده‌شده, مرزهای مهم, مسیرهای رابط, آنچه در این مرحله پیاده شد, بررسی فرم‌ساز مشترک آسود — مرحله اول (+9 more)
 
-### Community 346 - "splash_page.dart"
-Cohesion: 0.15
-Nodes (10): build, createState, dispose, _error, initState, _open, _restore, SplashPage (+2 more)
+### Community 346 - "MaterialPageRoute"
+Cohesion: 0.10
+Nodes (20): _represent, _content, _notificationOpened, build, _operations, _push, editor, _openPrintPreview (+12 more)
 
-### Community 347 - "receipt_confirmation_page_test.dart"
-Cohesion: 0.09
-Nodes (22): _app, calls, completeCalls, completeTask, confirm, _confirm, detail, failure (+14 more)
+### Community 347 - "request_info_step.dart"
+Cohesion: 0.10
+Nodes (20): build, category, _changed, createState, cubit, description, dispose, formKey (+12 more)
 
-### Community 348 - "field_sheet_preview.dart"
-Cohesion: 0.08
-Nodes (14): build, _buildTypeInput, createState, currentValue, field, FieldSheetPreview, _FieldSheetPreviewState, _formatNumber (+6 more)
+### Community 348 - "request_review_editor.dart"
+Cohesion: 0.04
+Nodes (34): build, _buildTypeInput, createState, currentValue, field, FieldSheetPreview, _FieldSheetPreviewState, _formatNumber (+26 more)
 
 ### Community 349 - "request_comments.dart"
 Cohesion: 0.11
 Nodes (19): RequestComment, build, comment, _CommentBubble, comments, createState, dispose, enabled (+11 more)
 
-### Community 350 - "OfficeFormBloc"
-Cohesion: 0.15
-Nodes (20): bytes, field, name, OfficeFieldChanged, OfficeFormEvent, OfficeFormSubmitted, OfficeLogoChanged, OfficeSuggestionRequested (+12 more)
+### Community 350 - "employment_certificate_preview_page.dart"
+Cohesion: 0.11
+Nodes (17): EmploymentCertificateDetail, build, _certificate, certificateName, company, createState, EmploymentCertificatePreviewPage, _EmploymentCertificatePreviewPageState (+9 more)
 
 ### Community 351 - "ParsPack S3 image upload (Next.js App Router)"
 Cohesion: 0.11
@@ -2083,8 +2072,8 @@ Cohesion: 0.08
 Nodes (23): callMethod, calls, confirm, confirmation, ensureVisible, enterText, failStatus, getCurrentUser (+15 more)
 
 ### Community 356 - "return"
-Cohesion: 0.05
-Nodes (31): canEnable, HomeActionKind, ModuleState, resolveHomeAction, state, input, personnelCacheMap, personnelCacheValue (+23 more)
+Cohesion: 0.09
+Nodes (17): canEnable, HomeActionKind, ModuleState, resolveHomeAction, state, input, personnelCacheMap, personnelCacheValue (+9 more)
 
 ### Community 357 - "hr_contract_template_repository.dart"
 Cohesion: 0.10
@@ -2098,13 +2087,13 @@ Nodes (15): _addendum, build, contract, createState, _formatMoney, HrContractPri
 Cohesion: 0.10
 Nodes (21): marital, notes, _PersonnelFamilySettings, _PersonnelFamilySettingsState, _PersonnelFamilySummary, previousPayload, _relationships, request (+13 more)
 
-### Community 360 - "../../../../core/offline/offline_failure.dart"
-Cohesion: 0.09
-Nodes (18): canRetry, DetailGroupsStatus, disableGroup, failure, groups, load, message, props (+10 more)
+### Community 360 - "request_types_page.dart"
+Cohesion: 0.11
+Nodes (14): build, company, createState, future, item, _load, onTap, _open (+6 more)
 
-### Community 361 - "first_office_setup_page_test.dart"
-Cohesion: 0.09
-Nodes (18): authenticationChanges, _buildTestApp, callAsoudMethod, callMethod, calls, createGate, emptyFiscalYears, _FakeSetupClient (+10 more)
+### Community 361 - "Object?"
+Cohesion: 0.06
+Nodes (26): authenticationChanges, _buildTestApp, callAsoudMethod, callMethod, calls, createGate, emptyFiscalYears, _FakeSetupClient (+18 more)
 
 ### Community 362 - "form_excel_page_test.dart"
 Cohesion: 0.13
@@ -2118,9 +2107,9 @@ Nodes (16): WorkflowStage, build, createState, dispose, form, initState, message
 Cohesion: 0.12
 Nodes (14): RequestCertificate, RequestFileSaver, build, certificate, createState, _download, onMessage, repository (+6 more)
 
-### Community 365 - "employee_shell.dart"
-Cohesion: 0.10
-Nodes (13): _body, company, createState, EmployeeShell, _EmployeeShellState, files, initialTab, _MoreTab (+5 more)
+### Community 365 - "date_time_inputs.dart"
+Cohesion: 0.11
+Nodes (12): buildChoiceInput, compact, key, null, segmented, type, buildDateTimeInput, compact (+4 more)
 
 ### Community 366 - "queued_request_adapter.dart"
 Cohesion: 0.12
@@ -2140,11 +2129,11 @@ Nodes (11): capture, failAdd, main, membership, membershipStatus, mount, pending
 
 ### Community 370 - "personnel_documents_test.dart"
 Cohesion: 0.05
-Nodes (40): FrappeBinaryDownload, add, answer, authenticationChanges, callAsoudMethod, calls, canEdit, _Client (+32 more)
+Nodes (38): add, answer, authenticationChanges, callAsoudMethod, calls, canEdit, _date, detail (+30 more)
 
-### Community 371 - "workflow_tasks_cubit_test.dart"
-Cohesion: 0.09
-Nodes (18): fallback, main, comment, completed, completeTask, failure, getInstance, getMyInstances (+10 more)
+### Community 371 - "chart_template_page.dart"
+Cohesion: 0.11
+Nodes (18): apply, build, canApply, ChartTemplatePage, _ChartTemplatePageState, company, createState, error (+10 more)
 
 ### Community 372 - "person_policy_editor.dart"
 Cohesion: 0.10
@@ -2154,9 +2143,9 @@ Nodes (20): accounts, affix, build, busy, createState, dispose, fields, labels (
 Cohesion: 0.22
 Nodes (7): RequestExecution, build, _color, execution, _icon, requestChangeLines, RequestExecutionCard
 
-### Community 374 - "workflow_designer_add_stage_test.dart"
-Cohesion: 0.15
-Nodes (11): additions, addStage, ambiguous, design, getDesign, getFormOptions, insertStage, main (+3 more)
+### Community 374 - "party_details_page.dart"
+Cohesion: 0.11
+Nodes (17): _bank, build, checkingIdentity, createState, _edit, error, _identityAction, _identityCard (+9 more)
 
 ### Community 375 - "server_url_policy.dart"
 Cohesion: 0.12
@@ -2182,9 +2171,9 @@ Nodes (10): _all, clear, comments, fieldOptions, register, RequestDemoRegistry, 
 Cohesion: 0.13
 Nodes (14): 1. Rulebook, 2. Agent block, 3. Done checklist, Color, Content, Icons, Layout and loading, Motion and micro-interactions (+6 more)
 
-### Community 381 - "accounting_setup_pages_test.dart"
-Cohesion: 0.11
-Nodes (16): AccountFormCubit, main, applyTemplate, createAccount, deleteAccount, disableGroup, getAccounts, getGroups (+8 more)
+### Community 381 - "chart_of_accounts_cubit.dart"
+Cohesion: 0.15
+Nodes (15): accounts, ChartOfAccountsState, ChartStatus, message, props, status, a, an (+7 more)
 
 ### Community 382 - "bank_repository.dart"
 Cohesion: 0.06
@@ -2194,17 +2183,17 @@ Nodes (28): accountLengths, active, _api, BankDetails, BankOption, BankRepositor
 Cohesion: 0.12
 Nodes (12): _communications, dashboard, myProfile, notifications, organization, _preview, PreviewHrRepository, _remote (+4 more)
 
-### Community 384 - "static const"
-Cohesion: 0.06
-Nodes (28): localId, message, queuedFeedback, toString, email, IdentityValidators, isValidNationalId, minLength (+20 more)
+### Community 384 - "Office"
+Cohesion: 0.11
+Nodes (15): current, demoCompanyName, demoPreviewOffice, jalaliYear, _abbreviation, _chartTemplateToPersian, _cityToPersian, _fiscalYearToPersian (+7 more)
 
 ### Community 385 - "choice_options.dart"
 Cohesion: 0.14
 Nodes (14): _addOption, build, buildChoiceOptionsConfig, ChoiceOptionsListEditor, _ChoiceOptionsListEditorState, createState, f, field (+6 more)
 
-### Community 386 - "certificate_parallel_failure_test.dart"
-Cohesion: 0.15
-Nodes (7): getEmployeeOptions, getTemplate, main, people, _Repository, main, FakeEmploymentCertificateRepository
+### Community 386 - "request_form_layout.dart"
+Cohesion: 0.11
+Nodes (15): allowed, fullWidth, key, normalizeRequestLayout, requestBaseLayout, RequestFieldPlacement, result, seen (+7 more)
 
 ### Community 387 - "templates_demo_source.dart"
 Cohesion: 0.18
@@ -2219,16 +2208,16 @@ Cohesion: 0.12
 Nodes (15): byOffice, completeTask, count, countCompanies, getInstance, getMyInstances, getMyTaskCount, getMyTasks (+7 more)
 
 ### Community 390 - "chart_setup_page.dart"
-Cohesion: 0.04
-Nodes (37): applyTemplate, _client, createAccount, deleteAccount, _fromJson, getAccounts, importAccounts, _levelFromApi (+29 more)
+Cohesion: 0.06
+Nodes (24): account, build, childLevel, company, createState, _LevelAccountCard, levelTitle, listTitle (+16 more)
 
 ### Community 391 - "live_clock_time_picker.dart"
 Cohesion: 0.12
 Nodes (16): build, createState, dispose, hourController, initialTime, initState, _initTime, LiveClockTimePicker (+8 more)
 
 ### Community 392 - "calendar_device_notifications.dart"
-Cohesion: 0.12
-Nodes (15): activate, CalendarDeviceNotifications, clear, initialize, _initialize, _initializing, instance, opened (+7 more)
+Cohesion: 0.07
+Nodes (24): at, _computeUtcOffset, _ensureTimeZonesInitialized, formatPersianTimeZone, offset, _persianCityNames, persianName, _timeZonesInitialized (+16 more)
 
 ### Community 393 - "گزارش بررسی Flutter | ASOUD-ARCH-02"
 Cohesion: 0.50
@@ -2243,16 +2232,16 @@ Cohesion: 0.18
 Nodes (13): _CategoryForm, _CategoryFormState, _code, _key, RoleCategoryFormView, _RoleTemplates, _RoleTemplatesState, _style (+5 more)
 
 ### Community 396 - "request_demo_data.dart"
-Cohesion: 0.10
-Nodes (16): _activity, attachments, created, demoDesignMaps, demoInstanceTimeline, demoRequests, department, _design (+8 more)
+Cohesion: 0.13
+Nodes (13): _activity, attachments, created, demoDesignMaps, demoInstanceTimeline, demoRequests, department, _design (+5 more)
 
-### Community 397 - "workflow_instances_cubit.dart"
-Cohesion: 0.10
-Nodes (16): current, demoNotifications, demoTaskDetail, demoTasks, taskFor, instances, load, message (+8 more)
+### Community 397 - "entities/workflow_condition_test.dart"
+Cohesion: 0.13
+Nodes (15): FrappeWorkflowRepository, PreviewFallbackWorkflowRepository, error, id, result, rows, testWorkflowCondition, WorkflowConditionTestRepository (+7 more)
 
-### Community 398 - "employment_certificate_chip_test.dart"
-Cohesion: 0.17
-Nodes (11): EmploymentCertificateRepository, EmploymentCertificateTemplate, _bodyController, _FakeCertificateRepository, getTemplate, main, noSuchMethod, publishTemplate (+3 more)
+### Community 398 - "office_details_page.dart"
+Cohesion: 0.12
+Nodes (15): badge, build, card, createState, edit, isActive, office, OfficeDetailsPage (+7 more)
 
 ### Community 399 - "personnel_create.dart"
 Cohesion: 0.04
@@ -2266,21 +2255,21 @@ Nodes (12): 0. Normalize digits first (every field), 10. Checklist, 1. National 
 Cohesion: 0.15
 Nodes (12): API endpoint, Environment variables, Error handling notes, Kavenegar SMS / OTP (implementation guide), Official resources, Optional query params, Phone number format, Required query params (+4 more)
 
-### Community 402 - "package:equatable/equatable.dart"
-Cohesion: 0.06
-Nodes (26): code, colorHex, DetailGroup, disabled, id, partyRole, props, title (+18 more)
+### Community 402 - "frappe_chart_of_accounts_repository.dart"
+Cohesion: 0.13
+Nodes (13): applyTemplate, _client, createAccount, deleteAccount, _fromJson, getAccounts, importAccounts, _levelFromApi (+5 more)
 
 ### Community 403 - "workflow_manual_start_dialog.dart"
 Cohesion: 0.12
-Nodes (15): build, busy, client, createState, definition, dispose, error, initialSubject (+7 more)
+Nodes (13): build, busy, client, createState, definition, dispose, error, initialSubject (+5 more)
 
 ### Community 404 - "stage_people_sheet.dart"
 Cohesion: 0.17
 Nodes (12): all, allowAll, allSelected, build, createState, employees, search, selected (+4 more)
 
-### Community 405 - "task_request_edit_gate_test.dart"
-Cohesion: 0.12
-Nodes (16): authenticationChanges, callAsoudMethod, canEdit, _Client, detail, getCurrentUser, getTask, isAuthenticated (+8 more)
+### Community 405 - "frappe_office_repository.dart"
+Cohesion: 0.13
+Nodes (12): _chartTemplateToBackend, _client, createBranch, createFirstOffice, createOffice, _details, getDefaultOffice, listOffices (+4 more)
 
 ### Community 406 - "Persian / RTL rules for this project"
 Cohesion: 0.17
@@ -2307,16 +2296,16 @@ Cohesion: 0.11
 Nodes (16): attributes, buildCompareConfig, buildFetchFromConfig, buildNotEqualConfig, buildTimeAfterConfig, compare, _fetchTargetTypes, linkKey (+8 more)
 
 ### Community 412 - "Color"
-Cohesion: 0.04
-Nodes (40): Capabilities, color, enabled, ErpModule, icon, title, activeBorderColor, AdvancedFieldLibraryCards (+32 more)
+Cohesion: 0.05
+Nodes (38): color, enabled, ErpModule, icon, title, activeBorderColor, AdvancedFieldLibraryCards, bgColor (+30 more)
 
 ### Community 413 - "account_node.dart"
 Cohesion: 0.12
 Nodes (15): AccountLevel, AccountNature, AccountNode, accountType, children, code, detailGroupIds, id (+7 more)
 
-### Community 414 - "purchase_requests_page_readonly_test.dart"
-Cohesion: 0.06
-Nodes (27): FrappePurchaseRequestRepository, create, list, options, PurchaseRequestRepository, PurchaseRequestPage, _FakePurchaseRepository, company (+19 more)
+### Community 414 - "gregorian_and_latin_regression_test.dart"
+Cohesion: 0.05
+Nodes (35): FrappePurchaseRequestRepository, create, list, options, PurchaseRequestRepository, PurchaseRequestPage, create, _FakeNotificationRepository (+27 more)
 
 ### Community 415 - "Workflow: test, delegate, review, release, deploy, merge"
 Cohesion: 0.18
@@ -2382,9 +2371,9 @@ Nodes (9): Code, Communication, Git, commits, PRs (hard rules), Machine quirks (
 Cohesion: 0.08
 Nodes (21): buildReadonlyDisplayInput, compare, null, type, build, buildColumn, _buildRowCard, buildTableField (+13 more)
 
-### Community 431 - "workflow_task_detail_summary_test.dart"
-Cohesion: 0.12
-Nodes (16): _app, completeTask, detail, _DetailRepository, _fingerprint, getInstance, getMyInstances, getMyTasks (+8 more)
+### Community 431 - "login_router.dart"
+Cohesion: 0.13
+Nodes (13): decideLoginRoute, hashCode, hasOffice, _localRoute, LoginRoute, LoginStep, message, next (+5 more)
 
 ### Community 432 - "personnel_cap_activity.dart"
 Cohesion: 0.04
@@ -2398,9 +2387,9 @@ Nodes (30): actions, build, color, contact, coverageStyle, createState, debounce
 Cohesion: 0.29
 Nodes (6): Condition / If-Else v2 — implementation and verification, Files for this change, Implemented, Not verified / remaining boundaries, Scope, Verified locally
 
-### Community 435 - "ledger_report.dart"
-Cohesion: 0.12
-Nodes (16): account, balance, closingBalance, credit, date, debit, description, entries (+8 more)
+### Community 435 - "package:equatable/equatable.dart"
+Cohesion: 0.06
+Nodes (29): code, colorHex, DetailGroup, disabled, id, partyRole, props, title (+21 more)
 
 ### Community 436 - "Full organizational unit details and management"
 Cohesion: 0.40
@@ -2410,17 +2399,17 @@ Nodes (4): Connection and boundaries, Files changed, Full organizational unit de
 Cohesion: 0.12
 Nodes (14): build, createState, error, formKey, initialStep, initialValue, legacy, mobile (+6 more)
 
-### Community 438 - "editor_design_step.dart"
-Cohesion: 0.13
-Nodes (13): _addSection, build, _buildFieldCard, _buildSectionCard, createState, EditorDesignStep, _EditorDesignStepState, _ensureSectionColors (+5 more)
-
-### Community 439 - "salary_change_orders_chip_test.dart"
-Cohesion: 0.12
-Nodes (12): _bodyController, _defaultBody, main, _markerIndex, _openEditor, _published, pumpAndSettle, pumpWidget (+4 more)
-
-### Community 440 - "first_office_bootstrap_repository.dart"
+### Community 438 - "session_vault.dart"
 Cohesion: 0.15
-Nodes (10): _call, client, complete, completed, create, FirstOfficeBootstrapRepository, FirstOfficeBootstrapStatus, fromJson (+2 more)
+Nodes (13): delete, _key, read, SecureServerAddressStore, SecureSessionVault, ServerAddressStore, SessionVault, _storage (+5 more)
+
+### Community 439 - "text_truncation_guard_test.dart"
+Cohesion: 0.13
+Nodes (14): allowList, call, depth, _explanatoryLiteral, hits, i, _isExplanatory, literals (+6 more)
+
+### Community 440 - "request_review_dialog.dart"
+Cohesion: 0.17
+Nodes (12): attachments, build, createState, error, _line, notes, _RequestReviewDialog, _RequestReviewDialogState (+4 more)
 
 ### Community 441 - "Desktop apps, system tooling and network clients (sub-skill of software-development)"
 Cohesion: 0.25
@@ -2438,9 +2427,9 @@ Nodes (7): Flaky test policy, Playwright conventions, QA / Testing (sub-skill of
 Cohesion: 0.25
 Nodes (7): آزمون‌ها و محدودیت تأیید, اکسل, بازبینی rv2: رفتار برنامه, ساختار سازمانی — تغییرات ۲۰۲۶/۱۰/۲۰, سازگاری و استقرار, مسیرها و تغییرات, منبع داده و سیاست مدیر
 
-### Community 445 - "frappe_purchase_request_repository.dart"
-Cohesion: 0.07
-Nodes (24): _client, create, _date, _fetchServer, _fingerprint, list, _networkFailure, _offlineKey (+16 more)
+### Community 445 - "../../../../core/offline/offline_failure.dart"
+Cohesion: 0.09
+Nodes (17): buildFileInput, compact, enabled, policy, subtitle, type, _client, create (+9 more)
 
 ### Community 446 - "designer_shell.dart"
 Cohesion: 0.10
@@ -2542,9 +2531,9 @@ Nodes (4): اصلاح جریان ساختار سازمانی — ۱۴۰۵/۰۷/�
 Cohesion: 0.40
 Nodes (4): بک‌اند, فایل‌های تغییرکرده در اصلاح پنجرهٔ جزئیات گردش‌کار, فرانت‌اند, نتیجهٔ آزمون پنجره
 
-### Community 471 - "../../../../core/utils/failure_message.dart"
-Cohesion: 0.15
-Nodes (12): build, bytes, convertHrDocument, convertHtml, createState, HrDocumentPrintButton, _HrDocumentPrintButtonState, label (+4 more)
+### Community 471 - "calendar_navigation.dart"
+Cohesion: 0.17
+Nodes (6): choice, client, directiveAccess, push, showAsoudCreateMenu, DirectiveOptions
 
 ### Community 472 - "اجرای فرم‌ساز"
 Cohesion: 0.50
@@ -2554,13 +2543,13 @@ Nodes (3): Approval execution metadata, Record sources (Link sources, fetch_from
 Cohesion: 0.50
 Nodes (3): اتصال‌ها, خانه شخصی آسود, محدودیت‌های واقعی API
 
-### Community 474 - "user_access_fakes.dart"
-Cohesion: 0.12
-Nodes (15): authenticationChanges, callMethod, calls, _envelope, getCurrentUser, isAuthenticated, lastApply, mode (+7 more)
+### Community 474 - "role_summary_sheet.dart"
+Cohesion: 0.20
+Nodes (9): _RoleSummarySheet, _showRoleSummary, _statusRow, _summaryAction, _summaryRow, role, build, canManage (+1 more)
 
 ### Community 484 - "server_first_base_setup_repository_test.dart"
-Cohesion: 0.07
-Nodes (21): CompanyAccountingSettings, main, _check, createFiscalYear, error, getAccountCodeSettings, getFiscalYears, getSettings (+13 more)
+Cohesion: 0.06
+Nodes (23): CompanyAccountingSettings, main, _BaseRepository, _check, createFiscalYear, error, getAccountCodeSettings, getFiscalYears (+15 more)
 
 ### Community 486 - "e2e.dart"
 Cohesion: 0.13
@@ -2568,15 +2557,15 @@ Nodes (13): deadline, E2e, ensureVisible, finder, password, pumpAndSettle, skipR
 
 ### Community 487 - "user_action_execution.dart"
 Cohesion: 0.10
-Nodes (19): WorkflowTaskDetail, WorkflowTaskDetailCubit, WorkflowTaskDetailState, build, _decide, _DynamicField, _SalaryAdvanceDecisionCard, _SupplementaryFormCard (+11 more)
+Nodes (18): WorkflowTaskDetailCubit, WorkflowTaskDetailState, build, _decide, _DynamicField, _SalaryAdvanceDecisionCard, _SupplementaryFormCard, _TaskDetailView (+10 more)
 
 ### Community 488 - "asoud_header_test.dart"
 Cohesion: 0.17
 Nodes (10): build, _HeaderPage, main, _open, pumpAndSettle, pumpWidget, subtitle, subtitleWidget (+2 more)
 
-### Community 489 - "employee_self_home_test.dart"
+### Community 489 - "Fake"
 Cohesion: 0.02
-Nodes (86): HrDashboard, callAsoudMethod, _CaptureClient, isAuthenticated, main, pump, sent, _Client (+78 more)
+Nodes (122): SelfServiceRepository, PersonnelRepository, HrDashboard, RequestVoidRepository, WorkflowAutomationRepository, callAsoudMethod, _CaptureClient, isAuthenticated (+114 more)
 
 ### Community 490 - "offline_failure.dart"
 Cohesion: 0.18
@@ -2591,20 +2580,20 @@ Cohesion: 0.11
 Nodes (18): build, candidates, createState, designer, exists, _identity, labels, _load (+10 more)
 
 ### Community 493 - "workflow_list_cubit.dart"
-Cohesion: 0.12
-Nodes (20): copyWith, filter, items, message, offlinePreview, orderBy, props, status (+12 more)
+Cohesion: 0.13
+Nodes (19): copyWith, filter, items, message, offlinePreview, orderBy, props, status (+11 more)
 
 ### Community 494 - "hr_document_designs.dart"
 Cohesion: 0.07
 Nodes (10): available, client, OperationsModule, OperationsRepository, caps, client, destination, HrDocumentDesign (+2 more)
 
-### Community 495 - "designer_order_item.dart"
-Cohesion: 0.40
-Nodes (3): DesignerOrderItem, down, up
+### Community 495 - "int?"
+Cohesion: 0.22
+Nodes (7): code, isUnauthorized, kind, message, protocol, statusCode, toString
 
-### Community 496 - "voucher_form_cubit.dart"
-Cohesion: 0.14
-Nodes (14): canSave, _copy, copyWith, message, props, replaceLines, _repository, save (+6 more)
+### Community 496 - "frappe_client_error_test.dart"
+Cohesion: 0.25
+Nodes (6): _client, dio, _failure, main, _messages, _server
 
 ### Community 497 - "۳۷ — معماری واقعی، API و مدل داده"
 Cohesion: 0.11
@@ -2618,9 +2607,9 @@ Nodes (16): assert, confirmed(), errorsFor(), evidence(), fs, needsValidation(),
 Cohesion: 0.11
 Nodes (14): _cache, cities, client, GeoRepository, IranProvince, _load, name, provinces (+6 more)
 
-### Community 500 - "insert_field_drawer.dart"
-Cohesion: 0.20
-Nodes (9): build, catalog, createState, groupLabels, InsertFieldDrawer, _InsertFieldDrawerState, searchQuery, selectedGroup (+1 more)
+### Community 500 - "asoud_jalali_picker.dart"
+Cohesion: 0.09
+Nodes (20): build, createState, initial, initialDate, _JalaliPicker, _JalaliPickerState, month, _move (+12 more)
 
 ### Community 501 - "account_shared_fields_test.dart"
 Cohesion: 0.13
@@ -2630,9 +2619,9 @@ Nodes (14): applyTemplate, createAccount, created, deleteAccount, disableGroup, 
 Cohesion: 0.14
 Nodes (13): _contactFields, _contactUri, _copyPersonnelValue, https, lat, _launchPersonnelUri, link, lon (+5 more)
 
-### Community 503 - "vouchers_cubit.dart"
-Cohesion: 0.15
-Nodes (12): approve, items, load, message, props, reject, _repository, status (+4 more)
+### Community 503 - "list_pages_test.dart"
+Cohesion: 0.29
+Nodes (5): main, _pump, pumpAndSettle, pumpWidget, _tab
 
 ### Community 504 - "تصاویر و بررسی رابط | ASOUD-ARCH-03"
 Cohesion: 0.50
@@ -2643,24 +2632,20 @@ Cohesion: 0.18
 Nodes (9): AuthenticatedUser, can, company, employeeId, employeeName, fullName, id, props (+1 more)
 
 ### Community 506 - "package:flutter_test/flutter_test.dart"
-Cohesion: 0.03
-Nodes (42): main, main, main, main, pumpAt, main, main, _user (+34 more)
+Cohesion: 0.01
+Nodes (146): GenericRequestRepository, main, main, main, main, pumpAt, main, main (+138 more)
 
 ### Community 507 - "۲۱. موجودیت‌ها و رکوردهای مرتبط (Entities and Related Records)"
 Cohesion: 0.10
 Nodes (19): اثر در سمت اپلیکیشن (Flutter):, استثناهای اتصال و تغییر نسخه, بررسی تحلیلی شش سوال برای درخواست‌ها و اسناد:, جدول ماتریس بررسی ۱۰ درخواست و ۶ سند منابع انسانی:, دامنهٔ اثبات اتصال, شواهد وجود و کاتالوگ سیستم:, واژگان الف: تعریف گردش‌کار (`asoud_workflow_definition`), واژگان ب: الگوهای اسناد (`document_templates.py`) (+11 more)
 
-### Community 508 - "frappe_vouchers_repository.dart"
-Cohesion: 0.14
-Nodes (12): approve, _call, _client, _fromJson, getVouchers, _list, _map, reject (+4 more)
-
 ### Community 509 - "offline_mutation_store.dart"
 Cohesion: 0.12
 Nodes (15): company, instance, isSending, markFailed, markPending, markSynced, OfflineMutationStore, pending (+7 more)
 
-### Community 510 - "rules_engine.dart"
-Cohesion: 0.14
-Nodes (13): action, actual, actualNumber, base, comparison, expectedNumber, formCondition, formFlag (+5 more)
+### Community 510 - "../../../../core/utils/jalali_date.dart"
+Cohesion: 0.05
+Nodes (33): email, IdentityValidators, isValidNationalId, minLength, mobile, nationalId, newPassword, normalizeMobile (+25 more)
 
 ### Community 511 - "secretariat_permission_groups.dart"
 Cohesion: 0.12
@@ -2674,9 +2659,9 @@ Nodes (15): توقف مطابق بخش چهاردهم, محدودیت‌های �
 Cohesion: 0.11
 Nodes (17): build, buildTextSpan, controller, displayTemplateText, insertToken, label, _labels, loadSource (+9 more)
 
-### Community 514 - "persian_time_zone.dart"
-Cohesion: 0.15
-Nodes (9): at, _computeUtcOffset, _ensureTimeZonesInitialized, formatPersianTimeZone, offset, _persianCityNames, persianName, _timeZonesInitialized (+1 more)
+### Community 514 - "template_demo_data.dart"
+Cohesion: 0.33
+Nodes (3): build, demoTemplateRows, preset
 
 ### Community 515 - "role_excel_page.dart"
 Cohesion: 0.25
@@ -2695,16 +2680,16 @@ Cohesion: 0.14
 Nodes (14): مرحله ۱: ثبت درخواست یا سند (Request/Document Submission), مرحله ۱۰: اجرای اقدام خودکار (System / Automatic Action Execution), مرحله ۱۱: اجرای انتظار (Wait Stage Execution), مرحله ۱۲: پایان فرایند (Workflow Termination), مرحله ۱۳: ثبت سوابق و تاریخچه (Activity & Audit Logging), مرحله ۲: تشخیص گردش‌کار (Workflow Routing & Resolution), مرحله ۳: ایجاد نمونه اجرا (Workflow Instance Creation), مرحله ۴: شروع مرحله اول (Start Stage Activation) (+6 more)
 
 ### Community 519 - "../form_repository.dart"
-Cohesion: 0.04
-Nodes (35): buildTextNumberConfig, handleText, isText, numeric, type, blankSchema, editorFieldText, formConfirm (+27 more)
+Cohesion: 0.06
+Nodes (22): employmentCertificatePreset, hrEquipmentPreset, hrLeavePreset, hrMissionPreset, hrOvertimeOrderMessage, hrOvertimePreset, hrApplicantSection, hrApprovalFlowSection (+14 more)
 
 ### Community 520 - "party_pages_test.dart"
 Cohesion: 0.05
 Nodes (33): PartyProfile, app, main, person, _Repository, supplier, identityReviewOptions, list (+25 more)
 
-### Community 521 - "setup_reset_cache_test.dart"
-Cohesion: 0.22
-Nodes (7): delete, list, main, record, records, removed, _Store
+### Community 521 - "designer_status_banner.dart"
+Cohesion: 0.40
+Nodes (4): build, DesignerStatusBanner, isError, text
 
 ### Community 522 - "hr_repository.dart"
 Cohesion: 0.18
@@ -2714,25 +2699,21 @@ Nodes (9): communications, dashboard, myProfile, notifications, organization, re
 Cohesion: 0.08
 Nodes (23): بخش ۱۰: مدیریت اتصال و حذف مرحله (`workflow_paths.py` و ویجت زنجیر), بخش ۱۱: صحت ساختار نمودار (اعتبارسنجی سرور), بخش ۶: صفحه فهرست گردش‌کارها (`workflow_list_page.dart`), بخش ۷: فرم ایجاد گردش کار (`workflow_form_page.dart`), بخش ۸: صفحه طراحی گردش کار / Canvas (`workflow_designer_page.dart` و `workflow_graph_canvas.dart`), بخش ۹: اشکال هندسی مراحل (`WorkflowGraphGeometry` و `workflow_graph_canvas.dart`), تحلیل تناقض فیلدهای فرم فرانت‌اند با نیازمندی‌های بک‌اند و ماژول‌ها:, تحلیل عمیق رفتار سیستم در مواجهه با نمونه‌های اجرای فعال (Active Instances): (+15 more)
 
-### Community 524 - "hr_cubit.dart"
-Cohesion: 0.08
-Nodes (23): communications, company, copyWith, dashboard, _dashboardErrorMessage, HrState, HrStatus, loadCommunications (+15 more)
-
-### Community 525 - "Fake"
-Cohesion: 0.01
-Nodes (198): SelfServiceRepository, FormFieldsView, PersonnelFileRepository, PersonnelRepository, WorkflowAutomationRepository, _Repository, People, SelfService (+190 more)
+### Community 525 - "my_info_page_test.dart"
+Cohesion: 0.06
+Nodes (28): app, _back, detail, dispose, emptyMobile, ensureVisible, json, localDemo (+20 more)
 
 ### Community 526 - "execution_contract.dart"
 Cohesion: 0.15
 Nodes (12): aliases, allowed, execution, executionProblems, executionTypeMatches, executor, fields, kind (+4 more)
 
-### Community 527 - "frappe_base_setup_repository.dart"
-Cohesion: 0.14
-Nodes (12): _client, createFiscalYear, _fiscalYear, getAccountCodeSettings, getFiscalYears, getSettings, _parse, _parseCodeSettings (+4 more)
+### Community 527 - "Cubit"
+Cohesion: 0.07
+Nodes (25): _client, createFiscalYear, _fiscalYear, FrappeBaseSetupRepository, getAccountCodeSettings, getFiscalYears, getSettings, _parse (+17 more)
 
-### Community 528 - "personnel_add_screen_test.dart"
-Cohesion: 0.02
-Nodes (104): AppSelectField, AsoudFormDateField, _AsoudFormDateFieldState, AsoudFormField, AsoudFormPage, accountRequests, callAsoudMethod, callMethod (+96 more)
+### Community 528 - "request_form_preview_step_test.dart"
+Cohesion: 0.03
+Nodes (51): AsoudFormField, AsoudFormPage, env, main, _Network, main, _Repository, main (+43 more)
 
 ### Community 529 - "۵.۱. ساختار کامل فیلدهای ۱۱ داک‌تایپ مرتبط با فرایندساز و فرم‌ساز (استخراج قطعی از فایل‌های JSON)"
 Cohesion: 0.17
@@ -2746,41 +2727,21 @@ Nodes (11): failure, failureCanRetry, failureDetail, failureIsForbidden, failure
 Cohesion: 0.17
 Nodes (11): backslash, _decode, fileNameLabel, fileNamesLabel, map, name, names, path (+3 more)
 
-### Community 532 - "build"
-Cohesion: 0.67
-Nodes (3): AccountSecurityPage, build, WorkflowNotificationsPage
-
 ### Community 533 - "personnel_benefits.dart"
 Cohesion: 0.11
 Nodes (19): _BenefitsCategory, _InitialSalaryDraft, _InitialSalaryDraftState, _openNativeSettings, salary, variable, base, date (+11 more)
 
-### Community 534 - "hr_document_print_test.dart"
-Cohesion: 0.14
-Nodes (8): _CertificatePrinting, convertHtml, html, layoutPdf, layouts, main, noSuchMethod, _Printer
-
-### Community 535 - "String get"
-Cohesion: 0.15
-Nodes (11): client, fromJson, message, name, note, route, send, status (+3 more)
+### Community 534 - "dart:typed_data"
+Cohesion: 0.07
+Nodes (22): build, bytes, convertHrDocument, convertHtml, createState, HrDocumentPrintButton, _HrDocumentPrintButtonState, label (+14 more)
 
 ### Community 536 - "personnel_header.dart"
 Cohesion: 0.17
 Nodes (10): _DossierIdentityHeader, _DossierScope, identity, of, scope, updateShouldNotify, records, build (+2 more)
 
-### Community 537 - "dart:convert"
-Cohesion: 0.11
-Nodes (12): fixture, main, legacy, main, fixture, main, raw, requestData (+4 more)
-
-### Community 538 - "../../../../core/offline/local_database_store.dart"
-Cohesion: 0.17
-Nodes (10): belongsToReset, clearResetCaches, false, isPendingResetRecord, key, office, officePrefix, organization (+2 more)
-
-### Community 539 - "salary_structure_settings_page.dart"
-Cohesion: 0.17
-Nodes (10): build, client, company, _createdDraft, createState, _creating, _load, _open (+2 more)
-
-### Community 540 - "asoud_tile_colors.dart"
-Cohesion: 0.18
-Nodes (7): AsoudTheme, AsoudTileColors, base, dayBackground, dayForeground, daySurface, disabled
+### Community 539 - "../../../../core/utils/failure_message.dart"
+Cohesion: 0.10
+Nodes (16): build, client, company, _createdDraft, createState, _creating, _load, _open (+8 more)
 
 ### Community 541 - "Protocols, RPC, and Messaging Hunting"
 Cohesion: 0.20
@@ -2798,21 +2759,17 @@ Nodes (6): اجرا، پذیرش و بازگشت, بازبینی شاخهٔ `fix
 Cohesion: 0.20
 Nodes (10): ۱. فیلدهای فرم چگونه دریافت می‌شوند؟, ۲. آیا شناسه فیلدها پایدار است؟ (Key vs Label), ۲۰. اتصال به فرم‌ساز (Form Builder Integration), ۳. آیا فیلدهای تاریخ و زمان درست شناسایی می‌شوند؟, ۴. آیا فیلدهای شرط پویا هستند؟, ۵. آیا فیلدهای عملیات خودکار معتبر هستند؟, ۶. تغییر فرم چه اثری بر گردش‌کار متصل دارد؟, ۷. حذف فیلد چگونه مدیریت می‌شود؟ (+2 more)
 
-### Community 545 - "personnel_record.dart"
-Cohesion: 0.10
-Nodes (16): date, displayPersonnelNumber, effectivePersonnelNumber, hasEffectivePersonnelNumber, kind, _legacyDisplayNumber, parsed, personnelRecordKindLabel (+8 more)
+### Community 545 - "String?"
+Cohesion: 0.05
+Nodes (31): build, officeName, offlinePreview, RolesSetupPage, client, fromJson, message, name (+23 more)
 
 ### Community 546 - "../../../../core/widgets/app_fields.dart"
 Cohesion: 0.08
 Nodes (21): digits, landline, mobile, nationalId, OfficeInputValidation, postalCode, website, build (+13 more)
 
-### Community 547 - "hr_demo_data_test.dart"
-Cohesion: 0.18
-Nodes (9): check, _clock, main, _optionalKeys, parse, _requireFilled, _serviceDays, sum (+1 more)
-
-### Community 549 - "VouchersRepository"
-Cohesion: 0.20
-Nodes (8): FrappeVouchersRepository, approve, getVouchers, reject, saveVoucher, submitForApproval, VouchersRepository, _FakeVouchers
+### Community 547 - "package:asoud_erp/features/hr/data/personnel_file_repository.dart"
+Cohesion: 0.12
+Nodes (13): check, _clock, main, _optionalKeys, parse, _requireFilled, _serviceDays, sum (+5 more)
 
 ### Community 550 - "frappe_client_download_test.dart"
 Cohesion: 0.20
@@ -2862,9 +2819,9 @@ Nodes (5): PA-015 — شکست نمونه‌های در حال اجرا بر ا�
 Cohesion: 0.40
 Nodes (5): PA-049 — فرم‌ساز در زمان اتصال به گردش‌کار، از مپینگ فیلدهای فایل، تصویر و امضا پشتیبانی نمی‌کند, تکمیل قالب بند ۳۶ و حدود مدرک, تکمیل قالب بند ۳۶ و حدود مدرک, شواهد منشأ A1-010, شواهد منشأ A5-008
 
-### Community 563 - "workflow_card_repository.dart"
-Cohesion: 0.22
-Nodes (6): authoritativeListing, _call, client, delete, _requireSession, setStatus
+### Community 563 - "workflow_template_repository.dart"
+Cohesion: 0.12
+Nodes (14): catalog, client, copy, copyFromWorkflow, fromJson, includeUser, items, nextStart (+6 more)
 
 ### Community 564 - "CHANGELOG.md"
 Cohesion: 0.50
@@ -3066,29 +3023,17 @@ Nodes (3): PA-070 — محدودیت غیرضروری متد کپی فرم (copy
 Cohesion: 0.67
 Nodes (3): PA-071 — مغایرت نسخه پین‌شده Flutter در گردش‌کار CI با محیط توسعه و اجرای محلی, تکمیل قالب بند ۳۶ و حدود مدرک, شواهد منشأ A1-001
 
-### Community 615 - "account_security_page.dart"
-Cohesion: 0.25
-Nodes (4): SavedCredentialsStore, build, _clearSaved, credentials
-
-### Community 618 - "FormMap"
+### Community 618 - "editor_design_step.dart"
 Cohesion: 0.04
-Nodes (39): build, FormSpecCard, onEdit, record, schema, buildFileConfig, handleNumeric, buildLinkAdvancedConfig (+31 more)
-
-### Community 619 - "package:file_picker/file_picker.dart"
-Cohesion: 0.25
-Nodes (5): _Files, filename, pickFiles, RequestReviewFilePicker, _Files
+Nodes (38): _addSection, build, _buildFieldCard, _buildSectionCard, createState, EditorDesignStep, _EditorDesignStepState, _ensureSectionColors (+30 more)
 
 ### Community 620 - "personnel_file_capabilities_test.dart"
-Cohesion: 0.04
-Nodes (52): addedPromotionCalled, addPromotion, canEdit, contractFileCalled, customDetail, detail, detailReads, didPush (+44 more)
-
-### Community 621 - "section_colors.dart"
-Cohesion: 0.25
-Nodes (7): accent, background, bg, color, _hexColor, rawColor, SectionColors
+Cohesion: 0.03
+Nodes (56): addedPromotionCalled, addPromotion, callAsoudMethod, canEdit, client, contractFileCalled, customDetail, detail (+48 more)
 
 ### Community 624 - "workflow_notifications_cubit.dart"
-Cohesion: 0.07
-Nodes (24): _client, company, FrappeWorkflowNotificationRepository, getNotifications, isOfflinePreview, markRead, getNotifications, _isNetworkFailure (+16 more)
+Cohesion: 0.04
+Nodes (43): AccountSecurityPage, build, _client, company, FrappeWorkflowNotificationRepository, getNotifications, isOfflinePreview, markRead (+35 more)
 
 ### Community 628 - "form_excel_repository.dart"
 Cohesion: 0.18
@@ -3134,14 +3079,6 @@ Nodes (7): flutter, fonts, uses-material-design, asset, family, fonts, weight
 Cohesion: 0.29
 Nodes (5): apiVersion, AsoudApiResponse, data, fromFrappe, parse
 
-### Community 641 - "organization_unit_navigation.dart"
-Cohesion: 0.25
-Nodes (7): byId, children, OrganizationUnitNavigation, page, path, subtree, units
-
-### Community 642 - "vouchers_page_states_test.dart"
-Cohesion: 0.29
-Nodes (4): main, pump, _Repository, request
-
 ### Community 643 - "access_denied.dart"
 Cohesion: 0.40
 Nodes (4): AccessDeniedScaffold, build, message, title
@@ -3150,25 +3087,29 @@ Nodes (4): AccessDeniedScaffold, build, message, title
 Cohesion: 0.50
 Nodes (3): description, tags, golden
 
+### Community 645 - "personnel_restore_test.dart"
+Cohesion: 0.07
+Nodes (27): PersonnelDetailPage, _PersonnelDetailState, _Observer, dashboard, detail, didPush, dispose, ensureVisible (+19 more)
+
 ## Knowledge Gaps
-- **12776 isolated node(s):** `organizationLabels`, `text`, `key`, `label`, `organizationLabel` (+12771 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 14651 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **35 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **12789 isolated node(s):** `_privateFields`, `input`, `personnelCacheValue`, `personnelCacheMap`, `client` (+12784 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 14664 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **36 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `FrappeApiClient` connect `FrappeApiClient` to `personnel_page.dart`, `base_accounting_setup_page.dart`, `frappe_client.dart`, `dashboard_page.dart`, `package:flutter/material.dart`, `party_form_page.dart`, `workflow_stage_settings_page.dart`, `personnel_repository.dart`, `workflow_form_page.dart`, `workflow_list_page.dart`, `hiring_orders_chip_test.dart`, `State`, `hr_home_page.dart`, `workflow_designer_page.dart`, `package:asoud_erp/core/network/api_exception.dart`, `Map`, `cartable_office_selector_test.dart`, `generic_request_page.dart`, `workflow_task_detail_page.dart`, `generic_request_repository.dart`, `package:asoud_erp/core/network/frappe_client.dart`, `../../helpers/fake_local_record_store.dart`, `offline_sync_service_test.dart`, `StatelessWidget`, `frappe_workflow_repository.dart`, `workflow_check_phase10_test.dart`, `secretariat_repository.dart`, `offline_sync_service.dart`, `form_repository.dart`, `String?`, `workflow_task_detail_cubit.dart`, `server_first_detail_group_repository.dart`, `package:asoud_erp/features/workflows/domain/entities/workflow_task.dart`, `approval_supplementary_form_test.dart`, `organization_page.dart`, `change_password_page.dart`, `FormRepository`, `cartable_batch_summaries_test.dart`, `organization_position_form_fields_test.dart`, `VoidCallback`, `post_login_routing_test.dart`, `login_page.dart`, `personnel_file_modules_test.dart`, `personnel_file_repository.dart`, `party_general_form_test.dart`, `workflow_instance_detail_page.dart`, `WorkflowRepository`, `../../../../core/network/frappe_client.dart`, `stage_settings_page.dart`, `organization_repository.dart`, `frappe_workflow_task_repository.dart`, `document_template_wizard_page.dart`, `forms_management_page.dart`, `package:asoud_erp/features/hr/domain/hr_contract_models.dart`, `roles_page.dart`, `access_profiles_page.dart`, `personnel_insurance_repository.dart`, `stage_settings_page_test.dart`, `workflow_task_history_fields_test.dart`, `party_form_fields_test.dart`, `workflow_bottom_nav_session_test.dart`, `salary_change_order_repository.dart`, `salary_change_orders_page.dart`, `workflow_start_settings_test.dart`, `office_users_page.dart`, `MaterialPageRoute`, `role_repository.dart`, `WorkflowTaskRepository`, `post_login_page.dart`, `employee_home_page.dart`, `hiring_orders_page.dart`, `document_templates_page.dart`, `workflow_automation_repository.dart`, `../../../../core/widgets/asoud_ui.dart`, `detail_info_card.dart`, `forms_page.dart`, `role_summary_sheet_test.dart`, `dashboard_summary_sections.dart`, `hiring_order_repository.dart`, `directive_pages.dart`, `cartable_page.dart`, `employment_certificate_repository.dart`, `organization_photo_cache_test.dart`, `personnel_introduction_letter_repository.dart`, `dashboard_summary_repository.dart`, `request_type_user_builder_continue_test.dart`, `sync_queue_page.dart`, `frappe_party_repository.dart`, `test_support.dart`, `first_office_setup_page.dart`, `directive_repository.dart`, `_`, `calendar_repository.dart`, `calendar_page_back_link_test.dart`, `hr_contracts_repository.dart`, `organization_assignments.dart`, `personnel_bank_test.dart`, `workflow_template_picker.dart`, `hr_onboarding_repository.dart`, `workflow_wait_settings_page.dart`, `setup_reset_page.dart`, `workflow_details_dialog_test.dart`, `workflow_start_section.dart`, `frappe_hr_repository.dart`, `frappe_office_repository.dart`, `personnel_introduction_letters_page.dart`, `sign_out.dart`, `workflow_system_copy_dialog.dart`, `request_void_test.dart`, `splash_page.dart`, `hr_contract_template_repository.dart`, `first_office_setup_page_test.dart`, `form_excel_page_test.dart`, `employee_shell.dart`, `personnel_documents_test.dart`, `bank_repository.dart`, `static const`, `server_first_party_repository_test.dart`, `workflow_manual_start_dialog.dart`, `task_request_edit_gate_test.dart`, `office_access_profiles_test.dart`, `first_office_bootstrap_repository.dart`, `user_access_fakes.dart`, `user_action_execution.dart`, `employee_self_home_test.dart`, `hr_document_designs.dart`, `geo_repository.dart`, `package:flutter_test/flutter_test.dart`, `Fake`, `frappe_base_setup_repository.dart`, `personnel_add_screen_test.dart`, `build`, `String get`, `salary_structure_settings_page.dart`, `_OfficeUsersState`, `workflow_card_repository.dart`, `account_security_page.dart`, `personnel_file_capabilities_test.dart`, `workflow_notifications_cubit.dart`, `_AccessProfilesState`, `form_excel_repository.dart`, `_VersionedFormsPageState`?**
-  _High betweenness centrality (0.032) - this node is a cross-community bridge._
-- **What connects `organizationLabels`, `text`, `key` to the rest of the system?**
-  _12776 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Why does `FrappeApiClient` connect `FrappeApiClient` to `personnel_page.dart`, `frappe_client.dart`, `dashboard_page.dart`, `package:flutter/material.dart`, `party_form_page.dart`, `workflow_stage_settings_page.dart`, `personnel_repository.dart`, `workflow_form_page.dart`, `workflow_list_page.dart`, `State`, `hr_home_page.dart`, `workflow_designer_page.dart`, `personnel_save_feedback_test.dart`, `forms_page_test.dart`, `cartable_office_selector_test.dart`, `generic_request_page.dart`, `workflow_task_detail_page.dart`, `generic_request_repository.dart`, `package:asoud_erp/core/network/frappe_client.dart`, `../helpers/fake_local_record_store.dart`, `offline_sync_service_test.dart`, `detail_groups_page.dart`, `StatelessWidget`, `frappe_workflow_repository.dart`, `workflow_check_phase10_test.dart`, `secretariat_repository.dart`, `offline_sync_service.dart`, `form_repository.dart`, `workflow_task_detail_cubit.dart`, `static const`, `approval_supplementary_form_test.dart`, `organization_page.dart`, `change_password_page.dart`, `cartable_batch_summaries_test.dart`, `organization_position_form_fields_test.dart`, `workflow_check_sheet.dart`, `post_login_routing_test.dart`, `login_page.dart`, `personnel_file_modules_test.dart`, `personnel_file_repository.dart`, `party_general_form_test.dart`, `workflow_instance_detail_page.dart`, `Map`, `../../../../core/network/frappe_client.dart`, `stage_settings_page.dart`, `settings_navigation_test.dart`, `personnel_flows_test.dart`, `organization_repository.dart`, `bool get`, `document_template_wizard_page.dart`, `request_form_preview_step.dart`, `package:asoud_erp/features/hr/domain/hr_contract_models.dart`, `roles_page.dart`, `access_profiles_page.dart`, `personnel_insurance_repository.dart`, `stage_settings_page_test.dart`, `WorkflowTaskRepository`, `role_summary_sheet_test.dart`, `party_form_fields_test.dart`, `workflow_bottom_nav_session_test.dart`, `salary_change_order_repository.dart`, `salary_change_orders_page.dart`, `workflow_start_settings_test.dart`, `office_users_page.dart`, `OfficeRepository`, `employment_certificates_page.dart`, `role_repository.dart`, `post_login_page.dart`, `employee_home_page.dart`, `hiring_orders_page.dart`, `document_templates_page.dart`, `workflow_automation_repository.dart`, `../../../../core/widgets/asoud_ui.dart`, `request_detail_pages.dart`, `forms_page.dart`, `personnel_sections_test.dart`, `Stream`, `dashboard_summary_sections.dart`, `hiring_order_repository.dart`, `directive_pages.dart`, `cartable_page.dart`, `employment_certificate_repository.dart`, `organization_photo_cache_test.dart`, `personnel_introduction_letter_repository.dart`, `dashboard_summary_repository.dart`, `user_picker_test.dart`, `sync_queue_page.dart`, `frappe_party_repository.dart`, `test_support.dart`, `forms_management_page.dart`, `first_office_setup_page.dart`, `../../domain/entities/workflow_definition.dart`, `Future`, `directive_repository.dart`, `_`, `calendar_repository.dart`, `calendar_page_back_link_test.dart`, `hr_contracts_repository.dart`, `organization_assignments.dart`, `personnel_add_screen_test.dart`, `my_attendance_page.dart`, `personnel_bank_test.dart`, `employee_home_page_test.dart`, `hr_onboarding_repository.dart`, `workflow_wait_settings_page.dart`, `setup_reset_page.dart`, `workflow_details_dialog_test.dart`, `workflow_start_section.dart`, `personnel_role_gating_test.dart`, `personnel_introduction_letters_page.dart`, `workflow_system_copy_dialog.dart`, `account_repository.dart`, `demo_transfer_page.dart`, `MaterialPageRoute`, `hr_contract_template_repository.dart`, `Object?`, `form_excel_page_test.dart`, `bank_repository.dart`, `server_first_party_repository_test.dart`, `workflow_manual_start_dialog.dart`, `frappe_office_repository.dart`, `office_access_profiles_test.dart`, `user_action_execution.dart`, `Fake`, `hr_document_designs.dart`, `geo_repository.dart`, `package:flutter_test/flutter_test.dart`, `Cubit`, `request_form_preview_step_test.dart`, `../../../../core/utils/failure_message.dart`, `String?`, `_OfficeUsersState`, `workflow_template_repository.dart`, `personnel_file_capabilities_test.dart`, `workflow_notifications_cubit.dart`, `_AccessProfilesState`, `form_excel_repository.dart`, `personnel_restore_test.dart`, `_VersionedFormsPageState`?**
+  _High betweenness centrality (0.045) - this node is a cross-community bridge._
+- **What connects `_privateFields`, `input`, `personnelCacheValue` to the rest of the system?**
+  _12789 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `personnel_page.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.015116279069767442 - nodes in this community are weakly interconnected._
-- **Why does `_` connect `_` to `package:flutter/material.dart`, `offline_sync_lifecycle.dart`, `FrappeApiClient`, `static const`, `Color`, `geo_repository.dart`?**
-  _High betweenness centrality (0.011) - this node is a cross-community bridge._
-- **Should `base_accounting_setup_page.dart` be split into smaller, more focused modules?**
-  _Cohesion score 0.035431235431235435 - nodes in this community are weakly interconnected._
-- **Why does `FrappeClient` connect `package:asoud_erp/core/network/frappe_client.dart` to `frappe_client.dart`, `app.dart`, `ledger_page.dart`, `frappe_workflow_task_repository.dart`, `FrappeApiClient`, `workflow_start_settings_test.dart`, `frappe_office_repository.dart`, `personnel_documents_test.dart`, `chart_setup_page.dart`, `frappe_purchase_request_repository.dart`, `frappe_vouchers_repository.dart`?**
+- **Why does `_` connect `_` to `package:flutter/material.dart`, `Map`, `List`, `request_detail_pages.dart`, `leave_form_page.dart`, `template_form_session.dart`, `personnel_roles_page.dart`, `designer_shell.dart`, `package:flutter_test/flutter_test.dart`?**
   _High betweenness centrality (0.002) - this node is a cross-community bridge._
+- **Should `base_accounting_setup_page.dart` be split into smaller, more focused modules?**
+  _Cohesion score 0.04392156862745098 - nodes in this community are weakly interconnected._
 - **Should `frappe_client.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.019417475728155338 - nodes in this community are weakly interconnected._
+- **Should `party_detail_page.dart` be split into smaller, more focused modules?**
+  _Cohesion score 0.038461538461538464 - nodes in this community are weakly interconnected._
