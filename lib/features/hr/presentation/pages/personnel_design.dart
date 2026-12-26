@@ -6,8 +6,6 @@ const _canvas = Color(0xFFF8FBFF);
 const _line = Color(0xFFE9EEFA);
 const _personnelToolbarHeight = 54.0;
 
-double _dossierIdentityHeight(BuildContext context) => MediaQuery.textScalerOf(context).scale(84) + 12;
-
 AppBar _personnelHeader(BuildContext context, String title,
         {Widget? action, VoidCallback? onEdit, String? editLabel}) {
     final scope = _DossierScope.of(context);

@@ -40,6 +40,16 @@ String _dossierWorkplace(Map profile) {
   ].join(' · ');
 }
 
+double _dossierIdentityHeight(BuildContext context) {
+  final profile = _DossierScope.of(context)?.profile ?? const <String, dynamic>{};
+  final lines = 2 + (_jobOf(profile, '').isNotEmpty ? 1 : 0) +
+      (_positionOf(profile).isNotEmpty ? 1 : 0) +
+      (_unitOf(profile, '').isNotEmpty ? 1 : 0) +
+      (_dossierWorkplace(profile).isNotEmpty ? 2 : 0);
+  return (12 + MediaQuery.textScalerOf(context).scale(17) * lines)
+      .clamp(84.0, double.infinity).toDouble();
+}
+
 class _DossierAssignmentLines extends StatelessWidget {
   const _DossierAssignmentLines({required this.profile, this.compact = false});
 
@@ -52,7 +62,7 @@ class _DossierAssignmentLines extends StatelessWidget {
     final position = _positionOf(profile);
     final unit = _unitOf(profile, '');
     final workplace = _dossierWorkplace(profile);
-    final style = TextStyle(color: _ink, fontSize: compact ? 11 : 12);
+    final style = TextStyle(color: _ink, fontSize: compact ? 11 : 12, height: compact ? 1.3 : null);
     Widget line(String value, {int maxLines = 1}) =>
         Text(value, maxLines: maxLines, overflow: TextOverflow.ellipsis, style: style);
     return Column(
@@ -61,7 +71,7 @@ class _DossierAssignmentLines extends StatelessWidget {
       children: [
         if (job.isNotEmpty) line('عنوان شغلی: $job'),
         if (position.isNotEmpty) line('جایگاه: $position'),
-        if (!compact && unit.isNotEmpty) line(unit),
+        if (unit.isNotEmpty) line(compact ? 'واحد: $unit' : unit),
         if (workplace.isNotEmpty) line(workplace, maxLines: 2),
       ],
     );
@@ -99,13 +109,16 @@ class _DossierIdentityHeader extends StatelessWidget {
                       style: const TextStyle(
                           fontWeight: FontWeight.w800,
                           color: _ink,
+                          height: 1.3,
                           fontSize: 13)),
                   _DossierAssignmentLines(profile: profile, compact: true),
                   capValueText(_valueOf(profile, 'employee_code'),
                       maxLines: 1,
-                      style: const TextStyle(color: _ink, fontSize: 11)),
+                      style: const TextStyle(color: _ink, fontSize: 11, height: 1.3)),
                 ])),
-            Flexible(child: _collaborationStatus(profile)),
+            ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 96),
+                child: _collaborationStatus(profile)),
           ]),
         ));
   }
