@@ -115,7 +115,7 @@ void main() {
         canDesignHr: allowed, repository: FormExcelRepository(client, 'دفتر آزمایشی'),
         saveWorkbook: (_, bytes) async => 'saved')));
       await tester.pumpAndSettle();
-      final shortcut = find.text('قالب اکسل قرارداد و حکم');
+      final shortcut = find.text('قالب اکسل اسناد منابع انسانی');
       expect(shortcut, allowed ? findsOneWidget : findsNothing);
       if (allowed) {
         await tester.tap(shortcut);
