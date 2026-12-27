@@ -6,8 +6,10 @@ import '../../domain/entities/workflow_condition_test.dart';
 import '../../domain/entities/workflow_definition.dart';
 import '../../domain/entities/workflow_start_settings.dart';
 import '../../domain/repositories/workflow_repository.dart';
+import '../../domain/repositories/workflow_task_repository.dart';
+import '../workflow_pending_operation.dart';
 
-class FrappeWorkflowRepository implements WorkflowRepository, WorkflowStartSettingsRepository, WorkflowDraftStartRepository, WorkflowConditionTestRepository {
+class FrappeWorkflowRepository implements WorkflowRepository, WorkflowDefinitionPages, WorkflowStartSettingsRepository, WorkflowDraftStartRepository, WorkflowConditionTestRepository {
   const FrappeWorkflowRepository(this._client);
   final FrappeApiClient _client;
   @override
@@ -22,15 +24,11 @@ class FrappeWorkflowRepository implements WorkflowRepository, WorkflowStartSetti
     }
   }
   @override
-  Future<WorkflowDefinition> createInitializedDraft(Map<String, dynamic> info, WorkflowStartSettings settings) async {
-    final response = await _client.callMethod('asoud_erp.api.v1.workflow.create_workflow_draft',
-      data: {...info, 'start_settings': settings.toMap()});
-    final envelope = response['message'];
-    if (envelope is! Map || envelope['ok'] != true || envelope['data'] is! Map) throw const ApiException.protocol();
-    final draft = _parse(envelope['data'] as Map);
+  Future<WorkflowDefinition> createInitializedDraft(Map<String, dynamic> info, WorkflowStartSettings settings) {
+    WorkflowDefinition decode(Map<String, dynamic> value) {
     // Confirm from the same transaction response; a second failing HTTP read
     // must not leave a committed draft looking like a failed creation.
-    final config = (envelope['data'] as Map)['start_settings'];
+    final config = value['start_settings'];
     final source = config is Map ? config['submission_source'] : null;
     if (config is! Map || config['start_settings_version'] != 1 || config['trigger_type'] !=
         (settings.manual ? 'Manual' : 'Document Event') || (!settings.manual &&
@@ -38,7 +36,20 @@ class FrappeWorkflowRepository implements WorkflowRepository, WorkflowStartSetti
       throw const ApiException(kind: ApiFailureKind.validation,
         message: 'تنظیمات شروع ثبت نشد؛ سرور باید به نسخهٔ هماهنگ به‌روزرسانی شود.');
     }
-    return draft;
+      return _parse(value);
+    }
+
+    return const WorkflowPendingOperation().run(
+      {...info, 'start_settings': settings.toMap()},
+      (request) async {
+        final response = await _client.callMethod(
+          'asoud_erp.api.v1.workflow.create_workflow_draft', data: request);
+        final envelope = response['message'];
+        final data = envelope is Map && envelope['ok'] == true ? envelope['data'] : null;
+        if (data is! Map) throw const ApiException.protocol();
+        return decode(Map<String, dynamic>.from(data));
+      }, client: _client, operation: 'draft',
+      company: info['company'] as String?, decode: decode);
   }
   @override
   bool get localStartSettings => !_client.isAuthenticated;
@@ -363,10 +374,8 @@ class FrappeWorkflowRepository implements WorkflowRepository, WorkflowStartSetti
     String? company,
     String? iconKey,
     String? colorHex,
-  }) async {
-    final data = await _call(
-      'asoud_erp.api.v1.workflow.create_workflow_draft',
-      data: {
+  }) {
+    final args = <String, dynamic>{
         'workflow_title': title,
         'module_key': moduleKey,
         'target_doctype': targetDoctype,
@@ -376,10 +385,14 @@ class FrappeWorkflowRepository implements WorkflowRepository, WorkflowStartSetti
         if (company?.trim().isNotEmpty == true) 'company': company!.trim(),
         if (iconKey != null) 'icon_key': iconKey,
         if (colorHex != null) 'color_hex': colorHex,
-      },
-    );
-    if (data is! Map) throw StateError('Invalid workflow draft response');
-    return _parse(data);
+    };
+    return const WorkflowPendingOperation().run(args, (request) async {
+      final data = await _call('asoud_erp.api.v1.workflow.create_workflow_draft',
+        data: request);
+      if (data is! Map) throw const ApiException.protocol();
+      return _parse(data);
+    }, client: _client, operation: 'draft', company: company,
+      decode: _parse);
   }
 
   @override
@@ -439,6 +452,39 @@ class FrappeWorkflowRepository implements WorkflowRepository, WorkflowStartSetti
     return data.whereType<Map>().map(_parse).toList(growable: false);
   }
 
+  @override
+  Future<WorkflowPage<WorkflowDefinition>> getWorkflowPage({
+    String? search,
+    WorkflowDefinitionStatus? status,
+    String? company,
+    String orderBy = 'modified desc',
+    String cursor = '0',
+  }) async {
+    final start = int.tryParse(cursor);
+    if (start == null || start < 0) throw const ApiException.protocol();
+    final data = await _call('asoud_erp.api.v1.workflow.list_workflows', data: {
+      if (search?.trim().isNotEmpty == true) 'search': search!.trim(),
+      if (status != null) 'status': _statusValue(status),
+      if (company?.trim().isNotEmpty == true) 'company': company!.trim(),
+      'order_by': orderBy, 'paged': true, 'start': start, 'page_length': 40,
+    });
+    if (data is List && start == 0) {
+      final items = data.whereType<Map>().map(_parse).toList(growable: false);
+      return WorkflowPage(items, total: items.length);
+    }
+    if (data is! Map || data['items'] is! List || data['total'] is! int) {
+      throw const ApiException.protocol();
+    }
+    final next = data['next_cursor'];
+    if (next != null && (int.tryParse('$next') ?? -1) <= start) {
+      throw const ApiException.protocol();
+    }
+    return WorkflowPage([
+      for (final item in data['items'] as List)
+        if (item is Map) _parse(item) else throw const ApiException.protocol(),
+    ], nextCursor: next?.toString(), total: data['total'] as int);
+  }
+
   /// Shared decoding for additive workflow endpoints with the same contract.
   WorkflowDefinition parseDefinition(Map raw) => _parse(raw);
 
@@ -454,6 +500,8 @@ class FrappeWorkflowRepository implements WorkflowRepository, WorkflowStartSetti
       status: _parseStatus(item['status']?.toString()),
       isLocked: item['is_locked'] == true || item['is_locked'] == 1,
       version: int.tryParse(item['version_no']?.toString() ?? '') ?? 1,
+      versionRoot: item['version_root']?.toString() ?? '',
+      publishedVersion: int.tryParse(item['published_version']?.toString() ?? '') ?? 0,
       stepsCount: int.tryParse(item['steps_count']?.toString() ?? '') ?? 0,
       modified: DateTime.tryParse(item['modified']?.toString() ?? ''),
       modifiedRaw: item['modified']?.toString(),

@@ -18,6 +18,7 @@ import '../../domain/entities/workflow_condition_test.dart';
 import '../../domain/entities/workflow_definition.dart';
 import '../cubit/workflow_designer_cubit.dart';
 import '../widgets/stage_pickers.dart';
+import '../widgets/stage_settings_fields.dart';
 import '../widgets/workflow_form_builder.dart';
 
 part 'workflow_condition_settings.dart';
@@ -54,7 +55,7 @@ class _WorkflowStageSettingsPageState extends State<WorkflowStageSettingsPage> {
   late final TextEditingController reminderMinutes;
   String function = 'Review';
   String assignmentType = 'Role';
-  String accessMode = 'Read Only';
+  String accessMode = stageReadOnly;
   bool accessChanged = false;
   String secondary = '';
   bool allowReject = true;
@@ -91,14 +92,14 @@ class _WorkflowStageSettingsPageState extends State<WorkflowStageSettingsPage> {
         text: (config['deadline_value'] ?? '').toString());
     reminderMinutes = TextEditingController(
         text: (config['reminder_before_minutes'] ?? '').toString());
-    deadlineEnabled = (config['deadline_value'] as num?)?.toInt() != 0;
+    deadlineEnabled = (parseStageDuration(deadlineValue.text) ?? 0) > 0;
     deadlineUnit = config['deadline_unit']?.toString() ?? 'Hour';
     reassignOnOverdue = config['reassign_on_overdue'] == true;
     escalationRoles = ((config['escalation_roles'] as List?) ?? const [])
         .map((item) => item.toString())
         .toSet();
     assignmentType = config['assignment_type']?.toString() ?? 'Role';
-    accessMode = config['document_access']?.toString() ?? 'Read Only';
+    accessMode = config['document_access']?.toString() ?? stageReadOnly;
     allowReject = config['allow_reject'] != false;
     allowReturn = config['allow_return'] != false;
     commentRequired = config['comment_required'] == true;
@@ -419,20 +420,17 @@ class _WorkflowStageSettingsPageState extends State<WorkflowStageSettingsPage> {
           AsoudSegmentedControl<String>(
             value: accessMode,
             options: const [
-              AsoudSegmentedOption(value: 'Read Only', label: 'فقط مشاهده'),
-              AsoudSegmentedOption(value: 'Edit', label: 'مشاهده و ویرایش'),
+              AsoudSegmentedOption(value: stageReadOnly, label: 'فقط مشاهده'),
+              AsoudSegmentedOption(value: stageEdit, label: 'مشاهده و ویرایش'),
             ],
             onChanged: (next) => setState(() {
               accessMode = next;
               accessChanged = true;
             }),
           ),
-          if (accessMode == 'Limited Edit') ...[
+          if (accessMode == stageLimitedEdit) ...[
             const SizedBox(height: 8),
-            const _Notice(
-              text:
-                  'این مرحله تنظیم قدیمی «ویرایش محدود» دارد و تا انتخاب شما تغییر نمی‌کند.',
-            ),
+            const _Notice(text: stageLimitedEditNotice),
           ],
         ],
       );
@@ -489,7 +487,7 @@ class _WorkflowStageSettingsPageState extends State<WorkflowStageSettingsPage> {
                 child: _dropdown(
                   'واحد',
                   deadlineUnit,
-                  const {'Minute': 'دقیقه', 'Hour': 'ساعت', 'Day': 'روز'},
+                  stageDeadlineUnits,
                   (next) => deadlineUnit = next,
                 ),
               ),
@@ -505,19 +503,9 @@ class _WorkflowStageSettingsPageState extends State<WorkflowStageSettingsPage> {
             const Text('نقش‌های ناظر در زمان تأخیر',
                 style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900)),
             const SizedBox(height: 7),
-            Wrap(
-              spacing: 7,
-              runSpacing: 7,
-              children: widget.roles
-                  .map((role) => FilterChip(
-                        selected: escalationRoles.contains(role),
-                        label: Text(role),
-                        onSelected: (checked) => setState(() => checked
-                            ? escalationRoles.add(role)
-                            : escalationRoles.remove(role)),
-                      ))
-                  .toList(growable: false),
-            ),
+            StageRoleChips(roles: widget.roles, selected: escalationRoles,
+              onChanged: (role, checked) => setState(() => checked
+                ? escalationRoles.add(role) : escalationRoles.remove(role))),
             Material(
               color: Colors.transparent,
               child: SwitchListTile(
@@ -645,16 +633,11 @@ class _WorkflowStageSettingsPageState extends State<WorkflowStageSettingsPage> {
     if (saved && mounted) { widget.onCommitted?.call(); Navigator.pop(context); }
   }
 
-  Map<String, dynamic> _deadlineOutput() => {
-        'deadline_value':
-            deadlineEnabled ? int.tryParse(deadlineValue.text.trim()) ?? 0 : 0,
-        'deadline_unit': deadlineUnit,
-        'reminder_before_minutes': deadlineEnabled
-            ? int.tryParse(reminderMinutes.text.trim()) ?? 0
-            : 0,
-        'escalation_roles': deadlineEnabled ? escalationRoles.toList() : [],
-        'reassign_on_overdue': deadlineEnabled && reassignOnOverdue,
-      };
+  Map<String, dynamic> _deadlineOutput() => stageDeadlineSettings(
+    enabled: deadlineEnabled, duration: parseStageDuration(deadlineValue.text) ?? 0,
+    unit: deadlineUnit, reminderMinutes: parseStageDuration(reminderMinutes.text) ?? 0,
+    escalationRoles: escalationRoles, reassign: reassignOnOverdue,
+  );
 }
 
 class _Notice extends StatelessWidget {

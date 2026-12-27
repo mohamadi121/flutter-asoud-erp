@@ -45,6 +45,7 @@ class WorkflowInstanceDetailPage extends StatelessWidget {
                     final id = await showDialog<String>(context: context, barrierDismissible: false,
                       builder: (_) => WorkflowManualStartDialog(client: context.read<FrappeApiClient>(),
                         definition: detail.summary.workflowDefinition, restarting: true,
+                        company: detail.summary.company,
                         initialSubject: detail.summary.subject, referenceDoctype: detail.summary.referenceDoctype,
                         referenceName: detail.summary.referenceName));
                     if (id != null && context.mounted) {

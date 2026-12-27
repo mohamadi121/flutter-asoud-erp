@@ -36,13 +36,15 @@ class WorkflowGraphCanvas extends StatefulWidget {
     this.onCreateTransition,
     this.onRemoveTransition,
     this.highlightStage,
+    this.readOnly = false,
     super.key,
   });
 
   final WorkflowDesign design;
   /// Stage id to ring in the check/dry-run sheets; null for the designer.
   final String? highlightStage;
-  final ValueChanged<WorkflowStage> onOpenStage;
+  final ValueChanged<WorkflowStage>? onOpenStage;
+  final bool readOnly;
   final void Function(String id, double x, double y) onMoveStage;
   final VoidCallback onMoveEnd;
   final ValueChanged<WorkflowTransition> onInsertOnTransition;
@@ -160,7 +162,7 @@ class _WorkflowGraphCanvasState extends State<WorkflowGraphCanvas> {
                   ),
                 ),
               ),
-              for (final edge in widget.design.transitions)
+              for (final edge in widget.readOnly ? const <WorkflowTransition>[] : widget.design.transitions)
                 if (positions[edge.fromStage] case final from?)
                   if (positions[edge.toStage] case final to?)
                     Positioned(
@@ -202,7 +204,7 @@ class _WorkflowGraphCanvasState extends State<WorkflowGraphCanvas> {
                   top: positions[stage.id]!.dy,
                   child: GestureDetector(
                     key: ValueKey('workflow-node-${stage.id}'),
-                    onPanUpdate: (details) {
+                    onPanUpdate: widget.readOnly ? null : (details) {
                       final current = positions[stage.id]!;
                       double x = math.max(0, current.dx + details.delta.dx);
                       double y = math.max(0, current.dy + details.delta.dy);
@@ -223,7 +225,7 @@ class _WorkflowGraphCanvasState extends State<WorkflowGraphCanvas> {
                       }
                       widget.onMoveStage(stage.id, x, y);
                     },
-                    onPanEnd: (_) => widget.onMoveEnd(),
+                    onPanEnd: widget.readOnly ? null : (_) => widget.onMoveEnd(),
                     child: Container(
                       decoration: stage.id == widget.highlightStage
                           ? BoxDecoration(border: Border.all(color: AsoudColors.primary, width: 3),
@@ -233,7 +235,7 @@ class _WorkflowGraphCanvasState extends State<WorkflowGraphCanvas> {
                       outgoing: widget.design.transitions
                           .where((edge) => edge.fromStage == stage.id)
                           .toList(growable: false),
-                      onTap: () => widget.onOpenStage(stage),
+                      onTap: widget.onOpenStage == null ? null : () => widget.onOpenStage!(stage),
                       onConnectStart: widget.onCreateTransition == null
                           ? null
                           : (global) => _connectStart(stage, global),
@@ -298,7 +300,7 @@ class _GraphNode extends StatelessWidget {
 
   final WorkflowStage stage;
   final List<WorkflowTransition> outgoing;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   /// When non-null the node shows a small handle the user can drag onto
   /// another node to draw a new route.
   final void Function(Offset global)? onConnectStart;

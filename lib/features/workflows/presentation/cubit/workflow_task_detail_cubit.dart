@@ -64,7 +64,7 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
   final FrappeApiClient? actionClient;
   WorkflowActionRepository? _actionRepository;
   WorkflowActionRepository get _action => _actionRepository ??= WorkflowActionRepository(actionClient!, state.detail!.actionCompany, task,
-    uploads: state.detail!.allowAddAttachments);
+    uploads: state.detail!.allowAddAttachments, taskCompany: state.detail!.task.company);
 
   void setValues(Map<String, dynamic> values) {
     _valuesEdited = true;

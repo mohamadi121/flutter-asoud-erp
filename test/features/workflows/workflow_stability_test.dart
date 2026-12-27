@@ -1,31 +1,65 @@
 import 'dart:async';
 
 import 'package:asoud_erp/core/network/api_exception.dart';
+import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/features/workflows/data/workflow_pending_operation.dart';
 import 'package:asoud_erp/features/workflows/domain/entities/workflow_task.dart';
 import 'package:asoud_erp/features/workflows/domain/repositories/workflow_task_repository.dart';
 import 'package:asoud_erp/features/workflows/presentation/cubit/workflow_tasks_cubit.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _Repo extends Mock implements WorkflowTaskRepository, WorkflowPagedRepository, WorkflowTaskCounts {}
+class _ReceiptClient extends Mock implements FrappeClient {}
 
 WorkflowTask task(String id) => WorkflowTask(id: id, instance: 'I', stage: 'S', title: id, status: 'Open');
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late _ReceiptClient receiptClient;
+  final receiptCalls = <Map<String, dynamic>>[];
+  Map<String, dynamic> receipt = {};
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+    receiptCalls.clear();
+    receipt = {'state': 'unknown'};
+    receiptClient = _ReceiptClient();
+    when(() => receiptClient.officeCacheScope()).thenReturn('server-user-office');
+    when(() => receiptClient.queueOffice).thenReturn('office');
+    when(() => receiptClient.queueContext).thenReturn((session: 1, office: 1));
+    when(() => receiptClient.serverIdentity).thenReturn('https://example.test');
+    when(() => receiptClient.localStorageUserId).thenReturn('operator');
+    when(() => receiptClient.isRepresentingPersonnel).thenReturn(false);
+    when(() => receiptClient.callAsoudMethod(
+      'asoud_erp.api.v1.workflow_operations.get_receipt', data: any(named: 'data'),
+    )).thenAnswer((invocation) async {
+      receiptCalls.add(invocation.namedArguments[#data] as Map<String, dynamic>);
+      return receipt;
+    });
+  });
+
   test('uncertain changed decision recovers original but never reports new success', () async {
-    final pending = WorkflowPendingOperation();
+    const pending = WorkflowPendingOperation();
     final sent = <Map<String, dynamic>>[];
     Future<String> send(Map<String, dynamic> data) async {
       sent.add(data);
       if (sent.length == 1) throw const ApiException(kind: ApiFailureKind.timeout, message: 'timeout');
       return 'confirmed';
     }
-    await expectLater(pending.run({'action': 'Approve'}, send), throwsA(isA<ApiException>()));
-    await expectLater(pending.run({'action': 'Reject'}, send),
+    String decode(Map<String, dynamic> value) => value['status'] as String;
+    await expectLater(pending.run({'action': 'Approve', 'private': 'private note'}, send,
+      client: receiptClient, operation: 'task', target: 'T', decode: decode),
+      throwsA(isA<ApiException>()));
+    final stored = await const FlutterSecureStorage().readAll();
+    expect(stored.values.single, isNot(contains('private note')));
+    receipt = {'state': 'completed', 'result': {'status': 'confirmed'}};
+    await expectLater(const WorkflowPendingOperation().run({'action': 'Reject'}, send,
+      client: receiptClient, operation: 'task', target: 'T', decode: decode),
         throwsA(isA<ApiException>().having((e) => e.kind, 'kind', ApiFailureKind.conflict)));
-    expect(sent[1]['action'], 'Approve');
-    expect(sent[1]['request_id'], sent[0]['request_id']);
+    expect(sent, hasLength(1));
+    expect(receiptCalls.single['request_id'], sent.single['request_id']);
+    expect(await const FlutterSecureStorage().readAll(), isEmpty);
   });
 
   for (final action in ['Start', 'Follow Up', 'Blocked']) {
@@ -36,9 +70,12 @@ void main() {
         ids.add(data['request_id'] as String);
         if (ids.length == 1) throw const ApiException(kind: ApiFailureKind.timeout, message: 'timeout');
       }
-      await expectLater(pending.run({'action': action, 'values': {'a': 1, 'b': 2}}, send), throwsA(isA<ApiException>()));
-      await pending.run({'values': {'b': 2, 'a': 1}, 'action': action}, send);
-      await pending.run({'action': action, 'values': {'a': 1, 'b': 2}}, send);
+      Future<void> run(Map<String, dynamic> payload) =>
+        pending.run(payload, send, client: receiptClient, operation: 'task',
+          target: 'T', decode: (_) {});
+      await expectLater(run({'action': action, 'values': {'a': 1, 'b': 2}}), throwsA(isA<ApiException>()));
+      await run({'values': {'b': 2, 'a': 1}, 'action': action});
+      await run({'action': action, 'values': {'a': 1, 'b': 2}});
       expect(ids[0], ids[1]);
       expect(ids[2], isNot(ids[1]));
     });

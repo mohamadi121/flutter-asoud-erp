@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Complete online workflow receipt recovery with secure office-scoped metadata, server-paged lists and cartable filters, published-version management, and workflow Excel import/export through the existing workbook UI. Deploy with the paired workflow backend.
+
 - Unify HR home using server office capabilities and real statistics; require verified registration capability, reuse organization departments and completion criteria, and preserve explicit initial-profile saves. Add whole-range attendance filters, per-metric partial totals, daily self metrics and restoration of scoped pending check-ins from the existing queue. Deploy with the paired backend; no local data migration.
 
 - Unify personnel foundations: office structure permissions, legacy title review, native fixed-pay drafts, central salary templates and HR Excel templates; preserve existing personnel records.
