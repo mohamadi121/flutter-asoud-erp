@@ -9,9 +9,10 @@ import '../../domain/entities/workflow_condition_test.dart';
 import '../../domain/entities/workflow_definition.dart';
 import '../../domain/entities/workflow_start_settings.dart';
 import '../../domain/repositories/workflow_repository.dart';
+import '../../domain/repositories/workflow_task_repository.dart';
 
 class PreviewFallbackWorkflowRepository
-    implements WorkflowRepository, OfflinePreviewAware, WorkflowStartSettingsRepository, WorkflowDraftStartRepository, WorkflowConditionTestRepository {
+    implements WorkflowRepository, WorkflowDefinitionPages, OfflinePreviewAware, WorkflowStartSettingsRepository, WorkflowDraftStartRepository, WorkflowConditionTestRepository {
   PreviewFallbackWorkflowRepository(this._remote);
 
   final WorkflowRepository _remote;
@@ -349,22 +350,43 @@ class PreviewFallbackWorkflowRepository
       _remoteOrPreview(
         () => _remote.getWorkflows(
             search: search, status: status, company: company, orderBy: orderBy),
-        () async {
-          final all = [
-            ..._samples,
-            ..._designs.values.map((item) => item.workflow)
-          ];
-          final query = search?.trim().toLowerCase() ?? '';
-          return all
-              .where((item) =>
-                  (status == null || item.status == status) &&
-                  (query.isEmpty ||
-                      item.title.toLowerCase().contains(query) ||
-                      item.code.toLowerCase().contains(query)))
-              .toList();
-        },
+        () async => _previewWorkflows(search, status),
         probe: true,
       );
+
+  List<WorkflowDefinition> _previewWorkflows(
+      String? search, WorkflowDefinitionStatus? status) {
+    final query = search?.trim().toLowerCase() ?? '';
+    return [..._samples, ..._designs.values.map((item) => item.workflow)]
+        .where((item) =>
+            (status == null || item.status == status) &&
+            (query.isEmpty ||
+                item.title.toLowerCase().contains(query) ||
+                item.code.toLowerCase().contains(query)))
+        .toList();
+  }
+
+  @override
+  Future<WorkflowPage<WorkflowDefinition>> getWorkflowPage({
+    String? search,
+    WorkflowDefinitionStatus? status,
+    String? company,
+    String orderBy = 'modified desc',
+    String cursor = '0',
+  }) async {
+    final remote = _remote;
+    if (remote is! WorkflowDefinitionPages) {
+      return WorkflowPage(await getWorkflows(search: search, status: status,
+        company: company, orderBy: orderBy));
+    }
+    Future<WorkflowPage<WorkflowDefinition>> read() =>
+        (remote as WorkflowDefinitionPages).getWorkflowPage(
+          search: search, status: status, company: company,
+          orderBy: orderBy, cursor: cursor);
+    if (cursor != '0') return read();
+    return _remoteOrPreview(read,
+      () async => WorkflowPage(_previewWorkflows(search, status)), probe: true);
+  }
 
   @override
   Future<WorkflowDefinition> saveRequestTypeInfo({

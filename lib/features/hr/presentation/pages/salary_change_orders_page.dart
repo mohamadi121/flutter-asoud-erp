@@ -99,6 +99,9 @@ class _SalaryChangeOrdersView extends StatefulWidget {
 class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
   String? _fromDate, _toDate;
   String? _amendsOrder;
+  bool _allowed(String action, bool legacy) =>
+      context.read<SalaryChangeOrdersCubit>().repository.permissions?[action] ?? legacy;
+
   final _draftRequests = <String, String>{};
 
   String _draftRequest(List<Map<String, dynamic>> rows) {
@@ -692,7 +695,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                if (widget.canIssue) ElevatedButton.icon(
+                if (_allowed('issue', widget.canIssue)) ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AsoudColors.primary,
                     foregroundColor: Colors.white,
@@ -707,7 +710,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                   },
                 ),
                 const SizedBox(height: 8),
-                if (widget.canDesign && widget.employee == null) OutlinedButton.icon(
+                if (_allowed('design', widget.canDesign) && widget.employee == null) OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AsoudColors.primary,
                     side: const BorderSide(color: AsoudColors.primary),
@@ -969,7 +972,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
             spacing: 8,
             runSpacing: 6,
             children: [
-              if (widget.canIssue && order.isDraft)
+              if (_allowed('edit', widget.canIssue) && order.isDraft)
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AsoudColors.primary,
@@ -996,7 +999,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                 label: const Text('▤ چاپ'),
                 onPressed: () => _printOrder(order),
               ),
-              if (widget.canIssue && order.isFinal)
+              if (_allowed('issue', widget.canIssue) && order.isFinal)
                 TextButton.icon(
                   icon: const Icon(Icons.edit_note),
                   label: const Text('ثبت اصلاحیه'),
@@ -2046,7 +2049,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
         const SizedBox(height: 16),
 
         // Action Buttons
-        if (widget.canIssue && !isFinal && !isPending)
+        if (_allowed(_orderId == null ? 'issue' : 'edit', widget.canIssue) && !isFinal && !isPending)
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: AsoudColors.primary,
@@ -2096,8 +2099,8 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
             },
             child: const Text('ارسال جهت بررسی و گردش‌کار'),
           ),
-        if (widget.canIssue && isPending && _orderId != null) ...[
-            ElevatedButton(
+        if (isPending && _orderId != null) ...[
+            if (order?.permissions['approve'] ?? _allowed('approve', widget.canIssue)) ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: AsoudColors.success,
                 foregroundColor: Colors.white,
@@ -2124,7 +2127,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
               child: const Text('تأیید نهایی حکم'),
             ),
             const SizedBox(height: 8),
-            OutlinedButton(
+            if (_allowed('reject', widget.canIssue)) OutlinedButton(
               style: OutlinedButton.styleFrom(
                 foregroundColor: AsoudColors.danger,
                 side: const BorderSide(color: AsoudColors.danger),
@@ -2149,7 +2152,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
               child: const Text('رد حکم'),
             ),
           ],
-          if (widget.canExecutePayroll && isFinal && !isApplied) ...[
+          if (_allowed('apply_financial', widget.canExecutePayroll) && isFinal && !isApplied) ...[
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 backgroundColor: AsoudColors.success,

@@ -1053,14 +1053,15 @@ void main() {
             'visible': true,
             'current': {
               'from_date': '2026-01-01', 'base': 1234567,
-              'variable': 22, 'currency': 'IRR',
+              'variable': 22, 'currency': 'IRR', 'salary_structure': 'ساختار آزمایشی',
             },
           },
         });
       await _pumpDetail(tester, people: _FakePeopleRepo(), fileRepo: fileRepo);
       await _tapText(tester, 'اطلاعات پرسنلی');
       await _tapText(tester, 'حقوق و مزایا');
-      expect(find.text('ساختار حقوق مؤثر'), findsOneWidget);
+      expect(find.text('حقوق و مزایای فعلی'), findsOneWidget);
+      expect(find.text('ساختار آزمایشی'), findsOneWidget);
       expect(find.text('تاریخ اثر'), findsOneWidget);
       expect(find.text('جزئیات پرداخت'), findsNothing);
     });

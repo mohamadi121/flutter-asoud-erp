@@ -1,4 +1,15 @@
 import '../entities/workflow_definition.dart';
+import 'workflow_task_repository.dart';
+
+abstract interface class WorkflowDefinitionPages {
+  Future<WorkflowPage<WorkflowDefinition>> getWorkflowPage({
+    String? search,
+    WorkflowDefinitionStatus? status,
+    String? company,
+    String orderBy = 'modified desc',
+    String cursor = '0',
+  });
+}
 
 abstract interface class OfflinePreviewAware {
   bool get isOfflinePreview;

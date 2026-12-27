@@ -1,18 +1,27 @@
 import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/features/workflows/data/repositories/frappe_workflow_task_repository.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockClient extends Mock implements FrappeClient {}
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late _MockClient client;
   late List<String> sentRequestIds;
   late int calls;
 
   setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
     client = _MockClient();
+    when(() => client.officeCacheScope()).thenReturn('server-user-office');
+    when(() => client.queueOffice).thenReturn('office');
+    when(() => client.localStorageUserId).thenReturn('user');
+    when(() => client.serverIdentity).thenReturn('https://example.test');
+    when(() => client.queueContext).thenReturn((session: 1, office: 1));
+    when(() => client.isRepresentingPersonnel).thenReturn(false);
     sentRequestIds = <String>[];
     calls = 0;
   });
@@ -25,6 +34,9 @@ void main() {
   void stubComplete() {
     when(() => client.callAsoudMethod(any(), data: any(named: 'data')))
         .thenAnswer((invocation) async {
+      if (invocation.positionalArguments.single.toString().endsWith('.get_receipt')) {
+        return {'state': 'unknown'};
+      }
       calls++;
       final data = invocation.namedArguments[#data] as Map<String, dynamic>;
       final task = data['task'] as String;

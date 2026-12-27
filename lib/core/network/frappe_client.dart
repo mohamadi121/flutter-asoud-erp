@@ -702,6 +702,12 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     // shared persisted mutation queue.
     if (_isReadOnlyAsoudMethod(method) || isAccessOnlineOnly(method) ||
         method == 'asoud_erp.api.v1.workflow_runtime.complete_workflow_task' ||
+        method == 'asoud_erp.api.v1.workflow_runtime.start_workflow_instance' ||
+        method == 'asoud_erp.api.v1.workflow_templates.create_from_template' ||
+        (method == 'asoud_erp.api.v1.workflow.create_workflow_draft' &&
+            data?['request_id'] != null) ||
+        method.startsWith('asoud_erp.api.v1.workflow_operations.') ||
+        method.startsWith('asoud_erp.api.v1.workflow_versions.') ||
         _onlinePersonnelMethods.contains(method) ||
         (method == employeeCheckinMethod && currentCheckinScope == null) ||
         (method == 'asoud_erp.api.v1.party.save_party' &&

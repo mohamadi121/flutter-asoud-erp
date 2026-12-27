@@ -15,6 +15,7 @@ import '../../domain/entities/workflow_definition.dart';
 import '../cubit/workflow_designer_cubit.dart';
 import '../widgets/document_template_visuals.dart';
 import '../widgets/stage_pickers.dart';
+import '../widgets/stage_settings_fields.dart';
 import '../widgets/stage_people_sheet.dart';
 import '../widgets/workflow_form_builder.dart';
 import 'create_document_settings_page.dart';
@@ -251,7 +252,7 @@ class _StageSettingsPageState extends State<StageSettingsPage> {
   // The stored value is kept as-is. 'Limited Edit' is a legacy value the
   // radio list no longer offers: it is not converted, not selected, and is
   // sent back unchanged until the user explicitly picks an option.
-  late String access = config['document_access']?.toString() ?? 'Read Only';
+  late String access = config['document_access']?.toString() ?? stageReadOnly;
   bool accessChanged = false;
   late String activityType =
       config['activity_type']?.toString() ?? 'Data Entry';
@@ -422,27 +423,15 @@ class _StageSettingsPageState extends State<StageSettingsPage> {
     };
   }
 
-  Map<String, dynamic> _deadline() => {
-        'deadline_value': hasDeadline ? _deadlineValue : 0,
-        'deadline_unit': deadlineUnit,
-        'reminder_before_minutes': hasDeadline ? _reminderValue : 0,
-        'escalation_roles': hasDeadline ? escalationRoles.toList() : const [],
-        'reassign_on_overdue': hasDeadline && reassignOnOverdue,
-      };
+  Map<String, dynamic> _deadline() => stageDeadlineSettings(
+    enabled: hasDeadline, duration: _deadlineValue, unit: deadlineUnit,
+    reminderMinutes: _reminderValue, escalationRoles: escalationRoles,
+    reassign: reassignOnOverdue,
+  );
 
-  int? _parseDigits(String text) {
-    var value = text.trim();
-    for (var i = 0; i < 10; i++) {
-      value = value
-          .replaceAll('۰۱۲۳۴۵۶۷۸۹'[i], '$i')
-          .replaceAll('٠١٢٣٤٥٦٧٨٩'[i], '$i');
-    }
-    return int.tryParse(value);
-  }
+  int? get _deadlineValue => parseStageDuration(deadline.text);
 
-  int? get _deadlineValue => _parseDigits(deadline.text);
-
-  int? get _reminderValue => _parseDigits(reminder.text);
+  int? get _reminderValue => parseStageDuration(reminder.text);
 
   String? _validate() {
     if (type == WorkflowStageType.userTask) {
@@ -1032,11 +1021,7 @@ class _StageSettingsPageState extends State<StageSettingsPage> {
               Expanded(
                 flex: 2,
                 child: PickerField(
-                  value: switch (deadlineUnit) {
-                    'Day' => 'روز',
-                    'Hour' => 'ساعت',
-                    _ => 'دقیقه'
-                  },
+                  value: stageDeadlineUnits[deadlineUnit] ?? stageDeadlineUnits['Minute']!,
                   onTap: () async {
                     final value = await showModalBottomSheet<String>(
                       context: context,
@@ -1084,24 +1069,10 @@ class _StageSettingsPageState extends State<StageSettingsPage> {
             ),
             const SizedBox(height: 8),
             _label('نقش‌های تشدید هنگام انقضا'),
-            if (roles.isEmpty)
-              const Text('نقشی از سرور دریافت نشده است.',
-                  style: TextStyle(fontSize: 11, color: AsoudColors.warning))
-            else
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final item in roles.where((item) => item != 'Administrator'))
-                  FilterChip(
-                    key: ValueKey('stage-escalation-role-$item'),
-                    label: Text(roleLabel(item),
-                        style: const TextStyle(fontSize: 11)),
-                    selected: escalationRoles.contains(item),
-                    onSelected: (checked) => setState(() {
-                      checked
-                          ? escalationRoles.add(item)
-                          : escalationRoles.remove(item);
-                    }),
-                  ),
-              ]),
+            StageRoleChips(roles: roles, selected: escalationRoles,
+              spacing: 6, keyPrefix: 'stage-escalation-role',
+              onChanged: (role, checked) => setState(() => checked
+                  ? escalationRoles.add(role) : escalationRoles.remove(role))),
             const SizedBox(height: 4),
             _switch('ارجاع خودکار پس از سررسید', reassignOnOverdue,
                 (value) => setState(() => reassignOnOverdue = value),
@@ -1133,8 +1104,8 @@ class _StageSettingsPageState extends State<StageSettingsPage> {
               style: TextStyle(fontSize: 11, color: AsoudColors.muted)),
           const SizedBox(height: 8),
           for (final mode in const [
-            ('Read Only', 'فقط مشاهده', 'بدون تغییر اطلاعات اصلی'),
-            ('Edit', 'مشاهده و ثبت اقدام', 'ثبت نتیجه، نظر و مستندات اقدام در حدود مجوزهای موجود'),
+            (stageReadOnly, 'فقط مشاهده', 'بدون تغییر اطلاعات اصلی'),
+            (stageEdit, 'مشاهده و ثبت اقدام', 'ثبت نتیجه، نظر و مستندات اقدام در حدود مجوزهای موجود'),
           ])
             Padding(padding: const EdgeInsets.only(bottom: 7),
               child: Material(color: access == mode.$1 ? const Color(0xfff0f6ff) : Colors.white,
@@ -1150,9 +1121,9 @@ class _StageSettingsPageState extends State<StageSettingsPage> {
                     access = mode.$1;
                     accessChanged = true;
                   })))),
-          if (access == 'Limited Edit') ...[
+          if (access == stageLimitedEdit) ...[
             const SizedBox(height: 4),
-            _notice('این مرحله تنظیم قدیمی «ویرایش محدود» دارد و تا انتخاب شما تغییر نمی‌کند.'),
+            _notice(stageLimitedEditNotice),
           ],
           const SizedBox(height: 4),
           _notice('این انتخاب مجوز جدیدی نمی‌دهد. ویرایش پرونده از مسیر اصلی و فقط با مجوز و وضعیت مجاز آن انجام می‌شود؛ ثبت اصلی فرم ارسال‌شده تغییر نمی‌کند.'),

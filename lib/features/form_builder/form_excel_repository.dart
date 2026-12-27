@@ -2,14 +2,15 @@ import '../../core/network/frappe_client.dart';
 import 'form_repository.dart';
 
 class FormExcelRepository {
-  const FormExcelRepository(this.client, this.company);
+  const FormExcelRepository(this.client, this.company, {this.workflowMode = false});
 
   final FrappeApiClient client;
   final String company;
+  final bool workflowMode;
 
   Future<FormMap> _call(String method, [FormMap data = const {}]) async =>
       formMap(await client.callAsoudMethod('asoud_erp.api.v1.form_excel.$method',
-          data: {...data, 'company': company}));
+          data: {...data, 'company': company, if (workflowMode) 'mode': 'workflow'}));
 
   Future<FormMap> hrTemplate() => _call('get_template', {'include_hr': 1});
 

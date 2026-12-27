@@ -7,9 +7,10 @@ class PersonnelCompensationRepository {
   final FrappeApiClient client;
   static const _api = 'asoud_erp.api.v1.payroll';
 
-  Future<Map<String, dynamic>> list(String company, String employee, {int start = 0}) =>
+  Future<Map<String, dynamic>> list(String company, String employee, {int start = 0, String? effectiveDate}) =>
       _online('get_employee_compensation_records', {
         'company': company, 'employee': employee, 'limit_start': start,
+        if (effectiveDate != null) 'effective_date': effectiveDate,
       });
 
   Future<Map<String, dynamic>> save({

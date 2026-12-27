@@ -14,11 +14,13 @@ import '../../../../core/widgets/asoud_ui.dart';
 import '../../../../core/widgets/states.dart';
 import '../../domain/entities/workflow_definition.dart';
 import '../../data/workflow_card_repository.dart';
+import '../../data/workflow_versions_repository.dart';
 import '../../domain/repositories/workflow_repository.dart';
 import '../../domain/repositories/workflow_notification_repository.dart';
 import '../cubit/workflow_list_cubit.dart';
 import '../widgets/workflow_details_dialog.dart';
 import '../widgets/workflow_system_copy_dialog.dart';
+import '../widgets/workflow_versions_dialog.dart';
 import '../../data/repositories/frappe_workflow_repository.dart';
 import 'workflow_form_page.dart';
 import 'workflow_notifications_page.dart';
@@ -34,6 +36,7 @@ class WorkflowListPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocProvider(
+        key: ValueKey(company),
         create: (_) => WorkflowListCubit(
           repository: context.read<WorkflowRepository>(),
           company: company,
@@ -118,7 +121,16 @@ class _WorkflowListView extends StatelessWidget {
                   }
                   return RefreshIndicator(
                     onRefresh: context.read<WorkflowListCubit>().load,
-                    child: ListView(
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: (notice) {
+                        if (notice is ScrollUpdateNotification &&
+                            notice.metrics.extentAfter < 160 &&
+                            state.pageError == null) {
+                          context.read<WorkflowListCubit>().loadMore();
+                        }
+                        return false;
+                      },
+                      child: ListView(
                       key: const ValueKey('workflow-list'),
                       padding: const EdgeInsets.fromLTRB(16, 9, 16, 16),
                       children: [
@@ -128,7 +140,7 @@ class _WorkflowListView extends StatelessWidget {
                                   fontSize: 9, color: AsoudColors.muted)),
                           const Spacer(),
                           Text(
-                              'تعداد کل: ${toPersianDigits(state.items.length)}',
+                              'تعداد کل: ${toPersianDigits(state.total ?? state.items.length)}',
                               style: const TextStyle(
                                   fontSize: 9, color: AsoudColors.muted)),
                         ]),
@@ -138,7 +150,16 @@ class _WorkflowListView extends StatelessWidget {
                               key: ValueKey(item.id),
                               item: item,
                               canManageWorkflows: canManageWorkflows),
+                        if (state.loadingMore)
+                          const Center(child: CircularProgressIndicator())
+                        else if (state.nextCursor != null)
+                          TextButton(
+                            onPressed: context.read<WorkflowListCubit>().loadMore,
+                            child: Text(state.pageError == null ? 'موارد بیشتر' :
+                              '${state.pageError} · تلاش دوباره'),
+                          ),
                       ],
+                      ),
                     ),
                   );
                 },
@@ -500,10 +521,15 @@ class _WorkflowCardState extends State<_WorkflowCard> {
                     const PopupMenuItem(
                         value: 'design',
                         child: Text('طراحی مراحل و فرم درخواست')),
+                  if (widget.canManageWorkflows && !item.isSystemTemplate &&
+                      !context.read<WorkflowListCubit>().state.offlinePreview)
+                    const PopupMenuItem(
+                        value: 'versions', child: Text('مدیریت نسخه‌ها')),
                   if (widget.canManageWorkflows && item.isSystemTemplate)
                     const PopupMenuItem(
                         value: 'copy-system', child: Text('ایجاد کپی مستقل')),
-                  if (widget.canManageWorkflows)
+                  if (widget.canManageWorkflows && item.publishedVersion == 0 &&
+                      !item.isVersionDraft)
                     PopupMenuItem(
                       value: 'activate',
                       child: Text(item.status == WorkflowDefinitionStatus.active
@@ -512,6 +538,7 @@ class _WorkflowCardState extends State<_WorkflowCard> {
                     ),
                   if (widget.canManageWorkflows &&
                       item.canDelete &&
+                      item.publishedVersion == 0 &&
                       !item.isSystemTemplate &&
                       item.templateKey?.isNotEmpty != true &&
                       !item.code.startsWith('SYS-'))
@@ -524,6 +551,7 @@ class _WorkflowCardState extends State<_WorkflowCard> {
                             barrierDismissible: false,
                             builder: (_) => WorkflowManualStartDialog(
                                 definition: item.id,
+                                company: item.company,
                                 client: context.read<FrappeApiClient>()))
                         .then((instance) {
                       if (instance != null && context.mounted) {
@@ -538,6 +566,8 @@ class _WorkflowCardState extends State<_WorkflowCard> {
                     _openDesigner(item.id).ignore();
                   } else if (value == 'copy-system') {
                     _copySystem(context).ignore();
+                  } else if (value == 'versions') {
+                    _openVersions(context).ignore();
                   } else if (value == 'activate' || value == 'delete') {
                     _operate(value).ignore();
                   }
@@ -556,7 +586,9 @@ class _WorkflowCardState extends State<_WorkflowCard> {
     final date = item.modified == null
         ? 'ثبت نشده'
         : toPersianDigits(JalaliDate.fromDateTime(item.modified!).format());
-    return '${toPersianDigits(item.stepsCount)} مرحله • آخرین ویرایش: $date';
+    final version = item.publishedVersion > 0
+        ? 'نسخهٔ ${toPersianDigits(item.publishedVersion)} • ' : '';
+    return '$version${toPersianDigits(item.stepsCount)} مرحله • آخرین ویرایش: $date';
   }
 
   Future<void> _openDesigner(String id) async {
@@ -566,6 +598,28 @@ class _WorkflowCardState extends State<_WorkflowCard> {
     if (!mounted) return;
     final cubit = context.read<WorkflowListCubit>();
     if (!cubit.isClosed) await cubit.load();
+  }
+
+  Future<void> _openVersions(BuildContext context) async {
+    final client = context.read<FrappeApiClient>();
+    final cubit = context.read<WorkflowListCubit>();
+    final id = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => WorkflowVersionsDialog(
+        workflow: item,
+        repository: WorkflowVersionsRepository(client),
+        sourceModified: () async =>
+          (await FrappeWorkflowRepository(client).getDesign(item.id))
+              .workflow.modifiedRaw,
+      ),
+    );
+    if (!mounted || !context.mounted) return;
+    if (id != null) {
+      await _openDesigner(id);
+    } else if (!cubit.isClosed) {
+      await cubit.load();
+    }
   }
 
   Future<void> _showDetails(BuildContext context) async {

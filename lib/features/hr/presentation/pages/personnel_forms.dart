@@ -565,7 +565,7 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                 final profile = _fileProfile(data, file);
                 final linked = profile['needs_employee_details'] != true;
                 return ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                    padding: EdgeInsets.fromLTRB(16, 10, 16, 24 + MediaQuery.paddingOf(context).bottom),
                     children: [
                       if (widget.category == 'employment') ...[
                         _EmploymentCategory(profile: profile, file: file),
@@ -625,7 +625,7 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                           _BenefitsCategory(profile: profile, salary: file.salary,
                             repository: widget.repository.localDemo ? null : widget.fileRepository,
                             company: '${profile['company_id'] ?? profile['company'] ?? ''}',
-                            employeeId: file.reference.employeeId ?? ''),
+                            employeeId: file.reference.employeeId ?? '', actions: [
                           if (widget.canEdit && data['offline'] != true &&
                               const {'available', 'draft'}.contains(file.salary.initialAssignmentState) &&
                               (file.reference.employeeId ?? '').isNotEmpty &&
@@ -642,6 +642,7 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                               },
                               child: const Text('تخصیص اولیه حقوق'),
                             ),
+                            ]),
                           if (data['offline'] != true &&
                               (file.reference.employeeId ?? '').isNotEmpty &&
                               '${profile['company'] ?? ''}'.isNotEmpty)
@@ -658,8 +659,8 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                                         company: '${profile['company']}',
                                         employee: file.reference.employeeId,
                                         employeeName: file.header.name,
-                                        canIssue: caps!.canManageSalaryTemplates,
-                                        canExecutePayroll: caps.canSeeAccounting,
+                                        canIssue: caps!.canIssueSalaryOrders,
+                                        canExecutePayroll: caps.canApplySalaryOrders,
                                     ));
                                     if (mounted) _reload();
                                   },

@@ -64,7 +64,7 @@ List<HrDocumentDesign> hrDocumentDesigns(
     if (caps.canManageContractTemplates)
       (
         family: 'contract',
-        title: 'قالب قرارداد کار',
+        title: 'قالب قرارداد، تمدید و الحاقیه',
         build: (_) => HrContractBuilderPage(
               company: company,
               repository: ServerHrContractTemplateRepository(client),

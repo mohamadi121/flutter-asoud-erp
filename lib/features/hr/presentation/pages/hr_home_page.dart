@@ -667,8 +667,8 @@ class _HrDocumentActionsState extends State<HrDocumentActions> {
           _Action('احکام تغییر حقوق و مزایا', 'صدور، مقایسه، گردش‌کار و اعمال احکام حقوقی',
             Icons.request_quote_outlined, AsoudColors.success,
             () => _open(SalaryChangeOrdersPage(company: company,
-              canIssue: caps.canManageSalaryTemplates,
-              canExecutePayroll: caps.canSeeAccounting))),
+              canIssue: caps.canIssueSalaryOrders,
+              canExecutePayroll: caps.canApplySalaryOrders))),
         if (caps.canManageSalaryTemplates)
           _Action('تنظیمات حقوق و مزایا', 'ساختارهای تأییدشده و اقلام حقوق',
             Icons.settings_outlined, AsoudColors.success,

@@ -11,6 +11,10 @@ class WorkflowListState extends Equatable {
     this.orderBy = 'modified desc',
     this.message,
     this.offlinePreview = false,
+    this.nextCursor,
+    this.total,
+    this.loadingMore = false,
+    this.pageError,
   });
 
   final WorkflowListLoadStatus status;
@@ -19,6 +23,9 @@ class WorkflowListState extends Equatable {
   final WorkflowDefinitionStatus? filter;
   final String? message;
   final bool offlinePreview;
+  final String? nextCursor, pageError;
+  final int? total;
+  final bool loadingMore;
 
   WorkflowListState copyWith({
     WorkflowListLoadStatus? status,
@@ -30,6 +37,12 @@ class WorkflowListState extends Equatable {
     String? message,
     bool clearMessage = false,
     bool? offlinePreview,
+    String? nextCursor,
+    int? total,
+    bool? loadingMore,
+    String? pageError,
+    bool resetPaging = false,
+    bool clearPageError = false,
   }) =>
       WorkflowListState(
         status: status ?? this.status,
@@ -39,9 +52,14 @@ class WorkflowListState extends Equatable {
         orderBy: orderBy ?? this.orderBy,
         message: clearMessage ? null : message ?? this.message,
         offlinePreview: offlinePreview ?? this.offlinePreview,
+        nextCursor: nextCursor ?? (resetPaging ? null : this.nextCursor),
+        total: total ?? (resetPaging ? null : this.total),
+        loadingMore: loadingMore ?? (!resetPaging && this.loadingMore),
+        pageError: pageError ?? (resetPaging || clearPageError ? null : this.pageError),
       );
 
   @override
   List<Object?> get props =>
-      [status, items, search, filter, orderBy, message, offlinePreview];
+      [status, items, search, filter, orderBy, message, offlinePreview,
+        nextCursor, total, loadingMore, pageError];
 }

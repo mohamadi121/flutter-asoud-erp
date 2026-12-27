@@ -6,6 +6,15 @@ import 'package:mocktail/mocktail.dart';
 class _Client extends Mock implements FrappeApiClient {}
 
 void main() {
+  test('order permissions preserve workflow approval restriction', () {
+    final detail = SalaryChangeOrderDetail.fromJson({
+      'permissions': {'issue': true, 'approve': false, 'reject': true, 'apply_financial': false},
+    });
+    expect(detail.permissions['approve'], isFalse);
+    expect(detail.permissions['reject'], isTrue);
+    expect(detail.permissions['apply_financial'], isFalse);
+  });
+
   late _Client client;
   late SalaryChangeOrderRepository repository;
 

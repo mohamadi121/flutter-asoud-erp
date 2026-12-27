@@ -6,10 +6,11 @@ import '../../form_builder/form_repository.dart';
 class WorkflowActionRepository extends FormRepository
     implements FormAttachmentPolicy {
   WorkflowActionRepository(super.client, super.company, this.task,
-      {required this.uploads, this.onUploadChanged});
+      {required this.uploads, this.onUploadChanged, this.taskCompany});
   final String task;
   final _pending = WorkflowPendingOperation();
   final bool uploads;
+  final String? taskCompany;
   final void Function(bool)? onUploadChanged;
   int _uploadsInFlight = 0;
   final Map<String, String> labels = {};
@@ -42,12 +43,21 @@ class WorkflowActionRepository extends FormRepository
   }
 
   Future<void> perform(String action, FormMap values) async {
-    await _pending.run({'action': action, 'response': values}, _sendAction);
+    await _complete({'action': action, 'response': values});
+  }
+
+  Future<void> _complete(FormMap values) async {
+    await _pending.run(values, _sendAction, client: client,
+      operation: 'task', company: taskCompany, target: task,
+      decode: (result) => _checkAction(result, values['action']));
   }
 
   Future<FormMap> _sendAction(FormMap data) async {
     final result = await runtime('complete_workflow_task', data);
-    final action = data['action'];
+    return _checkAction(result, data['action']);
+  }
+
+  FormMap _checkAction(FormMap result, Object? action) {
     if (result['task'] != task ||
         (action == 'Claim' && result['claimed'] != true) ||
         (action == 'Reassign' && result['reassigned'] != true) ||
@@ -70,7 +80,7 @@ class WorkflowActionRepository extends FormRepository
       'get_workflow_task', {'candidate_query': query, 'candidate_start': start});
 
   Future<void> reassign(String user) async {
-    await _pending.run({'action': 'Reassign', 'assignee': user}, _sendAction);
+    await _complete({'action': 'Reassign', 'assignee': user});
   }
 
   @override

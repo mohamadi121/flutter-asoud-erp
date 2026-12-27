@@ -147,11 +147,12 @@ class _InitialSalaryDraftState extends State<_InitialSalaryDraft> {
 
 class _BenefitsCategory extends StatelessWidget {
   const _BenefitsCategory({required this.profile, this.salary, this.repository,
-    this.company = '', this.employeeId = ''});
+    this.company = '', this.employeeId = '', this.actions = const []});
   final Map<String, dynamic> profile;
   final SalarySummary? salary;
   final PersonnelFileRepository? repository;
   final String company, employeeId;
+  final List<Widget> actions;
   @override
   Widget build(BuildContext context) {
     if (salary?.visible == false || salary?.state == 'not_permitted') {
@@ -191,30 +192,28 @@ class _BenefitsCategory extends StatelessWidget {
         if (profile[entry.key] != null && '${profile[entry.key]}'.trim().isNotEmpty)
           entry.value: _valueOf(profile, entry.key),
     };
-    return Column(children: [
-      if (conflictDate != null)
+    final historyEntries = <Widget>[
+      for (final assignment in (salary?.history ?? const <SalaryAssignment>[]))
+        if (assignment.name != current?.name) ...[
+          const SizedBox(height: 10),
+          _CategoryCard(
+            title: 'سوابق تخصیص حقوق',
+            icon: Icons.history,
+            color: const Color(0xFFF2485B),
+            values: amounts(assignment),
+          ),
+        ],
+      if (legacy.isNotEmpty) ...[
+        const SizedBox(height: 10),
         _CategoryCard(
-          title: 'تعارض تخصیص حقوق',
-          icon: Icons.warning_amber_rounded,
+          title: 'مقادیر قدیمی پرونده (نه پرداخت)',
+          icon: Icons.history,
           color: const Color(0xFFF2485B),
-          values: {
-            'وضعیت': 'چند تخصیص برای یک تاریخ اثر ثبت شده؛ مبلغ تعیین نمی‌شود.',
-            for (final (index, row) in salary!.conflicts.indexed)
-              'سند ${toPersianDigits(index + 1)}':
-                  '${capText(row.salaryStructure)} · ${capDate(row.fromDate)}',
-          },
-        )
-      else
-        _CategoryCard(
-          title: ended ? 'آخرین تخصیص حقوق' : 'ساختار حقوق مؤثر',
-          icon: Icons.account_balance_wallet_outlined,
-          color: const Color(0xFFF2485B),
-          values: {
-            if (current == null) 'وضعیت': noCurrentLabel else ...amounts(current),
-            if (ended) 'وضعیت همکاری': status.label,
-          },
+          values: legacy,
         ),
-      if (slip != null) ...[
+      ],
+      if (slip != null)
+        ExpansionTile(title: const Text('فیش حقوقی و اطلاعات پرداخت'), children: [
         const SizedBox(height: 10),
         _CategoryCard(
           title: 'آخرین فیش حقوقی صادرشده',
@@ -232,32 +231,41 @@ class _BenefitsCategory extends StatelessWidget {
             'پرداخت': 'صدور فیش به معنی تأیید پرداخت نیست.',
           },
         ),
-      ],
-      for (final assignment in (salary?.history ?? const <SalaryAssignment>[]))
-        if (assignment.name != current?.name) ...[
-          const SizedBox(height: 10),
-          _CategoryCard(
-            title: 'سوابق تخصیص حقوق',
-            icon: Icons.history,
-            color: const Color(0xFFF2485B),
-            values: amounts(assignment),
-          ),
-        ],
+        ]),
+    ];
+    return Column(children: [
+      if (conflictDate != null)
+        _CategoryCard(
+          title: 'تعارض تخصیص حقوق',
+          icon: Icons.warning_amber_rounded,
+          color: const Color(0xFFF2485B),
+          values: {
+            'وضعیت': 'چند تخصیص برای یک تاریخ اثر ثبت شده؛ مبلغ تعیین نمی‌شود.',
+            for (final (index, row) in salary!.conflicts.indexed)
+              'سند ${toPersianDigits(index + 1)}':
+                  '${capText(row.salaryStructure)} · ${capDate(row.fromDate)}',
+          },
+        )
+      else
+        _CategoryCard(
+          title: ended ? 'آخرین تخصیص حقوق' : 'حقوق و مزایای فعلی',
+          icon: Icons.account_balance_wallet_outlined,
+          color: const Color(0xFFF2485B),
+          values: {
+            if (current == null) 'وضعیت': noCurrentLabel else ...amounts(current),
+            if (ended) 'وضعیت همکاری': status.label,
+          },
+        ),
+      ...actions,
       if (repository != null && employeeId.isNotEmpty && company.isNotEmpty)
         _CompensationRecords(
           key: ValueKey((company, employeeId)),
           repository: PersonnelCompensationRepository(repository!.client),
           company: company, employee: employeeId,
-        ),
-      if (legacy.isNotEmpty) ...[
-        const SizedBox(height: 10),
-        _CategoryCard(
-          title: 'مقادیر قدیمی پرونده (نه پرداخت)',
-          icon: Icons.history,
-          color: const Color(0xFFF2485B),
-          values: legacy,
-        ),
-      ],
+          historyEntries: historyEntries,
+        )
+      else
+        ExpansionTile(title: const Text('سوابق تغییر حقوق و مزایا'), children: historyEntries),
     ]);
   }
 }
