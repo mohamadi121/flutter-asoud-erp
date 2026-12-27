@@ -11,6 +11,8 @@ class FormExcelRepository {
       formMap(await client.callAsoudMethod('asoud_erp.api.v1.form_excel.$method',
           data: {...data, 'company': company}));
 
+  Future<FormMap> hrTemplate() => _call('get_template', {'include_hr': 1});
+
   Future<FormMap> template() => _call('get_template');
   Future<FormMap> catalog(int start) => _call('get_catalog', {'start': start});
   Future<FormMap> export(List<String> names, String basis) =>

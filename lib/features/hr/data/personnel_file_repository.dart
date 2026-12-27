@@ -264,6 +264,7 @@ class PersonnelFileRepository {
     final result = await _remote('get_attendance', {
       'company': company, 'from_date': fromDate, 'to_date': toDate,
       'start': start, 'page_length': 30, 'query': query,
+      'include_summary': start == 0 ? 1 : 0,
       if (department != null) 'department': department,
       'review_only': reviewOnly ? 1 : 0,
     });

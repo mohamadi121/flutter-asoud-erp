@@ -2,6 +2,13 @@ import 'package:asoud_erp/core/auth/capabilities.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('office structure is independent of HR and office creation', () {
+    expect(Capabilities.fromRoles(['System Manager']).canManageOfficeStructure, isTrue);
+    for (final role in ['HR Manager', 'Accounts Manager', createOfficeRole, 'Employee']) {
+      expect(Capabilities.fromRoles([role]).canManageOfficeStructure, isFalse);
+    }
+    expect(Capabilities.fromRoles([createOfficeRole]).canCreateOffice, isTrue);
+  });
   group('Capabilities.fromRoles', () {
     test('Administrator demo roles receive all capabilities', () {
       final capabilities = Capabilities.fromRoles(const [

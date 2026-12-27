@@ -187,7 +187,7 @@ class _PersonnelAttendanceManagementPageState
         }
       }
       setState(() {
-        report = next;
+        report = {if (more && report != null) ...report!, ...next};
         final incoming = (next['rows'] as List)
             .map((r) => Map<String, dynamic>.from(r as Map));
         rows = [if (more) ...rows, ...incoming];

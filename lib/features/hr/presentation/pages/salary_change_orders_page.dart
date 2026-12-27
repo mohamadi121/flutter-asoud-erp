@@ -12,6 +12,7 @@ import '../../../../core/widgets/asoud_ui.dart';
 import '../../../../core/widgets/states.dart';
 import '../../../../core/widgets/template_text.dart';
 import '../../data/salary_change_order_repository.dart';
+import '../../../form_builder/forms_page.dart';
 import '../cubit/salary_change_orders_cubit.dart';
 import '../widgets/hr_document_print.dart';
 import '../widgets/hr_template_status.dart';
@@ -707,10 +708,10 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                         borderRadius: BorderRadius.circular(10)),
                   ),
                   icon: const Icon(Icons.tune, size: 16),
-                  label: const Text('ویرایش و انتشار قالب حکم'),
+                  label: const Text('طراحی قالب در فرم‌ساز مرکزی'),
                   onPressed: () {
-                    setState(
-                        () => _mode = _SalaryChangeViewMode.templateBuilder);
+                    Navigator.push<void>(context, MaterialPageRoute(builder: (_) =>
+                      VersionedFormsPage(company: widget.company, initialKind: 'Document')));
                   },
                 ),
               ],

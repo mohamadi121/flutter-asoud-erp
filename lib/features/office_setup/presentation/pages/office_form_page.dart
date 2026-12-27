@@ -68,7 +68,7 @@ class _OfficeFormViewState extends State<_OfficeFormView> {
   final _branchChanges = <String, Map<String, dynamic>>{};
 
   bool get _canEditStructure =>
-      widget.office?.workplaceSettings['can_edit_structure'] == true || !widget.editing;
+      widget.editing ? widget.office?.workplaceSettings['can_edit_structure'] == true : _isSystemManager;
 
   Map<String, dynamic> get _structureChanges => {
     if (_structure != (widget.office?.structure ?? 'independent') ||
@@ -92,7 +92,14 @@ class _OfficeFormViewState extends State<_OfficeFormView> {
     _parent = widget.office?.parentCompany;
     if (!widget.editing) {
       capabilitiesOf(context).then((capabilities) {
-        if (mounted) setState(() => _isSystemManager = capabilities.canWritePersonnel);
+        if (!mounted) return;
+        setState(() {
+          _isSystemManager = capabilities.canManageOfficeStructure;
+          final repository = context.read<OfficeRepository>();
+          if (_canEditStructure && !widget.firstOffice && repository is OfficeOrganizationOptions) {
+            _organizations = (repository as OfficeOrganizationOptions).officeOrganizations();
+          }
+        });
       });
     }
     final repository = context.read<OfficeRepository>();

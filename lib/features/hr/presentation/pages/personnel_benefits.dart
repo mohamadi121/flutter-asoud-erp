@@ -188,7 +188,7 @@ class _BenefitsCategory extends StatelessWidget {
             : 'تخصیص حقوق ثبت نشده';
     final legacy = <String, String>{
       for (final entry in _benefits.entries)
-        if ((num.tryParse(toLatinDigits('${profile[entry.key] ?? ''}').replaceAll(RegExp(r'[,٬]'), '')) ?? 0) != 0)
+        if (profile[entry.key] != null && '${profile[entry.key]}'.trim().isNotEmpty)
           entry.value: _valueOf(profile, entry.key),
     };
     return Column(children: [

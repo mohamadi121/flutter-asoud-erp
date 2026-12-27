@@ -61,7 +61,8 @@ class _People extends Fake implements PersonnelRepository {
 }
 
 class _Files extends Fake implements PersonnelFileRepository {
-  _Files(this.json, {this.extendedEducation = false});
+  _Files(this.json, {this.extendedEducation = false, this.compensationClient});
+  final FrappeApiClient? compensationClient;
   final Map<String, dynamic> json;
   final bool extendedEducation;
   int saves = 0;
@@ -73,7 +74,7 @@ class _Files extends Fake implements PersonnelFileRepository {
   @override
   ({int office, int session})? get sessionScope => null;
   @override
-  FrappeApiClient get client => extendedEducation ? _EducationCatalog() : throw StateError('no client');
+  FrappeApiClient get client => compensationClient ?? (extendedEducation ? _EducationCatalog() : throw StateError('no client'));
 
   @override
   Future<PersonnelBackground> background(String personnelId, String section) async =>
@@ -194,8 +195,8 @@ class _InsuranceClient extends Fake implements FrappeApiClient {
 }
 
 Future<void> _pump(WidgetTester tester, _Files files,
-    {double width = 390, bool linked = true}) async {
-  tester.view.physicalSize = Size(width, 2400);
+    {double width = 390, double height = 2400, bool linked = true}) async {
+  tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(
@@ -240,7 +241,45 @@ Future<void> _fillContract(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+class _FixedPayClient extends Fake implements FrappeApiClient {
+  Map<String, dynamic>? saved;
+  @override
+  Future<Map<String, dynamic>> callMethod(String method, {Map<String, dynamic>? data}) async {
+    final result = <String, dynamic>{'company_id': 'دفتر', 'employee_id': 'EMP-1'};
+    if (method.endsWith('get_employee_compensation_records')) {
+      result.addAll({'can_edit_fixed': true, 'fixed_drafts': [], 'components': [],
+        'records': [], 'structure_components': [], 'references': [], 'can_edit': false});
+    } else {
+      expect(method.endsWith('save_employee_compensation_record'), isTrue);
+      saved = data;
+      result.addAll({'name': 'draft', 'docstatus': 0});
+    }
+    return {'message': {'ok': true, 'data': result}};
+  }
+}
+
 void main() {
+  for (final width in [360.0, 390.0, 430.0]) {
+    testWidgets('fixed pay sheet scrolls with keyboard and saves explicit zero at $width', (tester) async {
+      final client = _FixedPayClient();
+      await _pump(tester, _Files(_file({'employee_id': 'EMP-1'}), compensationClient: client), width: width, height: 780);
+      await _tap(tester, 'اطلاعات پرسنلی');
+      await _tap(tester, 'حقوق و مزایا');
+      await _tap(tester, 'تغییر اقلام ثابت با تاریخ مؤثر');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+      for (final field in tester.widgetList<AppTextField>(find.byType(AppTextField))) {
+        if (field.label == 'حقوق پایه' || field.label == 'مبلغ متغیر تخصیص') field.controller?.text = '۰';
+        if (field.label == 'دلیل ثبت یا تغییر') field.controller?.text = 'ثبت حقوق ثابت';
+      }
+      tester.widget<AsoudFormDateField>(find.byType(AsoudFormDateField)).controller.text = '2027-01-01';
+      await _tap(tester, 'ذخیره پیش‌نویس');
+      expect(client.saved?['values'], {'record_type': 'fixed', 'from_date': '2027-01-01',
+        'base': '0', 'variable': '0', 'components': []});
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('education submits only the selected qualification and keeps dates coherent', (tester) async {
     final files = _Files(_file({'background_available': true}), extendedEducation: true);
     await _pump(tester, files, width: 390);
@@ -397,7 +436,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  for (final width in [320.0, 390.0, 430.0]) {
+  for (final width in [320.0, 360.0, 390.0, 430.0]) {
     testWidgets('every card state has its own text at $width', (tester) async {
       await _pump(tester, _Files(_file({'cards': _mixedCards})), width: width);
       for (final text in [
