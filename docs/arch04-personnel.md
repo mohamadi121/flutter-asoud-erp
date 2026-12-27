@@ -16,3 +16,10 @@
 مدل‌ها و رابط پرونده برای پاسخ‌های قدیمی و جدید در مجموعهٔ انتخابی Flutter بررسی شدند. آزمون‌های ویرایش و حذف ردیف تحصیلی، دخالت نداشتن شرکت/بیمه‌گر در تغییر کد کارگاه، و حفظ داده‌های خواندنی نمای خود در `test/features/hr/personnel_file_modules_test.dart` و `test/features/employee/my_info_page_test.dart` قرار دارند.
 
 اجرای انتخابی Flutter با ۵۷ آزمون موفق پایان یافت و `flutter analyze --no-pub` بدون خطا بود.
+
+
+## HR final consistency
+
+HR home consumes server `access`/`office_roles`; office changes recreate dependent state and live statistics are never invented. Registration falls back only to an explicit legacy capability/version, while the separate incomplete-profile action stays available. Department choices reuse OrganizationRepository, completion uses `completion_missing`, and list sorting uses names/personnel numbers.
+
+Attendance uses server `day_filter` before paging, `partial_metrics` for each total, and the same daily metrics in self-service. Selected request dates are cleared with context changes. Pending check-ins are read from the existing user/server/office-scoped mutation store and deduplicated against receipts; no parallel queue/cache is added. OrganizationInlineEditor, native dossiers, private photo cache and existing manual/request forms remain in use. No local tests/analyze/build were run for this change by user instruction.
