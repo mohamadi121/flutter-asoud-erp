@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 class _Client implements FrappeApiClient {
   final calls = <String>[];
   bool failPreview = false;
+  bool? requestedHrTemplate;
   final schema = const {
     'kind': 'Request',
     'schema_version': 2,
@@ -77,6 +78,7 @@ class _Client implements FrappeApiClient {
         expect(data?['basis'], 'published');
         return {'filename': 'sample.xlsx', 'content': 'AQID'};
       case 'get_template':
+        requestedHrTemplate = data?['include_hr'] == 1;
         return {'filename': 'sample.xlsx', 'content': 'AQID'};
       case 'list_history':
         return {'items': [{'id': 'test', 'created_at': '2026-12-21', 'count': 1}], 'has_more': false};
@@ -106,6 +108,24 @@ Future<void> _capture(WidgetTester tester, GlobalKey key, String name) async {
 }
 
 void main() {
+  for (final allowed in [true, false]) {
+    testWidgets('HR Excel template shortcut follows designer capability: $allowed', (tester) async {
+      final client = _Client();
+      await tester.pumpWidget(MaterialApp(home: FormExcelPage(
+        canDesignHr: allowed, repository: FormExcelRepository(client, 'دفتر آزمایشی'),
+        saveWorkbook: (_, bytes) async => 'saved')));
+      await tester.pumpAndSettle();
+      final shortcut = find.text('قالب اکسل اسناد منابع انسانی');
+      expect(shortcut, allowed ? findsOneWidget : findsNothing);
+      if (allowed) {
+        await tester.tap(shortcut);
+        await tester.pumpAndSettle();
+        expect(client.requestedHrTemplate, true);
+        expect(client.calls, ['get_template']);
+      }
+    });
+  }
+
   for (final width in [320.0, 390.0, 430.0]) {
     testWidgets('Excel preview and explicit draft confirmation at $width', (tester) async {
       await tester.binding.setSurfaceSize(Size(width, 850));

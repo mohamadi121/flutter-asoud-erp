@@ -20,7 +20,7 @@ void main() {
       when(() => repository.listOrders(company: 'شرکت تابان',
           search: any(named: 'search'), status: any(named: 'status'),
           applicationStatus: any(named: 'applicationStatus'))).thenAnswer((_) async => []);
-      when(() => repository.getTemplate(company: 'شرکت تابان'))
+      when(() => repository.getTemplate(draft: any(named: 'draft'), company: 'شرکت تابان'))
           .thenAnswer((_) async => {'revision': 1});
       when(() => repository.people(company: 'شرکت تابان'))
           .thenThrow(const ApiException(kind: ApiFailureKind.network, message: 'شبکه'));
@@ -55,7 +55,7 @@ void main() {
     });
   }
 
-  Widget createWidget({required double width, bool allowWrites = true}) {
+  Widget createWidget({required double width, bool allowWrites = true, bool templateOnly = false}) {
     return MaterialApp(
       builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl,
@@ -67,6 +67,8 @@ void main() {
       home: SalaryChangeOrdersPage(
         company: 'شرکت تابان',
         repository: repository,
+        templateOnly: templateOnly,
+        initialMode: templateOnly ? SalaryChangeOrdersMode.templateBuilder : SalaryChangeOrdersMode.list,
         canIssue: allowWrites,
         canDesign: allowWrites,
         canExecutePayroll: allowWrites,
@@ -81,7 +83,7 @@ void main() {
           status: any(named: 'status'),
           applicationStatus: any(named: 'applicationStatus'),
         )).thenAnswer((_) async => []);
-    when(() => repository.getTemplate(company: 'شرکت تابان'))
+    when(() => repository.getTemplate(draft: any(named: 'draft'), company: 'شرکت تابان'))
         .thenAnswer((_) async => null);
     when(() => repository.people(company: 'شرکت تابان'))
         .thenAnswer((_) async => []);
@@ -97,7 +99,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('＋ حکم تغییر حقوق جدید'), findsNothing);
-    expect(find.text('ویرایش و انتشار قالب حکم'), findsNothing);
+    expect(find.text('طراحی قالب در فرم‌ساز مرکزی'), findsNothing);
   });
 
   testWidgets(
@@ -128,7 +130,7 @@ void main() {
           status: any(named: 'status'),
           applicationStatus: any(named: 'applicationStatus'),
         )).thenAnswer((_) async => orders);
-    when(() => repository.getTemplate(company: 'شرکت تابان'))
+    when(() => repository.getTemplate(draft: any(named: 'draft'), company: 'شرکت تابان'))
         .thenAnswer((_) async => {'revision': 1});
     when(() => repository.people(company: 'شرکت تابان'))
         .thenAnswer((_) async => []);
@@ -178,7 +180,7 @@ void main() {
           status: any(named: 'status'),
           applicationStatus: any(named: 'applicationStatus'),
         )).thenAnswer((_) async => []);
-    when(() => repository.getTemplate(company: 'شرکت تابان'))
+    when(() => repository.getTemplate(draft: any(named: 'draft'), company: 'شرکت تابان'))
         .thenAnswer((_) async => {'revision': 1});
     when(() => repository.people(company: 'شرکت تابان'))
         .thenAnswer((_) async => [person]);
@@ -243,7 +245,7 @@ void main() {
           status: any(named: 'status'),
           applicationStatus: any(named: 'applicationStatus'),
         )).thenAnswer((_) async => []);
-    when(() => repository.getTemplate(company: 'شرکت تابان'))
+    when(() => repository.getTemplate(draft: any(named: 'draft'), company: 'شرکت تابان'))
         .thenAnswer((_) async => null);
     when(() => repository.people(company: 'شرکت تابان'))
         .thenAnswer((_) async => []);
@@ -258,11 +260,8 @@ void main() {
         )).thenAnswer((_) async => {'revision': 1, 'template': {}});
 
     await tester.binding.setSurfaceSize(const Size(390, 1800));
-    await tester.pumpWidget(createWidget(width: 390));
-    await tester.pumpAndSettle();
-
-    // Tap template builder
-    await tester.tap(find.text('ویرایش و انتشار قالب حکم'));
+    // The central form builder opens the same specialized editor directly.
+    await tester.pumpWidget(createWidget(width: 390, templateOnly: true));
     await tester.pumpAndSettle();
 
     expect(find.text('قالب حکم تغییر حقوق و مزایا'), findsWidgets);
@@ -406,7 +405,7 @@ void main() {
         )).thenAnswer((_) async => [summary]);
     when(() => repository.getOrder(name: 'ENTRY-1'))
         .thenAnswer((_) async => finalOrder);
-    when(() => repository.getTemplate(company: 'شرکت تابان'))
+    when(() => repository.getTemplate(draft: any(named: 'draft'), company: 'شرکت تابان'))
         .thenAnswer((_) async => {'revision': 1});
     when(() => repository.people(company: 'شرکت تابان'))
         .thenAnswer((_) async => []);

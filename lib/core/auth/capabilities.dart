@@ -27,6 +27,7 @@ class Capabilities {
     this.canManageSalaryTemplates = false,
     this.canIssueHrDocuments = false,
     this.canReadSalaryOrders = false,
+    this.canManageOfficeStructure = false,
     required this.canWritePersonnel,
     required this.canManageUserAccess,
     required this.canWriteHrRecords,
@@ -69,6 +70,7 @@ class Capabilities {
       canManageSalaryTemplates: system || hrManager,
       canIssueHrDocuments: system || hrManager || hrUser,
       canReadSalaryOrders: system || hrManager || accountsManager || names.contains('Payroll Manager'),
+      canManageOfficeStructure: system,
       canWritePersonnel: system,
       canManageUserAccess: system || names.contains('ASOUD Role Assigner'),
       canWriteHrRecords: system,
@@ -100,6 +102,7 @@ class Capabilities {
     canManageSalaryTemplates: true,
     canIssueHrDocuments: true,
     canReadSalaryOrders: true,
+    canManageOfficeStructure: true,
     canWritePersonnel: true,
     canManageUserAccess: true,
     canWriteHrRecords: true,
@@ -149,6 +152,7 @@ class Capabilities {
   final bool canManageSalaryTemplates;
   final bool canIssueHrDocuments;
   final bool canReadSalaryOrders;
+  final bool canManageOfficeStructure;
   final bool canWritePersonnel;
   final bool canManageUserAccess;
   final bool canWriteHrRecords;

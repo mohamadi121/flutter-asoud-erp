@@ -323,10 +323,10 @@ class SalaryChangeOrderRepository {
   final FrappeApiClient _client;
   static const _prefix = 'asoud_erp.api.v1.salary_change_orders.';
 
-  Future<Map<String, dynamic>?> getTemplate({required String company}) async {
+  Future<Map<String, dynamic>?> getTemplate({required String company, bool draft = false}) async {
     final result = await _client.callAsoudMethod(
       '${_prefix}get_salary_change_order_template',
-      data: {'company': company},
+      data: {'company': company, if (draft) 'draft': 1},
     ) as Map;
     final tpl = result['template'];
     return tpl != null ? Map<String, dynamic>.from(tpl as Map) : null;

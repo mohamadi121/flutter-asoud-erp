@@ -54,9 +54,10 @@ enum _Panel { export, import, history }
 
 class FormExcelPage extends StatefulWidget {
   const FormExcelPage({required this.repository, this.pickWorkbook = _pickWorkbook,
-    this.saveWorkbook = _saveWorkbook, super.key});
+    this.saveWorkbook = _saveWorkbook, this.canDesignHr = false, super.key});
 
   final FormExcelRepository repository;
+  final bool canDesignHr;
   final FormExcelPicker pickWorkbook;
   final FormExcelSaver saveWorkbook;
 
@@ -152,7 +153,7 @@ class _FormExcelPageState extends State<FormExcelPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('تأیید ایجاد پیش‌نویس‌ها'),
-        content: Text('$count تعریف جدید فقط به‌صورت پیش‌نویس در این دفتر ذخیره می‌شود. هیچ فرم قبلی تغییر نمی‌کند.'),
+        content: Text('$count تعریف فقط به‌صورت پیش‌نویس در این دفتر ذخیره می‌شود. قالب تخصصی موجود با کنترل نسخه به‌روز می‌شود؛ نسخهٔ منتشرشده تغییر نمی‌کند.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('انصراف')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('ایجاد پیش‌نویس‌ها')),
@@ -198,10 +199,13 @@ class _FormExcelPageState extends State<FormExcelPage> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  const Text('درخواست و سند عمومی؛ ورود فایل فقط پیش‌نویس می‌سازد.'),
+                  const Text('تعریف فرم و سند؛ ورود فایل فقط پیش‌نویس ذخیره می‌کند.'),
                   const SizedBox(height: 12),
                   _card('دریافت قالب اکسل', Icons.download_outlined, AsoudColors.primary,
                       () => _run(() async => _download(await _repo.template()))),
+                  if (widget.canDesignHr)
+                    _card('قالب اکسل اسناد منابع انسانی', Icons.description_outlined, AsoudColors.primary,
+                      () => _run(() async => _download(await _repo.hrTemplate()))),
                   _card('خروجی فرم‌های موجود', Icons.file_download_outlined, Colors.teal, () => _openList(_Panel.export)),
                   _card('ورود گروهی از اکسل', Icons.file_upload_outlined, Colors.deepPurple, _upload),
                   _card('سوابق عملیات', Icons.history, Colors.orange, () => _openList(_Panel.history)),

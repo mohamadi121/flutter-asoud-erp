@@ -56,6 +56,7 @@ class _OrganizationInlineEditorState extends State<_OrganizationInlineEditor> {
       widget.position?.departmentId ?? (widget.root ? widget.rootPosition?.departmentId ?? '' : '${sourceUnit['name']}');
   late String? designationId = widget.position?.designationId;
   Map<String, String> designations = {};
+  List<Map<String, dynamic>> legacyDesignations = [];
   List<String> designationTemplates = const [];
   bool loadingDesignations = false, canAddDesignation = false;
   String? designationError;
@@ -121,6 +122,8 @@ class _OrganizationInlineEditorState extends State<_OrganizationInlineEditor> {
           };
           designationTemplates = (values['templates'] as List? ?? const []).whereType<String>().toList();
           canAddDesignation = values['can_add'] == true;
+          legacyDesignations = (values['legacy'] as List? ?? const []).whereType<Map>()
+              .map((row) => Map<String, dynamic>.from(row)).toList();
         });
       }
     } catch (e) {
@@ -404,6 +407,13 @@ class _OrganizationInlineEditorState extends State<_OrganizationInlineEditor> {
                         if (canAddDesignation)
                           TextButton.icon(onPressed: saving || loadingDesignations ? null : _addDesignation,
                               icon: const Icon(Icons.add), label: const Text('تعریف عنوان شغلی')),
+                        if (legacyDesignations.isNotEmpty)
+                          TextButton(onPressed: saving || loadingDesignations ? null : () async {
+                            final saved = await showDialog<bool>(context: context, builder: (_) =>
+                              _LegacyDesignationReview(rows: legacyDesignations, save: (changes) =>
+                                cubit.repository.correctDesignations(cubit.company, changes)));
+                            if (mounted && saved == true) await _loadDesignations();
+                          }, child: const Text('بررسی و اصلاح عناوین قدیمی')),
                       ],
                       if (moving) ...[
                         _fixed('واحد مبدأ', organizationUnitLabel(sourceUnit)),
@@ -740,4 +750,50 @@ Future<String?> _pickOrganizationBranch(BuildContext context, {
       );
     }),
   );
+}
+
+
+class _LegacyDesignationReview extends StatefulWidget {
+  const _LegacyDesignationReview({required this.rows, required this.save});
+  final List<Map<String, dynamic>> rows;
+  final Future<void> Function(List<Map<String, String>>) save;
+  @override
+  State<_LegacyDesignationReview> createState() => _LegacyDesignationReviewState();
+}
+
+class _LegacyDesignationReviewState extends State<_LegacyDesignationReview> {
+  late final fields = {for (final row in widget.rows) '${row['name']}': TextEditingController()};
+  bool confirmed = false, saving = false;
+  String? error;
+  @override
+  void dispose() { for (final field in fields.values) { field.dispose(); } super.dispose(); }
+  Future<void> save() async {
+    if (!confirmed || saving) return;
+    final changes = [for (final row in widget.rows)
+      if (row['can_correct'] == true && fields['${row['name']}']!.text.trim().isNotEmpty)
+        {'name': '${row['name']}', 'previous': '${row['designation_name']}',
+          'title': fields['${row['name']}']!.text.trim()}];
+    if (changes.isEmpty) { setState(() => error = 'عنوان فارسی حداقل یک ردیف را وارد کنید.'); return; }
+    setState(() { saving = true; error = null; });
+    try { await widget.save(changes); if (mounted) Navigator.pop(context, true); }
+    catch (failure) { if (mounted) setState(() => error = failureMessage(failure)); }
+    finally { if (mounted) setState(() => saving = false); }
+  }
+  @override
+  Widget build(BuildContext context) => PopScope(canPop: !saving, child: AlertDialog(
+    title: const Text('اصلاح عنوان‌های قدیمی'),
+    content: SizedBox(width: 390, child: SingleChildScrollView(child: Column(
+      mainAxisSize: MainAxisSize.min, children: [
+        const Text('فقط برچسب فارسی تغییر می‌کند؛ شناسه‌ها و انتساب‌ها حفظ می‌شوند. ردیف خالی تغییر نمی‌کند.'),
+        for (final row in widget.rows) Padding(padding: const EdgeInsets.only(top: 12), child:
+          row['can_correct'] == true ? AppTextField(controller: fields['${row['name']}'], enabled: !saving,
+            label: '${row['designation_name']}', hint: 'عنوان فارسی تأییدشده')
+          : Text('${row['designation_name']}؛ ${row['reason']}')),
+        CheckboxListTile(value: confirmed, onChanged: saving ? null : (value) => setState(() => confirmed = value == true),
+          title: const Text('اصلاح عنوان‌های واردشده را تأیید می‌کنم')),
+        if (error != null) Text(error!),
+      ]))),
+    actions: [TextButton(onPressed: saving ? null : () => Navigator.pop(context), child: const Text('انصراف')),
+      FilledButton(onPressed: saving || !confirmed ? null : save, child: const Text('ثبت اصلاحات'))],
+  ));
 }

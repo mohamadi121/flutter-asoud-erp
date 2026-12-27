@@ -13,7 +13,8 @@ const _defaultBody =
     'به موجب این حکم، وضعیت حقوق و مزایای [نام و نام خانوادگی پرسنل] با کد [کد پرسنلی] در [نام قانونی شرکت] مورد بازنگری قرار می‌گیرد.';
 
 Map<String, dynamic> _published(String body) => {
-      'revision': 1,
+      'revision': 7,
+      'workflow': 'SALARY-WORKFLOW-1',
       'articles': [
         {'id': 'employee_details', 'title': 'مشخصات پرسنل و مستند تغییر', 'body': body},
       ],
@@ -46,7 +47,7 @@ Future<void> _openEditor(tester, _Repository repository, String body) async {
         status: any(named: 'status'),
         applicationStatus: any(named: 'applicationStatus'),
       )).thenAnswer((_) async => []);
-  when(() => repository.getTemplate(company: 'شرکت تابان'))
+  when(() => repository.getTemplate(draft: any(named: 'draft'), company: 'شرکت تابان'))
       .thenAnswer((_) async => _published(body));
   when(() => repository.people(company: 'شرکت تابان'))
       .thenAnswer((_) async => []);
@@ -195,6 +196,10 @@ void main() {
     await tester.pumpAndSettle();
 
     final articles = saved!['articles'] as List;
+    expect(saved!['workflow'], 'SALARY-WORKFLOW-1');
+    verify(() => repository.saveTemplate(
+      company: 'شرکت تابان', revision: 7, template: any(named: 'template'),
+    )).called(1);
     final body = (articles.first as Map)['body'] as String;
     expect(body, 'متن ماده{{employee_name}}');
     expect(body.codeUnits.any((u) => u >= 0xe000 && u <= 0xf8ff), isFalse);
@@ -222,7 +227,7 @@ void main() {
           status: any(named: 'status'),
           applicationStatus: any(named: 'applicationStatus'),
         )).thenAnswer((_) async => []);
-    when(() => repository.getTemplate(company: 'شرکت تابان'))
+    when(() => repository.getTemplate(draft: any(named: 'draft'), company: 'شرکت تابان'))
         .thenAnswer((_) async => _published(_defaultBody));
     when(() => repository.people(company: 'شرکت تابان'))
         .thenAnswer((_) async => []);
@@ -265,7 +270,7 @@ void main() {
           status: any(named: 'status'),
           applicationStatus: any(named: 'applicationStatus'),
         )).thenAnswer((_) async => []);
-    when(() => repository.getTemplate(company: 'شرکت تابان'))
+    when(() => repository.getTemplate(draft: any(named: 'draft'), company: 'شرکت تابان'))
         .thenAnswer((_) async => _published(_defaultBody));
     when(() => repository.people(company: 'شرکت تابان'))
         .thenAnswer((_) async => []);

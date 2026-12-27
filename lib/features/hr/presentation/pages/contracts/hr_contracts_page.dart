@@ -9,7 +9,7 @@ import 'package:asoud_erp/core/widgets/states.dart';
 import 'package:asoud_erp/features/hr/data/hr_contracts_repository.dart';
 import 'package:asoud_erp/features/hr/data/hr_contract_template_repository.dart';
 import 'package:asoud_erp/features/hr/domain/hr_contract_models.dart';
-import 'hr_contract_builder_page.dart';
+import 'package:asoud_erp/features/form_builder/hr_document_designs.dart';
 import 'hr_contract_issue_page.dart';
 import 'hr_contract_print_page.dart';
 
@@ -288,17 +288,9 @@ class _HrContractsPageState extends State<HrContractsPage> {
     }
   }
 
-  void _openTemplateBuilder() {
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => HrContractBuilderPage(
-          company: widget.company,
-          repository: templateRepository,
-          canManageTemplate: widget.canManageTemplate,
-        ),
-      ),
-    );
+  Future<void> _openTemplateBuilder() async {
+    if (!widget.canManageTemplate) return;
+    await openHrTemplateManagement(context, widget.company);
   }
 
   @override

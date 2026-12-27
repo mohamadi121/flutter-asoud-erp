@@ -47,7 +47,7 @@ class _CompensationRecordsState extends State<_CompensationRecords> {
     }
   }
 
-  Future<void> edit([Map<String, dynamic>? row]) async {
+  Future<void> edit([Map<String, dynamic>? row, bool fixed = false]) async {
     final snapshot = data;
     if (snapshot == null || loading) return;
     final saved = await showModalBottomSheet<bool>(
@@ -55,7 +55,7 @@ class _CompensationRecordsState extends State<_CompensationRecords> {
       isScrollControlled: true,
       builder: (context) => _CompensationDraft(
         repository: widget.repository, company: widget.company,
-        employee: widget.employee, row: row,
+        employee: widget.employee, row: row, fixed: fixed,
         components: rows(snapshot['components']),
         references: rows(snapshot['references']),
         currency: '${row?['currency'] ?? snapshot['currency'] ?? ''}',
@@ -155,7 +155,15 @@ class _CompensationRecordsState extends State<_CompensationRecords> {
           },
         ),
       const SizedBox(height: 10),
-      const Text('اقلام حقوق و مزایای پرسنل'),
+      if (snapshot['can_edit_fixed'] == true)
+        OutlinedButton.icon(onPressed: loading ? null : () => edit(null, true),
+          icon: const Icon(Icons.edit_calendar_outlined), label: const Text('تغییر اقلام ثابت با تاریخ مؤثر')),
+      for (final draft in rows(snapshot['fixed_drafts']))
+        ListTile(title: const Text('پیش‌نویس تغییر حقوق ثابت'),
+          subtitle: Text(capDate(draft['from_date'])),
+          trailing: draft['can_edit'] == true ? IconButton(icon: const Icon(Icons.edit_outlined),
+            tooltip: 'ویرایش پیش‌نویس', onPressed: () => edit(draft, true)) : null),
+      const Text('اقلام موردی و پیش‌نویس‌های تکمیلی'),
       if (records.isEmpty) const Text('قلم جداگانه‌ای ثبت نشده است.'),
       if (snapshot['can_edit'] == true && rows(snapshot['components']).isNotEmpty)
         OutlinedButton.icon(
@@ -177,11 +185,12 @@ class _CompensationDraft extends StatefulWidget {
   const _CompensationDraft({
     required this.repository, required this.company, required this.employee,
     required this.row, required this.components, required this.references,
-    required this.currency,
+    required this.currency, this.fixed = false,
   });
 
   final PersonnelCompensationRepository repository;
   final String company, employee, currency;
+  final bool fixed;
   final Map<String, dynamic>? row;
   final List<Map<String, dynamic>> components, references;
 
@@ -204,9 +213,19 @@ class _CompensationDraftState extends State<_CompensationDraft> {
   bool busy = false;
   bool referenceChanged = false;
   final reason = TextEditingController();
+  late final base = TextEditingController(text: '${widget.row?['base'] ?? ''}');
+  late final variable = TextEditingController(text: '${widget.row?['variable'] ?? ''}');
+  late final fixedAmounts = <String, TextEditingController>{
+    for (final row in (widget.row?['components'] as List? ?? const []).whereType<Map>())
+      if (row['variable'] != true && row['amount'] != null)
+        '${row['salary_component']}': TextEditingController(text: '${row['amount']}'),
+  };
 
   @override
   void dispose() {
+    base.dispose();
+    variable.dispose();
+    for (final controller in fixedAmounts.values) { controller.dispose(); }
     amount.dispose();
     start.dispose();
     end.dispose();
@@ -220,12 +239,24 @@ class _CompensationDraftState extends State<_CompensationDraft> {
       setState(() => failure = 'دلیل ثبت یا تغییر مبلغ را وارد کنید.');
       return;
     }
-    if (component == null || !RegExp(r'^\d{1,14}(?:\.\d{1,6})?$').hasMatch(normalized) ||
-        start.text.isEmpty || recurring && end.text.isEmpty) {
+    if (!widget.fixed && (component == null || !RegExp(r'^\d{1,14}(?:\.\d{1,6})?$').hasMatch(normalized) ||
+        start.text.isEmpty || recurring && end.text.isEmpty)) {
       setState(() => failure = 'مؤلفه، مبلغ و تاریخ‌های دورهٔ پرداخت را کامل کنید.');
       return;
     }
-    final values = <String, dynamic>{
+    String number(String text) => toLatinDigits(text.trim()).replaceAll(RegExp(r'[,٬]'), '');
+    if (widget.fixed && (start.text.isEmpty ||
+        [base.text, variable.text, ...fixedAmounts.values.map((c) => c.text)]
+          .any((v) => !RegExp(r'^\d{1,14}(?:\.\d{1,6})?$').hasMatch(number(v))))) {
+      setState(() => failure = 'تاریخ مؤثر و مبالغ را کامل کنید؛ مبلغ صفر مجاز است.');
+      return;
+    }
+    final values = widget.fixed ? <String, dynamic>{
+      'record_type': 'fixed', 'from_date': start.text,
+      'base': number(base.text), 'variable': number(variable.text),
+      'components': [for (final item in fixedAmounts.entries)
+        {'salary_component': item.key, 'amount': number(item.value.text)}],
+    } : <String, dynamic>{
       'salary_component': component, 'amount': normalized,
       'is_recurring': recurring,
       if (recurring) ...{'from_date': start.text, 'to_date': end.text}
@@ -272,7 +303,24 @@ class _CompensationDraftState extends State<_CompensationDraft> {
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.viewInsetsOf(context).bottom + 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('پیش‌نویس قلم حقوق و مزایا'),
+          Text(widget.fixed ? 'تغییر حقوق ثابت — پیش‌نویس' : 'پیش‌نویس قلم موردی'),
+          if (widget.fixed) ...[
+            const Text('تغییر پس از تأیید اسناد استاندارد حقوق مؤثر می‌شود. اقلام فرمولی در تنظیمات حقوق مدیریت می‌شوند.'),
+            AppTextField(label: 'حقوق پایه', controller: base, enabled: !busy,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true)),
+            AppTextField(label: 'مبلغ متغیر تخصیص', controller: variable, enabled: !busy,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true)),
+            for (final item in fixedAmounts.entries)
+              AppTextField(label: item.key, controller: item.value, enabled: !busy,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true)),
+            TextButton.icon(icon: const Icon(Icons.add), label: const Text('افزودن مزایا یا کسور ثابت'),
+              onPressed: busy ? null : () async {
+                final row = await _pick('مؤلفهٔ ثابت', widget.components, 'name');
+                if (mounted && row != null) {
+                  setState(() => fixedAmounts.putIfAbsent('${row['name']}', TextEditingController.new));
+                }
+              }),
+          ] else ...[
           AppSelectField(
             label: 'مؤلفه', value: component, enabled: !busy,
             onChanged: (value) => setState(() => component = value),
@@ -284,17 +332,18 @@ class _CompensationDraftState extends State<_CompensationDraft> {
             controller: amount, enabled: !busy,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
           ),
+          ],
           AppTextField(label: 'دلیل ثبت یا تغییر', controller: reason,
               enabled: !busy, required: true, maxLines: 3),
-          SwitchListTile(
+          if (!widget.fixed) SwitchListTile(
             value: recurring, title: const Text('پرداخت تکرارشونده'),
             onChanged: busy ? null : (value) => setState(() => recurring = value),
           ),
           AsoudFormDateField(controller: start, required: true,
-            label: recurring ? 'شروع اعتبار' : 'تاریخ پرداخت', enabled: !busy),
-          if (recurring)
+            label: widget.fixed ? 'تاریخ مؤثر' : recurring ? 'شروع اعتبار' : 'تاریخ پرداخت', enabled: !busy),
+          if (!widget.fixed && recurring)
             AsoudFormDateField(controller: end, required: true, label: 'پایان اعتبار', enabled: !busy),
-          if (widget.references.isNotEmpty || reference != null)
+          if (!widget.fixed && (widget.references.isNotEmpty || reference != null))
             AppSelectField(
               label: 'قرارداد یا حکم مرتبط', value: reference?['label'] as String?,
               enabled: !busy, onChanged: (_) {},
@@ -311,6 +360,7 @@ class _CompensationDraftState extends State<_CompensationDraft> {
               },
             ),
           if (failure != null) Text(failure!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: const Text('انصراف')),
           FilledButton(onPressed: busy ? null : submit,
             child: Text(busy ? 'در حال ذخیره...' : 'ذخیره پیش‌نویس')),
         ]),

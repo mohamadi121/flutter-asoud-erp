@@ -707,10 +707,13 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
           label: const Text('مدیریت گروهی فرم‌ها'),
           onPressed: () async {
             final client = context.read<FrappeApiClient>();
+            final caps = await _capabilities;
+            if (!context.mounted) return;
             await Navigator.push<void>(
               context,
               MaterialPageRoute(builder: (_) => FormExcelPage(
                 repository: FormExcelRepository(client, effectiveCompany),
+                canDesignHr: caps.canManageContractTemplates && caps.canManageSalaryTemplates,
               )),
             );
             if (mounted) reload();

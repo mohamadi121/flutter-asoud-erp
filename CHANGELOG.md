@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Unify personnel foundations: office structure permissions, legacy title review, native fixed-pay drafts, central salary templates and HR Excel templates; preserve existing personnel records.
+
+
 - Route HR attendance to the monthly personnel work directory and reuse dossier details/private portraits. Display server minute totals, partial days, Jalali months and real retry states; preserve offline check-ins and prefill selected dates only in new self-owned request forms.
 
 - Unify cartable cursor loading, scoped server search and independent totals on the existing paging interface; preserve retries and keep workflow decisions out of the offline mutation queue. Requires the paired backend additive paging contract; older servers remain readable.

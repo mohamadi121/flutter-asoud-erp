@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/auth/capabilities.dart';
+import 'forms_page.dart';
 import '../../core/network/frappe_client.dart';
 import '../hr/data/hr_contract_template_repository.dart';
 import '../hr/data/hr_contracts_repository.dart';
@@ -18,6 +19,13 @@ import '../hr/presentation/pages/personnel_introduction_letter_form_page.dart';
 import '../hr/presentation/pages/salary_change_orders_page.dart';
 
 typedef HrDocumentDesign = ({String family, String title, WidgetBuilder build});
+
+/// Every management shortcut enters the central catalog; existing editors are
+/// opened only by its authorized design registry below.
+Future<void> openHrTemplateManagement(BuildContext context, String company) async {
+  await Navigator.push<void>(context, MaterialPageRoute(builder: (_) =>
+    VersionedFormsPage(company: company, initialKind: 'Document')));
+}
 
 /// Registration uses an operation already authorized by the server catalog.
 /// The destination retains its own permission, publication and recipient checks.

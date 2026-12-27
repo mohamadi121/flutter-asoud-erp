@@ -150,6 +150,7 @@ Map<String, dynamic> _fileProfile(Map data, PersonnelFile? file) {
       profile['manager_assigned_on'] = organization['manager_assigned_on'];
     }
     final manager = organization['reports_to'];
+    profile['manager_missing_reason'] = organization['manager_missing_reason'];
     if (manager is Map &&
         '${profile['reports_to_label'] ?? ''}'.trim().isEmpty) {
       profile['reports_to_label'] = manager['name'];
@@ -200,7 +201,7 @@ String _tenureOf(Map profile, PersonnelFile? file) {
 
 Map<String, String> _managerRows(Map profile) => {
       'مدیر مستقیم': capText(profile['reports_to_label']?.toString(),
-          fallback: 'تخصیص نیافته'),
+          fallback: '${profile['manager_missing_reason'] ?? 'تخصیص نیافته'}'),
       'منبع تعیین مدیر': switch (profile['manager_source']) {
         'chart' => 'ساختار سازمانی',
         'manual' => 'انتخاب دستی',
@@ -641,7 +642,7 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                               },
                               child: const Text('تخصیص اولیه حقوق'),
                             ),
-                          if (widget.canEdit && data['offline'] != true &&
+                          if (data['offline'] != true &&
                               (file.reference.employeeId ?? '').isNotEmpty &&
                               '${profile['company'] ?? ''}'.isNotEmpty)
                             FutureBuilder<Capabilities>(
@@ -1119,6 +1120,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
       profile['needs_employee_details'] == true &&
       !widget.repository.localDemo;
   bool _canEditField(String key) {
+    if (organizationOnly && key == 'operational_roles') return false;
     final allowed = profile['editable_fields'];
     return allowed is! List || allowed.contains(key);
   }

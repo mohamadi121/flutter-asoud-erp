@@ -29,6 +29,8 @@ class _OrgClient extends Fake implements FrappeApiClient {
   final writes = <String>[];
   final designations = <Map<String, dynamic>>[];
   bool failDesignations = false;
+  final legacy = <Map<String, dynamic>>[];
+  Map<String, dynamic>? correction;
   int designationReads = 0;
   Map<String, dynamic>? lastSavePayload;
 
@@ -59,9 +61,13 @@ class _OrgClient extends Fake implements FrappeApiClient {
     if (method == 'asoud_erp.api.v1.organization.list_designations') {
       designationReads++;
       if (failDesignations) throw const ApiException(kind: ApiFailureKind.forbidden, message: 'forbidden');
-      return _envelope({'designations': designations, 'can_add': manage, 'templates': ['حسابدار']});
+      return _envelope({'designations': designations, 'can_add': manage, 'templates': ['حسابدار'], 'legacy': legacy});
     }
     if (method == 'asoud_erp.api.v1.organization.save_designation') {
+      if (data?['changes'] != null) {
+        correction = data;
+        return _envelope({'corrected': (data!['changes'] as List).length});
+      }
       final row = {'name': data!['title'], 'designation_name': data['title']};
       designations.add(row);
       return _envelope(row);
@@ -196,6 +202,35 @@ Future<void> _openStructureTool(WidgetTester tester, String label) async {
 }
 
 void main() {
+  for (final width in [360.0, 390.0, 430.0]) {
+    testWidgets('legacy title correction requires explicit confirmation at $width', (tester) async {
+      final client = _OrgClient()..legacy.addAll([
+        {'name': 'old-id', 'designation_name': 'Legacy Officer', 'can_correct': true, 'reason': ''},
+        {'name': 'shared-id', 'designation_name': 'Shared Officer', 'can_correct': false,
+          'reason': 'عنوان مشترک با دفتر دیگر؛ اصلاح محلی مجاز نیست.'},
+      ]);
+      await _openCreateForm(tester, client);
+      tester.view.physicalSize = Size(width, 1000);
+      await tester.pumpAndSettle();
+      final review = find.text('بررسی و اصلاح عناوین قدیمی');
+      await tester.ensureVisible(review);
+      await tester.tap(review);
+      await tester.pumpAndSettle();
+      final submit = find.widgetWithText(FilledButton, 'ثبت اصلاحات');
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      final field = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextFormField));
+      expect(field, findsOneWidget);
+      await tester.enterText(field, 'کارشناس قدیمی');
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.pumpAndSettle();
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(client.correction?['confirmed'], 1);
+      expect(client.correction?['changes'], [{'name': 'old-id', 'previous': 'Legacy Officer', 'title': 'کارشناس قدیمی'}]);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('legacy position route uses shared inline editor', (tester) async {
     await _openCreateForm(tester, _OrgClient());
     expect(find.byKey(const ValueKey('focus-editor-title')), findsOneWidget);

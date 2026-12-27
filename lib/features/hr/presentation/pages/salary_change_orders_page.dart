@@ -12,6 +12,7 @@ import '../../../../core/widgets/asoud_ui.dart';
 import '../../../../core/widgets/states.dart';
 import '../../../../core/widgets/template_text.dart';
 import '../../data/salary_change_order_repository.dart';
+import '../../../form_builder/hr_document_designs.dart';
 import '../cubit/salary_change_orders_cubit.dart';
 import '../widgets/hr_document_print.dart';
 import '../widgets/hr_template_status.dart';
@@ -125,8 +126,8 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
 
   Future<void> _loadDesign() async {
     final repo = context.read<SalaryChangeOrdersCubit>().repository;
-    final published = await repo.getTemplate(company: widget.company);
-    if (mounted) _syncTemplateFromState(published);
+    final draft = await repo.getTemplate(company: widget.company, draft: true);
+    if (mounted) _syncTemplateFromState(draft);
   }
 
   void _leaveTemplate() {
@@ -154,6 +155,8 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
   String? _validationMessage;
 
   // Template builder state
+  int _builderRevision = 0;
+  Map<String, dynamic> _builderSettings = {};
   List<Map<String, String>> _builderArticles = [];
   List<Map<String, String>> _builderComparisonRows = [];
   int _builderTab = 0;
@@ -508,6 +511,11 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
 
   void _syncTemplateFromState(Map<String, dynamic>? published) {
     if (published == null) return;
+    _builderRevision = (published['revision'] as num?)?.toInt() ?? 0;
+    _builderSettings = Map<String, dynamic>.from(published)
+      ..remove('revision')
+      ..remove('articles')
+      ..remove('comparison_rows');
     final arts = published['articles'] as List?;
     if (arts != null && arts.isNotEmpty) {
       _builderArticles = arts.map((a) {
@@ -707,10 +715,9 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                         borderRadius: BorderRadius.circular(10)),
                   ),
                   icon: const Icon(Icons.tune, size: 16),
-                  label: const Text('ویرایش و انتشار قالب حکم'),
-                  onPressed: () {
-                    setState(
-                        () => _mode = _SalaryChangeViewMode.templateBuilder);
+                  label: const Text('طراحی قالب در فرم‌ساز مرکزی'),
+                  onPressed: () async {
+                    await openHrTemplateManagement(context, widget.company);
                   },
                 ),
               ],
@@ -2684,9 +2691,10 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                   onPressed: () async {
                     final cubit = context.read<SalaryChangeOrdersCubit>();
                     final ok = await cubit.publishTemplate({
+                      ..._builderSettings,
                       'articles': _builderArticles,
                       'comparison_rows': _builderComparisonRows,
-                    });
+                    }, revision: _builderRevision);
                     if (ok && mounted && context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
