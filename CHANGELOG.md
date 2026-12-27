@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Complete scoped HR corrections: independent salary-order controls backed by server permissions, effective-date fixed-pay prefill, grouped salary history, previewed office-only designation replacement, and dossier bottom insets. Clarify that renewal/addendum share the existing Excel contract template.
+- Requires the paired `fix/hr-completion` backend for designation replacement preview and effective-date loading. No migration. Local tests/build/analyze intentionally not executed; CI is responsible for validation. Work-report/notification template definitions and approved attendance policy source remain decisions, not new defaults.
+
 - Complete online workflow receipt recovery with secure office-scoped metadata, server-paged lists and cartable filters, published-version management, and workflow Excel import/export through the existing workbook UI. Deploy with the paired workflow backend.
 
 - Unify HR home using server office capabilities and real statistics; require verified registration capability, reuse organization departments and completion criteria, and preserve explicit initial-profile saves. Add whole-range attendance filters, per-metric partial totals, daily self metrics and restoration of scoped pending check-ins from the existing queue. Deploy with the paired backend; no local data migration.

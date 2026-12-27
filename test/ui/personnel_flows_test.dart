@@ -203,6 +203,7 @@ void main() {
     await _tap(tester, 'حقوق و مزایا');
     expect(find.text('تخصیص ثبت شده؛ هنوز مؤثر نیست'), findsOneWidget);
     expect(find.text('تخصیص حقوق ثبت نشده'), findsNothing);
+    await _tap(tester, 'سوابق تغییر حقوق و مزایا');
     expect(find.text('سوابق تخصیص حقوق'), findsOneWidget);
   });
 
@@ -215,7 +216,7 @@ void main() {
         fileRepository: _PersonnelFileRepository());
     await _tap(tester, 'اطلاعات پرسنلی');
     await _tap(tester, 'حقوق و مزایا');
-    expect(find.text('ساختار حقوق مؤثر'), findsOneWidget);
+    expect(find.text('حقوق و مزایای فعلی'), findsOneWidget);
     expect(find.text('۱۲٬۳۴۵'), findsOneWidget);
     expect(find.text('۶۷۸'), findsOneWidget);
     expect(find.text('۹۹٬۹۹۹'), findsNothing);

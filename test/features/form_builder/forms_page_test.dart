@@ -431,7 +431,7 @@ void main() {
   });
 
   const designRoutes = [
-    ('contract', 'قالب قرارداد کار', HrContractBuilderPage),
+    ('contract', 'قالب قرارداد، تمدید و الحاقیه', HrContractBuilderPage),
     ('hiring', 'قالب حکم استخدام', HiringOrdersPage),
     ('certificate', 'قالب گواهی اشتغال به کار', EmploymentCertificateTemplateBuilderPage),
     ('introduction', 'قالب معرفی‌نامه پرسنل', PersonnelIntroductionLetterTemplateBuilderPage),
@@ -1481,7 +1481,7 @@ void main() {
 
     // Initial tab: Request
     expect(find.text('قالب درخواست ماموریت'), findsOneWidget);
-    expect(find.text('قالب قرارداد کار'), findsNothing);
+    expect(find.text('قالب قرارداد، تمدید و الحاقیه'), findsNothing);
     expect(find.byTooltip('ویرایش قالب درخواست'), findsOneWidget);
     expect(find.text('قالب سند تحویل کالا'), findsNothing);
 
@@ -1492,7 +1492,7 @@ void main() {
     expect(find.text('قالب سند تحویل کالا'), findsOneWidget);
     expect(find.text('قالب درخواست ماموریت'), findsNothing);
     expect(find.text('قالب فرم‌های سند'), findsOneWidget);
-    expect(find.text('قالب قرارداد کار'), findsOneWidget);
+    expect(find.text('قالب قرارداد، تمدید و الحاقیه'), findsOneWidget);
     expect(find.byTooltip('ویرایش قالب'), findsWidgets);
   });
 

@@ -213,7 +213,7 @@ class _FormExcelPageState extends State<FormExcelPage> {
                   _card('دریافت قالب اکسل', Icons.download_outlined, AsoudColors.primary,
                       () => _run(() async => _download(await _repo.template()))),
                   if (widget.canDesignHr && !_workflow)
-                    _card('قالب اکسل اسناد منابع انسانی', Icons.description_outlined, AsoudColors.primary,
+                    _card('اکسل اسناد منابع انسانی (قرارداد، تمدید و الحاقیه)', Icons.description_outlined, AsoudColors.primary,
                       () => _run(() async => _download(await _repo.hrTemplate()))),
                   _card(_workflow ? 'خروجی گردش کارهای موجود' : 'خروجی فرم‌های موجود',
                     Icons.file_download_outlined, Colors.teal, () => _openList(_Panel.export)),

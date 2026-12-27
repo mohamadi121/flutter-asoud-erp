@@ -65,8 +65,14 @@ class _OrgClient extends Fake implements FrappeApiClient {
     }
     if (method == 'asoud_erp.api.v1.organization.save_designation') {
       if (data?['changes'] != null) {
+        if (data!['preview'] == 1) {
+          expect(data['confirmed'], 0);
+          return _envelope({'preview_token': 'legacy-preview', 'changes': [
+            {'source': 'Legacy Officer', 'target': 'کارشناس قدیمی', 'employees': 1, 'positions': 0},
+          ]});
+        }
         correction = data;
-        return _envelope({'corrected': (data!['changes'] as List).length});
+        return _envelope({'corrected': (data['changes'] as List).length});
       }
       final row = {'name': data!['title'], 'designation_name': data['title']};
       designations.add(row);
@@ -216,17 +222,25 @@ void main() {
       await tester.ensureVisible(review);
       await tester.tap(review);
       await tester.pumpAndSettle();
-      final submit = find.widgetWithText(FilledButton, 'ثبت اصلاحات');
-      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      expect(find.widgetWithText(FilledButton, 'ثبت اصلاحات'), findsNothing);
       final field = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextFormField));
       expect(field, findsOneWidget);
       await tester.enterText(field, 'کارشناس قدیمی');
+      await tester.tap(find.widgetWithText(FilledButton, 'پیش‌نمایش اصلاحات'));
+      await tester.pumpAndSettle();
+      expect(client.correction, isNull);
+      final submit = find.widgetWithText(FilledButton, 'ثبت اصلاحات');
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      await tester.ensureVisible(find.byType(CheckboxListTile));
       await tester.tap(find.byType(CheckboxListTile));
       await tester.pumpAndSettle();
       await tester.tap(submit);
       await tester.pumpAndSettle();
       expect(client.correction?['confirmed'], 1);
-      expect(client.correction?['changes'], [{'name': 'old-id', 'previous': 'Legacy Officer', 'title': 'کارشناس قدیمی'}]);
+      expect(client.correction?['expected_preview'], 'legacy-preview');
+      expect(client.correction?['changes'], [
+        {'name': 'old-id', 'previous': 'Legacy Officer', 'title': 'کارشناس قدیمی', 'replace': false},
+      ]);
       expect(tester.takeException(), isNull);
     });
   }
