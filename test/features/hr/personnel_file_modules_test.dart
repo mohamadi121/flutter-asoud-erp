@@ -249,6 +249,12 @@ class _FixedPayClient extends Fake implements FrappeApiClient {
     if (method.endsWith('get_employee_compensation_records')) {
       result.addAll({'can_edit_fixed': true, 'fixed_drafts': [], 'components': [],
         'records': [], 'structure_components': [], 'references': [], 'can_edit': false});
+      if (data?['effective_date'] == '2027-01-01') {
+        result.addAll({
+          'assignment': {'base': 1200, 'variable': 100},
+          'fixed_source_revision': 'source-r1',
+        });
+      }
     } else {
       expect(method.endsWith('save_employee_compensation_record'), isTrue);
       saved = data;
@@ -268,14 +274,15 @@ void main() {
       await _tap(tester, 'تغییر اقلام ثابت با تاریخ مؤثر');
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await tester.pumpAndSettle();
+      tester.widget<AsoudFormDateField>(find.byType(AsoudFormDateField)).controller.text = '2027-01-01';
+      await tester.pumpAndSettle();
       for (final field in tester.widgetList<AppTextField>(find.byType(AppTextField))) {
         if (field.label == 'حقوق پایه' || field.label == 'مبلغ متغیر تخصیص') field.controller?.text = '۰';
         if (field.label == 'دلیل ثبت یا تغییر') field.controller?.text = 'ثبت حقوق ثابت';
       }
-      tester.widget<AsoudFormDateField>(find.byType(AsoudFormDateField)).controller.text = '2027-01-01';
       await _tap(tester, 'ذخیره پیش‌نویس');
       expect(client.saved?['values'], {'record_type': 'fixed', 'from_date': '2027-01-01',
-        'base': '0', 'variable': '0', 'components': []});
+        'source_revision': 'source-r1', 'base': '0', 'variable': '0', 'components': []});
       expect(tester.takeException(), isNull);
     });
   }

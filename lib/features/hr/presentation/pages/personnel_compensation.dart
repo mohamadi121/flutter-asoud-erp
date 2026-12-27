@@ -134,14 +134,16 @@ class _CompensationRecordsState extends State<_CompensationRecords> {
   @override
   Widget build(BuildContext context) {
     final snapshot = data;
-    if (snapshot == null) return Column(children: [
-      if (loading) const LinearProgressIndicator(),
-      if (failure != null) TextButton.icon(
-        onPressed: () => load(), icon: const Icon(Icons.refresh),
-        label: Text('${failureMessage(failure!)} · تلاش دوباره'),
-      ),
-      ExpansionTile(title: const Text('سوابق تغییر حقوق و مزایا'), children: widget.historyEntries),
-    ]);
+    if (snapshot == null) {
+      return Column(children: [
+        if (loading) const LinearProgressIndicator(),
+        if (failure != null) TextButton.icon(
+          onPressed: () => load(), icon: const Icon(Icons.refresh),
+          label: Text('${failureMessage(failure!)} · تلاش دوباره'),
+        ),
+        ExpansionTile(title: const Text('سوابق تغییر حقوق و مزایا'), children: widget.historyEntries),
+      ]);
+    }
     final structure = rows(snapshot['structure_components']);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (structure.isNotEmpty)
