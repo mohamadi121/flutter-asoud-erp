@@ -9,6 +9,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:asoud_erp/core/network/frappe_client.dart';
+import 'package:asoud_erp/features/form_builder/forms_page.dart';
+
+class _DesignClient extends Fake implements FrappeApiClient {
+  @override
+  bool get isAuthenticated => true;
+
+  @override
+  Future<FrappeUserContext> getCurrentUser() async => const FrappeUserContext(
+    userId: 'hr@example.test', fullName: 'HR', roles: ['HR Manager'], company: 'دفتر آزمایشی');
+
+  @override
+  Future<Map<String, dynamic>> callMethod(String method, {Map<String, dynamic>? data}) async {
+    if (method.endsWith('list_forms')) {
+      return {'message': {'ok': true, 'data': <Map<String, dynamic>>[], 'meta': {'api_version': 'v1'}}};
+    }
+    throw StateError('Unexpected method: $method');
+  }
+}
 
 Widget _wrapWithRtl(Widget child, {PersonnelIntroductionLetterRepository? repo, double width = 390}) {
   return MaterialApp(
@@ -519,15 +539,20 @@ void main() {
     });
 
     testWidgets('HR document list opens the shared designer', (tester) async {
-      await tester.pumpWidget(_wrapWithRtl(
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWidget(RepositoryProvider<FrappeApiClient>.value(
+        value: _DesignClient(), child: _wrapWithRtl(
         const PersonnelIntroductionLettersPage(company: 'دفتر آزمایشی', canManageTemplate: true),
         repo: FakePersonnelIntroductionLetterRepository(),
-      ));
+      )));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('ویرایش قالب'));
       await tester.pumpAndSettle();
-      expect(find.byType(PersonnelIntroductionLetterTemplateBuilderPage), findsOneWidget);
-      expect(find.byType(DesignerShell), findsOneWidget);
+      expect(find.byType(VersionedFormsPage), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('قالب معرفی‌نامه پرسنل'), 250,
+        scrollable: find.byType(Scrollable).first);
+      expect(find.text('قالب معرفی‌نامه پرسنل'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('preview page displays notice card and watermark at width 320.0 and 390.0', (tester) async {

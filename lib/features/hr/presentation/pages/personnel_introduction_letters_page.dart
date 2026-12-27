@@ -10,7 +10,7 @@ import '../../../../core/widgets/states.dart';
 import '../../data/personnel_introduction_letter_repository.dart';
 import 'personnel_introduction_letter_form_page.dart';
 import 'personnel_introduction_letter_preview_page.dart';
-import 'personnel_introduction_letter_template_builder_page.dart';
+import 'package:asoud_erp/features/form_builder/hr_document_designs.dart';
 
 class PersonnelIntroductionLettersPage extends StatefulWidget {
   const PersonnelIntroductionLettersPage({
@@ -108,19 +108,9 @@ class _PersonnelIntroductionLettersPageState extends State<PersonnelIntroduction
     );
   }
 
-  void _openTemplateBuilder() {
+  Future<void> _openTemplateBuilder() async {
     if (!_canManageTemplate) return;
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => RepositoryProvider.value(
-          value: _repository,
-          child: PersonnelIntroductionLetterTemplateBuilderPage(
-            company: widget.company,
-            canManageTemplate: _canManageTemplate,
-          ),
-        ),
-      ),
-    );
+    await openHrTemplateManagement(context, widget.company);
   }
 
   Widget _buildStatusTile(String count, String label, Color color) {

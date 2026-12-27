@@ -10,7 +10,7 @@ import '../../../../core/widgets/states.dart';
 import '../../data/employment_certificate_repository.dart';
 import 'employment_certificate_form_page.dart';
 import 'employment_certificate_preview_page.dart';
-import 'employment_certificate_template_builder_page.dart';
+import 'package:asoud_erp/features/form_builder/hr_document_designs.dart';
 
 class EmploymentCertificatesPage extends StatefulWidget {
   const EmploymentCertificatesPage({
@@ -131,19 +131,9 @@ class _EmploymentCertificatesPageState extends State<EmploymentCertificatesPage>
     );
   }
 
-  void _openTemplateBuilder() {
+  Future<void> _openTemplateBuilder() async {
     if (!widget.canManageTemplate) return;
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => RepositoryProvider.value(
-          value: _repository,
-          child: EmploymentCertificateTemplateBuilderPage(
-            company: widget.company,
-            canManageTemplate: widget.canManageTemplate,
-          ),
-        ),
-      ),
-    );
+    await openHrTemplateManagement(context, widget.company);
   }
 
   @override

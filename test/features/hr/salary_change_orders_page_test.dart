@@ -20,7 +20,7 @@ void main() {
       when(() => repository.listOrders(company: 'شرکت تابان',
           search: any(named: 'search'), status: any(named: 'status'),
           applicationStatus: any(named: 'applicationStatus'))).thenAnswer((_) async => []);
-      when(() => repository.getTemplate(company: 'شرکت تابان'))
+      when(() => repository.getTemplate(draft: any(named: 'draft'), company: 'شرکت تابان'))
           .thenAnswer((_) async => {'revision': 1});
       when(() => repository.people(company: 'شرکت تابان'))
           .thenThrow(const ApiException(kind: ApiFailureKind.network, message: 'شبکه'));
@@ -83,7 +83,7 @@ void main() {
           status: any(named: 'status'),
           applicationStatus: any(named: 'applicationStatus'),
         )).thenAnswer((_) async => []);
-    when(() => repository.getTemplate(company: 'شرکت تابان'))
+    when(() => repository.getTemplate(draft: any(named: 'draft'), company: 'شرکت تابان'))
         .thenAnswer((_) async => null);
     when(() => repository.people(company: 'شرکت تابان'))
         .thenAnswer((_) async => []);
@@ -130,7 +130,7 @@ void main() {
           status: any(named: 'status'),
           applicationStatus: any(named: 'applicationStatus'),
         )).thenAnswer((_) async => orders);
-    when(() => repository.getTemplate(company: 'شرکت تابان'))
+    when(() => repository.getTemplate(draft: any(named: 'draft'), company: 'شرکت تابان'))
         .thenAnswer((_) async => {'revision': 1});
     when(() => repository.people(company: 'شرکت تابان'))
         .thenAnswer((_) async => []);
@@ -180,7 +180,7 @@ void main() {
           status: any(named: 'status'),
           applicationStatus: any(named: 'applicationStatus'),
         )).thenAnswer((_) async => []);
-    when(() => repository.getTemplate(company: 'شرکت تابان'))
+    when(() => repository.getTemplate(draft: any(named: 'draft'), company: 'شرکت تابان'))
         .thenAnswer((_) async => {'revision': 1});
     when(() => repository.people(company: 'شرکت تابان'))
         .thenAnswer((_) async => [person]);
@@ -245,7 +245,7 @@ void main() {
           status: any(named: 'status'),
           applicationStatus: any(named: 'applicationStatus'),
         )).thenAnswer((_) async => []);
-    when(() => repository.getTemplate(company: 'شرکت تابان'))
+    when(() => repository.getTemplate(draft: any(named: 'draft'), company: 'شرکت تابان'))
         .thenAnswer((_) async => null);
     when(() => repository.people(company: 'شرکت تابان'))
         .thenAnswer((_) async => []);
@@ -405,7 +405,7 @@ void main() {
         )).thenAnswer((_) async => [summary]);
     when(() => repository.getOrder(name: 'ENTRY-1'))
         .thenAnswer((_) async => finalOrder);
-    when(() => repository.getTemplate(company: 'شرکت تابان'))
+    when(() => repository.getTemplate(draft: any(named: 'draft'), company: 'شرکت تابان'))
         .thenAnswer((_) async => {'revision': 1});
     when(() => repository.people(company: 'شرکت تابان'))
         .thenAnswer((_) async => []);
