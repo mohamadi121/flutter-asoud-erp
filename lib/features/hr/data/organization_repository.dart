@@ -59,10 +59,17 @@ class OrganizationRepository {
     if (name is! String || label is! String) throw const ApiException.protocol();
     return (name, label);
   }
-  Future<void> correctDesignations(String company, List<Map<String, String>> changes) async {
+  Future<Map<String, dynamic>> correctDesignations(String company,
+      List<Map<String, dynamic>> changes, {String? previewToken}) async {
     final (_, epoch) = await _scope(company, write: true);
-    await _call('save_designation', {'company': company, 'changes': changes, 'confirmed': 1});
+    final result = await _call('save_designation', {
+      'company': company, 'changes': changes,
+      'preview': previewToken == null ? 1 : 0,
+      'confirmed': previewToken == null ? 0 : 1,
+      if (previewToken != null) 'expected_preview': previewToken,
+    });
     _check(epoch);
+    return result;
   }
   Future<Map<String, dynamic>> previewImport(
       String company, Map<String, dynamic> payload) async {

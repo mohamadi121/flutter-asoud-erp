@@ -410,8 +410,9 @@ class _OrganizationInlineEditorState extends State<_OrganizationInlineEditor> {
                         if (legacyDesignations.isNotEmpty)
                           TextButton(onPressed: saving || loadingDesignations ? null : () async {
                             final saved = await showDialog<bool>(context: context, builder: (_) =>
-                              _LegacyDesignationReview(rows: legacyDesignations, save: (changes) =>
-                                cubit.repository.correctDesignations(cubit.company, changes)));
+                              _LegacyDesignationReview(rows: legacyDesignations, titles: designations,
+                                save: (changes, token) => cubit.repository.correctDesignations(
+                                  cubit.company, changes, previewToken: token)));
                             if (mounted && saved == true) await _loadDesignations();
                           }, child: const Text('بررسی و اصلاح عناوین قدیمی')),
                       ],
@@ -754,9 +755,10 @@ Future<String?> _pickOrganizationBranch(BuildContext context, {
 
 
 class _LegacyDesignationReview extends StatefulWidget {
-  const _LegacyDesignationReview({required this.rows, required this.save});
+  const _LegacyDesignationReview({required this.rows, required this.titles, required this.save});
   final List<Map<String, dynamic>> rows;
-  final Future<void> Function(List<Map<String, String>>) save;
+  final Map<String, String> titles;
+  final Future<Map<String, dynamic>> Function(List<Map<String, dynamic>>, String?) save;
   @override
   State<_LegacyDesignationReview> createState() => _LegacyDesignationReviewState();
 }
@@ -765,18 +767,24 @@ class _LegacyDesignationReviewState extends State<_LegacyDesignationReview> {
   late final fields = {for (final row in widget.rows) '${row['name']}': TextEditingController()};
   bool confirmed = false, saving = false;
   String? error;
+  Map<String, dynamic>? preview;
+  void invalidate() => setState(() { preview = null; confirmed = false; });
   @override
   void dispose() { for (final field in fields.values) { field.dispose(); } super.dispose(); }
   Future<void> save() async {
-    if (!confirmed || saving) return;
-    final changes = [for (final row in widget.rows)
-      if (row['can_correct'] == true && fields['${row['name']}']!.text.trim().isNotEmpty)
+    if (saving || preview != null && !confirmed) return;
+    final changes = <Map<String, dynamic>>[for (final row in widget.rows)
+      if ((row['can_replace'] == true || row['can_correct'] == true) && fields['${row['name']}']!.text.trim().isNotEmpty)
         {'name': '${row['name']}', 'previous': '${row['designation_name']}',
-          'title': fields['${row['name']}']!.text.trim()}];
+          'title': fields['${row['name']}']!.text.trim(), 'replace': row['can_replace'] == true}];
     if (changes.isEmpty) { setState(() => error = 'عنوان فارسی حداقل یک ردیف را وارد کنید.'); return; }
     setState(() { saving = true; error = null; });
-    try { await widget.save(changes); if (mounted) Navigator.pop(context, true); }
-    catch (failure) { if (mounted) setState(() => error = failureMessage(failure)); }
+    try {
+      final result = await widget.save(changes, preview?['preview_token'] as String?);
+      if (!mounted) return;
+      if (preview != null) { Navigator.pop(context, true); }
+      else { setState(() => preview = result); }
+    } catch (failure) { if (mounted) setState(() { error = failureMessage(failure); preview = null; confirmed = false; }); }
     finally { if (mounted) setState(() => saving = false); }
   }
   @override
@@ -784,16 +792,28 @@ class _LegacyDesignationReviewState extends State<_LegacyDesignationReview> {
     title: const Text('اصلاح عنوان‌های قدیمی'),
     content: SizedBox(width: 390, child: SingleChildScrollView(child: Column(
       mainAxisSize: MainAxisSize.min, children: [
-        const Text('فقط برچسب فارسی تغییر می‌کند؛ شناسه‌ها و انتساب‌ها حفظ می‌شوند. ردیف خالی تغییر نمی‌کند.'),
+        const Text('عنوان فارسی موجود را انتخاب یا عنوان جدید وارد کنید. فقط ارجاعات دفتر فعال منتقل می‌شوند؛ عنوان مبدأ و سوابق تاریخی حفظ می‌شوند.'),
         for (final row in widget.rows) Padding(padding: const EdgeInsets.only(top: 12), child:
-          row['can_correct'] == true ? AppTextField(controller: fields['${row['name']}'], enabled: !saving,
-            label: '${row['designation_name']}', hint: 'عنوان فارسی تأییدشده')
-          : Text('${row['designation_name']}؛ ${row['reason']}')),
-        CheckboxListTile(value: confirmed, onChanged: saving ? null : (value) => setState(() => confirmed = value == true),
-          title: const Text('اصلاح عنوان‌های واردشده را تأیید می‌کنم')),
+          row['can_replace'] == true || row['can_correct'] == true ? Column(children: [
+            AppTextField(controller: fields['${row['name']}'], enabled: !saving,
+              onChanged: (_) => invalidate(), label: '${row['designation_name']}', hint: 'عنوان فارسی تأییدشده'),
+            if (widget.titles.isNotEmpty) TextButton(onPressed: saving ? null : () async {
+              final selected = await showAppOptionSheet(context, title: 'عنوان فارسی موجود', searchable: true,
+                options: [for (final item in widget.titles.entries) AppOption(item.key, item.value)]);
+              if (selected != null && mounted) { fields['${row['name']}']!.text = widget.titles[selected]!; invalidate(); }
+            }, child: const Text('انتخاب عنوان موجود')),
+          ]) : Text('${row['designation_name']}؛ ${row['reason']}')),
+        if (preview != null) ...[
+          for (final row in (preview!['changes'] as List? ?? const []).whereType<Map>())
+            ListTile(title: Text('${row['source']} ← ${row['target']}'),
+              subtitle: Text('پرسنل: ${toPersianDigits(row['employees'])} · سمت‌های چارت: ${toPersianDigits(row['positions'])}')),
+          CheckboxListTile(value: confirmed, onChanged: saving ? null : (value) => setState(() => confirmed = value == true),
+            title: const Text('انتقال ارجاعات این دفتر طبق پیش‌نمایش را تأیید می‌کنم')),
+        ],
         if (error != null) Text(error!),
       ]))),
     actions: [TextButton(onPressed: saving ? null : () => Navigator.pop(context), child: const Text('انصراف')),
-      FilledButton(onPressed: saving || !confirmed ? null : save, child: const Text('ثبت اصلاحات'))],
+      FilledButton(onPressed: saving || preview != null && !confirmed ? null : save,
+        child: Text(preview == null ? 'پیش‌نمایش اصلاحات' : 'ثبت اصلاحات'))],
   ));
 }

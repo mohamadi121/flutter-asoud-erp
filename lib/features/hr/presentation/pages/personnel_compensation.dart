@@ -2,11 +2,12 @@ part of 'personnel_page.dart';
 
 class _CompensationRecords extends StatefulWidget {
   const _CompensationRecords({
-    required this.repository, required this.company, required this.employee, super.key,
+    required this.repository, required this.company, required this.employee, this.historyEntries = const [], super.key,
   });
 
   final PersonnelCompensationRepository repository;
   final String company, employee;
+  final List<Widget> historyEntries;
 
   @override
   State<_CompensationRecords> createState() => _CompensationRecordsState();
@@ -53,9 +54,11 @@ class _CompensationRecordsState extends State<_CompensationRecords> {
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (context) => _CompensationDraft(
         repository: widget.repository, company: widget.company,
         employee: widget.employee, row: row, fixed: fixed,
+        initialFixed: {if (snapshot['assignment'] is Map) ...Map<String, dynamic>.from(snapshot['assignment'] as Map), 'components': snapshot['structure_components']},
         components: rows(snapshot['components']),
         references: rows(snapshot['references']),
         currency: '${row?['currency'] ?? snapshot['currency'] ?? ''}',
@@ -131,15 +134,14 @@ class _CompensationRecordsState extends State<_CompensationRecords> {
   @override
   Widget build(BuildContext context) {
     final snapshot = data;
-    if (snapshot == null && loading) return const LinearProgressIndicator();
-    if (snapshot == null && failure != null) {
-      return TextButton.icon(
-        onPressed: () => load(),
-        icon: const Icon(Icons.refresh),
+    if (snapshot == null) return Column(children: [
+      if (loading) const LinearProgressIndicator(),
+      if (failure != null) TextButton.icon(
+        onPressed: () => load(), icon: const Icon(Icons.refresh),
         label: Text('${failureMessage(failure!)} · تلاش دوباره'),
-      );
-    }
-    if (snapshot == null) return const SizedBox.shrink();
+      ),
+      ExpansionTile(title: const Text('سوابق تغییر حقوق و مزایا'), children: widget.historyEntries),
+    ]);
     final structure = rows(snapshot['structure_components']);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (structure.isNotEmpty)
@@ -158,6 +160,8 @@ class _CompensationRecordsState extends State<_CompensationRecords> {
       if (snapshot['can_edit_fixed'] == true)
         OutlinedButton.icon(onPressed: loading ? null : () => edit(null, true),
           icon: const Icon(Icons.edit_calendar_outlined), label: const Text('تغییر اقلام ثابت با تاریخ مؤثر')),
+      ExpansionTile(title: const Text('سوابق تغییر حقوق و مزایا'), children: [
+        ...widget.historyEntries,
       for (final draft in rows(snapshot['fixed_drafts']))
         ListTile(title: const Text('پیش‌نویس تغییر حقوق ثابت'),
           subtitle: Text(capDate(draft['from_date'])),
@@ -175,6 +179,7 @@ class _CompensationRecordsState extends State<_CompensationRecords> {
       if (snapshot['next_start'] case final int next)
         TextButton(onPressed: loading ? null : () => load(start: next),
           child: const Text('سوابق بیشتر')),
+      ]),
       if (failure != null) Text(failureMessage(failure!)),
       if (loading) const LinearProgressIndicator(),
     ]);
@@ -185,12 +190,13 @@ class _CompensationDraft extends StatefulWidget {
   const _CompensationDraft({
     required this.repository, required this.company, required this.employee,
     required this.row, required this.components, required this.references,
-    required this.currency, this.fixed = false,
+    required this.currency, this.fixed = false, this.initialFixed = const {},
   });
 
   final PersonnelCompensationRepository repository;
   final String company, employee, currency;
   final bool fixed;
+  final Map<String, dynamic> initialFixed;
   final Map<String, dynamic>? row;
   final List<Map<String, dynamic>> components, references;
 
@@ -213,16 +219,70 @@ class _CompensationDraftState extends State<_CompensationDraft> {
   bool busy = false;
   bool referenceChanged = false;
   final reason = TextEditingController();
-  late final base = TextEditingController(text: '${widget.row?['base'] ?? ''}');
-  late final variable = TextEditingController(text: '${widget.row?['variable'] ?? ''}');
+  late final base = TextEditingController(text: '${widget.row?['base'] ?? widget.initialFixed['base'] ?? ''}');
+  late final variable = TextEditingController(text: '${widget.row?['variable'] ?? widget.initialFixed['variable'] ?? ''}');
   late final fixedAmounts = <String, TextEditingController>{
-    for (final row in (widget.row?['components'] as List? ?? const []).whereType<Map>())
+    for (final row in ((widget.row?['components'] ?? widget.initialFixed['components']) as List? ?? const []).whereType<Map>())
       if (row['variable'] != true && row['amount'] != null)
         '${row['salary_component']}': TextEditingController(text: '${row['amount']}'),
   };
 
+  bool loadingFixed = false;
+  int fixedLoad = 0;
+  String? loadedDate, sourceRevision;
+  String originalBase = '', originalVariable = '';
+  Map<String, String> originalAmounts = {};
+  void rememberFixed() {
+    originalBase = base.text;
+    originalVariable = variable.text;
+    originalAmounts = {for (final entry in fixedAmounts.entries) entry.key: entry.value.text};
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.fixed) rememberFixed();
+    if (widget.fixed && widget.row == null) start.addListener(_loadEffective);
+  }
+
+  Future<void> _loadEffective() async {
+    final date = start.text;
+    final request = ++fixedLoad;
+    if (DateTime.tryParse(date) == null) { setState(() { loadedDate = null; loadingFixed = false; }); return; }
+    setState(() { loadingFixed = true; loadedDate = null; failure = null; });
+    try {
+      final data = await widget.repository.list(widget.company, widget.employee, effectiveDate: date);
+      if (!mounted || request != fixedLoad) return;
+      if (data['assignment'] is! Map || data['can_edit_fixed'] != true) {
+        setState(() => failure = 'در این تاریخ تخصیص معتبر یا مجوز تغییر حقوق وجود ندارد.');
+        return;
+      }
+      final assignment = data['assignment'] as Map;
+      setState(() {
+        base.text = '${assignment['base'] ?? ''}';
+        variable.text = '${assignment['variable'] ?? ''}';
+        for (final controller in fixedAmounts.values) { controller.dispose(); }
+        fixedAmounts.clear();
+        for (final row in (data['structure_components'] as List? ?? const []).whereType<Map>()) {
+          if (row['variable'] != true && row['amount'] != null) {
+            fixedAmounts['${row['salary_component']}'] = TextEditingController(text: '${row['amount']}');
+          }
+        }
+        rememberFixed();
+        loadedDate = date;
+        sourceRevision = data['fixed_source_revision'] as String?;
+      });
+    } catch (error) {
+      if (mounted && request == fixedLoad) setState(() => failure = failureMessage(error));
+    } finally {
+      if (mounted && request == fixedLoad) setState(() => loadingFixed = false);
+    }
+  }
+
   @override
   void dispose() {
+    fixedLoad++;
+    start.removeListener(_loadEffective);
     base.dispose();
     variable.dispose();
     for (final controller in fixedAmounts.values) { controller.dispose(); }
@@ -234,6 +294,7 @@ class _CompensationDraftState extends State<_CompensationDraft> {
   }
 
   Future<void> submit() async {
+    if (busy || loadingFixed || widget.fixed && widget.row == null && loadedDate != start.text) return;
     final normalized = toLatinDigits(amount.text.trim()).replaceAll(RegExp(r'[,٬]'), '');
     if (reason.text.trim().isEmpty || reason.text.length > 500) {
       setState(() => failure = 'دلیل ثبت یا تغییر مبلغ را وارد کنید.');
@@ -246,16 +307,20 @@ class _CompensationDraftState extends State<_CompensationDraft> {
     }
     String number(String text) => toLatinDigits(text.trim()).replaceAll(RegExp(r'[,٬]'), '');
     if (widget.fixed && (start.text.isEmpty ||
-        [base.text, variable.text, ...fixedAmounts.values.map((c) => c.text)]
+        [if (base.text != originalBase) base.text, if (variable.text != originalVariable) variable.text,
+          for (final entry in fixedAmounts.entries) if (entry.value.text != originalAmounts[entry.key]) entry.value.text]
           .any((v) => !RegExp(r'^\d{1,14}(?:\.\d{1,6})?$').hasMatch(number(v))))) {
       setState(() => failure = 'تاریخ مؤثر و مبالغ را کامل کنید؛ مبلغ صفر مجاز است.');
       return;
     }
     final values = widget.fixed ? <String, dynamic>{
       'record_type': 'fixed', 'from_date': start.text,
-      'base': number(base.text), 'variable': number(variable.text),
+      if (sourceRevision != null && widget.row == null) 'source_revision': sourceRevision,
+      if (base.text != originalBase) 'base': number(base.text),
+      if (variable.text != originalVariable) 'variable': number(variable.text),
       'components': [for (final item in fixedAmounts.entries)
-        {'salary_component': item.key, 'amount': number(item.value.text)}],
+        if (item.value.text != originalAmounts[item.key])
+          {'salary_component': item.key, 'amount': number(item.value.text)}],
     } : <String, dynamic>{
       'salary_component': component, 'amount': normalized,
       'is_recurring': recurring,
@@ -304,14 +369,17 @@ class _CompensationDraftState extends State<_CompensationDraft> {
         padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.viewInsetsOf(context).bottom + 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(widget.fixed ? 'تغییر حقوق ثابت — پیش‌نویس' : 'پیش‌نویس قلم موردی'),
+          if (loadingFixed) const LinearProgressIndicator(),
           if (widget.fixed) ...[
+            AsoudFormDateField(controller: start, required: true, label: 'تاریخ مؤثر', enabled: !busy),
+            if (widget.row == null) const Text('ابتدا تاریخ مؤثر را انتخاب کنید؛ مبالغ همان تاریخ بارگذاری می‌شوند. تغییر تاریخ، مبالغ را بازخوانی می‌کند.'),
             const Text('تغییر پس از تأیید اسناد استاندارد حقوق مؤثر می‌شود. اقلام فرمولی در تنظیمات حقوق مدیریت می‌شوند.'),
-            AppTextField(label: 'حقوق پایه', controller: base, enabled: !busy,
+            AppTextField(label: 'حقوق پایه', controller: base, enabled: !busy && !loadingFixed,
               keyboardType: const TextInputType.numberWithOptions(decimal: true)),
-            AppTextField(label: 'مبلغ متغیر تخصیص', controller: variable, enabled: !busy,
+            AppTextField(label: 'مبلغ متغیر تخصیص', controller: variable, enabled: !busy && !loadingFixed,
               keyboardType: const TextInputType.numberWithOptions(decimal: true)),
             for (final item in fixedAmounts.entries)
-              AppTextField(label: item.key, controller: item.value, enabled: !busy,
+              AppTextField(label: item.key, controller: item.value, enabled: !busy && !loadingFixed,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true)),
             TextButton.icon(icon: const Icon(Icons.add), label: const Text('افزودن مزایا یا کسور ثابت'),
               onPressed: busy ? null : () async {
@@ -339,8 +407,8 @@ class _CompensationDraftState extends State<_CompensationDraft> {
             value: recurring, title: const Text('پرداخت تکرارشونده'),
             onChanged: busy ? null : (value) => setState(() => recurring = value),
           ),
-          AsoudFormDateField(controller: start, required: true,
-            label: widget.fixed ? 'تاریخ مؤثر' : recurring ? 'شروع اعتبار' : 'تاریخ پرداخت', enabled: !busy),
+          if (!widget.fixed) AsoudFormDateField(controller: start, required: true,
+            label: recurring ? 'شروع اعتبار' : 'تاریخ پرداخت', enabled: !busy),
           if (!widget.fixed && recurring)
             AsoudFormDateField(controller: end, required: true, label: 'پایان اعتبار', enabled: !busy),
           if (!widget.fixed && (widget.references.isNotEmpty || reference != null))
@@ -361,7 +429,7 @@ class _CompensationDraftState extends State<_CompensationDraft> {
             ),
           if (failure != null) Text(failure!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
           TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: const Text('انصراف')),
-          FilledButton(onPressed: busy ? null : submit,
+          FilledButton(onPressed: busy || loadingFixed || widget.fixed && widget.row == null && loadedDate != start.text ? null : submit,
             child: Text(busy ? 'در حال ذخیره...' : 'ذخیره پیش‌نویس')),
         ]),
       ),

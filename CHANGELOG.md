@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Complete scoped HR corrections: independent salary-order controls backed by server permissions, effective-date fixed-pay prefill, grouped salary history, previewed office-only designation replacement, and dossier bottom insets. Clarify that renewal/addendum share the existing Excel contract template.
+- Requires the paired `fix/hr-completion` backend for designation replacement preview and effective-date loading. No migration. Local tests/build/analyze intentionally not executed; CI is responsible for validation. Work-report/notification template definitions and approved attendance policy source remain decisions, not new defaults.
+
 - Unify personnel foundations: office structure permissions, legacy title review, native fixed-pay drafts, central salary templates and HR Excel templates; preserve existing personnel records.
 
 

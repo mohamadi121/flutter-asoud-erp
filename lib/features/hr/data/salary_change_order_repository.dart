@@ -208,6 +208,7 @@ class SalaryChangeOrderDetail {
     this.designation = '',
     this.description = '',
     this.amends,
+    this.permissions = const {},
     this.values = const {},
     this.templateSnapshot = const {},
     this.comparisonRows = const [],
@@ -243,6 +244,8 @@ class SalaryChangeOrderDetail {
       designation: json['designation']?.toString() ?? '',
       description: json['description']?.toString() ?? '',
       amends: json['amends']?.toString(),
+      permissions: {if (json['permissions'] is Map)
+        for (final entry in (json['permissions'] as Map).entries) entry.key.toString(): entry.value == true},
       values: (json['values'] as Map?)?.cast<String, dynamic>() ?? const {},
       templateSnapshot: (json['template_snapshot'] as Map?)
               ?.cast<String, dynamic>() ??
@@ -280,6 +283,7 @@ class SalaryChangeOrderDetail {
   final String designation;
   final String description;
   final String? amends;
+  final Map<String, bool> permissions;
   final Map<String, dynamic> values;
   final Map<String, dynamic> templateSnapshot;
   final List<SalaryChangeComparisonRow> comparisonRows;
@@ -321,6 +325,13 @@ class SalaryChangeOrderRepository {
   SalaryChangeOrderRepository(this._client);
 
   final FrappeApiClient _client;
+  Map<String, bool>? permissions;
+  void _permissions(Map data) {
+    if (data['permissions'] is Map) {
+      permissions = {for (final entry in (data['permissions'] as Map).entries)
+        '${entry.key}': entry.value == true};
+    }
+  }
   static const _prefix = 'asoud_erp.api.v1.salary_change_orders.';
 
   Future<Map<String, dynamic>?> getTemplate({required String company, bool draft = false}) async {
@@ -328,6 +339,7 @@ class SalaryChangeOrderRepository {
       '${_prefix}get_salary_change_order_template',
       data: {'company': company, if (draft) 'draft': 1},
     ) as Map;
+    _permissions(result);
     final tpl = result['template'];
     return tpl != null ? Map<String, dynamic>.from(tpl as Map) : null;
   }
@@ -426,6 +438,7 @@ class SalaryChangeOrderRepository {
         if (toDate != null) 'to_date': toDate,
       },
     ) as Map;
+    _permissions(result);
     final items = (result['items'] as List?) ?? [];
     return items
         .whereType<Map>()
@@ -439,6 +452,7 @@ class SalaryChangeOrderRepository {
       '${_prefix}get_salary_change_order',
       data: {'name': name, if (employee != null) 'employee': employee},
     ) as Map;
+    _permissions(result);
     return SalaryChangeOrderDetail.fromJson(
         Map<String, dynamic>.from(result));
   }
@@ -478,6 +492,7 @@ class SalaryChangeOrderRepository {
         if (amends != null) 'amends': amends,
       },
     ) as Map;
+    _permissions(result);
     return SalaryChangeOrderDetail.fromJson(
         Map<String, dynamic>.from(result));
   }
@@ -495,6 +510,7 @@ class SalaryChangeOrderRepository {
         'request_id': requestId,
       },
     ) as Map;
+    _permissions(result);
     return SalaryChangeOrderDetail.fromJson(
         Map<String, dynamic>.from(result));
   }
@@ -512,6 +528,7 @@ class SalaryChangeOrderRepository {
         'request_id': requestId,
       },
     ) as Map;
+    _permissions(result);
     return SalaryChangeOrderDetail.fromJson(
         Map<String, dynamic>.from(result));
   }
@@ -529,6 +546,7 @@ class SalaryChangeOrderRepository {
         'reason': reason,
       },
     ) as Map;
+    _permissions(result);
     return SalaryChangeOrderDetail.fromJson(
         Map<String, dynamic>.from(result));
   }
@@ -544,6 +562,7 @@ class SalaryChangeOrderRepository {
         'operation_id': operationId,
       },
     ) as Map;
+    _permissions(result);
     return SalaryChangeOrderDetail.fromJson(
         Map<String, dynamic>.from(result));
   }
