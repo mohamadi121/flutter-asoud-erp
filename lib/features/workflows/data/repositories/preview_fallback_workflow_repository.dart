@@ -380,7 +380,7 @@ class PreviewFallbackWorkflowRepository
         company: company, orderBy: orderBy));
     }
     Future<WorkflowPage<WorkflowDefinition>> read() =>
-        remote.getWorkflowPage(
+        (remote as WorkflowDefinitionPages).getWorkflowPage(
           search: search, status: status, company: company,
           orderBy: orderBy, cursor: cursor);
     if (cursor != '0') return read();

@@ -33,7 +33,8 @@ class WorkflowListCubit extends Cubit<WorkflowListState> {
     if (isClosed) return;
     final generation = ++_loadGeneration;
     final source = authoritativeRepository ?? repository;
-    _pageSource = source is WorkflowDefinitionPages ? source : null;
+    _pageSource = source is WorkflowDefinitionPages
+        ? source as WorkflowDefinitionPages : null;
     emit(state.copyWith(status: WorkflowListLoadStatus.loading, resetPaging: true));
     try {
       final paged = _pageSource;
