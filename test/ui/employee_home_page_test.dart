@@ -101,6 +101,9 @@ class _SelfService extends Fake implements SelfServiceRepository {
   DateTime? get attendanceToday => null;
 
   @override
+  String? get attendanceState => 'ok';
+
+  @override
   Map<String, dynamic>? get workSummary => null;
 
   @override
@@ -117,6 +120,9 @@ class _SelfService extends Fake implements SelfServiceRepository {
       ];
   @override
   Future<List<Map<String, dynamic>>> checkinReviews() async => [];
+
+  @override
+  Future<List<Map<String, dynamic>>> pendingCheckins() async => [];
 
   @override
   Future<List<Map<String, dynamic>>> attendance(

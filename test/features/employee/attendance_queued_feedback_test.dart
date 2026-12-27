@@ -31,6 +31,7 @@ void main() {
     repository = _Repository();
     when(() => repository.attendance(any(), any())).thenAnswer((_) async => []);
     when(() => repository.checkins()).thenAnswer((_) async => []);
+    when(() => repository.pendingCheckins()).thenAnswer((_) async => []);
     when(() => repository.checkinReviews()).thenAnswer((_) async => []);
   });
 
@@ -64,7 +65,14 @@ void main() {
       (tester) async {
     when(() => repository.checkin('IN',
         occurredAt: any(named: 'occurredAt'), requestId: any(named: 'requestId')))
-        .thenAnswer((_) async => CheckinResult.queued);
+        .thenAnswer((invocation) async {
+          when(() => repository.pendingCheckins()).thenAnswer((_) async => [{
+            'request_id': invocation.namedArguments[#requestId], 'log_type': 'IN',
+            'time': (invocation.namedArguments[#occurredAt] as DateTime).toIso8601String(),
+            'pending': true,
+          }]);
+          return CheckinResult.queued;
+        });
     await pump(tester);
 
     await tester.tap(find.text('ثبت ورود'));

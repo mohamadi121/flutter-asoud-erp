@@ -327,7 +327,14 @@ class _AttendancePageState extends State<_AttendancePage> {
     super.initState();
     from.text = widget.initialFrom ?? '';
     to.text = widget.initialTo ?? '';
+    from.addListener(_clearSelectedDay);
+    to.addListener(_clearSelectedDay);
+    search.addListener(_clearSelectedDay);
     _load();
+  }
+
+  void _clearSelectedDay() {
+    if (selectedDay != null) setState(() => selectedDay = null);
   }
 
   @override
@@ -346,12 +353,14 @@ class _AttendancePageState extends State<_AttendancePage> {
     setState(() {
       loading = true;
       error = null;
+      if (!more) selectedDay = null;
     });
     try {
       final next = await widget.repository.attendance(widget.profileId,
           fromDate: more ? loadedFrom : from.text.isEmpty ? null : from.text,
           toDate: more ? loadedTo : to.text.isEmpty ? null : to.text,
           query: requestedQuery,
+          dayFilter: dayFilter,
           start: more ? rows.length : 0);
       if (!mounted || request != generation) return;
       setState(() {
@@ -410,6 +419,25 @@ class _AttendancePageState extends State<_AttendancePage> {
     await _load();
   }
 
+  Future<void> _openRequest(String name) async {
+    final repository = GenericRequestRepository(widget.repository.client, page!.company);
+    try {
+      await RequestScreenRegistry.openDetail(context, repository, name);
+    } finally {
+      repository.dispose();
+    }
+  }
+
+  Widget _requestLink(Map<String, dynamic> request) {
+    final workflow = request['doctype'] == null || request['doctype'] == 'ASOUD Workflow Request';
+    if (!workflow) return Text('${request['label'] ?? ''}', style: const TextStyle(fontSize: 11));
+    return TextButton(
+      onPressed: request['name'] is String && page?.company.isNotEmpty == true
+          ? () => _openRequest(request['name'] as String) : null,
+      child: Text('${request['label'] ?? ''}', style: const TextStyle(fontSize: 11)),
+    );
+  }
+
   static const _summaryLabels = {
     'present': 'حاضر',
     'absent': 'غیبت',
@@ -465,13 +493,15 @@ class _AttendancePageState extends State<_AttendancePage> {
               ),
             if (page?.company.isNotEmpty == true)
               TextButton.icon(
-                onPressed: page?.canRequest == false ? null : () => Navigator.push<void>(context, MaterialPageRoute(
+                onPressed: loading || page?.canRequest != true || selectedDay == null ? null : () => Navigator.push<void>(context, MaterialPageRoute(
                   builder: (_) => VersionedFormsPage(company: page!.company, manage: false, fixedKind: true,
                     attendanceDate: selectedDay),
                 )),
                 icon: const Icon(Icons.assignment_outlined),
                 label: const Text('درخواست اصلاح تردد، مرخصی، مأموریت یا اضافه‌کاری'),
               ),
+            if (page?.canRequest == true && selectedDay == null)
+              const Text('برای درخواست، روز موردنظر را باز کنید.', style: TextStyle(fontSize: 11)),
             if (page?.canRequest == false)
               const Text('فرم‌های درخواست فعلی به نام کاربر واردشده ثبت می‌شوند؛ ثبت درخواست به نام این پرسنل مجاز نیست.',
                 style: TextStyle(fontSize: 11, color: AsoudColors.muted)),
@@ -488,6 +518,8 @@ class _AttendancePageState extends State<_AttendancePage> {
                   child: Text(text, textAlign: TextAlign.center)),
             if (!loading && page?.state == 'ok' && rows.isEmpty)
               const Text('نتیجه‌ای برای این جست‌وجو پیدا نشد.'),
+            for (final warning in page?.requestWarnings ?? const <Map<String, dynamic>>[])
+              _requestLink(warning),
             if (page?.summary case final summary?)
               CapRows(values: {
                 for (final entry in _summaryLabels.entries)
@@ -501,7 +533,10 @@ class _AttendancePageState extends State<_AttendancePage> {
                 for (final entry in {'all': 'همه روزها', 'excess': 'دارای مازاد',
                   'deficit': 'دارای کسری', 'review': 'نیازمند بررسی'}.entries)
                   ChoiceChip(label: Text(entry.value), selected: dayFilter == entry.key,
-                    onSelected: (_) => setState(() => dayFilter = entry.key)),
+                    onSelected: loading ? null : (_) {
+                      setState(() { dayFilter = entry.key; selectedDay = null; });
+                      _load();
+                    }),
               ]),
               const Row(children: [
                 Expanded(flex: 2, child: Text('تاریخ و وضعیت', style: TextStyle(fontSize: 11))),
@@ -528,10 +563,6 @@ class _AttendancePageState extends State<_AttendancePage> {
                   child: Text('اضافه‌کاری: راه‌اندازی نشده',
                       style: TextStyle(fontSize: 11, color: AsoudColors.muted))),
             for (final day in rows)
-              if (dayFilter == 'all' ||
-                  dayFilter == 'excess' && (day.work['excess_minutes'] as num? ?? 0) > 0 ||
-                  dayFilter == 'deficit' && (day.work['deficit_minutes'] as num? ?? 0) > 0 ||
-                  dayFilter == 'review' && day.work['needs_review'] == true)
               Card(
                 color: Colors.white,
                 margin: const EdgeInsets.only(bottom: 8),
@@ -539,7 +570,11 @@ class _AttendancePageState extends State<_AttendancePage> {
                   padding: const EdgeInsets.all(10),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     ExpansionTile(
-                      onExpansionChanged: (open) { if (open) selectedDay = day.date; },
+                      key: ValueKey('${widget.profileId}:$loadedFrom:$loadedTo:$loadedQuery:$dayFilter:${day.date}'),
+                      onExpansionChanged: (open) => setState(() {
+                        if (open) { selectedDay = day.date; }
+                        else if (selectedDay == day.date) { selectedDay = null; }
+                      }),
                       tilePadding: EdgeInsets.zero,
                       title: day.work.containsKey('actual_minutes') ? Row(children: [
                         Expanded(flex: 2, child: Text('${capDate(day.date)}\n${day.statusLabel}', style: const TextStyle(fontSize: 11))),
@@ -563,7 +598,7 @@ class _AttendancePageState extends State<_AttendancePage> {
                         for (final issue in day.work['issues'] as List? ?? const [])
                           Text('$issue', style: const TextStyle(color: AsoudColors.warning, fontSize: 11)),
                         for (final request in day.work['requests'] as List? ?? const [])
-                          Text('${request['label']}', style: const TextStyle(fontSize: 11)),
+                          _requestLink(Map<String, dynamic>.from(request as Map)),
                         if (day.inTime.isNotEmpty) Text('ورود پردازش‌شده · ${_clock(day.inTime)}'),
                         if (day.outTime.isNotEmpty) Text('خروج پردازش‌شده · ${_clock(day.outTime)}'),
                         if (day.workingHours case final hours?)

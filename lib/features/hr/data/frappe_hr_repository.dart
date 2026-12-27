@@ -20,25 +20,8 @@ class FrappeHrRepository implements HrRepository {
   }
   @override
   Future<HrDashboard> dashboard(String company) async {
-    final user = await client.getCurrentUser();
-    final hasManagerAccess =
-        const {'System Manager', 'HR Manager', 'HR User'}.any(user.hasRole);
-    if (hasManagerAccess && (user.employeeId?.trim().isEmpty ?? true)) {
-      return HrDashboard(
-        employee: HrEmployee(id: '', name: '', company: company),
-        managerAccess: true,
-      );
-    }
-    final dashboard = HrDashboard.fromJson(
+    return HrDashboard.fromJson(
       _object(await _call('get_dashboard', {'company': company})),
-    );
-    return HrDashboard(
-      employee: dashboard.employee,
-      pendingTasks: dashboard.pendingTasks,
-      unreadNotifications: dashboard.unreadNotifications,
-      unreadCommunications: dashboard.unreadCommunications,
-      todayReportStatus: dashboard.todayReportStatus,
-      managerAccess: hasManagerAccess,
     );
   }
 

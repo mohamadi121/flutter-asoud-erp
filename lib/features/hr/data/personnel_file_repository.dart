@@ -233,11 +233,12 @@ class PersonnelFileRepository {
 
   /// The server defaults to the current Jalali month and returns one page.
   Future<AttendancePage> attendance(String profileId,
-      {String? fromDate, String? toDate, int start = 0, String? query}) async {
+      {String? fromDate, String? toDate, int start = 0, String? query, String dayFilter = 'all'}) async {
     if (_preview) return AttendancePage.fromJson(const {'state': 'unavailable'});
     final scope = sessionScope;
     final value = await _remote('get_attendance', {
       'name': profileId,
+      if (dayFilter != 'all') 'day_filter': dayFilter,
       if (fromDate != null) 'from_date': fromDate,
       if (toDate != null) 'to_date': toDate,
       if (start > 0) 'start': start,

@@ -74,6 +74,15 @@ class _OperationsPageState extends State<OperationsPage> {
   }
 
   @override
+  void didUpdateWidget(covariant OperationsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.company != widget.company || oldWidget.preview != widget.preview) {
+      _search.clear();
+      _access = _load();
+    }
+  }
+
+  @override
   void dispose() {
     _search.dispose();
     super.dispose();
@@ -94,9 +103,10 @@ class _OperationsPageState extends State<OperationsPage> {
   Future<void> _open(OperationsModule id) async {
     if (_opening) return;
     _opening = true;
+    final requestedCompany = widget.company;
     try {
       final access = await _load();
-      if (!mounted) return;
+      if (!mounted || requestedCompany != widget.company) return;
       setState(() {
         _access = Future.value(access);
       });
@@ -221,6 +231,7 @@ class _OperationsPageState extends State<OperationsPage> {
                   const SizedBox(height: 12),
                   const Divider(color: AsoudColors.border),
                   FutureBuilder<Set<OperationsModule>>(
+                    key: ValueKey(widget.company),
                     future: _access,
                     builder: (context, snapshot) {
                       if (snapshot.connectionState == ConnectionState.waiting &&

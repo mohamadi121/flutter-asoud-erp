@@ -273,5 +273,8 @@ class ServerFirstHrRepository implements HrRepository {
             ? null
             : {'status': value.todayReportStatus},
         'manager_access': value.managerAccess,
+        'access': value.access,
+        'office_roles': value.officeRoles,
+        'employment_state': value.employmentState,
       };
 }

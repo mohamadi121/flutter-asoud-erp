@@ -30,6 +30,8 @@ class PersonnelIdentityCandidate {
 class PersonnelRegistrationOptions {
   PersonnelRegistrationOptions.fromJson(Map<String, dynamic> json)
       : supportsRegistration = json['personnel_registration'] == true,
+        supportsLegacyRegistration = json['personnel_registration'] == false &&
+            json['personnel_registration_version'] == 1,
         version = json['personnel_registration_version'] is int
             ? json['personnel_registration_version'] as int : 1,
         genders = _ids(json['gender']),
@@ -51,6 +53,7 @@ class PersonnelRegistrationOptions {
       ? List.unmodifiable(value.whereType<String>()) : const [];
 
   final bool supportsRegistration;
+  final bool supportsLegacyRegistration;
   final int version;
   final List<String> genders, employmentTypes;
   final Map<String, String> employmentTypeLabels;

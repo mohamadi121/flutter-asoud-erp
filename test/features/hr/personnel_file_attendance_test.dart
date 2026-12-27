@@ -65,7 +65,7 @@ class _Files extends Fake implements PersonnelFileRepository {
 
   @override
   Future<AttendancePage> attendance(String profileId,
-      {String? fromDate, String? toDate, int start = 0, String? query}) async {
+      {String? fromDate, String? toDate, int start = 0, String? query, String dayFilter = 'all'}) async {
     calls.add((fromDate, toDate));
     return AttendancePage.fromJson(_attendance(state));
   }
