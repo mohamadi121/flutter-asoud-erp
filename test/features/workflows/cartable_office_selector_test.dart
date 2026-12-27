@@ -123,7 +123,8 @@ class _PagedTasks extends _Tasks implements WorkflowPagedRepository, WorkflowIns
   bool failPage = true;
   @override
   Future<WorkflowPage<WorkflowTask>> getTasksPage({String status = 'Open', String? company,
-      bool allOffices = false, String cursor = '0', String query = '', bool cartableCounts = false}) async {
+      bool allOffices = false, String cursor = '0', String query = '',
+      bool cartableCounts = false, String? documentType, String? sortOrder}) async {
     calls.add('$status:$cursor:$query');
     if (status != 'Open') return const WorkflowPage([]);
     if (cursor == '1' && failPage) throw StateError('page failed');
@@ -134,7 +135,8 @@ class _PagedTasks extends _Tasks implements WorkflowPagedRepository, WorkflowIns
   }
   @override
   Future<WorkflowPage<WorkflowInstanceSummary>> getInstancesPage({String? status, String cursor = '0',
-      String? company, bool allOffices = false, String query = ''}) async => const WorkflowPage([]);
+      String? company, bool allOffices = false, String query = '',
+      String? documentType, String? sortOrder}) async => const WorkflowPage([]);
 }
 
 void main() {

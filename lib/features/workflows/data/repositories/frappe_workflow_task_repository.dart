@@ -19,7 +19,15 @@ class FrappeWorkflowTaskRepository
   final FrappeClient _client;
   bool _complete = true;
 
-  final _pending = <String, WorkflowPendingOperation>{};
+  static const _pending = WorkflowPendingOperation();
+  final _taskCompanies = <String, String>{};
+
+  String _rememberTaskCompany(Map<String, dynamic> item) {
+    final company = item['company']?.toString() ?? '';
+    final name = item['name']?.toString() ?? '';
+    if (company.isNotEmpty && name.isNotEmpty) _taskCompanies[name] = company;
+    return company;
+  }
 
   @override
   bool get isOfflinePreview => false;
@@ -103,10 +111,13 @@ class FrappeWorkflowTaskRepository
 
   @override
   Future<WorkflowPage<WorkflowTask>> getTasksPage({String status = 'Open',
-      String? company, bool allOffices = false, String cursor = '0', String query = '', bool cartableCounts = false}) async {
+      String? company, bool allOffices = false, String cursor = '0', String query = '',
+      bool cartableCounts = false, String? documentType, String? sortOrder}) async {
     final page = await _page(
       'asoud_erp.api.v1.workflow_runtime.list_my_workflow_tasks',
       {'status': status, if (query.isNotEmpty) 'query': query,
+       if (documentType != null) 'document_type': documentType,
+       if (sortOrder != null) 'sort_order': sortOrder,
        if (cartableCounts && status == 'Open' && cursor == '0') 'cartable_counts': true, if (allOffices) 'all_offices': 1,
        if (!allOffices && company != null && company.isNotEmpty) 'company': company}, cursor);
     final items = page.items.whereType<Map>().map((raw) {
@@ -124,6 +135,9 @@ class FrappeWorkflowTaskRepository
         escalatedOn: DateTime.tryParse(item['escalated_on']?.toString() ?? ''),
         followup: item['followup']?.toString() ?? '',
         action: item['action']?.toString() ?? '',
+        documentType: item['document_type']?.toString() ?? '',
+        priority: item['priority']?.toString() ?? '',
+        company: _rememberTaskCompany(item),
       );
     }).toList(growable: false);
     return WorkflowPage(items, nextCursor: page.nextCursor, total: page.total, counts: page.counts);
@@ -160,10 +174,13 @@ class FrappeWorkflowTaskRepository
 
   @override
   Future<WorkflowPage<WorkflowInstanceSummary>> getInstancesPage({String? status,
-      String cursor = '0', String? company, bool allOffices = false, String query = ''}) async {
+      String cursor = '0', String? company, bool allOffices = false, String query = '',
+      String? documentType, String? sortOrder}) async {
     final page = await _page(
       'asoud_erp.api.v1.workflow_runtime.list_my_workflow_instances',
       {if (status != null) 'status': status, if (company != null) 'company': company,
+       if (documentType != null) 'document_type': documentType,
+       if (sortOrder != null) 'sort_order': sortOrder,
        if (allOffices) 'all_offices': 1, if (query.isNotEmpty) 'query': query}, cursor);
     return WorkflowPage(page.items.whereType<Map>()
         .map((raw) => _instance(Map<String, dynamic>.from(raw))).toList(),
@@ -218,17 +235,23 @@ class FrappeWorkflowTaskRepository
     Map<String, dynamic> response = const {},
     Map<String, dynamic>? supplementaryValues,
   }) async {
-    await _pending.putIfAbsent(task, WorkflowPendingOperation.new).run<void>(
+    void check(Map result) {
+      if (result['task'] != task || result['instance_status'] is! String) {
+        throw const ApiException.protocol();
+      }
+    }
+
+    await _pending.run<void>(
       _completeData(task: task, action: action, comment: comment,
         response: response, supplementaryValues: supplementaryValues,
         requestId: '')..remove('request_id'),
       (data) async {
         final result = await _client.callAsoudMethod(
           'asoud_erp.api.v1.workflow_runtime.complete_workflow_task', data: data);
-        if (result is! Map || result['task'] != data['task'] || result['instance_status'] is! String) {
-          throw const ApiException.protocol();
-        }
-      });
+        if (result is! Map) throw const ApiException.protocol();
+        check(result);
+      }, client: _client, operation: 'task', target: task,
+      company: _taskCompanies[task], decode: check);
   }
 
   @override
@@ -281,6 +304,7 @@ class FrappeWorkflowTaskRepository
       title: item['task_title']?.toString() ?? '',
       status: item['status']?.toString() ?? '',
       action: item['action']?.toString() ?? '',
+      company: _rememberTaskCompany(item),
     );
     return WorkflowTaskDetail(
       task: taskEntity,
@@ -438,9 +462,11 @@ WorkflowInstanceSummary _instance(Map<String, dynamic> item) =>
               .map((value) => value.toString())
               .toList(growable: false)
           : const [],
-      referenceDoctype: item['reference_doctype']?.toString() ?? '',
+      referenceDoctype: (item['document_type'] ?? item['reference_doctype'])?.toString() ?? '',
       referenceName: item['reference_name']?.toString() ?? '',
       startedOn: DateTime.tryParse(item['started_on']?.toString() ?? ''),
       completedOn: DateTime.tryParse(item['completed_on']?.toString() ?? ''),
       endOutcome: item['end_outcome']?.toString() ?? '',
+      priority: item['priority']?.toString() ?? '',
+      company: item['company']?.toString() ?? '',
     );

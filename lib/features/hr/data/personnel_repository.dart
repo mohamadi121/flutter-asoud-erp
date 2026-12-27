@@ -12,6 +12,7 @@ import '../domain/personnel_file.dart' show isLocalPersonnelId;
 import '../domain/personnel_record.dart';
 import 'demo/hr_demo_data.dart';
 import 'personnel_cache.dart';
+import 'organization_repository.dart';
 
 bool _same(Object? a, Object? b) {
   if (a is Map && b is Map) {
@@ -88,6 +89,18 @@ class PersonnelRepository {
       {LocalRecordStore? local, HrDemoData? demoData})
       : local = local ?? localStoreFor(client),
         demoData = demoData ?? HrDemoData.at(DateTime.now());
+
+  Future<Map<String, String>> departments(String company) async {
+    final organization = OrganizationRepository(client, local: local);
+    try {
+      final result = await organization.units(company);
+      return {for (final row in (result['units'] as List? ?? []).whereType<Map>())
+        if (row['disabled'] != true && row['disabled'] != 1)
+          '${row['name']}': '${row['display_name'] ?? row['department_name'] ?? row['title'] ?? row['name']}'};
+    } finally {
+      await organization.dispose();
+    }
+  }
   final FrappeApiClient client;
   final LocalRecordStore local;
   final HrDemoData demoData;

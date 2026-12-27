@@ -8,7 +8,7 @@ import '../../../../core/utils/identity_request_id.dart';
 import '../../../../core/widgets/asoud_ui.dart';
 import '../../../../core/widgets/states.dart';
 import '../../data/self_service_repository.dart';
-import '../../../hr/presentation/pages/personnel_page.dart' show AttendanceWorkSummary;
+import '../../../hr/presentation/pages/personnel_page.dart' show AttendanceWorkSummary, attendanceMinutes;
 
 const attendanceStatusLabels = {
   'Present': 'حاضر',
@@ -51,6 +51,11 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
   Future<({List<Map<String, dynamic>> days, List<Map<String, dynamic>> logs})>
       _load() async {
     final repository = widget.repository;
+    final pending = await repository.pendingCheckins();
+    if (!mounted || repository != widget.repository) {
+      return (days: const <Map<String, dynamic>>[], logs: const <Map<String, dynamic>>[]);
+    }
+    setState(() { _pendingLogs..clear()..addAll(pending); });
     final today = _today;
     final jalali = JalaliDate.fromDateTime(today);
     final first = parseJalaliDate('${jalali.year}/${jalali.month}/1')!;
@@ -64,7 +69,10 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
       days = await repository.attendance(_iso(start), _iso(serverToday));
     }
     logs = await repository.checkins();
-    logs = [...await repository.checkinReviews(), ...logs];
+    final reviews = await repository.checkinReviews();
+    final receipts = logs.map((row) => row['request_id']).whereType<String>().toSet();
+    logs = [...reviews.where((row) => !receipts.contains(row['request_id'])), ...logs];
+    logs.sort((a, b) => '${b['time']}'.compareTo('${a['time']}'));
     return (days: days, logs: logs);
   }
 
@@ -176,6 +184,11 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
                 if (!snapshot.hasError && snapshot.connectionState == ConnectionState.done && widget.repository.workSummary?.isNotEmpty == true)
                   AttendanceWorkSummary(widget.repository.workSummary!),
                 if (snapshot.hasError)
+                  for (final log in _pendingLogs)
+                    ListTile(title: Text(log['log_type'] == 'OUT' ? 'خروج' : 'ورود'),
+                      subtitle: Text(formatJalaliDateTimeIso('${log['time']}')),
+                      trailing: const Text('در صف دستگاه')),
+                if (snapshot.hasError)
                   ErrorState(
                       failure: snapshot.error ?? 'دریافت حضور ممکن نشد.',
                       onRetry: () => setState(() {
@@ -184,8 +197,13 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
                 else if (!snapshot.hasData)
                   const Center(child: CircularProgressIndicator())
                 else ...[
+                  if (widget.repository.attendanceState == 'not_permitted')
+                    const Text('دسترسی به اطلاعات حضور و غیاب مجاز نیست.'),
+                  if (widget.repository.attendanceState == 'not_configured')
+                    const Text('حضور و غیاب هنوز راه‌اندازی نشده است.'),
                   const AsoudSectionTitle(title: 'حضور این ماه'),
-                  if (snapshot.data!.days.isEmpty)
+                  if (snapshot.data!.days.isEmpty &&
+                      !const ['not_permitted', 'not_configured'].contains(widget.repository.attendanceState))
                     const EmptyState(
                         icon: Icons.event_busy_outlined,
                         title: 'حضوری ثبت نشده',
@@ -198,6 +216,12 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
                         contentPadding: EdgeInsets.zero,
                         title:
                             Text(formatJalaliIso('${day['attendance_date']}')),
+                        subtitle: Row(children: [
+                          for (final entry in {'actual_minutes': 'کارکرد', 'excess_minutes': 'مازاد',
+                            'approved_minutes': 'تأییدشده'}.entries)
+                            Expanded(child: Text('${entry.value} · ${attendanceMinutes(day[entry.key])}',
+                                textAlign: TextAlign.center, style: const TextStyle(fontSize: 10))),
+                        ]),
                         trailing: Text(
                             day['status_label'] as String? ?? attendanceStatusLabels['${day['status']}'] ??
                                 'پردازش‌نشده',
@@ -225,11 +249,15 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
                         children: [
                           Text(formatJalaliDateTimeIso('${log['time']}')),
                           if (log['pending'] == true)
-                            const Text('در انتظار ارسال',
-                                style: TextStyle(
+                            Text(log['queue_failed'] == true ? 'ارسال ناموفق؛ در صف باقی مانده' : 'در انتظار ارسال',
+                                style: const TextStyle(
                                     fontSize: 10,
                                     color: AsoudColors.warning,
                                     fontWeight: FontWeight.w700)),
+                          if (log['attendance'] != null && '${log['attendance']}'.isNotEmpty)
+                            const Text('پردازش‌شده', style: TextStyle(fontSize: 10)),
+                          if (const ['approved', 'accepted'].contains(log['status']) && (log['attendance'] == null || '${log['attendance']}'.isEmpty))
+                            const Text('تأییدشده؛ در انتظار پردازش', style: TextStyle(fontSize: 10)),
                           if (log['status'] == 'pending_review' || log['status'] == 'rejected')
                             Text(log['status'] == 'pending_review'
                                 ? 'در انتظار بررسی منابع انسانی' : 'رد شده',

@@ -3,6 +3,7 @@ import '../../../core/network/frappe_client.dart';
 import '../../../core/utils/module_vocabulary.dart';
 import '../domain/entities/workflow_definition.dart';
 import 'repositories/frappe_workflow_repository.dart';
+import 'workflow_pending_operation.dart';
 
 class WorkflowTemplate {
   const WorkflowTemplate({required this.id, required this.title, required this.modified,
@@ -61,23 +62,36 @@ class WorkflowTemplateRepository {
     final args = {'company': company, 'source': source.id, 'source_modified': source.modified,
           'workflow_title': title, 'process_description': description, 'icon_key': icon, 'color_hex': color,
           if (startSettings != null) 'start_settings': startSettings};
-    dynamic value;
-    if (startSettings == null) {
-      value = await client.callAsoudMethod('asoud_erp.api.v1.workflow_templates.create_from_template', data: args);
-    } else {
-      final response = await client.callMethod('asoud_erp.api.v1.workflow_templates.create_from_template', data: args);
-      final envelope = response['message'];
-      value = envelope is Map && envelope['ok'] == true ? envelope['data'] : null;
-      final config = value is Map ? value['start_settings'] : null;
+    WorkflowDefinition decode(Map<String, dynamic> value) {
+      if (startSettings == null) return FrappeWorkflowRepository(client).parseDefinition(value);
+      final config = value['start_settings'];
       final selected = startSettings['submission_source'];
       final stored = config is Map ? config['submission_source'] : null;
       if (config is! Map || config['start_settings_version'] != 1 || config['trigger_type'] != startSettings['trigger_type'] ||
           (selected is Map && (stored is! Map || selected['form'] != stored['form'] || selected['revision'] != stored['revision']))) {
         throw const ApiException(kind: ApiFailureKind.validation, message: 'تنظیمات شروع کپی الگو ثبت نشد؛ سرور باید به‌روزرسانی شود.');
       }
+      return FrappeWorkflowRepository(client).parseDefinition(value);
     }
-    if (value is! Map) throw const ApiException.protocol();
-    return FrappeWorkflowRepository(client).parseDefinition(value);
+    return _copy(company, args, decode, initialized: startSettings != null);
+  }
+
+  Future<WorkflowDefinition> _copy(String company, Map<String, dynamic> args,
+      WorkflowDefinition Function(Map<String, dynamic>) decode,
+      {bool initialized = false}) {
+    const method = 'asoud_erp.api.v1.workflow_templates.create_from_template';
+    return const WorkflowPendingOperation().run(args, (request) async {
+      final Object? value;
+      if (initialized) {
+        final response = await client.callMethod(method, data: request);
+        final envelope = response['message'];
+        value = envelope is Map && envelope['ok'] == true ? envelope['data'] : null;
+      } else {
+        value = await client.callAsoudMethod(method, data: request);
+      }
+      if (value is! Map) throw const ApiException.protocol();
+      return decode(Map<String, dynamic>.from(value));
+    }, client: client, operation: 'template', company: company, decode: decode);
   }
 
   /// Copies an existing (system) workflow into an independent draft. The server
@@ -89,10 +103,9 @@ class WorkflowTemplateRepository {
     _requireOnline();
     final modified = source.modifiedRaw;
     if (modified == null || modified.isEmpty) throw const ApiException.protocol();
-    final value = await client.callAsoudMethod('asoud_erp.api.v1.workflow_templates.create_from_template',
-        data: {'company': company, 'source': source.id, 'source_modified': modified,
-          'workflow_title': title, 'process_description': description, 'icon_key': icon, 'color_hex': color});
-    if (value is! Map) throw const ApiException.protocol();
-    return FrappeWorkflowRepository(client).parseDefinition(value);
+    return _copy(company,
+      {'company': company, 'source': source.id, 'source_modified': modified,
+        'workflow_title': title, 'process_description': description, 'icon_key': icon, 'color_hex': color},
+      FrappeWorkflowRepository(client).parseDefinition);
   }
 }

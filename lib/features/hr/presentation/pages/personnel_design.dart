@@ -101,6 +101,7 @@ class _PersonnelList extends StatelessWidget {
   };
 
   Map<String, String> _departments(PersonnelState state) => {
+    ...state.departments,
     for (final row in state.rows)
       if ('${row['department'] ?? ''}'.isNotEmpty)
         '${row['department']}': _valueOf(row, 'department'),
@@ -108,7 +109,17 @@ class _PersonnelList extends StatelessWidget {
 
   Future<void> _department(BuildContext context, PersonnelState state) async {
     final cubit = context.read<PersonnelCubit>();
-    final values = _departments(state);
+    Map<String, String> values;
+    try {
+      values = await cubit.loadDepartments();
+    } catch (failure) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(failureMessage(failure))));
+      }
+      return;
+    }
+    if (!context.mounted) return;
     final value = await showModalBottomSheet<String>(
         context: context,
         builder: (ctx) => Directionality(
@@ -236,7 +247,7 @@ class _PersonnelList extends StatelessWidget {
                                 padding: const EdgeInsets.only(left: 6),
                                 child: ChoiceChip(
                                     label: Text(
-                                        '${entry.value} (${toPersianDigits(state.rows.where((r) => PersonnelState.matchesStatus(r, entry.key)).length)})'),
+                                        '${entry.value} (${toPersianDigits(state.scopedRows.where((r) => PersonnelState.matchesStatus(r, entry.key)).length)})'),
                                     selected: state.status == entry.key,
                                     showCheckmark: false,
                                     selectedColor: entry.key == 'active'
@@ -265,6 +276,16 @@ class _PersonnelList extends StatelessWidget {
                                   style: const TextStyle(
                                       fontSize: 10, color: _ink)),
                               onPressed: () => _department(context, state)),
+                          PopupMenuButton<String>(
+                            tooltip: 'مرتب‌سازی پرسنل',
+                            initialValue: state.orderBy,
+                            onSelected: (value) => cubit.filter(orderBy: value),
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(value: 'name', child: Text('بر اساس نام')),
+                              PopupMenuItem(value: 'number', child: Text('بر اساس شماره پرسنلی')),
+                            ],
+                            icon: const Icon(Icons.sort),
+                          ),
                         ]),
                     const SizedBox(height: 8),
                     if (state.offline || state.pendingSync || state.syncFailed)

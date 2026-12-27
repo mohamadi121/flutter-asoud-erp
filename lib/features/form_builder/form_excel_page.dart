@@ -75,6 +75,10 @@ class _FormExcelPageState extends State<FormExcelPage> {
   bool _busy = false, _more = false;
   int _next = 0;
   FormExcelRepository get _repo => widget.repository;
+  bool get _workflow => _repo.workflowMode;
+
+  List<FormMap> _definitions(FormMap data) =>
+    formMaps(_workflow ? data['workflows'] ?? data['forms'] : data['forms']);
 
   Future<void> _run(Future<void> Function() work) async {
     if (_busy) return;
@@ -107,7 +111,8 @@ class _FormExcelPageState extends State<FormExcelPage> {
     final raw = data['content'];
     if (raw is! String || raw.isEmpty) throw const _WorkbookUiError('فایل قابل دریافت نیست.');
     if (!mounted) return;
-    final name = data['filename'] as String? ?? 'ASOUD-Forms.xlsx';
+    final name = data['filename'] as String? ??
+        (_workflow ? 'ASOUD-Workflows.xlsx' : 'ASOUD-Forms.xlsx');
     final result = await widget.saveWorkbook(name, base64Decode(raw));
     if (mounted && result != null) setState(() => _notice = 'فایل اکسل ذخیره شد.');
   }
@@ -137,7 +142,7 @@ class _FormExcelPageState extends State<FormExcelPage> {
     final preview = await _repo.preview(content);
     if (!mounted) return;
     setState(() {
-      _items = formMaps(preview['forms']);
+      _items = _definitions(preview);
       _problems = formMaps(preview['errors']);
       _confirmation = preview['confirmation'] as String?;
       _content = _confirmation == null ? null : content;
@@ -153,7 +158,9 @@ class _FormExcelPageState extends State<FormExcelPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('تأیید ایجاد پیش‌نویس‌ها'),
-        content: Text('$count تعریف فقط به‌صورت پیش‌نویس در این دفتر ذخیره می‌شود. قالب تخصصی موجود با کنترل نسخه به‌روز می‌شود؛ نسخهٔ منتشرشده تغییر نمی‌کند.'),
+        content: Text(_workflow
+            ? '$count گردش کار به‌صورت پیش‌نویس در این دفتر ذخیره می‌شود. انتشار هر نسخه به تأیید جداگانه نیاز دارد.'
+            : '$count تعریف فقط به‌صورت پیش‌نویس در این دفتر ذخیره می‌شود. قالب تخصصی موجود با کنترل نسخه به‌روز می‌شود؛ نسخهٔ منتشرشده تغییر نمی‌کند.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('انصراف')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('ایجاد پیش‌نویس‌ها')),
@@ -164,7 +171,7 @@ class _FormExcelPageState extends State<FormExcelPage> {
     await _run(() async {
       final result = await _repo.commit(content, confirmation);
       if (!mounted) return;
-      final created = toPersianDigits(formMaps(result['forms']).length);
+      final created = toPersianDigits(_definitions(result).length);
       setState(() {
         _content = _confirmation = null;
         _items = const [];
@@ -193,20 +200,23 @@ class _FormExcelPageState extends State<FormExcelPage> {
           textDirection: TextDirection.rtl,
           child: Scaffold(
             backgroundColor: AsoudColors.background,
-            appBar: AsoudHeader(title: 'مدیریت گروهی فرم‌ها', subtitle: _repo.company),
+            appBar: AsoudHeader(title: _workflow ? 'مدیریت گروهی گردش کارها' :
+              'مدیریت گروهی فرم‌ها', subtitle: _repo.company),
             body: SafeArea(
               top: false,
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  const Text('تعریف فرم و سند؛ ورود فایل فقط پیش‌نویس ذخیره می‌کند.'),
+                  Text(_workflow ? 'ایجاد و ویرایش پیش‌نویس گردش کار با اکسل.' :
+                    'تعریف فرم و سند؛ ورود فایل فقط پیش‌نویس ذخیره می‌کند.'),
                   const SizedBox(height: 12),
                   _card('دریافت قالب اکسل', Icons.download_outlined, AsoudColors.primary,
                       () => _run(() async => _download(await _repo.template()))),
-                  if (widget.canDesignHr)
+                  if (widget.canDesignHr && !_workflow)
                     _card('اکسل اسناد منابع انسانی (قرارداد، تمدید و الحاقیه)', Icons.description_outlined, AsoudColors.primary,
                       () => _run(() async => _download(await _repo.hrTemplate()))),
-                  _card('خروجی فرم‌های موجود', Icons.file_download_outlined, Colors.teal, () => _openList(_Panel.export)),
+                  _card(_workflow ? 'خروجی گردش کارهای موجود' : 'خروجی فرم‌های موجود',
+                    Icons.file_download_outlined, Colors.teal, () => _openList(_Panel.export)),
                   _card('ورود گروهی از اکسل', Icons.file_upload_outlined, Colors.deepPurple, _upload),
                   _card('سوابق عملیات', Icons.history, Colors.orange, () => _openList(_Panel.history)),
                   if (_busy) const LinearProgressIndicator(),
@@ -225,7 +235,7 @@ class _FormExcelPageState extends State<FormExcelPage> {
       );
 
   List<Widget> _exportPanel() => [
-        const ListTile(title: Text('انتخاب فرم‌های خروجی')),
+        ListTile(title: Text(_workflow ? 'انتخاب گردش کارهای خروجی' : 'انتخاب فرم‌های خروجی')),
         AsoudSegmentedControl<String>(
           value: _basis,
           options: const [
@@ -240,7 +250,9 @@ class _FormExcelPageState extends State<FormExcelPage> {
             });
           },
         ),
-        if (_items.isEmpty && !_busy && _error == null) const Text('فرمی برای دریافت خروجی وجود ندارد.'),
+        if (_items.isEmpty && !_busy && _error == null)
+          Text(_workflow ? 'گردش کاری برای دریافت خروجی وجود ندارد.' :
+            'فرمی برای دریافت خروجی وجود ندارد.'),
         for (final item in _items)
           CheckboxListTile(
             title: Text(item['title'].toString()),
@@ -251,7 +263,8 @@ class _FormExcelPageState extends State<FormExcelPage> {
             onChanged: _busy || (_basis == 'published' && item['published'] != true) ? null : (value) {
               final name = item['name'] as String;
               if (value == true && _selected.length >= 50) {
-                setState(() => _error = 'حداکثر ۵۰ فرم را انتخاب کنید.');
+                setState(() => _error = _workflow ? 'حداکثر ۵۰ گردش کار را انتخاب کنید.' :
+                  'حداکثر ۵۰ فرم را انتخاب کنید.');
                 return;
               }
               setState(() {
@@ -283,7 +296,16 @@ class _FormExcelPageState extends State<FormExcelPage> {
         if (_confirmation != null) ...[
           const ListTile(title: Text('پیش‌نمایش تعاریف')),
           for (final item in _items)
-            _card(item['title'].toString(), Icons.preview_outlined, AsoudColors.primary, () {
+            if (_workflow)
+              ListTile(
+                leading: const Icon(Icons.account_tree_outlined),
+                title: Text(item['title']?.toString() ?? ''),
+                subtitle: Text([
+                  if (item['action'] == 'update') 'ویرایش پیش‌نویس' else 'ایجاد پیش‌نویس',
+                  if (item['steps_count'] != null) '${toPersianDigits(item['steps_count'])} ایستگاه',
+                ].join(' · ')),
+              )
+            else _card(item['title'].toString(), Icons.preview_outlined, AsoudColors.primary, () {
               Navigator.push<void>(context, MaterialPageRoute(
                 builder: (_) => FormPreviewPage(
                   schema: formMap(item['schema']),

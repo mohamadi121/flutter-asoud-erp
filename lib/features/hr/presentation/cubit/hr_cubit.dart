@@ -54,15 +54,20 @@ class HrCubit extends Cubit<HrState> {
   HrCubit(this.repository, this.company) : super(const HrState());
   int _mailboxLoad = 0;
   int _notificationsLoad = 0;
+  int _dashboardLoad = 0;
   final HrRepository repository;
   final String company;
   Future<void> loadDashboard() async {
-    emit(state.copyWith(status: HrStatus.loading));
+    final load = ++_dashboardLoad;
+    emit(const HrState(status: HrStatus.loading));
     try {
+      final dashboard = await repository.dashboard(company);
+      if (isClosed || load != _dashboardLoad) return;
       emit(state.copyWith(
           status: HrStatus.success,
-          dashboard: await repository.dashboard(company)));
+          dashboard: dashboard));
     } catch (error) {
+      if (isClosed || load != _dashboardLoad) return;
       emit(state.copyWith(
           status: HrStatus.failure, message: _dashboardErrorMessage(error)));
     }

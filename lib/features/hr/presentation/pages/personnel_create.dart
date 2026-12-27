@@ -43,13 +43,15 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
   bool openingFile = false, openingAccount = false;
 
   bool get modern => options?.supportsRegistration == true;
+  bool get registrationReady => optionsFailure == null &&
+      (modern || options?.supportsLegacyRegistration == true);
   bool get needsManualCode => modern && candidate == null &&
       options?.requiresManualPersonCode == true;
   bool get additionalEmploymentBlocked => candidate?.hasEmployee == true &&
       options?.canCreateAdditionalEmployment != true;
   bool get dirty => candidate != null || branchId != null || employmentType != null ||
       fields.values.any((field) => field.text.isNotEmpty);
-  bool get canSaveInitialProfile => modern && candidate == null && branchId == null &&
+  bool get canSaveInitialProfile => candidate == null && branchId == null &&
       employmentType == null && value('personnelNumber') == null &&
       ['gender', 'birth', 'joining'].any((key) => value(key) == null);
   List<String>? get genders => options?.genders;
@@ -84,6 +86,7 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
     final selectedCompany = company;
     setState(() {
       optionsFailure = null;
+      options = null;
       loadingOptions = true;
     });
     try {
@@ -228,6 +231,11 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
       return;
     }
     if (initialProfileOnly && !canSaveInitialProfile) return;
+    if (!initialProfileOnly && !registrationReady) {
+      setState(() => error = optionsFailure != null ? failureMessage(optionsFailure)
+        : 'قابلیت ثبت همکاری در این سرور تأیید نشده است؛ تنظیمات را دوباره دریافت کنید.');
+      return;
+    }
     final birth = DateTime.tryParse(candidate?.birthDate ?? text('birth'));
     if (birth != null && birth.isAfter(DateTime.now())) {
       setState(() => birthError = 'تاریخ تولد نمی‌تواند در آینده باشد.');
@@ -237,7 +245,7 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
       await _registerEmployment();
       return;
     }
-    if (!modern && company != widget.company) {
+    if (!modern && !initialProfileOnly && company != widget.company) {
       setState(() => error = 'امکان ثبت پرسنل در شرکت انتخاب‌شده تأیید نشد. اطلاعات دفتر را دوباره دریافت کنید.');
       return;
     }
@@ -325,7 +333,7 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
   }
 
   Future<void> search() async {
-    if (saving || searching || loadingOptions || !_scopeIsCurrent()) return;
+    if (saving || searching || loadingOptions || !registrationReady || !_scopeIsCurrent()) return;
     final people = context.read<PartyRepository?>();
     if (!modern && people == null) return;
     var query = toLatinDigits(text('national'));
@@ -592,14 +600,14 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
           formKey: formKey,
           saving: saving,
           saveLabel: modern ? 'ثبت همکاری' : 'ذخیره',
-          canSave: !loadingOptions && !searching && !additionalEmploymentBlocked &&
+          canSave: registrationReady && !loadingOptions && !searching && !additionalEmploymentBlocked &&
               (!needsManualCode || options?.canAssignManualPersonCode == true),
           error: error,
           onSave: () => save(),
           onCancel: _cancel,
           children: [
             OutlinedButton.icon(
-                onPressed: saving || searching || loadingOptions ? null : search,
+                onPressed: saving || searching || loadingOptions || !registrationReady ? null : search,
                 icon: const Icon(Icons.person_search_outlined),
                 label: const Text('جست‌وجوی شخص موجود')),
             const SizedBox(height: 10),
@@ -636,15 +644,16 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
                           RegExp(r'^09[0-9]{9}$').hasMatch(toLatinDigits(value))
                               ? null
                               : 'موبایل باید ۱۱ رقم و با ۰۹ شروع شود.'),
-                  _text('email', 'ایمیل شخصی',
-                      ltr: true,
-                      keyboard: TextInputType.emailAddress,
-                      check: IdentityValidators.email),
                   if (needsManualCode && options!.canAssignManualPersonCode)
                     _text('manualPersonCode', 'کد مشترک دستی', ltr: true, required: true),
                   if (needsManualCode && !options!.canAssignManualPersonCode)
                     const Text('مجوز تخصیص دستی کد مشترک شخص را ندارید.'),
                 ]),
+            if (candidate == null)
+              AsoudFormSection(title: 'اطلاعات اختیاری', collapsible: true, children: [
+                _text('email', 'ایمیل شخصی', ltr: true,
+                  keyboard: TextInputType.emailAddress, check: IdentityValidators.email),
+              ]),
             if (modern) _employmentOrganization(),
             AsoudFormSection(
                 title: 'اطلاعات استخدام',
@@ -678,7 +687,9 @@ class _PersonnelCreatePageState extends State<PersonnelCreatePage> {
                     TextButton(
                         onPressed: loadOptions,
                         child: Text(
-                            'فهرست جنسیت دریافت نشد (${failureMessage(optionsFailure)})؛ تلاش دوباره')),
+                            'تنظیمات ثبت دریافت نشد (${failureMessage(optionsFailure)})؛ تلاش دوباره')),
+                  if (!loadingOptions && optionsFailure == null && !registrationReady)
+                    const Text('قابلیت ثبت همکاری در این نسخهٔ سرور تأیید نشده است.'),
                   if (candidate?.birthDate == null) AsoudFormDateField(
                       controller: fields['birth']!,
                       label: 'تاریخ تولد',

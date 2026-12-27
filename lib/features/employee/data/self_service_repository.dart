@@ -1,9 +1,9 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/config/app_config.dart';
-import '../../../core/network/api_exception.dart';
 import '../../../core/network/frappe_client.dart';
 import '../../../core/offline/offline_failure.dart';
+import '../../../core/offline/offline_mutation_store.dart';
 import '../../../core/utils/identity_request_id.dart';
 import 'demo/employee_demo_data.dart';
 
@@ -22,6 +22,7 @@ class SelfServiceRepository {
   final DateTime Function() _clock;
   Map<String, dynamic>? workSummary;
   DateTime? attendanceToday;
+  String? attendanceState;
 
   static const _module = 'asoud_erp.api.v1.hr_self_service';
   static const _previewLogKey = 'asoud_preview_checkins_v1';
@@ -60,14 +61,42 @@ class SelfServiceRepository {
     }
   }
 
+  Future<List<Map<String, dynamic>>> pendingCheckins() async {
+    final transport = client;
+    if (isLocal || transport is! FrappeClient || transport.isRepresentingPersonnel) return const [];
+    final scope = transport.queueContext;
+    final owner = transport.offlineSessionUserId;
+    final office = transport.queueOffice;
+    if (owner == null || office == null) return const [];
+    final queued = await OfflineMutationStore.instance.pending();
+    if (scope != transport.queueContext) throw FrappeClient.queueContextChanged;
+    return [
+      for (final row in queued)
+        if (row['target'] == '$_module.create_checkin' && row['payload'] is Map)
+          if (row['payload']['_asoud_owner'] == owner &&
+              row['payload']['_asoud_server'] == transport.serverIdentity &&
+              row['payload'][queuedOfficeKey] == office)
+            {
+              'request_id': row['payload']['request_id'],
+              'log_type': row['payload']['log_type'],
+              'time': row['payload']['occurred_at'],
+              'pending': true,
+              'queue_failed': row['status'] == 'syncFailed',
+            },
+    ].reversed.toList();
+  }
+
+  Future<dynamic> _read(String method, {Map<String, dynamic>? data}) async {
+    final transport = client;
+    final scope = transport is FrappeClient ? transport.queueContext : null;
+    final result = await client.callAsoudMethod('$_module.$method', data: data);
+    if (transport is FrappeClient && transport.queueContext != scope) throw FrappeClient.queueContextChanged;
+    return result;
+  }
+
   Future<List<Map<String, dynamic>>> checkinReviews() async {
     if (isLocal) return const [];
-    try {
-      return _rows(await client.callAsoudMethod('$_module.list_my_checkin_reviews'));
-    } on ApiException catch (error) {
-      if (error.statusCode == 417) return const [];
-      rethrow;
-    }
+    return _rows(await _read('list_my_checkin_reviews'));
   }
 
   Future<List<Map<String, dynamic>>> checkins(
@@ -86,7 +115,7 @@ class SelfServiceRepository {
       ];
     }
     return _rows(
-        await client.callAsoudMethod('$_module.list_my_checkins', data: {
+        await _read('list_my_checkins', data: {
       if (fromDate != null) 'from_date': fromDate,
       if (toDate != null) 'to_date': toDate,
     }));
@@ -96,6 +125,7 @@ class SelfServiceRepository {
       String fromDate, String toDate) async {
     workSummary = const {};
     attendanceToday = null;
+    attendanceState = null;
     if (isLocal) return demoAttendance(fromDate, toDate);
     final transport = client;
     final scope = transport is FrappeClient ? transport.queueContext : null;
@@ -103,6 +133,7 @@ class SelfServiceRepository {
         data: {'from_date': fromDate, 'to_date': toDate, 'report': 1});
     if (transport is FrappeClient && transport.queueContext != scope) throw FrappeClient.queueContextChanged;
     if (result is Map) {
+      attendanceState = result['state'] as String?;
       attendanceToday = DateTime.tryParse('${result['today'] ?? ''}');
       workSummary = Map<String, dynamic>.from(result['work_summary'] as Map? ?? const {});
       return _rows(result['rows']).map((row) => {...row, 'attendance_date': row['date']}).toList();

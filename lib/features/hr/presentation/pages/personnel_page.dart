@@ -46,6 +46,8 @@ import '../../../parties/domain/entities/party_profile.dart';
 import '../../../auth/domain/identity_validators.dart';
 import '../../../parties/domain/repositories/party_repository.dart';
 import '../../../form_builder/forms_page.dart';
+import '../../../workflows/data/generic_request_repository.dart';
+import '../../../workflows/presentation/request_screen_registry.dart';
 import 'organization_page.dart';
 import 'salary_change_orders_page.dart';
 import 'contracts/hr_contract_issue_page.dart';
@@ -78,6 +80,7 @@ class PersonnelPage extends StatelessWidget {
   final PersonnelRepository? repository;
   @override
   Widget build(BuildContext context) => BlocProvider(
+        key: ValueKey(company),
         create: (_) => PersonnelCubit(
             repository ?? PersonnelRepository(context.read<FrappeApiClient>()),
             company)

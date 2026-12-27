@@ -434,7 +434,7 @@ void main() {
     expect(find.text('نام و نام خانوادگی'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
-  test('filter combines query department and status', () {
+  test('filter combines query department and status with name and id ordering', () {
     const state = PersonnelState(rows: [
       {
         'id': 'match',
@@ -477,9 +477,9 @@ void main() {
             .visible
             .map((row) => row['id'])
             .toList();
-    expect(matching(query: ''), ['match', 'query-mismatch']);
+    expect(matching(query: ''), ['query-mismatch', 'match']);
     expect(matching(query: 'رضا'), ['query-mismatch']);
-    expect(matching(department: ''), ['match', 'department-mismatch']);
+    expect(matching(department: ''), ['department-mismatch', 'match']);
     expect(matching(department: 'مالی'), ['department-mismatch']);
     expect(matching(status: 'all'), ['match', 'status-mismatch']);
     expect(matching(status: 'inactive'), ['status-mismatch']);
@@ -586,6 +586,9 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final repo = _Repository();
+    when(() => repo.departments('office')).thenAnswer((_) async => {
+      'Sales - TST': 'فروش', 'مالی': 'مالی',
+    });
     when(() => repo.localDemo).thenReturn(false);
     when(() => repo.list('office')).thenAnswer((_) async => {
           'can_edit': true,
