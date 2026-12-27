@@ -1,5 +1,6 @@
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
+import 'package:asoud_erp/core/utils/jalali_date.dart';
 import 'package:asoud_erp/features/employee/data/preview_hr_repository.dart';
 import 'package:asoud_erp/features/employee/data/self_service_repository.dart';
 import 'package:asoud_erp/features/employee/presentation/pages/employee_home_page.dart';
@@ -141,8 +142,7 @@ void main() {
     });
 
     testWidgets('preview attendance on month start has no invented leave at $width', (tester) async {
-      final now = DateTime.now();
-      final first = DateTime(now.year, now.month);
+      final first = parseJalaliDate('1405/7/1')!;
       await tester.binding.setSurfaceSize(Size(width, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(_app(

@@ -63,6 +63,15 @@ class Hr extends Fake implements HrRepository {
 
 class SelfService extends Fake implements SelfServiceRepository {
   @override
+  DateTime? get attendanceToday => null;
+
+  @override
+  Map<String, dynamic>? get workSummary => null;
+
+  @override
+  Future<List<Map<String, dynamic>>> checkinReviews() async => [];
+
+  @override
   Future<List<Map<String, dynamic>>> checkins(
           {String? fromDate, String? toDate}) async =>
       [];
