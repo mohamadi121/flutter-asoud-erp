@@ -98,6 +98,12 @@ class _Files extends Fake implements PersonnelFileRepository {
 class _SelfService extends Fake implements SelfServiceRepository {
   final calls = <String>[];
   @override
+  DateTime? get attendanceToday => null;
+
+  @override
+  Map<String, dynamic>? get workSummary => null;
+
+  @override
   Future<CheckinResult> checkin(String logType, {DateTime? occurredAt, String? requestId}) async {
     calls.add(logType);
     return CheckinResult.accepted;

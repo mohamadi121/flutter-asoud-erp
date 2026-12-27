@@ -76,6 +76,28 @@ void main() {
     expect(find.text('در انتظار ارسال'), findsOneWidget);
   });
 
+  testWidgets('self attendance requests the Jalali month and keeps a failed read visible', (tester) async {
+    when(() => repository.attendance(any(), any())).thenThrow(StateError('network failed'));
+    await pump(tester);
+    verify(() => repository.attendance('2026-09-23', '2026-09-25')).called(1);
+    expect(find.text('تلاش دوباره'), findsOneWidget);
+    expect(find.text('حضوری ثبت نشده'), findsNothing);
+    expect(find.text('ثبت ورود'), findsOneWidget);
+    expect(find.text('دریافت آخرین تردد انجام نشد.'), findsOneWidget);
+  });
+
+  testWidgets('server day controls the personal month across a timezone boundary', (tester) async {
+    DateTime? serverDay;
+    when(() => repository.attendanceToday).thenAnswer((_) => serverDay);
+    when(() => repository.attendance(any(), any())).thenAnswer((_) async {
+      serverDay = DateTime(2026, 9, 23);
+      return [];
+    });
+    await tester.pumpWidget(MaterialApp(home: MyAttendancePage(repository: repository)));
+    await tester.pumpAndSettle();
+    verify(() => repository.attendance('2026-09-23', '2026-09-23')).called(1);
+  });
+
   testWidgets('accepted check-in still says ثبت شد', (tester) async {
     when(() => repository.checkin('IN',
         occurredAt: any(named: 'occurredAt'), requestId: any(named: 'requestId')))

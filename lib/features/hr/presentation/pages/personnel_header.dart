@@ -80,10 +80,11 @@ class _DossierAssignmentLines extends StatelessWidget {
 
 class _DossierIdentityHeader extends StatelessWidget {
   const _DossierIdentityHeader(
-      {required this.profile, required this.repository});
+      {required this.profile, required this.repository, this.circularPhoto = false});
 
   final Map<String, dynamic> profile;
   final PersonnelRepository repository;
+  final bool circularPhoto;
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +94,9 @@ class _DossierIdentityHeader extends StatelessWidget {
           color: const Color(0xFFE8F2FD),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           child: Row(spacing: 10, children: [
-            _PersonnelPhoto(
+            if (circularPhoto) ClipOval(child: _PersonnelPhoto(
+                recordId: profile['photo_record'] as String?, repository: repository, size: 46))
+            else _PersonnelPhoto(
                 recordId: profile['photo_record'] as String?,
                 repository: repository,
                 size: 42,
@@ -112,7 +115,9 @@ class _DossierIdentityHeader extends StatelessWidget {
                           height: 1.3,
                           fontSize: 13)),
                   _DossierAssignmentLines(profile: profile, compact: true),
-                  capValueText(_valueOf(profile, 'employee_code'),
+                  capValueText(circularPhoto
+                      ? personnelDisplayCode(profile['effective_personnel_number'] as String?) ?? 'شماره پرسنلی ثبت نشده'
+                      : _valueOf(profile, 'employee_code'),
                       maxLines: 1,
                       style: const TextStyle(color: _ink, fontSize: 11, height: 1.3)),
                 ])),

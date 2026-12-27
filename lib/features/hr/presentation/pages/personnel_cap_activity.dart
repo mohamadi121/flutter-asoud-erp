@@ -290,9 +290,10 @@ class _HistorySectionState extends State<_HistorySection> {
 /// Attendance and check-ins from `get_attendance`, for a date range.
 class _AttendancePage extends StatefulWidget {
   const _AttendancePage(
-      {required this.profileId, required this.repository});
+      {required this.profileId, required this.repository, this.initialFrom, this.initialTo});
   final String profileId;
   final PersonnelFileRepository repository;
+  final String? initialFrom, initialTo;
   @override
   State<_AttendancePage> createState() => _AttendancePageState();
 }
@@ -304,17 +305,34 @@ class _AttendancePageState extends State<_AttendancePage> {
   List<AttendanceDay> rows = const [];
   String? error;
   bool loading = false;
+  int generation = 0;
+  String dayFilter = 'all';
+  String? selectedDay;
   // The range of the rows on screen; the fields may have been edited since.
   String? loadedFrom, loadedTo, loadedQuery;
 
   @override
+  void didUpdateWidget(_AttendancePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.profileId != oldWidget.profileId || widget.repository != oldWidget.repository) {
+      generation++;
+      page = null; rows = const []; loading = false; selectedDay = null;
+      from.text = widget.initialFrom ?? ''; to.text = widget.initialTo ?? '';
+      _load();
+    }
+  }
+
+  @override
   void initState() {
     super.initState();
+    from.text = widget.initialFrom ?? '';
+    to.text = widget.initialTo ?? '';
     _load();
   }
 
   @override
   void dispose() {
+    generation++;
     from.dispose();
     to.dispose();
     search.dispose();
@@ -323,6 +341,7 @@ class _AttendancePageState extends State<_AttendancePage> {
 
   Future<void> _load({bool more = false}) async {
     if (loading) return;
+    final request = ++generation;
     final requestedQuery = more ? loadedQuery : toLatinDigits(search.text.trim());
     setState(() {
       loading = true;
@@ -334,7 +353,7 @@ class _AttendancePageState extends State<_AttendancePage> {
           toDate: more ? loadedTo : to.text.isEmpty ? null : to.text,
           query: requestedQuery,
           start: more ? rows.length : 0);
-      if (!mounted) return;
+      if (!mounted || request != generation) return;
       setState(() {
         page = next;
         rows = more ? [...rows, ...next.rows] : next.rows;
@@ -347,7 +366,7 @@ class _AttendancePageState extends State<_AttendancePage> {
         }
       });
     } catch (failure) {
-      if (mounted) {
+      if (mounted && request == generation) {
         setState(() {
           error = failureMessage(failure);
           if (!more) {
@@ -357,19 +376,20 @@ class _AttendancePageState extends State<_AttendancePage> {
         });
       }
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted && request == generation) setState(() => loading = false);
     }
   }
 
   Future<void> _selectMonth(int increment, {bool current = false}) async {
+    final today = page?.today ?? DateTime.now();
+    selectedDay = null;
     final base = JalaliDate.fromDateTime(current
-        ? DateTime.now() : DateTime.tryParse(from.text) ?? DateTime.now());
+        ? today : DateTime.tryParse(from.text) ?? today);
     final index = base.year * 12 + base.month - 1 + increment;
     final first = parseJalaliDate('${index ~/ 12}/${index % 12 + 1}/1');
     final next = parseJalaliDate('${(index + 1) ~/ 12}/${(index + 1) % 12 + 1}/1');
     if (first == null || next == null) return;
     final end = DateTime(next.year, next.month, next.day - 1);
-    final today = DateTime.now();
     from.text = first.toIso8601String().substring(0, 10);
     to.text = (current && today.isBefore(end) ? today : end).toIso8601String().substring(0, 10);
     await _load();
@@ -383,6 +403,7 @@ class _AttendancePageState extends State<_AttendancePage> {
       barrierDismissible: false,
       builder: (_) => _ManualAttendanceDialog(
         profileId: widget.profileId, repository: widget.repository, page: current,
+        initialDate: selectedDay,
       ),
     );
     if (!mounted || saved != true) return;
@@ -415,8 +436,11 @@ class _AttendancePageState extends State<_AttendancePage> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
           backgroundColor: _canvas,
-          appBar: _personnelHeader(context, 'حضور و غیاب و کارکرد'),
+          appBar: const AsoudHeader(title: 'حضور و غیاب و کارکرد'),
           body: ListView(padding: const EdgeInsets.all(16), children: [
+            if (_DossierScope.of(context) case final scope?)
+              _DossierIdentityHeader(profile: page?.person.isNotEmpty == true ? page!.person : scope.profile,
+                repository: scope.repository, circularPhoto: true),
             Wrap(spacing: 4, children: [
               TextButton(onPressed: loading ? null : () => _selectMonth(-1), child: const Text('ماه قبل')),
               TextButton(onPressed: loading ? null : () => _selectMonth(0, current: true),
@@ -441,12 +465,16 @@ class _AttendancePageState extends State<_AttendancePage> {
               ),
             if (page?.company.isNotEmpty == true)
               TextButton.icon(
-                onPressed: () => Navigator.push<void>(context, MaterialPageRoute(
-                  builder: (_) => GenericRequestsPage(company: page!.company, createOnOpen: true),
+                onPressed: page?.canRequest == false ? null : () => Navigator.push<void>(context, MaterialPageRoute(
+                  builder: (_) => VersionedFormsPage(company: page!.company, manage: false, fixedKind: true,
+                    attendanceDate: selectedDay),
                 )),
                 icon: const Icon(Icons.assignment_outlined),
                 label: const Text('درخواست اصلاح تردد، مرخصی، مأموریت یا اضافه‌کاری'),
               ),
+            if (page?.canRequest == false)
+              const Text('فرم‌های درخواست فعلی به نام کاربر واردشده ثبت می‌شوند؛ ثبت درخواست به نام این پرسنل مجاز نیست.',
+                style: TextStyle(fontSize: 11, color: AsoudColors.muted)),
             if (loading) const LinearProgressIndicator(),
             if (error != null) ...[
               Text(error!),
@@ -466,6 +494,22 @@ class _AttendancePageState extends State<_AttendancePage> {
                   if (summary.containsKey(entry.key))
                     entry.value: toPersianDigits(summary[entry.key]!),
               }),
+            if (page?.workSummary.isNotEmpty == true) ...[
+              AttendanceWorkSummary(page!.workSummary),
+              const Text('اضافه‌کاری تأییدشده به معنای پرداخت قطعی نیست.', style: TextStyle(fontSize: 11)),
+              Wrap(spacing: 6, children: [
+                for (final entry in {'all': 'همه روزها', 'excess': 'دارای مازاد',
+                  'deficit': 'دارای کسری', 'review': 'نیازمند بررسی'}.entries)
+                  ChoiceChip(label: Text(entry.value), selected: dayFilter == entry.key,
+                    onSelected: (_) => setState(() => dayFilter = entry.key)),
+              ]),
+              const Row(children: [
+                Expanded(flex: 2, child: Text('تاریخ و وضعیت', style: TextStyle(fontSize: 11))),
+                Expanded(child: Text('کارکرد واقعی', textAlign: TextAlign.center, style: TextStyle(fontSize: 10))),
+                Expanded(child: Text('مازاد', textAlign: TextAlign.center, style: TextStyle(fontSize: 10))),
+                Expanded(child: Text('اضافه‌کاری تأییدشده', textAlign: TextAlign.center, style: TextStyle(fontSize: 10))),
+              ]),
+            ],
             if (page?.shifts.isNotEmpty == true)
               ExpansionTile(
                 title: const Text('شیفت‌ها و محل‌های تخصیص‌یافته'),
@@ -484,6 +528,10 @@ class _AttendancePageState extends State<_AttendancePage> {
                   child: Text('اضافه‌کاری: راه‌اندازی نشده',
                       style: TextStyle(fontSize: 11, color: AsoudColors.muted))),
             for (final day in rows)
+              if (dayFilter == 'all' ||
+                  dayFilter == 'excess' && (day.work['excess_minutes'] as num? ?? 0) > 0 ||
+                  dayFilter == 'deficit' && (day.work['deficit_minutes'] as num? ?? 0) > 0 ||
+                  dayFilter == 'review' && day.work['needs_review'] == true)
               Card(
                 color: Colors.white,
                 margin: const EdgeInsets.only(bottom: 8),
@@ -491,14 +539,31 @@ class _AttendancePageState extends State<_AttendancePage> {
                   padding: const EdgeInsets.all(10),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     ExpansionTile(
+                      onExpansionChanged: (open) { if (open) selectedDay = day.date; },
                       tilePadding: EdgeInsets.zero,
-                      title: Text('${capDate(day.date)} · ${day.statusLabel}'),
+                      title: day.work.containsKey('actual_minutes') ? Row(children: [
+                        Expanded(flex: 2, child: Text('${capDate(day.date)}\n${day.statusLabel}', style: const TextStyle(fontSize: 11))),
+                        for (final key in ['actual_minutes', 'excess_minutes', 'approved_minutes'])
+                          Expanded(child: Text(attendanceMinutes(day.work[key]), textAlign: TextAlign.center,
+                            textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 11))),
+                      ]) : Text('${capDate(day.date)} · ${day.statusLabel}'),
                       subtitle: Text([
                         if (day.lateEntry) 'تأخیر در ورود',
                         if (day.earlyExit) 'خروج زودهنگام',
                         'ترددهای ثبت‌شده · ${toPersianDigits(day.checkins.length)}',
                       ].join('   ')),
                       children: [
+                        if (day.work.containsKey('required_minutes')) CapRows(values: {
+                          'شیفت': '${day.work['shift'] ?? 'مشخص نشده'}',
+                          'موظفی': attendanceMinutes(day.work['required_minutes']),
+                          'استراحت و خروج موقت': attendanceMinutes(day.work['break_minutes']),
+                          'کسری کار': attendanceMinutes(day.work['deficit_minutes']),
+                          'مازاد تأییدنشده': attendanceMinutes(day.work['unapproved_minutes']),
+                        }),
+                        for (final issue in day.work['issues'] as List? ?? const [])
+                          Text('$issue', style: const TextStyle(color: AsoudColors.warning, fontSize: 11)),
+                        for (final request in day.work['requests'] as List? ?? const [])
+                          Text('${request['label']}', style: const TextStyle(fontSize: 11)),
                         if (day.inTime.isNotEmpty) Text('ورود پردازش‌شده · ${_clock(day.inTime)}'),
                         if (day.outTime.isNotEmpty) Text('خروج پردازش‌شده · ${_clock(day.outTime)}'),
                         if (day.workingHours case final hours?)
@@ -531,10 +596,12 @@ class _AttendancePageState extends State<_AttendancePage> {
 class _ManualAttendanceDialog extends StatefulWidget {
   const _ManualAttendanceDialog({
     required this.profileId, required this.repository, required this.page,
+    this.initialDate,
   });
   final String profileId;
   final PersonnelFileRepository repository;
   final AttendancePage page;
+  final String? initialDate;
 
   @override
   State<_ManualAttendanceDialog> createState() => _ManualAttendanceDialogState();
@@ -554,6 +621,8 @@ class _ManualAttendanceDialogState extends State<_ManualAttendanceDialog> {
   @override
   void initState() {
     super.initState();
+    final initial = widget.initialDate ?? widget.page.today?.toIso8601String().substring(0, 10);
+    if (initial != null) _day.text = initial;
     _day.addListener(_loadShifts);
     _loadShifts();
   }
