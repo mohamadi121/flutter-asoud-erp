@@ -570,7 +570,7 @@ class _AttendancePageState extends State<_AttendancePage> {
                   padding: const EdgeInsets.all(10),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     ExpansionTile(
-                      key: ValueKey('${widget.profileId}:${loadedFrom}:${loadedTo}:$loadedQuery:$dayFilter:${day.date}'),
+                      key: ValueKey('${widget.profileId}:$loadedFrom:$loadedTo:$loadedQuery:$dayFilter:${day.date}'),
                       onExpansionChanged: (open) => setState(() {
                         if (open) { selectedDay = day.date; }
                         else if (selectedDay == day.date) { selectedDay = null; }

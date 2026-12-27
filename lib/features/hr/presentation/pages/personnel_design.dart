@@ -113,8 +113,10 @@ class _PersonnelList extends StatelessWidget {
     try {
       values = await cubit.loadDepartments();
     } catch (failure) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(failureMessage(failure))));
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(failureMessage(failure))));
+      }
       return;
     }
     if (!context.mounted) return;

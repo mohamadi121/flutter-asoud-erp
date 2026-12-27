@@ -80,7 +80,8 @@ void main() {
       'گزارش کار روزانه',
       'اعلان‌ها',
     ]) {
-      await tester.scrollUntilVisible(find.text(label), 100);
+      await tester.scrollUntilVisible(find.text(label), 100,
+          scrollable: find.byType(Scrollable).first);
       expect(find.text(label), findsOneWidget);
     }
     verify(() => client.callAsoudMethod(

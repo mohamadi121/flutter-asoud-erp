@@ -52,7 +52,9 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
       _load() async {
     final repository = widget.repository;
     final pending = await repository.pendingCheckins();
-    if (!mounted || repository != widget.repository) return (days: const [], logs: const []);
+    if (!mounted || repository != widget.repository) {
+      return (days: const <Map<String, dynamic>>[], logs: const <Map<String, dynamic>>[]);
+    }
     setState(() { _pendingLogs..clear()..addAll(pending); });
     final today = _today;
     final jalali = JalaliDate.fromDateTime(today);

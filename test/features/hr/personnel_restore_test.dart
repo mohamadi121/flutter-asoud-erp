@@ -141,7 +141,7 @@ void main() {
             home: const HrHomePage(company: 'office'))));
     await tester.pumpAndSettle();
     observer.routes.clear();
-    await _tap(tester, 'پروفایل من');
+    await _tap(tester, 'پرونده من');
     expect(observer.routes, hasLength(1));
     expect(find.byType(PersonnelDetailPage), findsOneWidget);
     expect(

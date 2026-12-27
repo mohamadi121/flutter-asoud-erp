@@ -85,6 +85,11 @@ const personnelFields = [
 ];
 
 class PersonnelRepository {
+  PersonnelRepository(this.client,
+      {LocalRecordStore? local, HrDemoData? demoData})
+      : local = local ?? localStoreFor(client),
+        demoData = demoData ?? HrDemoData.at(DateTime.now());
+
   Future<Map<String, String>> departments(String company) async {
     final organization = OrganizationRepository(client, local: local);
     try {
@@ -96,10 +101,6 @@ class PersonnelRepository {
       await organization.dispose();
     }
   }
-  PersonnelRepository(this.client,
-      {LocalRecordStore? local, HrDemoData? demoData})
-      : local = local ?? localStoreFor(client),
-        demoData = demoData ?? HrDemoData.at(DateTime.now());
   final FrappeApiClient client;
   final LocalRecordStore local;
   final HrDemoData demoData;
