@@ -1005,6 +1005,8 @@ class AttendancePage {
         manualReasons = _object(json['manual_reasons']).map((key, value) => MapEntry(key, _string(value))),
         total = _int(json['total']),
         workSummary = _object(json['work_summary']),
+        requestWarnings = (json['request_warnings'] as List? ?? const [])
+            .map((item) => Map<String, dynamic>.from(item as Map)).toList(),
         today = DateTime.tryParse(_string(json['today'])),
         person = _object(json['person']),
         canRequest = json['can_request'] as bool?,
@@ -1022,6 +1024,7 @@ class AttendancePage {
   final int total;
   final Map<String, int>? summary;
   final Map<String, dynamic> workSummary, person;
+  final List<Map<String, dynamic>> requestWarnings;
   final DateTime? today;
   final bool? canRequest;
 }

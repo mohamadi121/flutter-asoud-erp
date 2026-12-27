@@ -39,7 +39,7 @@ class AttendanceWorkSummary extends StatelessWidget {
         physics: const NeverScrollableScrollPhysics(),
         mainAxisSpacing: 8,
         crossAxisSpacing: 8,
-        mainAxisExtent: 96,
+        mainAxisExtent: 112 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 1.8),
         children: [
           for (final key in keys)
             Card(
@@ -66,7 +66,7 @@ class AttendanceWorkSummary extends StatelessWidget {
                         Text(
                             key == 'review_days'
                                 ? 'روزهای نیازمند بررسی'
-                                : _workLabels[key]!,
+                                : '${_workLabels[key]}${values['partial_metrics']?[key] == true ? ' (ناقص)' : ''}',
                             textAlign: TextAlign.center,
                             style: const TextStyle(fontSize: 11)),
                       ])),
@@ -255,14 +255,18 @@ class _PersonnelAttendanceManagementPageState
                           const Text('نیازمند بررسی',
                               style: TextStyle(
                                   fontSize: 11, color: AsoudColors.warning)),
-                        for (final key in [
-                          'actual_minutes',
-                          'excess_minutes',
-                          'approved_minutes'
-                        ])
-                          Text(
-                              '${_workLabels[key]} · ${attendanceMinutes(person['work_summary']?[key])}',
-                              style: const TextStyle(fontSize: 11)),
+                        const SizedBox(height: 8),
+                        Row(children: [
+                          for (final key in ['actual_minutes', 'excess_minutes', 'approved_minutes'])
+                            Expanded(child: Column(children: [
+                              Text(_workLabels[key]!, textAlign: TextAlign.center,
+                                  style: const TextStyle(fontSize: 10)),
+                              Text(attendanceMinutes(person['work_summary']?[key]),
+                                  textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 11)),
+                              if (person['work_summary']?['partial_metrics']?[key] == true)
+                                const Text('ناقص', style: TextStyle(fontSize: 10, color: AsoudColors.warning)),
+                            ])),
+                        ]),
                       ])),
                   const Icon(Icons.chevron_left, color: AsoudColors.primary),
                 ]))),

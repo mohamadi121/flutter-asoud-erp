@@ -14,9 +14,9 @@ import '../../helpers/fake_local_record_store.dart';
 
 class _Client extends Fake implements FrappeApiClient {
   _Client({this.modern = false, this.allowOverride = true,
-    this.canAssignManual = true, this.candidateFirstName = 'رضا'});
+    this.canAssignManual = true, this.optionsFail = false, this.candidateFirstName = 'رضا'});
 
-  final bool modern, allowOverride, canAssignManual;
+  final bool modern, allowOverride, canAssignManual, optionsFail;
   final String? candidateFirstName;
   final registrations = <Map<String, dynamic>>[];
   final searches = <Map<String, dynamic>>[];
@@ -33,8 +33,10 @@ class _Client extends Fake implements FrappeApiClient {
         {'company': 'office-2', 'company_name': 'شرکت مقصد', 'branches': ['شعبه نمونه']},
       ]};
     }
+    if (optionsFail) throw const ApiException(kind: ApiFailureKind.network, message: 'قطع ارتباط');
     return {
       'gender': ['Female', 'Male'],
+      if (!modern) ...{'personnel_registration': false, 'personnel_registration_version': 1},
       if (modern) ...{
         'personnel_registration': true,
         'personnel_registration_version': 2,
@@ -143,6 +145,19 @@ Finder _input(String label) => find.descendant(
     matching: find.byType(TextFormField));
 
 void main() {
+  testWidgets('options failure never silently selects legacy registration', (tester) async {
+    final people = _People();
+    final client = _Client(modern: true, optionsFail: true);
+    await _open(tester, people, height: 1900, client: client);
+    expect(people.saved, isEmpty);
+    expect(client.registrations, isEmpty);
+    final button = tester.widget<TextButton>(find.widgetWithText(TextButton,
+        'ذخیرهٔ پروندهٔ اولیه برای تکمیل بعدی'));
+    expect(button.onPressed, isNotNull);
+    expect(find.textContaining('تلاش دوباره'), findsWidgets);
+    expect(tester.widget<AsoudFormPage>(find.byType(AsoudFormPage)).canSave, isFalse);
+  });
+
   testWidgets(
       'a prior employment needs a dedicated number policy, and manual input needs permission',
       (tester) async {

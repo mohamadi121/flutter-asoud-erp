@@ -45,6 +45,7 @@ class HrHomePage extends StatelessWidget {
   final String company;
   @override
   Widget build(BuildContext context) => BlocProvider(
+        key: ValueKey(company),
         create: (_) =>
             HrCubit(context.read<HrRepository>(), company)..loadDashboard(),
         child: _HrHome(company: company),
@@ -54,302 +55,105 @@ class HrHomePage extends StatelessWidget {
 class _HrHome extends StatelessWidget {
   const _HrHome({required this.company});
   final String company;
+
+  void _push(BuildContext context, Widget page) =>
+      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
+
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: const AsoudHeader(
-            title: 'منابع انسانی',
-            subtitle: 'پروفایل، تیم، گزارش کار و مکاتبات'),
-        body: SafeArea(child: BlocBuilder<HrCubit, HrState>(
-          builder: (context, state) {
-            if (state.status == HrStatus.loading && state.dashboard == null) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (state.dashboard == null) {
-              return ErrorState(
-                  failure: state.message ??
-                      'دریافت خدمات منابع انسانی ممکن نشد. دلیل خطا مشخص نیست.',
-                  onRetry: context.read<HrCubit>().loadDashboard);
-            }
-            final data = state.dashboard!;
-            if (data.managerAccess && data.employee.id.isEmpty) {
-              return _ManagerHrHome(company: company);
-            }
-            if (data.employee.id.isEmpty) {
-              return _OfflineHrHome(company: company);
-            }
-            return RefreshIndicator(
-              onRefresh: context.read<HrCubit>().loadDashboard,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  _ProfileCard(employee: data.employee),
-                  const SizedBox(height: 12),
-                  GridView.count(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisCount: 2,
-                    childAspectRatio: 1.55,
-                    mainAxisSpacing: 8,
-                    crossAxisSpacing: 8,
-                    children: [
-                      _Metric(
-                          'گزارش امروز',
-                          data.todayReportStatus ?? 'ثبت نشده',
-                          Icons.today_outlined,
-                          AsoudColors.primary),
-                      _Metric('کارتابل من', formatCount(data.pendingTasks, 'مورد'),
-                          Icons.assignment_ind_outlined, AsoudColors.warning),
-                      _Metric(
-                          'مکاتبات جدید',
-                          formatCount(data.unreadCommunications, 'مورد'),
-                          Icons.mail_outline,
-                          AsoudColors.purple),
-                      _Metric('اعلان‌ها', formatCount(data.unreadNotifications, 'مورد'),
-                          Icons.notifications_none, AsoudColors.success),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  const AsoudSectionTitle(title: 'خدمات منابع انسانی'),
-                  _Action('پروفایل من', 'اطلاعات کاری و مدیر مستقیم',
-                      Icons.account_circle_outlined, AsoudTileColors.base, () {
-                    if (data.employee.partyProfile.isEmpty) {
-                      _push(context, HrProfilePage(employee: data.employee));
-                      return;
-                    }
-                    _push(
-                      context,
-                      PersonnelDetailPage(
-                        id: data.employee.partyProfile,
-                        readOnly: true,
-                        repository: PersonnelRepository(
-                          context.read<FrappeApiClient>(),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                _Action(
-                  'لیست پرسنل',
-                  'مشاهده، ایجاد و ویرایش اطلاعات پرسنلی',
-                  Icons.people_alt_outlined,
-                  AsoudTileColors.base,
-                  () => _push(context, PersonnelPage(company: company)),
-                ),
-                HrDocumentActions(company: company),
-                if (data.managerAccess)
-                  _Action('مراجع پرونده پرسنلی', 'مقاطع، مراکز، رشته‌ها و مراجع بیمه',
-                    Icons.settings_outlined, AsoudTileColors.base, () => _push(context,
-                      PersonnelReferenceSettingsPage(company: company, client: context.read<FrappeApiClient>()))),
-                _Action(
-                  'تیم و ساختار سازمانی',
-                  'همکاران، واحدها و مسیر سازمانی',
-                  Icons.account_tree_outlined,
-                  AsoudTileColors.base,
-                  () => _push(context, OrganizationPage(company: company)),
-                ),
-                if (data.managerAccess) ...[
-                  _Action(
-                    'درخواست‌های مرخصی',
-                    'مشاهده درخواست‌ها و وضعیت مرخصی',
-                    Icons.beach_access_outlined,
-                    AsoudTileColors.base,
-                    () =>
-                        _push(context, LeaveRequestsListPage(company: company)),
-                  ),
-                  _Action(
-                    'حضور و غیاب',
-                    'مشاهده سوابق حضور و ثبت ورود و خروج',
-                    Icons.schedule_rounded,
-                    AsoudTileColors.base,
-                    () => _push(
-                      context,
-                      PersonnelAttendanceManagementPage(company: company,
-                        repository: PersonnelFileRepository(
-                          context.read<FrappeApiClient>(),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-                _Action(
-                  'گزارش کار روزانه',
-                  'فعالیت‌ها، پیش‌نویس و بازخورد',
-                  Icons.fact_check_outlined,
-                  AsoudTileColors.base,
-                  () => _push(context, WorkReportsPage(company: company)),
-                ),
-                _Action(
-                  'مکاتبات داخلی',
-                  'نامه، درخواست و اقدام سازمانی',
-                  Icons.mark_email_unread_outlined,
-                  AsoudTileColors.base,
-                  () => _push(context, HrCommunicationsPage(company: company)),
-                ),
-                _Action(
-                  'اعلان‌های منابع انسانی',
-                  'رویدادها و مهلت‌های مهم',
-                  Icons.notifications_active_outlined,
-                  AsoudTileColors.base,
-                  () => _push(context, HrNotificationsPage(company: company)),
-                ),
+    appBar: AsoudHeader(title: 'منابع انسانی', subtitle: company,
+      action: const AsoudIconBox(icon: Icons.people_outline_rounded, color: AsoudColors.primary)),
+    body: SafeArea(child: BlocBuilder<HrCubit, HrState>(
+      builder: (context, state) {
+        if (state.status == HrStatus.loading && state.dashboard == null) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (state.dashboard == null) {
+          return ErrorState(failure: state.message ?? 'دریافت منابع انسانی ممکن نشد.',
+            onRetry: context.read<HrCubit>().loadDashboard);
+        }
+        final data = state.dashboard!;
+        final preview = context.read<FrappeApiClient?>()?.isAuthenticated != true;
+        final caps = preview ? Capabilities.full : Capabilities.fromRoles(data.officeRoles);
+        bool allowed(String key) => preview || data.access[key] == true;
+        final actions = <Widget>[
+          if (data.employee.id.isNotEmpty)
+            _Action('پرونده من', 'مشاهدهٔ پرونده پرسنلی', Icons.account_circle_outlined,
+              AsoudTileColors.base, () => _push(context, PersonnelDetailPage(
+                id: data.employee.partyProfile.isNotEmpty ? data.employee.partyProfile : data.employee.id,
+                readOnly: true, repository: PersonnelRepository(context.read<FrappeApiClient>())))),
+          if (allowed('personnel'))
+            _Action('مدیریت پرسنل', 'ثبت، فهرست و پروندهٔ پرسنلی', Icons.people_alt_outlined,
+              AsoudTileColors.base, () => _push(context, PersonnelPage(company: company))),
+          if (allowed('organization'))
+            _Action('ساختار سازمانی', 'واحدها، سمت‌ها و جایگاه‌ها', Icons.account_tree_outlined,
+              AsoudTileColors.base, () => _push(context, OrganizationPage(company: company))),
+          if (allowed('attendance'))
+            _Action('حضور و غیاب', 'کارکرد و تردد پرسنل', Icons.schedule_rounded,
+              AsoudTileColors.base, () => _push(context, PersonnelAttendanceManagementPage(
+                company: company, repository: PersonnelFileRepository(context.read<FrappeApiClient>())))),
+          if (allowed('leave_requests'))
+            _Action('درخواست‌های مرخصی', 'فهرست درخواست‌ها', Icons.beach_access_outlined,
+              AsoudTileColors.base, () => _push(context, LeaveRequestsListPage(company: company))),
+          if (allowed('references'))
+            _Action('مراجع پرونده', 'مقاطع، مراکز و بیمه‌گران', Icons.settings_outlined,
+              AsoudTileColors.base, () => _push(context, PersonnelReferenceSettingsPage(
+                company: company, client: context.read<FrappeApiClient>()))),
+          _Action('گزارش کار روزانه', 'ثبت و پیگیری فعالیت‌ها', Icons.fact_check_outlined,
+            AsoudTileColors.base, () => _push(context, WorkReportsPage(company: company))),
+          _Action('مکاتبات داخلی', 'نامه‌ها و درخواست‌ها', Icons.mark_email_unread_outlined,
+            AsoudTileColors.base, () => _push(context, HrCommunicationsPage(company: company))),
+          _Action('اعلان‌ها', 'رویدادها و مهلت‌ها', Icons.notifications_active_outlined,
+            AsoudTileColors.base, () => _push(context, HrNotificationsPage(company: company))),
+        ];
+        return RefreshIndicator(onRefresh: context.read<HrCubit>().loadDashboard,
+          child: ListView(physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16), children: [
+              if (preview) const AsoudOfflinePreviewBanner(),
+              if (!preview && data.employee.id.isEmpty) Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(data.employmentState == 'ambiguous'
+                  ? 'چند رابطهٔ استخدامی فعال وجود دارد؛ برای خدمات شخصی پروندهٔ معتبر را مشخص کنید.'
+                  : 'این حساب پروندهٔ پرسنلی فعال ندارد؛ امکانات مجاز دفتر در دسترس است.')),
+              if (!preview && data.hasStatistics) ...[
+                GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+                  crossAxisCount: 2, mainAxisSpacing: 8, crossAxisSpacing: 8,
+                  mainAxisExtent: 92 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 1.8),
+                  children: [
+                    if (data.employee.id.isNotEmpty)
+                      _Metric('گزارش امروز', data.todayReportStatus ?? 'ثبت نشده',
+                        Icons.today_outlined, AsoudColors.primary),
+                    _Metric('کارتابل من', formatCount(data.pendingTasks, 'مورد'),
+                      Icons.assignment_ind_outlined, AsoudColors.primary),
+                    _Metric('مکاتبات جدید', formatCount(data.unreadCommunications, 'مورد'),
+                      Icons.mail_outline, AsoudColors.primary),
+                    _Metric('اعلان‌های من', formatCount(data.unreadNotifications, 'مورد'),
+                      Icons.notifications_none, AsoudColors.primary),
+                  ]),
+                const SizedBox(height: 16),
               ],
-            ),
-          );
-        },
-      ),
-    ),
+              const Row(children: [Icon(Icons.grid_view_rounded, size: 20), SizedBox(width: 8),
+                Text('عملیات منابع انسانی', style: TextStyle(fontWeight: FontWeight.w800))]),
+              const SizedBox(height: 12),
+              _HrOperationsGrid(children: actions),
+              const SizedBox(height: 12),
+              HrDocumentActions(key: ValueKey(company), company: company, capabilities: caps),
+            ]));
+      },
+    )),
   );
-  void _push(BuildContext context, Widget page) =>
-      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
 }
 
-class _ManagerHrHome extends StatelessWidget {
-  const _ManagerHrHome({required this.company});
-  final String company;
-
+class _HrOperationsGrid extends StatelessWidget {
+  const _HrOperationsGrid({required this.children});
+  final List<Widget> children;
   @override
-  Widget build(BuildContext context) => ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AsoudColors.primary.withValues(alpha: .07),
-              border:
-                  Border.all(color: AsoudColors.primary.withValues(alpha: .25)),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Text(
-              'این حساب به پرونده پرسنلی متصل نیست؛ خدمات مدیریتی منابع انسانی همچنان در دسترس است.',
-            ),
-          ),
-          const SizedBox(height: 16),
-          const AsoudSectionTitle(title: 'خدمات منابع انسانی'),
-          _Action(
-              'لیست پرسنل',
-              'مشاهده، ایجاد و ویرایش اطلاعات پرسنلی',
-              Icons.people_alt_outlined,
-              AsoudTileColors.base,
-              () => _push(context, PersonnelPage(company: company))),
-          HrDocumentActions(company: company),
-          _Action('مراجع پرونده پرسنلی', 'مقاطع، مراکز، رشته‌ها و مراجع بیمه',
-            Icons.settings_outlined, AsoudTileColors.base, () => _push(context,
-              PersonnelReferenceSettingsPage(company: company, client: context.read<FrappeApiClient>()))),
-          _Action(
-              'درخواست‌های مرخصی',
-              'مشاهده درخواست‌ها و وضعیت مرخصی',
-              Icons.beach_access_outlined,
-              AsoudTileColors.base,
-              () => _push(context, LeaveRequestsListPage(company: company))),
-          _Action(
-              'حضور و غیاب',
-              'مشاهده سوابق حضور و ثبت ورود و خروج',
-              Icons.schedule_rounded,
-              AsoudTileColors.base,
-              () => _push(
-                  context,
-                  PersonnelAttendanceManagementPage(company: company,
-                      repository: PersonnelFileRepository(
-                          context.read<FrappeApiClient>())))),
-          _Action(
-              'گزارش کار روزانه',
-              'فعالیت‌ها، پیش‌نویس و بازخورد',
-              Icons.fact_check_outlined,
-              AsoudTileColors.base,
-              () => _push(context, WorkReportsPage(company: company))),
-          _Action(
-              'اعلان‌های منابع انسانی',
-              'رویدادها و مهلت‌های مهم',
-              Icons.notifications_active_outlined,
-              AsoudTileColors.base,
-              () => _push(context, HrNotificationsPage(company: company))),
-        ],
-      );
-
-  void _push(BuildContext context, Widget page) =>
-      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
-}
-
-class _OfflineHrHome extends StatelessWidget {
-  const _OfflineHrHome({required this.company});
-  final String company;
-
-  @override
-  Widget build(BuildContext context) => ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AsoudColors.warning.withValues(alpha: .08),
-              border:
-                  Border.all(color: AsoudColors.warning.withValues(alpha: .35)),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Row(children: [
-              AsoudIconBox(
-                  icon: Icons.cloud_off_rounded, color: AsoudColors.warning),
-              SizedBox(width: 10),
-              Expanded(
-                  child: Text(
-                'اتصال به سرور برقرار نیست. اطلاعات این بخش روی گوشی ذخیره می‌شود و پس از اتصال همگام خواهد شد.',
-                style: TextStyle(fontSize: 10),
-              )),
-            ]),
-          ),
-          const SizedBox(height: 16),
-          const AsoudSectionTitle(title: 'منابع انسانی'),
-          _Action(
-            'ساختار سازمانی',
-            'جایگاه‌ها، بالادست و انتصاب پرسنل',
-            Icons.account_tree_outlined,
-            AsoudTileColors.base,
-            () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                    builder: (_) => OrganizationPage(company: company))),
-          ),
-          _Action(
-            'لیست پرسنل',
-            'ثبت و ویرایش اطلاعات پرسنل به‌صورت محلی',
-            Icons.people_alt_outlined,
-            AsoudTileColors.base,
-            () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => PersonnelPage(company: company),
-                )),
-          ),
-          _Action(
-            'گزارش کار روزانه',
-            'ثبت پیش‌نویس و نگهداری روی گوشی',
-            Icons.fact_check_outlined,
-            AsoudTileColors.base,
-            () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => WorkReportsPage(company: company),
-                )),
-          ),
-          _Action(
-            'مکاتبات داخلی',
-            'ثبت پیش‌نویس آفلاین برای همگام‌سازی بعدی',
-            Icons.mark_email_unread_outlined,
-            AsoudTileColors.base,
-            () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => HrCommunicationsPage(company: company),
-                )),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: context.read<HrCubit>().loadDashboard,
-            icon: const Icon(Icons.refresh_rounded),
-            label: const Text('بررسی دوباره اتصال'),
-          ),
-        ],
-      );
+  Widget build(BuildContext context) => GridView.count(
+    shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisCount: 3,
+    mainAxisSpacing: 10, crossAxisSpacing: 10,
+    mainAxisExtent: 114 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 1.8),
+    children: children,
+  );
 }
 
 class HrProfilePage extends StatelessWidget {
@@ -788,14 +592,16 @@ class _Action extends StatelessWidget {
   final Color color;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => Card(
-      child: ListTile(
-          onTap: onTap,
-          leading: AsoudIconBox(icon: icon, color: color),
-          title:
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-          subtitle: Text(subtitle, style: const TextStyle(fontSize: 9)),
-          trailing: const Icon(Icons.chevron_left)));
+  Widget build(BuildContext context) => Tooltip(message: subtitle,
+    child: Material(color: color.withValues(alpha: .08), borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias, child: InkWell(onTap: onTap,
+        child: Padding(padding: const EdgeInsets.all(10), child: Column(
+          mainAxisAlignment: MainAxisAlignment.center, children: [
+            AsoudIconBox(icon: icon, color: color, size: 36), const SizedBox(height: 8),
+            Flexible(child: Text(title, textAlign: TextAlign.center, maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800))),
+          ])))));
 }
 
 class _Empty extends StatelessWidget {
@@ -837,7 +643,7 @@ class _HrDocumentActionsState extends State<HrDocumentActions> {
       if (!snapshot.hasData) return const SizedBox.shrink();
       final caps = snapshot.data!;
       final company = widget.company;
-      return Column(children: [
+      return _HrOperationsGrid(children: [
         if (caps.canIssueHrDocuments) ...[
           _Action('قراردادهای پرسنلی', 'صدور، پیگیری و چاپ قراردادهای کار',
             Icons.badge_outlined, AsoudTileColors.base,

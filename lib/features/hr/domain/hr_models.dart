@@ -99,11 +99,19 @@ class HrDashboard extends Equatable {
       this.unreadNotifications = 0,
       this.unreadCommunications = 0,
       this.todayReportStatus,
-      this.managerAccess = false});
+      this.managerAccess = false,
+      this.access = const {},
+      this.officeRoles = const [],
+      this.hasStatistics = false,
+      this.employmentState = 'unlinked'});
   final HrEmployee employee;
   final int pendingTasks, unreadNotifications, unreadCommunications;
   final String? todayReportStatus;
   final bool managerAccess;
+  final Map<String, bool> access;
+  final List<String> officeRoles;
+  final bool hasStatistics;
+  final String employmentState;
   factory HrDashboard.fromJson(Map<String, dynamic> json) => HrDashboard(
       employee: HrEmployee.fromJson(
           Map<String, dynamic>.from(json['employee'] as Map? ?? {})),
@@ -111,7 +119,13 @@ class HrDashboard extends Equatable {
       unreadNotifications: json['unread_notifications'] as int? ?? 0,
       unreadCommunications: json['unread_communications'] as int? ?? 0,
       todayReportStatus: (json['today_report'] as Map?)?['status']?.toString(),
-      managerAccess: json['manager_access'] == true);
+      managerAccess: json['manager_access'] == true,
+      access: {for (final entry in (json['access'] as Map? ?? {}).entries)
+        entry.key.toString(): entry.value == true},
+      officeRoles: (json['office_roles'] as List? ?? []).whereType<String>().toList(),
+      hasStatistics: ['pending_tasks', 'unread_notifications', 'unread_communications']
+        .every((key) => json[key] is num),
+      employmentState: json['employment_state']?.toString() ?? 'unlinked');
   @override
   List<Object?> get props => [
         employee,
@@ -119,7 +133,7 @@ class HrDashboard extends Equatable {
         unreadNotifications,
         unreadCommunications,
         todayReportStatus,
-        managerAccess
+        managerAccess, access, officeRoles, hasStatistics, employmentState
       ];
 }
 

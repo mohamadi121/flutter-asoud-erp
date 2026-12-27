@@ -14,6 +14,8 @@ class PersonnelState {
       this.canEdit = false,
       this.query = '',
       this.department = '',
+      this.departments = const {},
+      this.orderBy = 'name',
       this.status = 'all'});
   final List<Map<String, dynamic>> rows;
   final bool loading, canEdit;
@@ -24,6 +26,8 @@ class PersonnelState {
   /// empty-looking list.
   final Object? error;
   final String query, department, status;
+  final String orderBy;
+  final Map<String, String> departments;
   static String statusOf(Map<String, dynamic> row) => switch (
           (row['collaboration_status'] as Map?)?['code']) {
         'active' => 'active',
@@ -39,7 +43,8 @@ class PersonnelState {
               ? 'inactive'
               : 'active';
   static bool matchesStatus(Map<String, dynamic> row, String status) =>
-      status == 'all' || status == statusOf(row);
+      status == 'all' || status == statusOf(row) ||
+      (status == 'pending' && (row['completion_missing'] as List? ?? []).isNotEmpty);
   static String collaborationOf(Map<String, dynamic> row) =>
       row['employee_status']?.toString() ??
       (row['needs_employee_details'] == true
@@ -53,7 +58,7 @@ class PersonnelState {
         'Inactive' => 'غیرفعال',
         _ => 'همکاری ثبت نشده',
       };
-  List<Map<String, dynamic>> get visible => rows.where((r) {
+  List<Map<String, dynamic>> get scopedRows => rows.where((r) {
         final reference = PersonnelReference.fromJson(r);
         final haystack = [
           r['display_name'],
@@ -66,9 +71,24 @@ class PersonnelState {
           r['department_label'],
         ].whereType<String>().join(' ').toLowerCase();
         return toLatinDigits(haystack).contains(toLatinDigits(query.toLowerCase().trim())) &&
-            (department.isEmpty || r['department'] == department) &&
-            matchesStatus(r, status);
+            (department.isEmpty || r['department'] == department);
       }).toList();
+  List<Map<String, dynamic>> get visible {
+    final result = scopedRows.where((row) => matchesStatus(row, status)).toList();
+    result.sort((a, b) {
+      String value(Map<String, dynamic> row) => orderBy == 'number'
+        ? toLatinDigits(PersonnelReference.fromJson(row).effectivePersonnelNumber ??
+            PersonnelReference.fromJson(row).personnelNumber ?? '')
+        : '${row['display_name'] ?? ''}';
+      final left = value(a), right = value(b);
+      final leftNumber = orderBy == 'number' ? BigInt.tryParse(left) : null;
+      final rightNumber = orderBy == 'number' ? BigInt.tryParse(right) : null;
+      final compared = leftNumber != null && rightNumber != null
+        ? leftNumber.compareTo(rightNumber) : left.compareTo(right);
+      return compared != 0 ? compared : '${a['id']}'.compareTo('${b['id']}');
+    });
+    return result;
+  }
 }
 
 class PersonnelCubit extends Cubit<PersonnelState> {
@@ -82,7 +102,8 @@ class PersonnelCubit extends Cubit<PersonnelState> {
     return super.close();
   }
 
-  void filter({String? query, String? department, String? status}) =>
+  void filter({String? query, String? department, String? status, String? orderBy,
+      Map<String, String>? departments}) =>
       emit(PersonnelState(
           rows: state.rows,
           loading: state.loading,
@@ -93,7 +114,14 @@ class PersonnelCubit extends Cubit<PersonnelState> {
           syncFailed: state.syncFailed,
           query: query ?? state.query,
           department: department ?? state.department,
+          departments: departments ?? state.departments,
+          orderBy: orderBy ?? state.orderBy,
           status: status ?? state.status));
+  Future<Map<String, String>> loadDepartments() async {
+    final result = await repository.departments(company);
+    if (!isClosed) filter(departments: result);
+    return result;
+  }
   Future<void> load() => _loading ??= _loadOnce().whenComplete(() {
         _loading = null;
       });
@@ -114,6 +142,7 @@ class PersonnelCubit extends Cubit<PersonnelState> {
         syncFailed: previous.syncFailed,
         query: previous.query,
         department: previous.department,
+        departments: previous.departments, orderBy: previous.orderBy,
         status: previous.status));
     try {
       final data = await repository.list(company);
@@ -128,11 +157,13 @@ class PersonnelCubit extends Cubit<PersonnelState> {
           syncFailed: data['sync_failed'] == true,
           query: state.query,
           department: state.department,
+          departments: state.departments, orderBy: state.orderBy,
           status: state.status));
     } catch (error) {
       if (!isClosed) {
         emit(PersonnelState(error: error, query: state.query,
-            department: state.department, status: state.status));
+            department: state.department, status: state.status,
+            departments: state.departments, orderBy: state.orderBy));
       }
     }
   }

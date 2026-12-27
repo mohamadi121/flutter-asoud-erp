@@ -39,6 +39,7 @@ void main() {
   testWidgets('مدیر سیستم بدون پرونده کارمند همه خدمات منابع انسانی را می‌بیند',
       (tester) async {
     final client = _Client();
+    when(() => client.isAuthenticated).thenReturn(true);
     final currentUserResponse = {
       'message': {
         'ok': true,
@@ -59,31 +60,40 @@ void main() {
       ),
     );
 
+    when(() => client.callAsoudMethod('asoud_erp.api.v1.hr.get_dashboard', data: any(named: 'data')))
+        .thenAnswer((_) async => {
+          'employee': null, 'manager_access': true, 'office_roles': ['System Manager'],
+          'access': {'personnel': true, 'organization': true, 'attendance': true,
+            'references': true, 'leave_requests': true},
+          'pending_tasks': 2, 'unread_notifications': 3, 'unread_communications': 1,
+        });
+
     await tester.binding.setSurfaceSize(const Size(390, 2400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(_app(client, FrappeHrRepository(client)));
     await tester.pumpAndSettle();
 
     for (final label in [
-      'لیست پرسنل',
+      'مدیریت پرسنل',
       'درخواست‌های مرخصی',
       'حضور و غیاب',
       'گزارش کار روزانه',
-      'اعلان‌های منابع انسانی',
+      'اعلان‌ها',
     ]) {
       await tester.scrollUntilVisible(find.text(label), 100);
       expect(find.text(label), findsOneWidget);
     }
-    verifyNever(() => client.callAsoudMethod(
+    verify(() => client.callAsoudMethod(
           'asoud_erp.api.v1.hr.get_dashboard',
           data: any(named: 'data'),
-        ));
+        )).called(1);
   });
 
   testWidgets('مدیر منابع انسانی دارای پرونده نیز مرخصی و حضور را می‌بیند', (
     tester,
   ) async {
     final client = _Client();
+    when(() => client.isAuthenticated).thenReturn(true);
     when(client.getCurrentUser).thenAnswer(
       (_) async => const FrappeUserContext(
         userId: 'hr-manager',
@@ -104,6 +114,8 @@ void main() {
           'employee': 'HR-EMP-0001',
           'company': 'شرکت نمونه آسود',
         },
+        'manager_access': true, 'office_roles': ['HR Manager', 'Employee'],
+        'access': {'personnel': true, 'organization': true, 'attendance': true, 'leave_requests': true},
         'pending_tasks': 0,
         'unread_notifications': 0,
         'unread_communications': 0,
@@ -113,7 +125,7 @@ void main() {
     await tester.pumpWidget(_app(client, FrappeHrRepository(client)));
     await tester.pumpAndSettle();
 
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -500));
+    await tester.ensureVisible(find.text('درخواست‌های مرخصی'));
     await tester.pumpAndSettle();
     expect(find.text('درخواست‌های مرخصی'), findsOneWidget);
     expect(find.text('حضور و غیاب'), findsOneWidget);
@@ -123,6 +135,7 @@ void main() {
     tester,
   ) async {
     final client = _Client();
+    when(() => client.isAuthenticated).thenReturn(true);
     await tester.pumpWidget(_app(client, _FailedHrRepository()));
     await tester.pumpAndSettle();
 
