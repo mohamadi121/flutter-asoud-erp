@@ -118,7 +118,7 @@ class _DashboardLandingPageState extends State<DashboardLandingPage> {
             _LandingDestination.dashboard => DashboardPage(
                 office: landing.office,
                 officeName: landing.office?.name,
-                offlinePreview: widget.offlinePreview || landing.loadError,
+                offlinePreview: widget.offlinePreview,
                 loadError: landing.loadError,
                 onOfficeCreated: _reload,
               ),
@@ -231,11 +231,11 @@ class DashboardPage extends StatefulWidget {
   State<DashboardPage> createState() => _DashboardPageState();
 }
 
-class _DashboardPageState extends State<DashboardPage> {
+class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserver {
   void _operations() => setState(() => selectedIndex = 1);
 
   int selectedIndex = 0;
-  late final Future<Capabilities> _capabilities;
+  late Future<Capabilities> _capabilities;
   String? get officeName => widget.officeName;
   Office? get office => widget.office;
   bool get offlinePreview => widget.offlinePreview;
@@ -243,10 +243,32 @@ class _DashboardPageState extends State<DashboardPage> {
   VoidCallback? get onOfficeCreated => widget.onOfficeCreated;
 
   @override
+  void didUpdateWidget(covariant DashboardPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.officeName != widget.officeName || oldWidget.offlinePreview != widget.offlinePreview) {
+      _capabilities = capabilitiesOf(context, offlinePreview: widget.offlinePreview);
+    }
+  }
+
+  @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _capabilities =
         capabilitiesOf(context, offlinePreview: widget.offlinePreview);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      setState(() => _capabilities = capabilitiesOf(context, offlinePreview: widget.offlinePreview));
+    }
   }
 
   @override
@@ -747,7 +769,7 @@ class _SetupProgress extends StatelessWidget {
               const Divider(height: 18),
               if (done != null && !offline) ...[
                 LinearProgressIndicator(
-                    value: done / 3,
+                    value: done / 2,
                     color: const Color(0xFF22966B),
                     backgroundColor: const Color(0xFFE3F5EB)),
                 const SizedBox(height: 10),

@@ -51,13 +51,25 @@ class SettingsDashboardContent extends StatefulWidget {
       _SettingsDashboardContentState();
 }
 
-class _SettingsDashboardContentState extends State<SettingsDashboardContent> {
+class _SettingsDashboardContentState extends State<SettingsDashboardContent> with WidgetsBindingObserver {
   Future<FrappeUserContext?>? user;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     user = _loadUser();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) setState(() => user = _loadUser());
   }
 
   Future<FrappeUserContext?> _loadUser() async {
@@ -71,8 +83,18 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> {
     }
   }
 
-  void _open(Widget page) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  Future<void> _open(Widget page) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+    if (mounted) setState(() => user = _loadUser());
+  }
+
+  @override
+  void didUpdateWidget(covariant SettingsDashboardContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.company != widget.company || oldWidget.offlinePreview != widget.offlinePreview) {
+      user = _loadUser();
+    }
+  }
 
   void _openLogin() {
     final client = context.read<FrappeApiClient>();
@@ -275,7 +297,9 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> {
               builder: (context, snapshot) {
                 final capabilities = Capabilities.fromRoles(
                   snapshot.data?.roles ?? const [],
-                  offlinePreview: widget.offlinePreview,
+                  permissions: snapshot.data?.permissions ?? const [],
+                  offlinePreview: widget.offlinePreview &&
+                      context.read<FrappeApiClient?>()?.isAuthenticated != true,
                 );
                 return LayoutBuilder(
                   builder: (context, constraints) => GridView.count(

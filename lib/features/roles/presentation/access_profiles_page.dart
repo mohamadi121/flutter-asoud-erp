@@ -10,6 +10,8 @@ import '../../../core/utils/failure_message.dart';
 import '../../../core/utils/jalali_date.dart';
 import '../../../core/widgets/asoud_ui.dart';
 import '../data/access_management_repository.dart';
+import 'office_users_page.dart';
+import 'access_profile_excel.dart';
 
 part 'access_catalog_editor.dart';
 part 'secretariat_permission_groups.dart';
@@ -33,7 +35,11 @@ class AccessProfilesPage extends StatefulWidget {
 class _AccessProfilesState extends State<AccessProfilesPage> {
   late final repo = widget.repository ??
       AccessManagementRepository(context.read<FrappeApiClient>());
-  List<AccessMap> profiles = [], catalog = [], secretariatPermissions = [];
+  List<AccessMap> profiles = [], catalog = [], secretariatPermissions = [], examples = [];
+  String query = '', status = '';
+  List<AccessMap> get visibleProfiles => profiles.where((p) =>
+      '${p['title']} ${p['description'] ?? ''}'.toLowerCase().contains(query.toLowerCase()) &&
+      (status.isEmpty || (p['enabled'] == true) == (status == 'active'))).toList();
   AccessMap? catalogLayout;
   int loadEpoch = 0;
   bool busy = true;
@@ -69,6 +75,7 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
       if (mounted && epoch == loadEpoch) {
         setState(() {
           profiles = accessRows(data['profiles']);
+          examples = accessRows(data['examples']);
           catalog = accessRows(data['catalog']);
           secretariatPermissions = accessRows(data['secretariat_permissions']);
           catalogLayout = accessRows([data['catalog_layout']]).firstOrNull;
@@ -83,7 +90,7 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
     }
   }
 
-  Future<void> edit([AccessMap? profile]) async {
+  Future<void> edit([AccessMap? profile, AccessMap? example]) async {
     final company = widget.company;
     final originalCatalog = catalog;
     final originalActions = secretariatPermissions;
@@ -97,6 +104,7 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
                 catalog: originalCatalog,
                 secretariatPermissions: originalActions,
                 profile: profile,
+                example: example,
                 catalogLayout: originalLayout,
                 onCatalogSaved: (layout) {
                   if (mounted && company == widget.company) {
@@ -180,7 +188,32 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
                           backgroundColor: AsoudColors.primary),
                       label: const Text('پروفایل جدید')),
                   const SizedBox(height: 12),
-                  for (final (index, p) in profiles.indexed)
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => AccessProfileExcelPage(
+                        company: widget.company, repository: repo, catalog: catalog)));
+                      if (mounted) await load();
+                    },
+                    icon: const Icon(Icons.upload_file), label: const Text('ورود پروفایل‌ها از اکسل')),
+                  TextField(
+                    decoration: const InputDecoration(labelText: 'جست‌وجوی پروفایل', prefixIcon: Icon(Icons.search)),
+                    onChanged: (value) => setState(() => query = value.trim()),
+                  ),
+                  DropdownButtonFormField<String>(
+                    initialValue: status,
+                    isExpanded: true,
+                    items: const [
+                      DropdownMenuItem(value: '', child: Text('همه وضعیت‌ها')),
+                      DropdownMenuItem(value: 'active', child: Text('فعال')),
+                      DropdownMenuItem(value: 'disabled', child: Text('غیرفعال')),
+                    ],
+                    onChanged: (value) => setState(() => status = value ?? ''),
+                  ),
+                  for (final example in examples)
+                    TextButton.icon(onPressed: () => edit(null, example),
+                      icon: const Icon(Icons.copy_outlined),
+                      label: Text('استفاده از الگوی ${example['title']}')),
+                  for (final (index, p) in visibleProfiles.indexed)
                     Card(
                         color: AsoudColors.surface,
                         shape: RoundedRectangleBorder(
@@ -198,9 +231,15 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
                                   color: profileAccent(index)),
                             ),
                             title: Text('${p['title']}'),
-                            subtitle: Text(p['readonly'] == true
-                                ? 'پروفایل قدیمی بدون دفتر؛ فقط مشاهده'
-                                : '${p['description'] ?? ''}'),
+                            subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text('${p['enabled'] == true ? 'فعال' : 'غیرفعال'} · ${p['description'] ?? ''}'),
+                              TextButton(
+                                onPressed: () => Navigator.push<void>(context, MaterialPageRoute(
+                                  builder: (_) => OfficeUsersPage(company: widget.company,
+                                    repository: repo, initialProfile: '${p['name']}'))),
+                                child: Text('${toPersianDigits(p['user_count'] ?? 0)} کاربر'),
+                              ),
+                            ]),
                             trailing: PopupMenuButton<String>(
                               icon: const Icon(Icons.more_vert),
                               tooltip: 'گزینه‌های پروفایل',
@@ -224,7 +263,7 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
                               ],
                             ),
                             onTap: () => edit(p))),
-                  if (profiles.isEmpty)
+                  if (visibleProfiles.isEmpty)
                     const Padding(
                         padding: EdgeInsets.all(20),
                         child: Text('هنوز پروفایلی در این دفتر ثبت نشده است.')),
@@ -240,6 +279,37 @@ Color profileAccent(int index) => const [
       AsoudColors.warning,
       AsoudColors.cyan,
     ][index % 5];
+
+Future<bool> confirmNativePermissionChanges(BuildContext context, {
+  required Map<String, List<String>> before,
+  required Map<String, List<String>> after,
+  required List<AccessMap> catalog,
+}) async {
+  final changes = <String>[];
+  final labels = {...AccessPermissionMatrix.actions,
+    'submit': 'تأیید نهایی', 'cancel': 'لغو', 'amend': 'اصلاح',
+    'share': 'اشتراک', 'export': 'خروجی', 'import': 'ورود گروهی', 'report': 'گزارش'};
+  for (final key in {...before.keys, ...after.keys}) {
+    final old = (before[key] ?? []).toSet(), next = (after[key] ?? []).toSet();
+    final name = catalog.where((row) => row['doctype'] == key.split('::').first)
+        .map((row) => '${row['title']}').firstOrNull ?? 'سند خارج از کاتالوگ فعلی';
+    for (final action in next.difference(old)) {
+      changes.add('افزودن: $name — ${labels[action] ?? 'عملیات تخصصی'}');
+    }
+    for (final action in old.difference(next)) {
+      changes.add('حذف: $name — ${labels[action] ?? 'عملیات تخصصی'}');
+    }
+  }
+  if (changes.isEmpty) return true;
+  return await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
+    title: const Text('بازبینی تغییر مجوزها'),
+    content: SingleChildScrollView(child: Text(changes.join('\n'))),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('انصراف')),
+      FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('تأیید تغییرات')),
+    ],
+  )) ?? false;
+}
 
 class AccessProfileEditor extends StatefulWidget {
   const AccessProfileEditor(
@@ -277,6 +347,7 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
   late final initialActions =
       actionPermissionKeys(widget.profile?['action_permissions']);
   late final selectedActions = {...initialActions};
+  late bool enabled = widget.profile?['enabled'] != false;
   final actionRequest = ActionPermissionRequest();
   final form = GlobalKey<FormState>();
   late AccessMap? layout = widget.catalogLayout;
@@ -298,6 +369,12 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
       error = null;
     });
     try {
+      if (!await confirmNativePermissionChanges(context,
+          before: accessGrants(widget.profile?['grants']), after: grants,
+          catalog: widget.catalog)) {
+        return;
+      }
+      if (!mounted) return;
       if (actionChanged &&
           !await confirmActionPermissionChanges(context,
               title: 'تأیید تغییر الگوی مجوز',
@@ -311,6 +388,7 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
         'company': widget.company,
         'title': title.text.trim(),
         'description': description.text.trim(),
+        'enabled': enabled ? 1 : 0,
         'grants': grants,
         if (actionChanged)
           'action_permissions': selectedActions.toList()..sort(),
@@ -502,6 +580,12 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
                     ),
                     const SizedBox(height: 6),
                   ],
+                  SwitchListTile(
+                    title: const Text('پروفایل فعال'),
+                    subtitle: const Text('غیرفعال‌سازی مانع تخصیص جدید می‌شود؛ دسترسی قبلی کاربران حفظ می‌شود.'),
+                    value: enabled,
+                    onChanged: busy || readonly ? null : (value) => setState(() => enabled = value),
+                  ),
                   AccessPermissionMatrix(
                       catalog: widget.catalog,
                       catalogAction: widget.profile == null &&

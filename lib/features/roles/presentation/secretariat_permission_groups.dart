@@ -125,12 +125,12 @@ class SecretariatPermissionGroups extends StatelessWidget {
           children: [
             const Padding(
               padding: EdgeInsetsDirectional.fromSTEB(4, 0, 4, 6),
-              child: Text('مجوزهای دبیرخانه',
+              child: Text('مجوزهای تخصصی و فرم‌ها',
                   style: TextStyle(
                       color: Color(0xff173453), fontWeight: FontWeight.w800)),
             ),
             for (final group in groups) ...[
-              if (_style[group['key']] case (final icon, final color))
+              if (_style[group['group'] ?? group['key']] case (final icon, final color))
                 Card(
                   margin: const EdgeInsets.only(bottom: 6),
                   color: Colors.white,
@@ -159,7 +159,7 @@ class SecretariatPermissionGroups extends StatelessWidget {
                             trailing: const Icon(Icons.lock_outline, size: 16),
                           ),
                       for (final row in accessRows(group['permissions']))
-                        if (row['grantable'] == true)
+                        if (row['grantable'] == true || actionPermissionKeys(row['action_keys']).any(selected.contains))
                           for (final key
                               in actionPermissionKeys(row['action_keys']))
                             CheckboxListTile(
@@ -168,7 +168,7 @@ class SecretariatPermissionGroups extends StatelessWidget {
                               title: Text(_actionLabel(row, key)),
                               subtitle: Text('${row['status']}'),
                               value: selected.contains(key),
-                              onChanged: row['editable'] == true &&
+                              onChanged: (row['editable'] == true || (selected.contains(key) && row['revocable'] == true)) &&
                                       onChanged != null
                                   ? (value) => onChanged!(key, value == true)
                                   : null,

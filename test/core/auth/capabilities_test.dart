@@ -10,8 +10,9 @@ void main() {
     expect(Capabilities.fromRoles([createOfficeRole]).canCreateOffice, isTrue);
   });
   group('Capabilities.fromRoles', () {
-    test('Administrator demo roles receive all capabilities', () {
+    test('Administrator identity receives all capabilities', () {
       final capabilities = Capabilities.fromRoles(const [
+        'Administrator',
         'System Manager',
         'Accounts Manager',
         'HR Manager',

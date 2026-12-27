@@ -263,6 +263,8 @@ class SyncQueueItemCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
+            if (FrappeClient.isAccessOnlineOnly('${row.payload['target'] ?? ''}'))
+              const Text('این تغییر دسترسی خودکار ارسال نمی‌شود؛ آن را در کارتابل دسترسی یا مدیریت کاربران بازبینی کنید. اطلاعات صف حفظ شده است.'),
             Text(
               'تلاش‌ها: ${toPersianDigits(row.attempts)}',
               maxLines: 1,
@@ -277,7 +279,7 @@ class SyncQueueItemCard extends StatelessWidget {
                 runSpacing: 4,
                 children: [
                   OutlinedButton(
-                    onPressed: enabled ? onRetry : null,
+                    onPressed: enabled && !FrappeClient.isAccessOnlineOnly('${row.payload['target'] ?? ''}') ? onRetry : null,
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(0, 48),
                       padding: const EdgeInsets.symmetric(horizontal: 12),

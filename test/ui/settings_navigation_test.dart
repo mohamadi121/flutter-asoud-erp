@@ -126,7 +126,7 @@ void main() {
     expect(find.text('انتخاب دفتر'), findsOneWidget);
     // The system-status cards are hidden outside the offline preview, so the
     // actions grid now fits inside the initial viewport.
-    expect(find.text('مدیریت کاربران'), findsOneWidget);
+    expect(find.text('مدیریت کاربران'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.tap(find.widgetWithText(NavigationDestination, 'عملیات'));
     await tester.pumpAndSettle();
@@ -193,6 +193,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(430, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(settingsApp(const [
+      'Administrator',
       'System Manager',
       'Accounts Manager',
       'HR Manager',

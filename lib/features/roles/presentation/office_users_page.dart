@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -79,8 +80,9 @@ class _AccountStateConfirmationState extends State<_AccountStateConfirmation> {
 }
 
 class OfficeUsersPage extends StatefulWidget {
-  const OfficeUsersPage({required this.company, this.repository, super.key});
+  const OfficeUsersPage({required this.company, this.repository, this.initialProfile = '', super.key});
   final String company;
+  final String initialProfile;
   final AccessManagementRepository? repository;
   @override
   State<OfficeUsersPage> createState() => _OfficeUsersState();
@@ -91,7 +93,11 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
       AccessManagementRepository(context.read<FrappeApiClient>());
   List<AccessMap> people = [];
   final search = TextEditingController();
-  String selectedDepartment = '', selectedStatus = '', selectedProfile = '';
+  String selectedDepartment = '', selectedStatus = '';
+  late String selectedProfile = widget.initialProfile;
+  int page = 0, loadEpoch = 0;
+  bool systemAccounts = false;
+  static const pageSize = 50;
   bool busy = true;
   String? error;
   @override
@@ -107,18 +113,24 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
   }
 
   Future<void> load() async {
+    final epoch = ++loadEpoch;
+    final company = widget.company;
     setState(() {
       busy = true;
       error = null;
     });
     try {
       final rows = accessRows(
-          await repo.call('list_accounts', {'company': widget.company}));
-      if (mounted) setState(() => people = rows);
+          await repo.call('list_accounts', {'company': company,
+            'start': page * pageSize, 'page_length': pageSize,
+            'search': search.text.trim(), 'status': selectedStatus,
+            'kind': systemAccounts ? 'system' : 'personnel',
+            if (selectedProfile.isNotEmpty) 'profile': selectedProfile}));
+      if (mounted && epoch == loadEpoch) setState(() => people = rows);
     } catch (e) {
-      if (mounted) setState(() => error = failureMessage(e));
+      if (mounted && epoch == loadEpoch) setState(() => error = failureMessage(e));
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted && epoch == loadEpoch) setState(() => busy = false);
     }
   }
 
@@ -126,6 +138,19 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
     await Navigator.push(
         context, MaterialPageRoute<void>(builder: (_) => page));
     if (mounted) await load();
+  }
+
+  @override
+  void didUpdateWidget(covariant OfficeUsersPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.company != widget.company || oldWidget.initialProfile != widget.initialProfile) {
+      page = 0;
+      people = [];
+      selectedProfile = widget.initialProfile;
+      selectedDepartment = selectedStatus = '';
+      search.clear();
+      load();
+    }
   }
 
   static const _groups = [
@@ -142,6 +167,7 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
     'active': 'فعال',
     'pending': 'در انتظار فعال‌سازی',
     'disabled': 'غیرفعال',
+    'inactive_personnel': 'پرسنل غیرفعال',
   };
 
   String _department(AccessMap person) =>
@@ -188,15 +214,9 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
           : _group(_department(person)) == unit);
 
   List<AccessMap> get filteredPeople {
-    final query = search.text.trim().toLowerCase();
     return people
         .where((p) =>
-            _matchesUnit(p, selectedDepartment) &&
-            (selectedStatus.isEmpty || _status(p) == selectedStatus) &&
-            (selectedProfile.isEmpty || p['profile'] == selectedProfile) &&
-            '${p['employee_name'] ?? ''} ${p['name'] ?? ''} ${p['employee_number'] ?? ''} ${p['designation'] ?? ''} ${_department(p)}'
-                .toLowerCase()
-                .contains(query))
+            _matchesUnit(p, selectedDepartment))
         .toList();
   }
 
@@ -233,14 +253,16 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
         selectedDepartment = result.$1;
         selectedStatus = result.$2;
         selectedProfile = result.$3;
+        page = 0;
       });
+      await load();
     }
   }
 
   Widget _departmentSummary() => _OfficePanel(
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('ساختار سازمانی',
+          const Text('ساختار سازمانی · پرسنل این صفحه',
               style: TextStyle(fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
           LayoutBuilder(builder: (context, constraints) {
@@ -296,15 +318,16 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
     final status = _status(person);
     final color = _officeStatusColor(status);
     final name = '${person['employee_name'] ?? 'پرسنل'}';
+    final inactive = person['personnel_status'] != null && person['personnel_status'] != 'Active';
     return _OfficePanel(
       borderColor: color.withValues(alpha: .28),
       child: Column(children: [
         _OfficePersonHeading(
             name: name,
-            designation: '${person['designation'] ?? ''}',
+            designation: person['site_admin'] == true ? 'مدیر کل سایت — محافظت‌شده' : '${person['designation'] ?? ''}',
             department: _department(person),
             code: '${person['employee_number'] ?? person['name'] ?? ''}',
-            status: _statusLabels[status] ?? '',
+            status: inactive ? 'پرسنل غیرفعال' : _statusLabels[status] ?? '',
             color: color),
         const Divider(height: 16, color: AsoudColors.border),
         Row(children: [
@@ -315,7 +338,13 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
                   overflow: TextOverflow.ellipsis)),
           const SizedBox(width: 6),
           FilledButton(
-            onPressed: () => login.isNotEmpty
+            onPressed: person['system_account'] == 1 || person['site_admin'] == true ? () => showDialog<void>(context: context,
+                builder: (dialog) => AlertDialog(title: Text(name),
+                  content: Text(person['site_admin'] == true
+                      ? 'مدیر کل تعیین‌شده سایت؛ دسترسی سراسری و محافظت‌شده. تغییر این اختیار از مسیر راه‌اندازی معتبر سایت انجام می‌شود.'
+                      : 'حساب سیستمی فاقد پرونده پرسنلی در این دفتر؛ اتصال یا تغییر حساب‌های محافظت‌شده از این فهرست مجاز نیست.'),
+                  actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('بستن'))]))
+                : inactive && login.isEmpty ? null : () => login.isNotEmpty
                 ? open(OfficeAccountDetails(
                     company: widget.company,
                     employee: '${person['name']}',
@@ -335,7 +364,7 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
                     borderRadius: BorderRadius.circular(8)),
                 minimumSize: const Size(0, 36),
                 padding: const EdgeInsets.symmetric(horizontal: 12)),
-            child: Text(login.isEmpty ? 'ایجاد حساب' : 'مدیریت حساب'),
+            child: Text(person['system_account'] == 1 || person['site_admin'] == true ? 'مشاهده حساب' : login.isEmpty ? 'ایجاد حساب' : 'مدیریت حساب'),
           ),
           if (person['can_represent'] == true)
             PopupMenuButton<String>(
@@ -389,6 +418,9 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(12),
                     children: [
+                      SwitchListTile(title: const Text('حساب‌های فاقد پرونده پرسنلی'), value: systemAccounts,
+                        onChanged: (value) { setState(() { systemAccounts = value; page = 0;
+                          selectedDepartment = selectedStatus = selectedProfile = ''; }); load(); }),
                       _departmentSummary(),
                       if (error != null) ...[
                         Text(error!,
@@ -401,7 +433,7 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
                               child: Text('فهرست پرسنل',
                                   style:
                                       TextStyle(fontWeight: FontWeight.w800))),
-                          Text('${toPersianDigits(filteredPeople.length)} نفر',
+                          Text('${toPersianDigits(filteredPeople.length)} نفر در این صفحه',
                               style: const TextStyle(
                                   color: AsoudColors.muted, fontSize: 11)),
                         ]),
@@ -410,7 +442,7 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
                           Expanded(
                               child: TextField(
                                   controller: search,
-                                  onChanged: (_) => setState(() {}),
+                                  onSubmitted: (_) { page = 0; load(); },
                                   decoration: const InputDecoration(
                                       hintText: 'نام یا کد پرسنلی',
                                       isDense: true,
@@ -418,6 +450,8 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
                                       filled: true,
                                       fillColor: Colors.white))),
                           const SizedBox(width: 6),
+                          IconButton(onPressed: () { page = 0; load(); },
+                            tooltip: 'جست‌وجو', icon: const Icon(Icons.search)),
                           OutlinedButton.icon(
                               onPressed: _openFilters,
                               icon: const Icon(Icons.tune, size: 17),
@@ -427,7 +461,7 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
                         if (people.isEmpty)
                           const _OfficePanel(
                               child: Text(
-                                  'در این دفتر هنوز پروندهٔ پرسنلی فعال ثبت نشده است.'))
+                                  'پرسنلی با این جست‌وجو یا فیلتر پیدا نشد.'))
                         else if (filteredPeople.isEmpty)
                           const _OfficePanel(
                               child: Text(
@@ -435,6 +469,13 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
                         else
                           for (final person in filteredPeople)
                             _personCard(person),
+                        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                          TextButton(onPressed: page == 0 ? null : () { page--; load(); },
+                            child: const Text('صفحه قبل')),
+                          Text('صفحه ${toPersianDigits(page + 1)}'),
+                          TextButton(onPressed: people.length < pageSize ? null : () { page++; load(); },
+                            child: const Text('صفحه بعد')),
+                        ]),
                       ],
                     ],
                   ),
@@ -574,6 +615,8 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
   List<AccessMap> actionGroups = [];
   Set<String> assignedActions = {}, proposedActions = {};
   String? appliedRevision;
+  String? profileOperation, profileRevision;
+  int historyStart = 0;
   final actionRequest = ActionPermissionRequest();
   int loadSequence = 0;
   AccessMap? catalogLayout;
@@ -639,8 +682,12 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
           assignedActions = actionPermissionKeys(a['action_permissions']);
           proposedActions = {...assignedActions};
           appliedRevision = null;
+          profileOperation = profileRevision = null;
+          historyStart = 0;
+          historyEnded = false;
           profiles = accessRows(p['profiles'])
-              .where((p) => p['readonly'] != true)
+              .where((p) => p['readonly'] != true &&
+                  (p['enabled'] != false || p['name'] == a['profile']))
               .toList();
           selected = profiles.any((p) => p['name'] == a['profile'])
               ? a['profile'] as String?
@@ -669,6 +716,12 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
       error = null;
     });
     try {
+      if (!await confirmNativePermissionChanges(context,
+          before: accessGrants(account!['grants']), after: grants,
+          catalog: catalog)) {
+        return;
+      }
+      if (!mounted || sequence != loadSequence) return;
       if (changed &&
           !await confirmActionPermissionChanges(context,
               title: 'تأیید تغییر دسترسی حساب',
@@ -685,6 +738,8 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
         'grants': grants,
         'token': accountToken,
         'profile': selected,
+        if (profileOperation != null) 'profile_operation': profileOperation,
+        if (profileOperation != null) 'profile_revision': profileRevision,
         if (explicit) 'action_permissions': proposedActions.toList()..sort(),
         if (appliedRevision != null) 'action_profile_revision': appliedRevision,
       };
@@ -729,6 +784,93 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
     } finally {
       if (mounted && sequence == loadSequence) setState(() => busy = false);
     }
+  }
+
+  Future<void> previewProfile(String operation) async {
+    if (busy) return;
+    final sequence = loadSequence;
+    setState(() { busy = true; error = null; });
+    try {
+      final preview = await widget.repository.call('get_account', {
+        ...args, 'profile_operation': operation, 'profile': selected,
+      }) as Map;
+      if (!mounted || sequence != loadSequence) return;
+      if (preview['token'] != account?['token']) {
+        throw StateError('دسترسی حساب تغییر کرده؛ دوباره بارگذاری کنید.');
+      }
+      setState(() {
+        grants = accessGrants(preview['proposed_grants']);
+        proposedActions = actionPermissionKeys(preview['proposed_actions']);
+        profileOperation = operation;
+        profileRevision = preview['profile_revision'] as String?;
+        if (operation == 'revoke' || operation == 'base') selected = null;
+        appliedRevision = null;
+      });
+    } catch (e) {
+      if (mounted && sequence == loadSequence) setState(() => error = failureMessage(e));
+    } finally {
+      if (mounted && sequence == loadSequence) setState(() => busy = false);
+    }
+  }
+
+  bool historyBusy = false, historyEnded = false;
+
+  Future<void> moreHistory() async {
+    if (historyBusy || historyEnded) return;
+    setState(() => historyBusy = true);
+    final sequence = loadSequence;
+    try {
+      final next = await widget.repository.call('get_account', {...args, 'history_start': historyStart + 30}) as Map;
+      if (!mounted || sequence != loadSequence) return;
+      setState(() {
+        historyEnded = accessRows(next['access_history']).length < 30;
+        historyStart += 30;
+        account!['access_history'] = [...accessRows(account!['access_history']), ...accessRows(next['access_history'])];
+      });
+    } catch (e) {
+      if (mounted) setState(() => error = failureMessage(e));
+    } finally {
+      if (mounted) setState(() => historyBusy = false);
+    }
+  }
+
+  String documentTitle(String key) => catalog.where((row) => row['doctype'] == key.split('::').first)
+      .map((row) => '${row['title']}').firstOrNull ?? 'مجوز تخصصی یا سند خارج از کاتالوگ';
+
+  String grantLabel(String key) => ({...AccessPermissionMatrix.actions,
+      'submit': 'تأیید نهایی', 'cancel': 'لغو', ...actionPermissionLabels(actionGroups)})[key] ?? 'عملیات تخصصی';
+
+  List<Widget> sourceRows() {
+    final source = account?['permission_sources'];
+    if (source is! Map) return [];
+    final personal = accessGrants(source['personal']), copied = accessGrants(source['copied']);
+    return [ExpansionTile(title: const Text('منشأ مجوزهای ذخیره‌شده'), children: [
+      for (final entry in accessGrants(account?['grants']).entries)
+        for (final action in entry.value)
+          ListTile(dense: true, title: Text('${documentTitle(entry.key)} · ${grantLabel(action)}'),
+            subtitle: Text([
+              if (personal[entry.key]?.contains(action) == true) 'اختصاصی',
+              if (copied[entry.key]?.contains(action) == true) 'کپی پروفایل',
+            ].join(' و '))),
+      for (final action in assignedActions)
+        ListTile(dense: true, title: Text(grantLabel(action)), subtitle: Text([
+          if (actionPermissionKeys(source['personal_actions']).contains(action)) 'اختصاصی',
+          if (actionPermissionKeys(source['copied_actions']).contains(action)) 'کپی پروفایل',
+        ].join(' و '))),
+    ])];
+  }
+
+  String historyLabel(AccessMap event) {
+    final raw = event['details'];
+    dynamic detail;
+    try { detail = raw is String ? jsonDecode(raw) : raw; }
+    on FormatException { return 'جزئیات سابقه نیازمند بازبینی است.'; }
+    if (detail is! Map || detail['document'] == null) return 'ذخیره دسترسی حساب';
+    final before = actionPermissionKeys(detail['before']).map(grantLabel).join('، ');
+    final after = actionPermissionKeys(detail['after']).map(grantLabel).join('، ');
+    final operation = const {'apply': 'کپی پروفایل', 'refresh': 'به‌روزرسانی کپی',
+      'revoke': 'لغو کپی', 'base': 'دسترسی پایه', 'manual': 'ویرایش اختصاصی'}[detail['operation']] ?? 'تغییر دسترسی';
+    return '$operation · ${documentTitle('${detail['document']}')}\nقبل: $before\nبعد: $after';
   }
 
   Future<void> invite({bool manual = false}) async {
@@ -914,7 +1056,7 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
                             Text(error!,
                                 style:
                                     const TextStyle(color: AsoudColors.danger)),
-                          if (account!['activation_pending'] == true) ...[
+                          if (account!['activation_pending'] == true && account!['legacy'] != true) ...[
                             OutlinedButton(
                                 onPressed: busy ? null : () => invite(),
                                 child:
@@ -1016,56 +1158,53 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
                                   items: [
                                     const DropdownMenuItem(
                                         value: '',
-                                        child: Text('فقط دسترسی پایه شخصی')),
+                                        child: Text('بدون اتصال به پروفایل')),
                                     for (final p in profiles)
                                       DropdownMenuItem(
                                           value: '${p['name']}',
-                                          child: Text('${p['title']}'))
+                                          enabled: p['enabled'] != false,
+                                          child: Text('${p['title']}${p['enabled'] == false ? ' (غیرفعال)' : ''}'))
                                   ],
                                   onChanged: busy || account!['legacy'] == true
                                       ? null
                                       : (v) => setState(() {
-                                            if (appliedRevision != null) {
-                                              proposedActions = {
-                                                ...assignedActions
-                                              };
-                                              appliedRevision = null;
-                                            }
+                                            proposedActions = {...assignedActions};
+                                            grants = accessGrants(account!['grants']);
+                                            appliedRevision = null;
+                                            profileOperation = profileRevision = null;
                                             selected = v == '' ? null : v;
-                                            if (selected != null) {
-                                              for (final entry in accessGrants(
-                                                      profiles.firstWhere((p) =>
-                                                          p['name'] ==
-                                                          selected)['grants'])
-                                                  .entries) {
-                                                grants[entry.key] = <String>{
-                                                  ...?grants[entry.key],
-                                                  ...entry.value
-                                                }.toList();
-                                              }
-                                            }
                                           })),
+                              Wrap(spacing: 8, children: [
+                                TextButton(onPressed: busy || selected == null || account!['token'] == null
+                                    ? null : () => previewProfile('apply'), child: const Text('اعمال الگوی ذخیره‌شده')),
+                                TextButton(onPressed: busy || selected == null || account!['token'] == null
+                                    ? null : () => previewProfile('refresh'), child: const Text('به‌روزرسانی کپی پروفایل')),
+                                TextButton(onPressed: busy || account!['token'] == null
+                                    ? null : () => previewProfile('revoke'), child: const Text('لغو مجوزهای کپی‌شده')),
+                                TextButton(onPressed: busy || account!['token'] == null
+                                    ? null : () => previewProfile('base'), child: const Text('فقط دسترسی پایه شخصی')),
+                              ]),
                               const Padding(
                                   padding: EdgeInsets.only(top: 8),
                                   child: Text(
                                       style: TextStyle(
                                           fontSize: 11,
                                           color: AsoudColors.muted),
-                                      'انتخاب پروفایل، مجوزها را برای بازبینی اضافه می‌کند؛ تغییرات دستی حذف نمی‌شوند. اعمال فقط با ذخیره انجام می‌شود.')),
+                                      'عملیات ابتدا پیش‌نمایش می‌شود. لغو کپی، مجوز اختصاصی را نگه می‌دارد؛ دسترسی پایه همه مجوزهای این دفتر را پاک می‌کند. اعمال فقط با تأیید و ذخیره است.')),
                             ],
                           )),
                           AccessPermissionMatrix(
                               catalog: catalog,
                               layout: catalogLayout,
                               grants: grants,
-                              enabled: !busy && account!['token'] != null,
+                              enabled: !busy && profileOperation == null && account!['token'] != null,
                               onChanged: () => setState(() {})),
                           if (account!['action_permissions_invalid'] == true)
                             const Text(
                                 'مجوز تخصصی این تخصیص قابل احراز نیست؛ بررسی مدیر لازم است.'),
                           if (actionGroups.isNotEmpty) ...[
                             if (selectedProfile case final profile?)
-                              if (canEditActions &&
+                              if (canEditActions && profile['enabled'] != false &&
                                   profile['modified'] is String)
                                 _OfficePanel(
                                   child: Column(
@@ -1074,27 +1213,13 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
                                     children: [
                                       Text(
                                           'پیش‌نمایش مجوز تخصصی الگو: ${actionPreview(profile)}'),
-                                      OutlinedButton(
-                                        onPressed: busy
-                                            ? null
-                                            : () => setState(() {
-                                                  proposedActions =
-                                                      actionPermissionKeys(profile[
-                                                          'action_permissions']);
-                                                  appliedRevision =
-                                                      profile['modified']
-                                                          as String;
-                                                }),
-                                        child:
-                                            const Text('اعمال الگوی ذخیره‌شده'),
-                                      ),
                                     ],
                                   ),
                                 ),
                             SecretariatPermissionGroups(
                               groups: actionGroups,
                               selected: proposedActions,
-                              onChanged: busy || !canEditActions
+                              onChanged: busy || profileOperation != null || !canEditActions
                                   ? null
                                   : (key, enabled) => setState(() {
                                         appliedRevision = null;
@@ -1110,6 +1235,29 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
                               padding: EdgeInsets.symmetric(vertical: 12),
                               child: Text(
                                   'تغییرات فقط برای همین حساب و همین دفتر است.')),
+                          Text('${account!['scope_notice'] ?? ''}'),
+                          ExpansionTile(title: const Text('مجوز اجرایی و محدودیت اسناد'), children: [
+                            for (final entry in accessGrants(account!['effective_grants']).entries)
+                              if (entry.value.isNotEmpty) ListTile(dense: true,
+                                title: Text(documentTitle(entry.key)),
+                                subtitle: Text(entry.value.map(grantLabel).join('، '))),
+                            for (final key in actionPermissionKeys(account!['effective_actions']))
+                              ListTile(dense: true, title: Text(grantLabel(key))),
+                            if (accessGrants(account!['effective_grants']).values.every((v) => v.isEmpty) &&
+                                actionPermissionKeys(account!['effective_actions']).isEmpty)
+                              const Text('مجوز اجرایی اضافه‌ای برای این دفتر تأیید نشده است.'),
+                            for (final restriction in accessRows(account!['user_restrictions']))
+                              ListTile(dense: true, title: Text(documentTitle('${restriction['document_type']}')),
+                                subtitle: Text('${toPersianDigits(restriction['restriction_count'])} محدودیت ثبت‌شده؛ هنگام دسترسی به سند اعمال می‌شود.')),
+                          ]),
+                          ...sourceRows(),
+                          if (accessRows(account!['access_history']).isNotEmpty)
+                            ExpansionTile(title: const Text('سوابق تغییر دسترسی'), children: [
+                              for (final event in accessRows(account!['access_history']))
+                                ListTile(title: Text('${dateLabel(event['occurred_on'])} · ${event['actor'] ?? ''}'),
+                                  subtitle: Text(historyLabel(event))),
+                              TextButton(onPressed: historyBusy || historyEnded ? null : moreHistory, child: const Text('سوابق بیشتر')),
+                            ]),
                           if (error != null)
                             Text(error!,
                                 style:

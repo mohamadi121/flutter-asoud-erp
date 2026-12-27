@@ -4,19 +4,15 @@ import 'package:asoud_erp/features/accounting/presentation/pages/chart_setup_pag
 import 'package:asoud_erp/features/accounting/presentation/pages/detail_groups_page.dart';
 import 'package:asoud_erp/features/accounting/domain/entities/detail_group.dart';
 import 'package:asoud_erp/features/accounting/domain/repositories/detail_group_repository.dart';
-import 'package:asoud_erp/features/roles/presentation/roles_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../features/roles/user_access_fakes.dart';
 
 const _chartHint =
     'برای دیدن ساختار واقعی قالب، «استفاده از قالب آماده» را انتخاب کنید. تا قبل از تأیید شما هیچ حسابی در ASOUD ERP ایجاد نمی‌شود.';
 const _detailGroupsHelp =
     'یک کد تفصیلی می‌تواند به چند حساب معین متصل شود؛ مانند مشتری، بانک، پروژه یا مرکز هزینه.';
-const _userAccessGuidance =
-    'برای ویرایش اطلاعات کاربر، کارت او را نگه دارید. فهرست تا ۱۰۰ نتیجه دارد؛ برای محدودکردن نتایج جستجو کنید.';
 
 void _expectWrappingText(WidgetTester tester, String text) {
   final finder = find.text(text);
@@ -80,16 +76,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('user access guidance wraps fully at 320px', (tester) async {
-    await _pump(
-      tester,
-      UserAccessPage(
-          role: userAccessRole, repository: UserAccessRepository(UserAccessClient())),
-      const Size(320, 1200),
-    );
-    _expectWrappingText(tester, _userAccessGuidance);
-    expect(tester.takeException(), isNull);
-  });
+
 }
 
 class _DetailGroupsHost extends StatelessWidget {

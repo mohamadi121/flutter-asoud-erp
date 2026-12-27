@@ -30,7 +30,7 @@ void main() {
     expect(isPendingResetRecord(row, actor: 'admin', server: 'other-server'), isFalse);
     expect(belongsToReset(row, actor: 'admin', server: 'server', companies: {'office'}), isFalse);
   });
-  test('only confirmed own-site own-office caches and role drafts are removed', () async {
+  test('only confirmed own-site own-office caches are removed; unscoped drafts survive', () async {
     final own = record('org-v2:', ['server', 'admin', 'office'], suffix: ':draft',
         type: 'organization_draft', status: LocalSyncStatus.localOnly);
     final ownRoles = record('role-drafts-v1:', ['server', 'admin'], type: 'role_drafts');
@@ -46,7 +46,7 @@ void main() {
     ];
     final store = _Store([own, ownRoles, ownPersonnel, ownPersonnelPending, ...unrelated]);
     await clearResetCaches(store: store, actor: 'admin', server: 'server', companies: {'office'});
-    expect(store.removed, [own.id, ownRoles.id, ownPersonnel.id, ownPersonnelPending.id]);
+    expect(store.removed, [own.id, ownPersonnel.id, ownPersonnelPending.id]);
     expect(store.removed.any((id) => unrelated.any((row) => row.id == id)), isFalse);
   });
 

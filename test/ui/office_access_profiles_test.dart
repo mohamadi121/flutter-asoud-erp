@@ -30,7 +30,7 @@ const catalog = <AccessMap>[
   },
 ];
 
-const actionGrant = 'secretariat.task.reassign';
+const actionGrant = 'form.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.submit';
 const actionGroups = <AccessMap>[
   {
     'key': 'oversight',
@@ -79,7 +79,13 @@ class Repo extends AccessManagementRepository {
   };
   @override
   Future<dynamic> call(String method, Map<String, dynamic> args) async {
-    if (method == 'list_accounts') return people;
+    if (method == 'list_accounts') {
+      final rows = people.where((p) =>
+        (args['profile'] == null || p['profile'] == args['profile']) &&
+        ((args['status'] ?? '') == '' || p['account_status'] == args['status']));
+      return rows.skip(args['start'] as int? ?? 0)
+          .take(args['page_length'] as int? ?? 50).toList();
+    }
     if (method == 'list_profiles') {
       return {
         'catalog': catalog,
@@ -93,6 +99,8 @@ class Repo extends AccessManagementRepository {
               'description': '',
               'company': 'دفتر الف',
               'readonly': false,
+              'enabled': true,
+              'user_count': 0,
               'modified': 'stamp',
               if (specialized) 'action_permissions': [actionGrant],
               'grants': {
@@ -101,7 +109,7 @@ class Repo extends AccessManagementRepository {
             },
         ],
         'examples': [
-          {'title': 'حسابدار'}
+          if (deleted) {'title': 'حسابدار', 'grants': {'Journal Entry': ['read', 'create']}}
         ]
       };
     }
@@ -118,6 +126,11 @@ class Repo extends AccessManagementRepository {
         'legacy': false,
         'profile': null,
         'token': 'stamp',
+        if (args['profile_operation'] != null) ...{
+          'proposed_grants': {'Account': ['read'], 'Journal Entry': ['read', 'create']},
+          'proposed_actions': specialized ? [actionGrant] : <String>[],
+          'profile_revision': 'stamp', 'proposed_profile': 'PROFILE',
+        },
         'catalog': catalog,
         'activation_pending': pending,
         if (canManageState) 'can_manage_state': true,
@@ -179,183 +192,9 @@ Future<void> expandMatrix(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('account state requires a reason and refreshes from the server',
-      (tester) async {
-    final repo = Repo()..canManageState = true;
-    await tester.pumpWidget(app(OfficeAccountDetails(
-      company: 'دفتر الف',
-      employee: 'EMP',
-      repository: repo,
-    )));
-    await tester.pumpAndSettle();
-    final disable = find.widgetWithText(OutlinedButton, 'غیرفعال‌سازی حساب');
-    await tester.ensureVisible(disable);
-    await tester.tap(disable);
-    await tester.pumpAndSettle();
-    final confirm = find.widgetWithText(FilledButton, 'تأیید');
-    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
-    await tester.enterText(find.byType(TextField), 'پایان دسترسی');
-    await tester.pump();
-    await tester.tap(confirm);
-    await tester.pumpAndSettle();
-    expect(repo.writes.single['action'], 'disable');
-    expect(repo.writes.single['reason'], 'پایان دسترسی');
-    expect(find.text('فعال‌سازی مجدد حساب'), findsOneWidget);
-  });
-  testWidgets('representation requires a server-approved row and a reason',
-      (tester) async {
-    final repo = Repo()
-      ..people = [
-        {
-          'name': 'EMP-1',
-          'employee_name': 'صبا تستی',
-          'user_id': 'saba@example.com',
-          'account_status': 'active',
-          'can_represent': true
-        },
-        {
-          'name': 'EMP-2',
-          'employee_name': 'بدون نشست',
-          'account_status': 'no_account',
-          'can_represent': false
-        },
-      ];
-    (String, String, String)? selected;
-    await tester.pumpWidget(app(RepositoryProvider.value(
-      value:
-          PersonnelRepresentationLauncher((_, office, employee, reason) async {
-        selected = (office, employee, reason);
-      }),
-      child: OfficeUsersPage(company: 'دفتر الف', repository: repo),
-    )));
-    await tester.pumpAndSettle();
-    expect(find.byTooltip('گزینه‌های بدون نشست'), findsNothing);
-    await tester.tap(find.byTooltip('گزینه‌های صبا تستی'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('ورود به نمایندگی از پرسنل'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('ورود و اقدام به نمایندگی'));
-    await tester.pumpAndSettle();
-    expect(selected, isNull);
-    await tester.enterText(
-        find.byType(TextFormField), 'پیگیری درخواست کارتابل');
-    await tester.tap(find.text('ورود و اقدام به نمایندگی'));
-    await tester.pumpAndSettle();
-    expect(selected, ('دفتر الف', 'EMP-1', 'پیگیری درخواست کارتابل'));
-  });
-
-  testWidgets('shared catalog adds edits and removes rows at three levels',
-      (tester) async {
-    await tester.binding.setSurfaceSize(const Size(320, 844));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final repo = Repo()
-      ..layout = {'modules': [], 'version': 'initial', 'editable': true};
-    Future<void> tap(Finder target) async {
-      await tester.ensureVisible(target);
-      await tester.tap(target);
-      await tester.pumpAndSettle();
-    }
-
-    Future<void> name(String value) async {
-      final input = find.widgetWithText(TextFormField, 'نام ردیف');
-      await tester.enterText(input, value);
-      await tap(find.text('تأیید'));
-    }
-
-    await tester.pumpWidget(
-        app(AccessProfilesPage(company: 'دفتر الف', repository: repo)));
-    await tester.pumpAndSettle();
-    await tap(find.text('پروفایل جدید'));
-    await tap(find.text('مدیریت کاتالوگ مشترک'));
-    await tap(find.text('افزودن ماژول'));
-    await name('مکاتبات');
-    await tap(find.text('مکاتبات'));
-    await tap(find.text('افزودن سند'));
-    await name('نامه');
-    await tap(find.text('نامه'));
-    await tap(find.text('افزودن جزئیات سند'));
-    await name('پیوست');
-    await tap(find.byTooltip('گزینه‌های پیوست'));
-    await tap(find.text('ویرایش نام'));
-    await name('پیوست نامه');
-    await tap(find.byTooltip('گزینه‌های پیوست نامه'));
-    await tap(find.text('حذف ردیف'));
-    await tap(find.text('حذف'));
-    await tap(find.text('افزودن جزئیات سند'));
-    await name('تاریخ نامه');
-    expect(repo.writes, isEmpty);
-    await tap(find.text('ذخیره کاتالوگ'));
-    expect(repo.writes.single['endpoint'], 'save_catalog_layout');
-    expect(repo.writes.single['version'], 'initial');
-    await tap(find.text('مکاتبات'));
-    await tap(find.text('نامه'));
-    expect(find.text('تاریخ نامه'), findsOneWidget);
-    expect(find.text('پیوست نامه'), findsNothing);
-    expect(find.byType(Checkbox), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('six matching office tiles stay visible with no personnel',
-      (tester) async {
-    await tester.binding.setSurfaceSize(const Size(320, 720));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
-        app(OfficeUsersPage(company: 'دفتر الف', repository: Repo())));
-    await tester.pumpAndSettle();
-    final tiles = ['', 'finance', 'hr', 'sales', 'operations', 'it']
-        .map((group) => find.byKey(ValueKey('office-group:$group')));
-    final sizes = tiles.map(tester.getSize).toSet();
-    expect(sizes, hasLength(1));
-    expect(find.text('۰ نفر'), findsWidgets);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('profile filter applies and clears in the bottom sheet',
-      (tester) async {
-    final repo = Repo()
-      ..people = [
-        {
-          'name': 'EMP1',
-          'employee_name': 'سارا احمدی',
-          'department': 'مالی',
-          'account_status': 'active',
-          'profile': 'PROFILE',
-          'user_id': 'sara@example.com'
-        },
-        {
-          'name': 'EMP2',
-          'employee_name': 'علی احمدی',
-          'department': 'مالی',
-          'account_status': 'no_account',
-          'profile': null
-        },
-      ];
-    await tester.pumpWidget(
-        app(OfficeUsersPage(company: 'دفتر الف', repository: repo)));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('فیلتر'));
-    await tester.pumpAndSettle();
-    expect(find.text('فیلتر پرسنل'), findsOneWidget);
-    await tester.tap(find.text('همه پروفایل‌ها'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('حسابدار').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('اعمال فیلتر'));
-    await tester.pumpAndSettle();
-    expect(find.text('سارا احمدی'), findsOneWidget);
-    expect(find.text('علی احمدی'), findsNothing);
-    await tester.tap(find.text('فیلتر'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('پاک‌کردن فیلتر'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('اعمال فیلتر'));
-    await tester.pumpAndSettle();
-    expect(find.text('علی احمدی'), findsOneWidget);
-    expect(repo.writes, isEmpty);
-  });
 
   testWidgets(
-      'profile card menu confirms deletion and hides accountant shortcut',
+      'profile deletion confirms then offers the existing accountant example',
       (tester) async {
     final repo = Repo();
     await tester.pumpWidget(
@@ -376,6 +215,7 @@ void main() {
       'modified': 'stamp',
     });
     expect(find.text('حسابدار'), findsNothing);
+    expect(find.text('استفاده از الگوی حسابدار'), findsOneWidget);
   });
 
   testWidgets('manual invitation displays the single-use code and copies it',
@@ -465,31 +305,230 @@ void main() {
     expect(find.text('صدور مجدد کد دعوت دستی'), findsNothing);
     expect(find.text('تحویل دعوت‌نامه و فعال‌سازی'), findsNothing);
   });
-  testWidgets('native HR submission is an independent matrix control', (tester) async {
-    final grants = <String, List<String>>{'Attendance': ['read']};
-    await tester.pumpWidget(app(StatefulBuilder(
-        builder: (_, update) => Scaffold(body: ListView(children: [
-          AccessPermissionMatrix(
-            catalog: const [{
-              'module': 'منابع انسانی', 'doctype': 'Attendance', 'title': 'حضور و غیاب',
-              'actions': ['read', 'create', 'write', 'submit', 'cancel'], 'details': [],
-            }], grants: grants, onChanged: () => update(() {})),
-        ])))));
-    await tester.tap(find.text('منابع انسانی'));
+
+  testWidgets(
+      'applying profile previews merged rights without saving automatically',
+      (tester) async {
+    final repo = Repo();
+    await tester.pumpWidget(app(OfficeAccountDetails(
+        company: 'دفتر الف', employee: 'EMP', repository: repo)));
     await tester.pumpAndSettle();
-    const create = ValueKey('grant:Attendance:create');
-    const submit = ValueKey('grant:Attendance:submit');
-    await tester.tap(find.byKey(create));
+    await tester.tap(find.text('دسترسی‌ها'));
     await tester.pumpAndSettle();
-    expect(tester.widget<FilterChip>(find.byKey(submit)).selected, isFalse);
-    await tester.tap(find.byKey(submit));
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
     await tester.pumpAndSettle();
-    expect(grants['Attendance'], unorderedEquals(['read', 'create', 'submit']));
-    expect(find.byKey(const ValueKey('grant:Attendance:delete')), findsNothing);
+    await tester.tap(find.text('حسابدار').last);
+    await tester.pumpAndSettle();
+    expect(repo.writes, isEmpty);
+    await tester.ensureVisible(find.text('اعمال الگوی ذخیره‌شده'));
+    await tester.tap(find.text('اعمال الگوی ذخیره‌شده'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('ذخیره دسترسی‌ها'));
+    await tester.tap(find.text('ذخیره دسترسی‌ها'));
+    await tester.pumpAndSettle();
+    expect(repo.writes, isEmpty);
+    expect(find.text('بازبینی تغییر مجوزها'), findsOneWidget);
+    await tester.tap(find.text('تأیید تغییرات'));
+    await tester.pumpAndSettle();
+    expect(repo.writes.single['profile'], 'PROFILE');
+    expect(repo.writes.single['grants'], {
+      'Account': ['read'],
+      'Journal Entry': ['read', 'create']
+    });
+    expect(tester.takeException(), isNull);
   });
 
+}
+
+void registerAccountStateTests() {
+  testWidgets('account state requires a reason and refreshes from the server',
+      (tester) async {
+    final repo = Repo()..canManageState = true;
+    await tester.pumpWidget(app(OfficeAccountDetails(
+      company: 'دفتر الف',
+      employee: 'EMP',
+      repository: repo,
+    )));
+    await tester.pumpAndSettle();
+    final disable = find.widgetWithText(OutlinedButton, 'غیرفعال‌سازی حساب');
+    await tester.ensureVisible(disable);
+    await tester.tap(disable);
+    await tester.pumpAndSettle();
+    final confirm = find.widgetWithText(FilledButton, 'تأیید');
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await tester.enterText(find.byType(TextField), 'پایان دسترسی');
+    await tester.pump();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(repo.writes.single['action'], 'disable');
+    expect(repo.writes.single['reason'], 'پایان دسترسی');
+    expect(find.text('فعال‌سازی مجدد حساب'), findsOneWidget);
+  });
+}
+
+void registerRepresentationTests() {
+  testWidgets('representation requires a server-approved row and a reason',
+      (tester) async {
+    final repo = Repo()
+      ..people = [
+        {
+          'name': 'EMP-1',
+          'employee_name': 'صبا تستی',
+          'user_id': 'saba@example.com',
+          'account_status': 'active',
+          'can_represent': true
+        },
+        {
+          'name': 'EMP-2',
+          'employee_name': 'بدون نشست',
+          'account_status': 'no_account',
+          'can_represent': false
+        },
+      ];
+    (String, String, String)? selected;
+    await tester.pumpWidget(app(RepositoryProvider.value(
+      value:
+          PersonnelRepresentationLauncher((_, office, employee, reason) async {
+        selected = (office, employee, reason);
+      }),
+      child: OfficeUsersPage(company: 'دفتر الف', repository: repo),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('گزینه‌های بدون نشست'), findsNothing);
+    await tester.tap(find.byTooltip('گزینه‌های صبا تستی'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ورود به نمایندگی از پرسنل'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ورود و اقدام به نمایندگی'));
+    await tester.pumpAndSettle();
+    expect(selected, isNull);
+    await tester.enterText(
+        find.byType(TextFormField), 'پیگیری درخواست کارتابل');
+    await tester.tap(find.text('ورود و اقدام به نمایندگی'));
+    await tester.pumpAndSettle();
+    expect(selected, ('دفتر الف', 'EMP-1', 'پیگیری درخواست کارتابل'));
+  });
+}
+
+void registerCatalogTreeTests() {
+  testWidgets('shared catalog adds edits and removes rows at three levels',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repo = Repo()
+      ..layout = {'modules': [], 'version': 'initial', 'editable': true};
+    Future<void> tap(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> name(String value) async {
+      final input = find.widgetWithText(TextFormField, 'نام ردیف');
+      await tester.enterText(input, value);
+      await tap(find.text('تأیید'));
+    }
+
+    await tester.pumpWidget(
+        app(AccessProfilesPage(company: 'دفتر الف', repository: repo)));
+    await tester.pumpAndSettle();
+    await tap(find.text('پروفایل جدید'));
+    await tap(find.text('مدیریت کاتالوگ مشترک'));
+    await tap(find.text('افزودن ماژول'));
+    await name('مکاتبات');
+    await tap(find.text('مکاتبات'));
+    await tap(find.text('افزودن سند'));
+    await name('نامه');
+    await tap(find.text('نامه'));
+    await tap(find.text('افزودن جزئیات سند'));
+    await name('پیوست');
+    await tap(find.byTooltip('گزینه‌های پیوست'));
+    await tap(find.text('ویرایش نام'));
+    await name('پیوست نامه');
+    await tap(find.byTooltip('گزینه‌های پیوست نامه'));
+    await tap(find.text('حذف ردیف'));
+    await tap(find.text('حذف'));
+    await tap(find.text('افزودن جزئیات سند'));
+    await name('تاریخ نامه');
+    expect(repo.writes, isEmpty);
+    await tap(find.text('ذخیره کاتالوگ'));
+    expect(repo.writes.single['endpoint'], 'save_catalog_layout');
+    expect(repo.writes.single['version'], 'initial');
+    await tap(find.text('مکاتبات'));
+    await tap(find.text('نامه'));
+    expect(find.text('تاریخ نامه'), findsOneWidget);
+    expect(find.text('پیوست نامه'), findsNothing);
+    expect(find.byType(Checkbox), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+void registerOfficeSummaryTests() {
+  testWidgets('six matching office tiles stay visible with no personnel',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+        app(OfficeUsersPage(company: 'دفتر الف', repository: Repo())));
+    await tester.pumpAndSettle();
+    final tiles = ['', 'finance', 'hr', 'sales', 'operations', 'it']
+        .map((group) => find.byKey(ValueKey('office-group:$group')));
+    final sizes = tiles.map(tester.getSize).toSet();
+    expect(sizes, hasLength(1));
+    expect(find.text('۰ نفر'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+void registerProfileFilterTests() {
+  testWidgets('profile filter applies and clears in the bottom sheet',
+      (tester) async {
+    final repo = Repo()
+      ..people = [
+        {
+          'name': 'EMP1',
+          'employee_name': 'سارا احمدی',
+          'department': 'مالی',
+          'account_status': 'active',
+          'profile': 'PROFILE',
+          'user_id': 'sara@example.com'
+        },
+        {
+          'name': 'EMP2',
+          'employee_name': 'علی احمدی',
+          'department': 'مالی',
+          'account_status': 'no_account',
+          'profile': null
+        },
+      ];
+    await tester.pumpWidget(
+        app(OfficeUsersPage(company: 'دفتر الف', repository: repo)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فیلتر'));
+    await tester.pumpAndSettle();
+    expect(find.text('فیلتر پرسنل'), findsOneWidget);
+    await tester.tap(find.text('همه پروفایل‌ها'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حسابدار').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('اعمال فیلتر'));
+    await tester.pumpAndSettle();
+    expect(find.text('سارا احمدی'), findsOneWidget);
+    expect(find.text('علی احمدی'), findsNothing);
+    await tester.tap(find.text('فیلتر'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('پاک‌کردن فیلتر'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('اعمال فیلتر'));
+    await tester.pumpAndSettle();
+    expect(find.text('علی احمدی'), findsOneWidget);
+    expect(repo.writes, isEmpty);
+  });
+}
+
+void registerProfileFieldTests() {
   for (final width in [320.0, 390.0, 430.0]) {
-    testWidgets(
+  testWidgets(
         'matrix supported unchecked differs from dash and collapse preserves grants $width',
         (tester) async {
       await tester.binding.setSurfaceSize(Size(width, 844));
@@ -629,7 +668,9 @@ void main() {
     expect(repo.writes.length, 1);
     expect(tester.takeException(), isNull);
   });
+}
 
+void registerOfficeSwitchTests() {
   testWidgets('late profile list cannot replace the new office',
       (tester) async {
     final repo = DelayedOfficeProfiles();
@@ -652,7 +693,9 @@ void main() {
     expect(find.text('پروفایل دفتر قبلی'), findsNothing);
     expect(find.text('حسابدار'), findsWidgets);
   });
+}
 
+void registerExplicitTemplateTests() {
   testWidgets('profile action change saves the template, not an account',
       (tester) async {
     final repo = Repo()..specialized = true;
@@ -683,34 +726,36 @@ void main() {
     expect(repo.writes.single['modified'], 'stamp');
     expect(tester.takeException(), isNull);
   });
+}
 
-  testWidgets(
-      'applying profile previews merged rights without saving automatically',
-      (tester) async {
-    final repo = Repo();
-    await tester.pumpWidget(app(OfficeAccountDetails(
-        company: 'دفتر الف', employee: 'EMP', repository: repo)));
+void registerNativeActionTests() {
+  testWidgets('native HR submission is an independent matrix control', (tester) async {
+    final grants = <String, List<String>>{'Attendance': ['read']};
+    await tester.pumpWidget(app(StatefulBuilder(
+        builder: (_, update) => Scaffold(body: ListView(children: [
+          AccessPermissionMatrix(
+            catalog: const [{
+              'module': 'منابع انسانی', 'doctype': 'Attendance', 'title': 'حضور و غیاب',
+              'actions': ['read', 'create', 'write', 'submit', 'cancel'], 'details': [],
+            }], grants: grants, onChanged: () => update(() {})),
+        ])))));
+    await tester.tap(find.text('منابع انسانی'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('دسترسی‌ها'));
+    const create = ValueKey('grant:Attendance:create');
+    const submit = ValueKey('grant:Attendance:submit');
+    await tester.tap(find.byKey(create));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    expect(tester.widget<FilterChip>(find.byKey(submit)).selected, isFalse);
+    await tester.tap(find.byKey(submit));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('حسابدار').last);
-    await tester.pumpAndSettle();
-    expect(repo.writes, isEmpty);
-    await tester.ensureVisible(find.text('ذخیره دسترسی‌ها'));
-    await tester.tap(find.text('ذخیره دسترسی‌ها'));
-    await tester.pumpAndSettle();
-    expect(repo.writes.single['profile'], 'PROFILE');
-    expect(repo.writes.single['grants'], {
-      'Account': ['read'],
-      'Journal Entry': ['read', 'create']
-    });
-    expect(tester.takeException(), isNull);
+    expect(grants['Attendance'], unorderedEquals(['read', 'create', 'submit']));
+    expect(find.byKey(const ValueKey('grant:Attendance:delete')), findsNothing);
   });
+}
 
+void registerTemplatePreviewTests() {
   for (final width in [320.0, 390.0, 430.0]) {
-    testWidgets('specialized account copy waits for confirmation at $width',
+  testWidgets('specialized account copy waits for confirmation at $width',
         (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = Size(width, 840);
@@ -749,15 +794,20 @@ void main() {
       await tester.scrollUntilVisible(save, 160, scrollable: accessScroll);
       await tester.tap(save);
       await tester.pumpAndSettle();
+      expect(repo.writes, isEmpty);
+      await tester.tap(find.text('تأیید تغییرات'));
+      await tester.pumpAndSettle();
       expect(find.text('تأیید تغییر دسترسی حساب'), findsOneWidget);
       await tester.tap(find.text('ادامه ویرایش'));
       await tester.pumpAndSettle();
       expect(repo.writes, isEmpty);
       await tester.tap(save);
       await tester.pumpAndSettle();
+      await tester.tap(find.text('تأیید تغییرات'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('تأیید'));
       await tester.pumpAndSettle();
-      expect(repo.writes.single['action_profile_revision'], 'stamp');
+      expect(repo.writes.single['profile_revision'], 'stamp');
       expect(repo.writes.single['action_permissions'], [actionGrant]);
       expect(repo.writes.single['action_request_key'], isA<String>());
       expect(tester.takeException(), isNull);

@@ -2,8 +2,6 @@ import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/features/hr/data/organization_repository.dart';
 import 'package:asoud_erp/features/hr/presentation/pages/organization_page.dart';
-import 'package:asoud_erp/features/roles/data/role_repository.dart';
-import 'package:asoud_erp/features/roles/presentation/roles_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -166,59 +164,9 @@ class _RealBackendShapeClient extends Fake implements FrappeApiClient {
 }
 
 void main() {
-  test('RoleRepository loads catalog with real backend response shape',
-      () async {
-    final client = _RealBackendShapeClient();
-    final store = FakeLocalRecordStore();
-    final repository = RoleRepository(client, local: store);
-    addTearDown(repository.dispose);
 
-    final catalog = await repository.load();
 
-    expect(catalog.categories, hasLength(2));
-    expect(catalog.roles, hasLength(2));
-    expect(catalog.roles.first.code, 'SYS_ADMIN');
-    expect(catalog.roles.first.enabled, isTrue);
-    expect(catalog.roles[1].code, 'FIN_MGR');
-    expect(catalog.roles[1].enabled, isTrue);
-    expect(catalog.roles[1].assignedUsers, 2);
-    expect(catalog.baseRoles, hasLength(2));
-    expect(catalog.templates, hasLength(1));
-  });
 
-  testWidgets(
-      'RolesPage renders non-empty category and role counts from real backend shape',
-      (tester) async {
-    final client = _RealBackendShapeClient();
-    final store = FakeLocalRecordStore();
-    final repository = RoleRepository(client, local: store);
-    addTearDown(repository.dispose);
-
-    await tester.pumpWidget(RepositoryProvider<FrappeApiClient>.value(
-      value: client,
-      child: MaterialApp(
-        theme: AsoudTheme.light,
-        home: Directionality(
-          textDirection: TextDirection.rtl,
-          child: RolesPage(repository: repository),
-        ),
-      ),
-    ));
-    await tester.pumpAndSettle();
-
-    expect(find.text('۲ دسته · ۲ نقش'), findsOneWidget);
-    expect(find.text('0 دسته · 0 نقش'), findsNothing);
-
-    await tester.tap(find.text('مشاهده و تکمیل نقش‌ها'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('مدیران'), findsOneWidget);
-    expect(find.text('مالی و حسابداری'), findsOneWidget);
-    expect(
-        find.text(
-            'هنوز دسته یا نقشی ثبت نشده است؛ از الگوهای آماده استفاده کنید یا ابتدا یک دسته بسازید.'),
-        findsNothing);
-  });
 
   test(
       'OrganizationRepository allows Administrator and parses real get_chart shape',
@@ -278,83 +226,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  for (final width in [320.0, 390.0]) {
-    testWidgets(
-        'HR Manager roles page stays read-only at $width without overflow',
-        (tester) async {
-      tester.view.physicalSize = Size(width, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final client = _RealBackendShapeClient(
-        userId: 'hr-manager@asoud-demo.local',
-        userRoles: const ['HR Manager', 'Employee'],
-      );
-      final store = FakeLocalRecordStore();
-      final repository = RoleRepository(client, local: store);
-      addTearDown(repository.dispose);
 
-      await tester.pumpWidget(RepositoryProvider<FrappeApiClient>.value(
-        value: client,
-        child: MaterialApp(
-          theme: AsoudTheme.light,
-          home: Directionality(
-            textDirection: TextDirection.rtl,
-            child: RolesPage(repository: repository),
-          ),
-        ),
-      ));
-      await tester.pumpAndSettle();
 
-      expect(find.text('۲ دسته · ۲ نقش'), findsOneWidget);
-      expect(find.text('ایجاد نقش دستی'), findsNothing);
-      expect(find.text('ایجاد نقش جدید'), findsNothing);
-      expect(find.text('ایجاد دسته'), findsNothing);
-      expect(find.text('ورود از اکسل'), findsNothing);
-      expect(find.text('استفاده از قالب آماده'), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
-  }
 
-  testWidgets(
-      'HR Manager sees the role catalog read-only without any create control',
-      (tester) async {
-    final client = _RealBackendShapeClient(
-      userId: 'hr-manager@asoud-demo.local',
-      userRoles: const ['HR Manager', 'Employee'],
-    );
-    final store = FakeLocalRecordStore();
-    final repository = RoleRepository(client, local: store);
-    addTearDown(repository.dispose);
-
-    await tester.pumpWidget(RepositoryProvider<FrappeApiClient>.value(
-      value: client,
-      child: MaterialApp(
-        theme: AsoudTheme.light,
-        home: Directionality(
-          textDirection: TextDirection.rtl,
-          child: RolesPage(repository: repository),
-        ),
-      ),
-    ));
-    await tester.pumpAndSettle();
-
-    expect(find.text('۲ دسته · ۲ نقش'), findsOneWidget);
-    expect(find.text('ایجاد نقش دستی'), findsNothing);
-    expect(find.text('ایجاد نقش جدید'), findsNothing);
-    expect(find.text('ایجاد دسته'), findsNothing);
-    expect(find.text('ورود از اکسل'), findsNothing);
-    expect(find.text('استفاده از قالب آماده'), findsNothing);
-
-    await tester.tap(find.text('مشاهده و تکمیل نقش‌ها'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('مدیران'), findsOneWidget);
-    expect(find.text('مالی و حسابداری'), findsOneWidget);
-    expect(find.text('ایجاد نقش'), findsNothing);
-    expect(find.text('الگوهای موجود'), findsNothing);
-    expect(find.text('ایجاد دسته'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
 
   testWidgets('HR User browses the organization chart without create or import',
       (tester) async {
@@ -394,34 +268,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('an employee reaching the role pages gets a Persian denial state',
-      (tester) async {
-    final client = _RealBackendShapeClient(
-      userId: 'employee@asoud-demo.local',
-      userRoles: const ['Employee'],
-    );
-    final store = FakeLocalRecordStore();
-    final repository = RoleRepository(client, local: store);
-    addTearDown(repository.dispose);
 
-    await tester.pumpWidget(RepositoryProvider<FrappeApiClient>.value(
-      value: client,
-      child: MaterialApp(
-        theme: AsoudTheme.light,
-        home: Directionality(
-          textDirection: TextDirection.rtl,
-          child: RolesPage(repository: repository),
-        ),
-      ),
-    ));
-    await tester.pumpAndSettle();
-
-    expect(find.text('دسترسی ندارید'), findsWidgets);
-    expect(find.text('بازگشت'), findsOneWidget);
-    expect(find.text('۲ دسته · ۲ نقش'), findsNothing);
-    expect(client.calls, isEmpty);
-    expect(tester.takeException(), isNull);
-  });
 
   testWidgets(
       'an employee reaching the organization page gets a Persian denial state',

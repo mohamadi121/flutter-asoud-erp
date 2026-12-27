@@ -1553,6 +1553,10 @@ class _FormEntryPageState extends State<FormEntryPage> {
         ApiFailureKind.server, ApiFailureKind.protocol}.contains(error.kind);
 
   Future<void> submit() async {
+    if (!widget.previewOnly && widget.record['explicit_access'] == true && widget.record['can_submit'] != true) {
+      setState(() => error = 'مجوز ارسال این فرم به شما واگذار نشده است.');
+      return;
+    }
     if (busy || reviewing || !(key.currentState?.validate() ?? false)) return;
     if (widget.previewOnly) {
       setState(() => error = 'بررسی محلی انجام شد؛ در پیش‌نمایش اطلاعات ثبت نمی‌شوند.');
@@ -1780,7 +1784,9 @@ class _FormEntryPageState extends State<FormEntryPage> {
                 : widget.previewOnly
                     ? 'بررسی فرم'
                     : _request ? 'بررسی و ادامه' : 'ثبت فرم',
-            onPrimary: busy || restoring || reviewing ? null : submit,
+            onPrimary: busy || restoring || reviewing ||
+                    (!widget.previewOnly && widget.record['explicit_access'] == true && widget.record['can_submit'] != true)
+                ? null : submit,
           ),
         ),
       );

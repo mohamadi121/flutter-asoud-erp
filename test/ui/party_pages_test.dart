@@ -7,7 +7,6 @@ import 'package:asoud_erp/features/parties/presentation/pages/party_form_page.da
 import 'package:asoud_erp/features/parties/presentation/pages/party_detail_page.dart';
 import 'package:asoud_erp/features/parties/presentation/pages/party_management_page.dart';
 import 'package:asoud_erp/features/parties/presentation/pages/party_links_page.dart';
-import 'package:asoud_erp/features/parties/presentation/pages/personnel_roles_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -101,17 +100,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('صفحه تنظیم ترکیب نقش‌های پرسنلی بدون overflow است',
-      (tester) async {
-    await tester.binding.setSurfaceSize(const Size(390, 844));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(_app(const PersonnelRolesPage()));
-    await tester.pumpAndSettle();
-    expect(find.text('نقش و دسترسی'), findsOneWidget);
-    expect(find.text('نقش‌های استاندارد'), findsOneWidget);
-    expect(find.text('ذخیره'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+
 
   for (final width in [320.0, 360.0, 390.0, 430.0]) {
     testWidgets('صفحه مشخصات مشتری در عرض $width بدون overflow است',

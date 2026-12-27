@@ -3,7 +3,6 @@ import 'package:asoud_erp/core/widgets/app_fields.dart';
 import 'package:asoud_erp/core/widgets/asoud_form.dart';
 import 'package:asoud_erp/features/workflows/data/generic_request_repository.dart';
 import 'package:asoud_erp/features/workflows/presentation/pages/generic_request_page.dart';
-import 'package:asoud_erp/features/parties/presentation/pages/personnel_roles_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -191,21 +190,5 @@ void main() {
             find.byType(DropdownButtonFormField<String>).first)
         .initialValue, 'SYS-LEAVE-WP');
   });
-  testWidgets('role editor persists canonical roles with no unsupported matrix',
-      (tester) async {
-    Set<String>? saved;
-    Map? matrix;
-    await tester.pumpWidget(MaterialApp(
-        theme: AsoudTheme.light,
-        home: PersonnelRolesPage(
-            initialValue: const {'حسابدار'},
-            onConfirm: (roles, access) async {
-              saved = roles;
-              matrix = access;
-            })));
-    tester.widget<AsoudFormPage>(find.byType(AsoudFormPage)).onSave();
-    await tester.pumpAndSettle();
-    expect(saved, {'accountant'});
-    expect(matrix, isEmpty);
-  });
+
 }

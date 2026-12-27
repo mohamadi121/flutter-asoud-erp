@@ -24,6 +24,33 @@ Future<void> capture(
 }
 
 void main() {
+  testWidgets('dynamic inactive form grant can be revoked but never newly selected', (tester) async {
+    const action = 'form.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.read';
+    final selected = <String>{action};
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StatefulBuilder(
+      builder: (context, update) => SecretariatPermissionGroups(groups: const [{
+        'key': 'form.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.access',
+        'group': 'access', 'title': 'فرم آزمایشی', 'status': 'غیرفعال',
+        'permissions': [{
+          'title': 'مشاهده فرم', 'action_keys': [action], 'grantable': false,
+          'editable': false, 'revocable': true, 'status': 'فرم غیرفعال است.',
+        }],
+      }], selected: selected, onChanged: (key, enabled) => update(() {
+        expect(enabled, isFalse);
+        selected.remove(key);
+      })),
+    ))));
+    await tester.tap(find.text('فرم آزمایشی'));
+    await tester.pumpAndSettle();
+    final checkbox = find.byKey(const ValueKey(action));
+    expect(tester.widget<CheckboxListTile>(checkbox).value, isTrue);
+    await tester.tap(checkbox);
+    await tester.pumpAndSettle();
+    expect(selected, isEmpty);
+    expect(find.byType(CheckboxListTile), findsNothing);
+    expect(find.text('فرم غیرفعال است.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   setUpAll(() async {
     await (FontLoader('Vazirmatn')
           ..addFont(rootBundle.load('assets/fonts/Vazirmatn-Regular.ttf'))
@@ -106,8 +133,8 @@ void main() {
       tester.view.physicalSize = Size(width, 850);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      const incoming = 'secretariat.registration.incoming';
-      const outgoing = 'secretariat.registration.outgoing';
+      const incoming = 'form.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.read';
+      const outgoing = 'form.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.submit';
       final selection = <String>{outgoing};
       final boundary = GlobalKey();
       await tester.pumpWidget(MaterialApp(
@@ -134,7 +161,7 @@ void main() {
                                   (incoming, item, true),
                                   (outgoing, 'ثبت رسمی صادره', true),
                                   (
-                                    'secretariat.correspondence.route',
+                                    'form.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.read',
                                     'ارجاع مکاتبات',
                                     false
                                   ),
@@ -144,7 +171,7 @@ void main() {
                                     'action_keys': [action],
                                     'grantable': true,
                                     'editable': editable,
-                                    'status': 'عملیات هنوز فعال نیست.',
+                                    'status': 'تابع شرایط فرم، سند و گردش کار',
                                   }
                               else
                                 {'title': item, 'status': 'فقط‌خواندنی'},
@@ -176,7 +203,7 @@ void main() {
       expect(
           tester
               .widget<CheckboxListTile>(
-                find.byKey(const ValueKey('secretariat.correspondence.route')),
+                find.byKey(const ValueKey('form.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.read')),
               )
               .onChanged,
           isNull);

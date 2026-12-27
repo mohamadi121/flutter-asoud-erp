@@ -59,7 +59,8 @@ bool belongsToReset(LocalRecord row, {required String actor, required String ser
         companies.contains(row.payload['company']);
   }
   final roles = key('role-drafts-v1:');
-  if (roles != null) return roles.length == 2 && roles[0] == server && roles[1] == actor;
+  // Legacy drafts have no reliable company scope; preserve them for explicit review.
+  if (roles != null) return false;
   final personnel = key('personnel-cache:');
   if (personnel != null) {
     return personnel.length >= 3 && personnel[0] == actor && personnel[1] == server &&

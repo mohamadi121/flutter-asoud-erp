@@ -9,7 +9,7 @@ import '../../../../core/widgets/states.dart';
 import '../../domain/entities/accounting_setup.dart';
 import '../../domain/repositories/base_setup_repository.dart';
 import '../bloc/base_setup_cubit.dart';
-import 'roles_setup_page.dart';
+import '../../../roles/presentation/access_profiles_page.dart';
 import 'fiscal_years_page.dart';
 import '../../../accounting/presentation/pages/chart_setup_page.dart';
 import '../../../accounting/presentation/pages/detail_groups_page.dart';
@@ -66,7 +66,7 @@ class _BaseAccountingSetupPageState extends State<BaseAccountingSetupPage> {
           child: FutureBuilder<Capabilities>(
             future: _capabilities,
             builder: (context, capsSnapshot) {
-              final caps = capsSnapshot.data ?? Capabilities.full;
+              final caps = capsSnapshot.data ?? Capabilities.none;
               final hasOffice = widget.officeName != null;
               return ListView(
                 padding: EdgeInsets.fromLTRB(16, 10, 16,
@@ -292,14 +292,13 @@ class AccountingBaseSetupPage extends StatelessWidget {
             _SetupTile(
               icon: Icons.manage_accounts_rounded,
               color: AsoudColors.purple,
-              title: 'مدیریت نقش‌ها',
+              title: 'کارتابل دسترسی',
               subtitle: 'دسترسی‌های مدیر، حسابدار و کاربران',
               status: 'الگوی آماده یا ایجاد دستی',
-              onTap: () => Navigator.of(context).push(
+              onTap: officeName == null || offlinePreview ? null : () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => RolesSetupPage(
-                    officeName: officeName,
-                    offlinePreview: offlinePreview,
+                  builder: (_) => AccessProfilesPage(
+                    company: officeName!,
                   ),
                 ),
               ),
@@ -783,13 +782,7 @@ class _BaseAccountingSetupView extends StatelessWidget {
         onPrimary: () async {
           final saved = await context.read<BaseSetupCubit>().submit();
           if (!saved || !context.mounted) return;
-          if (!context.mounted) return;
-          Navigator.of(context).push(MaterialPageRoute<void>(
-            builder: (_) => RolesSetupPage(
-              officeName: officeName,
-              offlinePreview: offlinePreview,
-            ),
-          ));
+          Navigator.of(context).pop();
         },
       ),
     );

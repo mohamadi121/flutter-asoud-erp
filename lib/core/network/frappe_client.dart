@@ -61,6 +61,7 @@ class FrappeUserContext {
     required this.userId,
     required this.fullName,
     required this.roles,
+    this.permissions = const [],
     this.employeeId,
     this.employeeName,
     this.company,
@@ -77,6 +78,7 @@ class FrappeUserContext {
       roles: List<String>.unmodifiable(
         (json['roles'] as List).map((role) => role.toString()),
       ),
+      permissions: (json['permissions'] as List? ?? []).map((p) => '$p').toList(),
       employeeId: employeeMap['name'] as String?,
       employeeName: employeeMap['employee_name'] as String?,
       company: employeeMap['company'] as String?,
@@ -86,6 +88,7 @@ class FrappeUserContext {
   final String userId;
   final String fullName;
   final List<String> roles;
+  final List<String> permissions;
   final String? employeeId;
   final String? employeeName;
   final String? company;
@@ -96,6 +99,7 @@ class FrappeUserContext {
         'user_id': userId,
         'full_name': fullName,
         'roles': roles,
+        'permissions': permissions,
         'employee': {
           'name': employeeId,
           'employee_name': employeeName,
@@ -696,7 +700,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     final scope = queueContext;
     // Workbooks, correspondence and bank numbers must stay out of the
     // shared persisted mutation queue.
-    if (_isReadOnlyAsoudMethod(method) ||
+    if (_isReadOnlyAsoudMethod(method) || isAccessOnlineOnly(method) ||
         method == 'asoud_erp.api.v1.workflow_runtime.complete_workflow_task' ||
         _onlinePersonnelMethods.contains(method) ||
         (method == employeeCheckinMethod && currentCheckinScope == null) ||
@@ -787,6 +791,10 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
 
   Future<dynamic> _replayMutation(String mutationId, String operation,
       String target, Map<String, dynamic> data) async {
+    if (operation == 'asoud_method' && isAccessOnlineOnly(target)) {
+      throw const ApiException(kind: ApiFailureKind.validation,
+        message: 'عملیات قدیمی دسترسی ارسال نشد؛ تغییرات را در مدیریت کاربران یا کارتابل دسترسی بازبینی کنید.');
+    }
     if (operation == 'asoud_method') {
       if (target == employeeCheckinMethod) {
         return _sendAsoudMutation(mutationId, target, {...data, 'offline_replay': true});
@@ -823,6 +831,13 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
 
   static const _selectDefaultOffice =
       'asoud_erp.api.v1.setup.set_default_office';
+
+  static bool isAccessOnlineOnly(String method) => method == 'asoud_erp.api.v1.auth.sync_employee_access' || const [
+    'asoud_erp.api.v1.access_profiles.',
+    'asoud_erp.api.v1.role_management.',
+    'asoud_erp.api.v1.role_access.',
+    'asoud_erp.api.v1.user_access.',
+  ].any(method.startsWith);
   static const employeeCheckinMethod =
       'asoud_erp.api.v1.hr_self_service.create_checkin';
 

@@ -81,6 +81,11 @@ void main() {
   };
 
   group('T1 setup status & completion derivation', () {
+    test('legacy roles step is not required for setup completion', () {
+      final office = OfficeModel.fromSetup({...realLiveResourceListRow, 'roles_saved': 0});
+      expect(office.setupComplete, isTrue);
+      expect(office.savedStepCount, 2);
+    });
     test('OfficeModel.fromSetup derives complete from saved flags', () {
       final officeFromRow = OfficeModel.fromSetup(realLiveResourceListRow);
       expect(officeFromRow.name, 'شرکت نمونه آسود');

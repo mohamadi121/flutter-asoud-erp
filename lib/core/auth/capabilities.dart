@@ -48,19 +48,22 @@ class Capabilities {
     if (offlinePreview) return full;
     final names = roles.map((role) => role.trim()).toSet();
     final system =
-        names.contains('System Manager') || names.contains('Administrator');
+        permissions.contains('site.admin') || names.contains('System Manager') || names.contains('Administrator');
     final accountsManager = names.contains('Accounts Manager');
     final accountsUser = names.contains('Accounts User');
     final purchaseManager = names.contains('Purchase Manager');
     final hrManager = names.contains('HR Manager');
     final hrUser = names.contains('HR User');
     final configurationWriter = system || accountsManager;
+    final accessManagement = permissions.contains('access.scope_checked')
+        ? permissions.contains('access.manage')
+        : names.contains('Administrator') || names.contains('ASOUD Role Assigner');
 
     return Capabilities._(
       canManageWorkflows: configurationWriter,
       canManageRequestTypes: configurationWriter,
       canManageForms: system || accountsManager || purchaseManager || hrManager,
-      canManageRoles: system || names.contains('ASOUD Role Assigner'),
+      canManageRoles: accessManagement,
       canManageOrganization: system || hrManager,
       canManageDocumentTemplates: system || accountsManager || purchaseManager,
       canManageContractTemplates: system || hrManager,
@@ -72,7 +75,7 @@ class Capabilities {
       canReadSalaryOrders: system || hrManager || accountsManager || names.contains('Payroll Manager'),
       canManageOfficeStructure: system,
       canWritePersonnel: system,
-      canManageUserAccess: system || names.contains('ASOUD Role Assigner'),
+      canManageUserAccess: accessManagement,
       canWriteHrRecords: system,
       canWriteOwnHrRecords: system || names.contains('Employee'),
       canSeeAccounting: system || accountsManager || accountsUser,
@@ -82,7 +85,9 @@ class Capabilities {
       canReadRoleCatalog: system || hrManager,
       canReadOrganization: system || hrManager || hrUser,
       // Creating an office is its own permission, not part of managing one.
-      canCreateOffice: system ||
+      canCreateOffice: permissions.contains('access.scope_checked')
+          ? permissions.contains('office.create')
+          : system ||
           names.contains(createOfficeRole) ||
           permissions.contains('office.create'),
     );
@@ -169,9 +174,9 @@ Future<Capabilities> loadCapabilities(
   FrappeApiClient client, {
   bool offlinePreview = false,
 }) async {
-  if (offlinePreview || !client.isAuthenticated) return Capabilities.full;
+  if (!client.isAuthenticated) return offlinePreview ? Capabilities.full : Capabilities.none;
   final user = await client.getCurrentUser();
-  return Capabilities.fromRoles(user.roles);
+  return Capabilities.fromRoles(user.roles, permissions: user.permissions);
 }
 
 /// Resolves the capability policy from the ambient client.
@@ -187,7 +192,7 @@ Future<Capabilities> capabilitiesOf(
     return await loadCapabilities(context.read<FrappeApiClient>(),
         offlinePreview: offlinePreview);
   } on ProviderNotFoundException {
-    return Capabilities.full;
+    return offlinePreview ? Capabilities.full : Capabilities.none;
   } catch (_) {
     return Capabilities.fromRoles(const []);
   }

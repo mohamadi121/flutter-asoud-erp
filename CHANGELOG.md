@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Show protected designated site administrators, render dynamic form permissions
+  in the existing profile groups, and disable submission without the server's
+  form grant. Fail closed on missing capability providers and authenticated
+  preview/load failures; office creation honors the server's explicit authority.
+  Preserve inactive selections for explicit revocation without enabling new grants.
+
+- Unify access profiles and user management: search/status/counts, existing preset
+  examples and Excel preview/import, protected existing-account linking, system
+  account inspection, server pagination, provenance and explicit refresh/revoke/base
+  operations with native/specialized confirmation and access history. Preserve the
+  existing matrix, modules, personnel cards and account tabs. Remove the obsolete
+  role UI/repository/models and accounting setup redirect. Refresh server scope
+  capabilities on office changes, route return and app resume. Reject old access
+  queue replay, preserve unsent drafts and allow review export from the import screen.
+  Requires the paired backend and bench migrate. Tests were not executed.
+
 - Unify HR home using server office capabilities and real statistics; require verified registration capability, reuse organization departments and completion criteria, and preserve explicit initial-profile saves. Add whole-range attendance filters, per-metric partial totals, daily self metrics and restoration of scoped pending check-ins from the existing queue. Deploy with the paired backend; no local data migration.
 
 - Unify personnel foundations: office structure permissions, legacy title review, native fixed-pay drafts, central salary templates and HR Excel templates; preserve existing personnel records.

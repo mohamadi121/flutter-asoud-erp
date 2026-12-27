@@ -7,7 +7,6 @@ import 'package:asoud_erp/features/auth/domain/login_router.dart';
 import 'package:asoud_erp/features/hr/data/hr_onboarding_repository.dart';
 import 'package:asoud_erp/features/office_setup/data/repositories/frappe_office_repository.dart';
 import 'package:asoud_erp/features/office_setup/domain/entities/office.dart';
-import 'package:asoud_erp/features/roles/domain/role_catalog.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -471,98 +470,4 @@ void main() {
     });
   });
 
-  group('role_management shapes', () {
-    test('catalog.system_roles and scope', () {
-      final c = RoleCatalog.fromJson({
-        'system_roles': [
-          {
-            'code': 'SYSTEM_ADMIN',
-            'native_role': 'System Manager',
-            'title': 'مدیر کل سیستم',
-            'scope': 'global',
-            'scope_title': 'سراسری',
-            'system': true,
-            'editable': false,
-            'description': 'نقش سیستمی',
-            'holders': ['owner@acme.ir'],
-          }
-        ],
-        'roles': [
-          {
-            'code': 'HR_MANAGER',
-            'title': 'مدیر منابع انسانی',
-            'category': 'HR',
-            'parent': '',
-            'description': '',
-            'enabled': true,
-            'base_roles': ['HR Manager'],
-            'assigned_users': 2,
-            'scope': 'office',
-            'system': false,
-          }
-        ],
-      });
-      final admin = c.systemRoles.single;
-      expect(admin.isSystemAdmin, isTrue);
-      expect(admin.scopeLabel, 'سراسری');
-      expect(admin.baseRoles, ['System Manager']);
-      expect(admin.holders, ['owner@acme.ir']);
-      expect(c.roles.single.scope, 'office');
-      expect(c.roles.single.scopeLabel, 'مخصوص دفتر');
-      expect(c.roles.single.toJson()['scope'], 'office');
-    });
-
-    test('system_admin_permissions', () {
-      final p = SystemAdminPermissions.fromJson({
-        'code': 'SYSTEM_ADMIN',
-        'native_role': 'System Manager',
-        'title': 'مدیر کل سیستم',
-        'scope': 'global',
-        'scope_title': 'سراسری',
-        'system': true,
-        'capabilities': [
-          {
-            'key': 'offices.create',
-            'module': 'دفترهای کار',
-            'title': 'ایجاد دفتر',
-            'gate': 'setup.save_office (new)',
-            'granted': true
-          }
-        ],
-        'document_permissions': [
-          {
-            'doctype': 'Employee',
-            'actions': ['read', 'write', 'create']
-          }
-        ],
-        'document_permission_count': 1,
-      });
-      expect(p.role.scopeLabel, 'سراسری');
-      expect(p.capabilities.single.key, 'offices.create');
-      expect(p.capabilities.single.granted, isTrue);
-      expect(p.documents.single.doctype, 'Employee');
-    });
-
-    test('role_access.assign_role answer', () {
-      final r = RoleAssignmentResult.fromJson({
-        'user': 'u@acme.ir',
-        'role': 'HR_MANAGER',
-        'scope': 'office',
-        'company': 'شرکت آسود',
-        'assigned': true,
-        'already_assigned': false,
-      });
-      expect(r.assigned, isTrue);
-      expect(r.company, 'شرکت آسود');
-      final removed = RoleAssignmentResult.fromJson({
-        'user': 'u@acme.ir',
-        'role': 'HR_MANAGER',
-        'scope': 'global',
-        'company': null,
-        'removed': true,
-      });
-      expect(removed.removed, isTrue);
-      expect(removed.company, isNull);
-    });
-  });
 }

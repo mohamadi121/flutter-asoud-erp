@@ -2,6 +2,7 @@ part of 'office_users_page.dart';
 
 class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
   final username = TextEditingController();
+  final existingUser = TextEditingController();
   final channels = <String>{};
   String? employee, error;
   bool busy = false;
@@ -20,6 +21,7 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
   @override
   void dispose() {
     username.dispose();
+    existingUser.dispose();
     super.dispose();
   }
 
@@ -39,6 +41,26 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
 
   Future<dynamic> _loadProfiles() =>
       widget.repository.call('list_profiles', {'company': widget.company});
+
+  Future<void> linkExisting() async {
+    if (busy || employee == null || existingUser.text.trim().isEmpty) return;
+    final approved = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
+      title: const Text('تأیید اتصال حساب موجود'),
+      content: const Text('حساب موجود به این پرسنل متصل می‌شود. مجوزها و محدودیت‌های قبلی حساب حفظ می‌شوند.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('انصراف')),
+        FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('تأیید اتصال'))]));
+    if (!mounted || approved != true || busy) return;
+    setState(() { busy = true; error = null; });
+    try {
+      await widget.repository.call('create_account', {'company': widget.company,
+        'employee': employee, 'existing_user': existingUser.text.trim()});
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() => error = failureMessage(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
 
   Future<void> _review(AccessMap person, {bool generate = false}) async {
     final chosen = employee;
@@ -140,6 +162,12 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
                   title: 'ایجاد حساب کاربری',
                   subtitle: 'برای پرسنل ثبت‌شده در منابع انسانی'),
               body: ListView(padding: const EdgeInsets.all(10), children: [
+                if (person?['can_link_account'] == true)
+                  _OfficePanel(child: ExpansionTile(title: const Text('اتصال حساب موجود'), children: [
+                    TextField(controller: existingUser, textDirection: TextDirection.ltr,
+                      decoration: const InputDecoration(labelText: 'شناسه ورود حساب موجود')),
+                    FilledButton(onPressed: busy ? null : linkExisting, child: const Text('بررسی و اتصال حساب')),
+                  ])),
                 _OfficePanel(
                     borderColor: _createBorder,
                     child: Column(
