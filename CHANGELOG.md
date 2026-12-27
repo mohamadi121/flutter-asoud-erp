@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Manage persistent salary structure drafts and shared components in the existing
+  settings page with server capabilities, search and native lifecycle operations.
+  Add initial fixed details, separate compensation sections and revisioned actions;
+  retain decimal order amounts and remove confidential salary history from offline
+  caches. Add repository/model/cache/widget regressions for CI; no local execution.
+
 - Show protected designated site administrators, render dynamic form permissions
   in the existing profile groups, and disable submission without the server's
   form grant. Fail closed on missing capability providers and authenticated

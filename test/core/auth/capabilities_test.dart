@@ -2,16 +2,19 @@ import 'package:asoud_erp/core/auth/capabilities.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('salary issuance and financial application retain distinct existing roles', () {
-    final hr = Capabilities.fromRoles(['HR Manager']);
+  test('salary capabilities follow server grants independently of role names', () {
+    final hr = Capabilities.fromRoles(['HR Manager'], permissions: ['salary.orders.view', 'salary.orders.issue']);
     expect(hr.canIssueSalaryOrders, isTrue);
     expect(hr.canApplySalaryOrders, isFalse);
-    final payroll = Capabilities.fromRoles(['Payroll Manager']);
+    final payroll = Capabilities.fromRoles(['Payroll Manager'], permissions: ['salary.orders.view', 'salary.orders.apply_financial']);
     expect(payroll.canReadSalaryOrders, isTrue);
     expect(payroll.canIssueSalaryOrders, isFalse);
     expect(payroll.canManageSalaryTemplates, isFalse);
     expect(payroll.canApplySalaryOrders, isTrue);
     expect(Capabilities.fromRoles(['Accounts User']).canApplySalaryOrders, isFalse);
+    expect(Capabilities.fromRoles(['System Manager']).canReadSalarySettings, isFalse);
+    expect(Capabilities.fromRoles([], permissions: ['salary.settings.read']).canReadSalarySettings, isTrue);
+    expect(Capabilities.fromRoles([], permissions: ['salary.orders.apply_financial']).canApplySalaryOrders, isTrue);
   });
 
   test('office structure is independent of HR and office creation', () {

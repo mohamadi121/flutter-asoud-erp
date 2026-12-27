@@ -1430,8 +1430,8 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
 
   List<Widget> _buildComparisonRowsList(SalaryChangeOrdersState state) {
     final widgets = <Widget>[];
-    int monthlyPrevSum = 0;
-    int monthlyNewSum = 0;
+    num monthlyPrevSum = 0;
+    num monthlyNewSum = 0;
     bool hasMonthly = false;
     bool anyIncomplete = false;
 
@@ -1464,9 +1464,9 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
       final ctrl =
           _amountControllers.putIfAbsent(id, () => TextEditingController());
       final newText = ctrl.text.trim();
-      final newAmount = int.tryParse(newText.replaceAll(',', ''));
+      final newAmount = num.tryParse(toLatinDigits(newText).replaceAll(RegExp(r'[,٬]'), ''));
 
-      int? diff;
+      num? diff;
       String percentStr = '—';
       if (prevAmount != null && newAmount != null) {
         diff = newAmount - prevAmount;
@@ -1483,8 +1483,9 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
 
       if (period == 'monthly' && prevAmount != null && newAmount != null) {
         hasMonthly = true;
-        monthlyPrevSum += prevAmount;
-        monthlyNewSum += newAmount;
+        final sign = (row['type'] ?? serverRow?.componentType) == 'Deduction' ? -1 : 1;
+        monthlyPrevSum += sign * prevAmount;
+        monthlyNewSum += sign * newAmount;
       }
 
       widgets.add(
@@ -1530,7 +1531,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                                 fontSize: 10, color: AsoudColors.muted)),
                         Text(
                           prevAmount != null
-                              ? '${toPersianDigits(prevAmount.toString())} ریال'
+                              ? '${toPersianDigits(prevAmount.toString())} ${state.currentPayroll?.currency ?? 'واحد پول تخصیص'}'
                               : 'اطلاعات موجود نیست',
                           style: TextStyle(
                             fontSize: 11,
@@ -1552,7 +1553,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                                 fontSize: 10, color: AsoudColors.muted)),
                         Text(
                           newAmount != null
-                              ? '${toPersianDigits(newAmount.toString())} ریال'
+                              ? '${toPersianDigits(newAmount.toString())} ${state.currentPayroll?.currency ?? 'واحد پول تخصیص'}'
                               : 'ثبت نشده',
                           style: const TextStyle(
                               fontSize: 11, fontWeight: FontWeight.bold),
@@ -1591,7 +1592,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                 controller: ctrl,
                 keyboardType: TextInputType.number,
                 decoration: InputDecoration(
-                  labelText: 'مبلغ جدید پیشنهادی (ریال)',
+                  labelText: 'مبلغ جدید پیشنهادی',
                   contentPadding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   border: OutlineInputBorder(
@@ -1611,7 +1612,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
     }
 
     // Totals card
-    if (hasMonthly) {
+    if (hasMonthly && !anyIncomplete) {
       final monthlyDiff = monthlyNewSum - monthlyPrevSum;
       widgets.add(
         Container(
@@ -1628,7 +1629,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                 children: [
                   const Text('جمع ماهانه قبلی:',
                       style: TextStyle(fontSize: 11)),
-                  Text('${toPersianDigits(monthlyPrevSum.toString())} ریال',
+                  Text('${toPersianDigits(monthlyPrevSum.toString())} ${state.currentPayroll?.currency ?? 'واحد پول تخصیص'}',
                       style: const TextStyle(
                           fontSize: 11, fontWeight: FontWeight.bold)),
                 ],
@@ -1639,7 +1640,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                 children: [
                   const Text('جمع ماهانه جدید:',
                       style: TextStyle(fontSize: 11)),
-                  Text('${toPersianDigits(monthlyNewSum.toString())} ریال',
+                  Text('${toPersianDigits(monthlyNewSum.toString())} ${state.currentPayroll?.currency ?? 'واحد پول تخصیص'}',
                       style: const TextStyle(
                           fontSize: 11, fontWeight: FontWeight.bold)),
                 ],
@@ -1652,7 +1653,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                       style:
                           TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                   Text(
-                    '${monthlyDiff > 0 ? "+" : ""}${toPersianDigits(monthlyDiff.toString())} ریال',
+                    '${monthlyDiff > 0 ? "+" : ""}${toPersianDigits(monthlyDiff.toString())} ${state.currentPayroll?.currency ?? 'واحد پول تخصیص'}',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
@@ -1756,13 +1757,15 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
     return _builderComparisonRows.map((r) {
       final id = r['id'] ?? '';
       final ctrl = _amountControllers[id];
-      final newAmt = int.tryParse(ctrl?.text.replaceAll(',', '').trim() ?? '');
+      final newAmt = num.tryParse(toLatinDigits(ctrl?.text.trim() ?? '').replaceAll(RegExp(r'[,٬]'), ''));
       return {
         'id': id,
         'title': r['title'],
         'period': r['period'] ?? 'monthly',
         'old_ref': r['old_ref'],
         'new_ref': r['new_ref'],
+        if (r['salary_component'] != null) 'salary_component': r['salary_component'],
+        if (r['type'] != null) 'type': r['type'],
         'new_amount': newAmt,
       };
     }).toList();
@@ -1775,8 +1778,8 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
     final isPending = order?.isPending ?? false;
     final isApplied = order?.isApplied ?? false;
 
-    int monthlyPrevSum = 0;
-    int monthlyNewSum = 0;
+    num monthlyPrevSum = 0;
+    num monthlyNewSum = 0;
     bool anyIncomplete = false;
 
     for (final row in _builderComparisonRows) {
@@ -1796,12 +1799,13 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                   ))
           .previousAmount;
       final newText = _amountControllers[id]?.text.trim() ?? '';
-      final newAmount = int.tryParse(newText.replaceAll(',', ''));
+      final newAmount = num.tryParse(toLatinDigits(newText).replaceAll(RegExp(r'[,٬]'), ''));
 
       if (prevAmount != null && newAmount != null) {
         if (period == 'monthly') {
-          monthlyPrevSum += prevAmount;
-          monthlyNewSum += newAmount;
+          final sign = (row['type'] ?? state.currentPayroll?.rows.where((r) => r.id == id).firstOrNull?.componentType) == 'Deduction' ? -1 : 1;
+          monthlyPrevSum += sign * prevAmount;
+          monthlyNewSum += sign * newAmount;
         }
       } else {
         anyIncomplete = true;
@@ -1936,8 +1940,8 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                               decoration: const BoxDecoration(color: Color(0xFFF2F5F9)),
                               children: const [
                                 Padding(padding: EdgeInsets.all(6), child: Text('قلم', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold))),
-                                Padding(padding: EdgeInsets.all(6), child: Text('قبلی (ریال)', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold))),
-                                Padding(padding: EdgeInsets.all(6), child: Text('جدید (ریال)', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold))),
+                                Padding(padding: EdgeInsets.all(6), child: Text('مبلغ قبلی', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold))),
+                                Padding(padding: EdgeInsets.all(6), child: Text('مبلغ جدید', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold))),
                                 Padding(padding: EdgeInsets.all(6), child: Text('تغییر', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold))),
                               ],
                             ),
@@ -1958,7 +1962,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                                           ))
                                   .previousAmount;
                               final newText = _amountControllers[id]?.text.trim() ?? '';
-                              final next = int.tryParse(newText.replaceAll(',', ''));
+                              final next = num.tryParse(toLatinDigits(newText).replaceAll(RegExp(r'[,٬]'), ''));
                               final delta = (prev != null && next != null) ? next - prev : null;
                               return TableRow(
                                 children: [
@@ -2797,8 +2801,8 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                                 decoration: const BoxDecoration(color: Color(0xFFF2F5F9)),
                                 children: const [
                                   Padding(padding: EdgeInsets.all(6), child: Text('قلم', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold))),
-                                  Padding(padding: EdgeInsets.all(6), child: Text('قبلی (ریال)', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold))),
-                                  Padding(padding: EdgeInsets.all(6), child: Text('جدید (ریال)', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold))),
+                                  Padding(padding: EdgeInsets.all(6), child: Text('مبلغ قبلی', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold))),
+                                  Padding(padding: EdgeInsets.all(6), child: Text('مبلغ جدید', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold))),
                                   Padding(padding: EdgeInsets.all(6), child: Text('تغییر', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold))),
                                 ],
                               ),

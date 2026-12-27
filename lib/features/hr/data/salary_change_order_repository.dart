@@ -1,5 +1,7 @@
 import '../../../core/network/frappe_client.dart';
 
+num? _salaryNumber(Object? value) => value is num ? value : num.tryParse(value?.toString() ?? '');
+
 class SalaryChangeOrderPerson {
   const SalaryChangeOrderPerson({
     required this.name,
@@ -33,6 +35,8 @@ class SalaryChangeComparisonRow {
     required this.periodLabel,
     required this.oldRef,
     required this.newRef,
+    this.salaryComponent,
+    this.componentType,
     this.previousAmount,
     this.newAmount,
     this.difference,
@@ -55,11 +59,11 @@ class SalaryChangeComparisonRow {
                     : 'ماهانه'),
         oldRef: json['old_ref']?.toString() ?? '',
         newRef: json['new_ref']?.toString() ?? '',
-        previousAmount: (json['previous_amount'] as num?)?.toInt() ??
-            (json['old'] as num?)?.toInt(),
-        newAmount: (json['new_amount'] as num?)?.toInt() ??
-            (json['new'] as num?)?.toInt(),
-        difference: (json['difference'] as num?)?.toInt(),
+        salaryComponent: json['salary_component'] as String?,
+        componentType: json['type'] as String?,
+        previousAmount: _salaryNumber(json.containsKey('previous_amount') ? json['previous_amount'] : json['old']),
+        newAmount: _salaryNumber(json.containsKey('new_amount') ? json['new_amount'] : json['new']),
+        difference: _salaryNumber(json['difference']),
         percentChange: (json['percent_change'] as num?)?.toDouble(),
         percentLabel: json['percent_label']?.toString(),
         state: json['state']?.toString() ?? 'available',
@@ -72,9 +76,10 @@ class SalaryChangeComparisonRow {
   final String periodLabel;
   final String oldRef;
   final String newRef;
-  final int? previousAmount;
-  final int? newAmount;
-  final int? difference;
+  final String? salaryComponent, componentType;
+  final num? previousAmount;
+  final num? newAmount;
+  final num? difference;
   final double? percentChange;
   final String? percentLabel;
   final String state;
@@ -89,6 +94,8 @@ class SalaryChangeComparisonRow {
         'period_label': periodLabel,
         'old_ref': oldRef,
         'new_ref': newRef,
+        if (salaryComponent != null) 'salary_component': salaryComponent,
+        if (componentType != null) 'type': componentType,
         'previous_amount': previousAmount,
         'new_amount': newAmount,
         'difference': difference,
@@ -256,9 +263,9 @@ class SalaryChangeOrderDetail {
               Map<String, dynamic>.from(m)))
           .toList(),
       monthlyPreviousTotal:
-          (compTable['monthly_previous_total'] as num?)?.toInt(),
-      monthlyNewTotal: (compTable['monthly_new_total'] as num?)?.toInt(),
-      monthlyDifference: (compTable['monthly_difference'] as num?)?.toInt(),
+          _salaryNumber(compTable['monthly_previous_total']),
+      monthlyNewTotal: _salaryNumber(compTable['monthly_new_total']),
+      monthlyDifference: _salaryNumber(compTable['monthly_difference']),
       revision: (json['revision'] as num?)?.toInt() ?? 1,
     );
   }
@@ -287,9 +294,9 @@ class SalaryChangeOrderDetail {
   final Map<String, dynamic> values;
   final Map<String, dynamic> templateSnapshot;
   final List<SalaryChangeComparisonRow> comparisonRows;
-  final int? monthlyPreviousTotal;
-  final int? monthlyNewTotal;
-  final int? monthlyDifference;
+  final num? monthlyPreviousTotal;
+  final num? monthlyNewTotal;
+  final num? monthlyDifference;
   final int revision;
 
   bool get isDraft => status == 'draft';

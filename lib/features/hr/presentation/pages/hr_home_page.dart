@@ -669,7 +669,7 @@ class _HrDocumentActionsState extends State<HrDocumentActions> {
             () => _open(SalaryChangeOrdersPage(company: company,
               canIssue: caps.canIssueSalaryOrders,
               canExecutePayroll: caps.canApplySalaryOrders))),
-        if (caps.canManageSalaryTemplates)
+        if (caps.canReadSalarySettings)
           _Action('تنظیمات حقوق و مزایا', 'ساختارهای تأییدشده و اقلام حقوق',
             Icons.settings_outlined, AsoudColors.success,
             () => _open(SalaryStructureSettingsPage(company: company,

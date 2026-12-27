@@ -626,7 +626,7 @@ class _PersonnelCategoryPageState extends State<_PersonnelCategoryPage> {
                             repository: widget.repository.localDemo ? null : widget.fileRepository,
                             company: '${profile['company_id'] ?? profile['company'] ?? ''}',
                             employeeId: file.reference.employeeId ?? '', actions: [
-                          if (widget.canEdit && data['offline'] != true &&
+                          if (data['offline'] != true &&
                               const {'available', 'draft'}.contains(file.salary.initialAssignmentState) &&
                               (file.reference.employeeId ?? '').isNotEmpty &&
                               widget.fileRepository != null)

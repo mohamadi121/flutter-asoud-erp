@@ -25,6 +25,7 @@ class Capabilities {
     this.canManageCertificateTemplates = false,
     this.canManageIntroductionTemplates = false,
     this.canManageSalaryTemplates = false,
+    this.canReadSalarySettings = false,
     this.canIssueHrDocuments = false,
     this.canReadSalaryOrders = false,
     this.canIssueSalaryOrders = false,
@@ -72,11 +73,12 @@ class Capabilities {
       canManageHiringTemplates: system || hrManager,
       canManageCertificateTemplates: system || hrManager,
       canManageIntroductionTemplates: system || hrManager,
-      canManageSalaryTemplates: system || hrManager,
+      canManageSalaryTemplates: permissions.contains('salary.orders.design'),
+      canReadSalarySettings: permissions.contains('salary.settings.read'),
       canIssueHrDocuments: system || hrManager || hrUser,
-      canIssueSalaryOrders: system || hrManager,
-      canApplySalaryOrders: system || accountsManager || names.contains('Payroll Manager'),
-      canReadSalaryOrders: system || hrManager || accountsManager || names.contains('Payroll Manager'),
+      canIssueSalaryOrders: permissions.contains('salary.orders.issue'),
+      canApplySalaryOrders: permissions.contains('salary.orders.apply_financial'),
+      canReadSalaryOrders: permissions.contains('salary.orders.view'),
       canManageOfficeStructure: system,
       canWritePersonnel: system,
       canManageUserAccess: accessManagement,
@@ -109,6 +111,7 @@ class Capabilities {
     canManageCertificateTemplates: true,
     canManageIntroductionTemplates: true,
     canManageSalaryTemplates: true,
+    canReadSalarySettings: true,
     canIssueHrDocuments: true,
     canIssueSalaryOrders: true,
     canApplySalaryOrders: true,
@@ -161,6 +164,7 @@ class Capabilities {
   final bool canManageCertificateTemplates;
   final bool canManageIntroductionTemplates;
   final bool canManageSalaryTemplates;
+  final bool canReadSalarySettings;
   final bool canIssueHrDocuments;
   final bool canReadSalaryOrders;
   final bool canIssueSalaryOrders, canApplySalaryOrders;

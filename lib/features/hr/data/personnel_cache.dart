@@ -7,6 +7,9 @@ const _privateFields = {
   'salary', 'base_salary', 'housing_allowance', 'transport_allowance',
   'other_allowances', 'deductions', 'net_salary', 'terms',
   'access_permissions', 'document_number',
+  'amount', 'base', 'variable', 'previous_amount', 'new_amount',
+  'comparison_table', 'structure_components', 'fixed_drafts', 'change_history',
+  'salary_history', 'fixed_history', 'future_assignments', 'earnings', 'currency',
 };
 
 Object? personnelCacheValue(Object? input) {
@@ -23,7 +26,10 @@ Object? personnelCacheValue(Object? input) {
     return [
       for (final item in input)
         if (item is! Map ||
-            (item['document_category'] != 'Financial' && item['category'] != 'Financial'))
+            (item['document_category'] != 'Financial' && item['category'] != 'Financial' &&
+             item['kind'] != 'salary' && item['type'] != 'salary' &&
+             !const {'Salary Structure Assignment', 'Additional Salary', 'Salary Slip', 'ASOUD Salary Change Order'}
+               .contains(item['ref_doctype'] ?? item['reference_doctype'])))
           personnelCacheValue(item),
     ];
   }

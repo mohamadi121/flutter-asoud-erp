@@ -36,8 +36,11 @@ class PersonnelFileRepository {
       .timeout(const Duration(seconds: 20));
 
   Future<Map<String, dynamic>> initialSalaryOptions(String company, String employee) async {
+    final transport = client;
+    final scope = transport is FrappeClient ? transport.queueContext : null;
     final result = await client.callAsoudMethod('asoud_erp.api.v1.payroll.payroll_options',
         data: {'company': company, 'initial_employee': employee, 'resume_draft': 1}).timeout(const Duration(seconds: 20));
+    if (transport is FrappeClient && transport.queueContext != scope) throw FrappeClient.queueContextChanged;
     if (result is! Map) throw const ApiException.protocol();
     return Map<String, dynamic>.from(result);
   }
@@ -45,6 +48,7 @@ class PersonnelFileRepository {
   Future<void> saveInitialSalaryDraft({
     required String employee, required String structure, required String date, required String base,
     String? variable, String? draft, String? revision,
+    List<Map<String, dynamic>>? components, String? structureRevision, String? currency,
   }) async {
     final current = client;
     final scope = current is FrappeClient ? current.queueContext : null;
@@ -56,6 +60,9 @@ class PersonnelFileRepository {
           if (variable != null) 'variable': variable,
           if (draft != null) 'draft': draft,
           if (revision != null) 'revision': revision,
+          if (components != null) 'components': components,
+          if (structureRevision != null) 'structure_revision': structureRevision,
+          if (currency != null) 'currency': currency,
         }).timeout(const Duration(seconds: 20));
     if (current is FrappeClient && current.queueContext != scope) {
       throw FrappeClient.queueContextChanged;

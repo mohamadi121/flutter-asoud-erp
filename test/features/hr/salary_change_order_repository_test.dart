@@ -6,6 +6,17 @@ import 'package:mocktail/mocktail.dart';
 class _Client extends Mock implements FrappeApiClient {}
 
 void main() {
+  test('component identity and fractional and null amounts round trip', () {
+    final row = SalaryChangeComparisonRow.fromJson({
+      'id': 'housing', 'salary_component': 'Housing', 'type': 'Earning',
+      'previous_amount': '0', 'new_amount': '12.25', 'difference': 12.25,
+    });
+    expect(row.previousAmount, 0);
+    expect(row.newAmount, 12.25);
+    expect(row.toJson()['salary_component'], 'Housing');
+    expect(SalaryChangeComparisonRow.fromJson({'previous_amount': null, 'old': 100}).previousAmount, isNull);
+  });
+
   test('order permissions preserve workflow approval restriction', () {
     final detail = SalaryChangeOrderDetail.fromJson({
       'permissions': {'issue': true, 'approve': false, 'reject': true, 'apply_financial': false},

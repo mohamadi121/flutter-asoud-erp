@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'salary_structure_settings_page.dart' show pickSalaryComponent;
 import 'dart:convert';
 import 'dart:ui' as ui;
 import 'package:file_picker/file_picker.dart';

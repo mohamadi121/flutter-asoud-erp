@@ -13,16 +13,63 @@ class _CompensationRecords extends StatefulWidget {
   State<_CompensationRecords> createState() => _CompensationRecordsState();
 }
 
-class _CompensationRecordsState extends State<_CompensationRecords> {
+class _CompensationRecordsState extends State<_CompensationRecords> with WidgetsBindingObserver {
   Map<String, dynamic>? data;
   List<Map<String, dynamic>> records = [];
   Object? failure;
   bool loading = false;
+  int generation = 0;
+  String search = "";
+  late final StreamSubscription<bool> session;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    session = widget.repository.client.authenticationChanges.listen((_) => invalidate());
     load();
+  }
+
+  void invalidate() {
+    generation++;
+    if (!mounted) return;
+    setState(() { data = null; records = []; loading = false; failure = null; });
+    if (widget.repository.client.isAuthenticated) load();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) invalidate();
+    else if (mounted) {
+      generation++;
+      setState(() { data = null; records = []; loading = false; });
+    }
+  }
+
+  @override
+  void dispose() {
+    generation++;
+    session.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> transition(Map<String, dynamic> row, String kind, String action) async {
+    String reason = '';
+    final answer = await showDialog<String>(context: context, builder: (context) => AlertDialog(
+      title: const Text('دلیل تغییر وضعیت'),
+      content: TextField(maxLength: 500, onChanged: (value) => reason = value),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+        FilledButton(onPressed: () => Navigator.pop(context, reason), child: const Text('ثبت'))],
+    ));
+    if (answer == null || !mounted || loading) return;
+    setState(() => loading = true);
+    try {
+      await widget.repository.changeState(widget.company, kind, row, action, answer, employee: widget.employee);
+      if (mounted) { setState(() => loading = false); await load(); }
+    } catch (error) {
+      if (mounted) setState(() { loading = false; failure = error; });
+    }
   }
 
   List<Map<String, dynamic>> rows(Object? value) => (value is List ? value : const [])
@@ -30,21 +77,43 @@ class _CompensationRecordsState extends State<_CompensationRecords> {
 
   Future<void> load({int start = 0}) async {
     if (loading) return;
+    final request = ++generation;
     setState(() {
       loading = true;
       failure = null;
     });
     try {
-      final result = await widget.repository.list(widget.company, widget.employee, start: start);
-      if (!mounted) return;
+      final result = await widget.repository.list(widget.company, widget.employee, start: start, search: search);
+      if (!mounted || request != generation) return;
       setState(() {
         data = result;
         records = [if (start != 0) ...records, ...rows(result['records'])];
       });
     } catch (error) {
-      if (mounted) setState(() => failure = error);
+      if (mounted && request == generation) setState(() { failure = error; data = null; records = []; });
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted && request == generation) setState(() => loading = false);
+    }
+  }
+
+  Future<void> loadHistory(int start) async {
+    if (loading) return;
+    final request = ++generation;
+    setState(() { loading = true; failure = null; });
+    try {
+      final result = await widget.repository.list(widget.company, widget.employee, historyStart: start);
+      if (!mounted || request != generation) return;
+      setState(() {
+        final previous = data ?? {};
+        data = {...previous,
+          'fixed_history': [...rows(previous['fixed_history']), ...rows(result['fixed_history'])],
+          'fixed_history_next_start': result['fixed_history_next_start'],
+        };
+      });
+    } catch (error) {
+      if (mounted && request == generation) setState(() { data = null; records = []; failure = error; });
+    } finally {
+      if (mounted && request == generation) setState(() => loading = false);
     }
   }
 
@@ -91,10 +160,21 @@ class _CompensationRecordsState extends State<_CompensationRecords> {
         title: Text(capText(row['salary_component'])),
         subtitle: Text([
           if (row['type'] == 'Deduction') 'کسور' else 'دریافتی',
-          _amount(row), dates, status,
+          _amount(row), dates, status, row['is_recurring'] == 1 || row['is_recurring'] == true ? 'تکرارشونده' : 'یک‌باره',
           if (reference is Map) capText(reference['label']),
         ].join(' · ')),
         trailing: Wrap(children: [
+          if (row['permissions'] is Map) PopupMenuButton<String>(
+            enabled: !loading,
+            onSelected: (action) => transition(row, 'additional', action),
+            itemBuilder: (_) => [
+              if (row['docstatus'] == 0 && (row['permissions'] as Map)['submit'] == true)
+                const PopupMenuItem(value: 'submit', child: Text('تأیید')),
+              if (row['docstatus'] == 1 && (row['permissions'] as Map)['cancel'] == true)
+                const PopupMenuItem(value: 'cancel', child: Text('لغو')),
+              if (row['docstatus'] == 1 && (row['is_recurring'] == 1 || row['is_recurring'] == true) && (row['permissions'] as Map)['write'] == true)
+                PopupMenuItem(value: row['disabled'] == 1 ? 'enable' : 'disable', child: Text(row['disabled'] == 1 ? 'فعال‌سازی' : 'غیرفعال‌سازی')),
+            ]),
           if (history.isNotEmpty || versions.isNotEmpty)
             IconButton(
               tooltip: 'فعالیت اخیر ثبت در آسود', icon: const Icon(Icons.history),
@@ -137,11 +217,12 @@ class _CompensationRecordsState extends State<_CompensationRecords> {
     if (snapshot == null) {
       return Column(children: [
         if (loading) const LinearProgressIndicator(),
+        if (failure != null && widget.repository.client.isAuthenticated && generation == 1)
+          ExpansionTile(title: const Text('سوابق تخصیص حقوق'), children: widget.historyEntries),
         if (failure != null) TextButton.icon(
           onPressed: () => load(), icon: const Icon(Icons.refresh),
           label: Text('${failureMessage(failure!)} · تلاش دوباره'),
         ),
-        ExpansionTile(title: const Text('سوابق تغییر حقوق و مزایا'), children: widget.historyEntries),
       ]);
     }
     final structure = rows(snapshot['structure_components']);
@@ -158,29 +239,55 @@ class _CompensationRecordsState extends State<_CompensationRecords> {
                   _amount(row),
           },
         ),
+      if (snapshot['fixed_total'] != null)
+        Text('جمع اقلام ثابت ساختار: ${toPersianDigits('${snapshot['fixed_total']}')} ${snapshot['currency'] ?? ''}'),
       const SizedBox(height: 10),
       if (snapshot['can_edit_fixed'] == true)
         OutlinedButton.icon(onPressed: loading ? null : () => edit(null, true),
           icon: const Icon(Icons.edit_calendar_outlined), label: const Text('تغییر اقلام ثابت با تاریخ مؤثر')),
-      ExpansionTile(title: const Text('سوابق تغییر حقوق و مزایا'), children: [
-        ...widget.historyEntries,
-      for (final draft in rows(snapshot['fixed_drafts']))
-        ListTile(title: const Text('پیش‌نویس تغییر حقوق ثابت'),
-          subtitle: Text(capDate(draft['from_date'])),
-          trailing: draft['can_edit'] == true ? IconButton(icon: const Icon(Icons.edit_outlined),
-            tooltip: 'ویرایش پیش‌نویس', onPressed: () => edit(draft, true)) : null),
-      const Text('اقلام موردی و پیش‌نویس‌های تکمیلی'),
-      if (records.isEmpty) const Text('قلم جداگانه‌ای ثبت نشده است.'),
-      if (snapshot['can_edit'] == true && rows(snapshot['components']).isNotEmpty)
-        OutlinedButton.icon(
-          onPressed: loading ? null : () => edit(),
-          icon: const Icon(Icons.add),
-          label: const Text('ثبت پیش‌نویس قلم حقوق'),
-        ),
-      ...records.map(_record),
+      const Text('مزایا و کسورات موردی'),
+      TextField(decoration: const InputDecoration(labelText: 'جست‌وجوی قلم حقوق'),
+        onSubmitted: (value) { search = value; load(); }),
+      if (records.isEmpty) Text(snapshot['records_state'] == 'not_permitted'
+        ? 'مجوز مشاهدهٔ اقلام موردی را ندارید.' : 'قلم جداگانه‌ای ثبت نشده است.'),
+      if (snapshot['can_edit'] == true)
+        OutlinedButton.icon(onPressed: loading ? null : () => edit(), icon: const Icon(Icons.add),
+          label: const Text('ثبت پیش‌نویس قلم حقوق')),
+      ...records.where((r) => r['docstatus'] != 0).map(_record),
+      ExpansionTile(title: const Text('پیش‌نویس‌ها و تغییرات آینده'), children: [
+        for (final draft in rows(snapshot['fixed_drafts']))
+          ListTile(title: Text(draft['draft_kind'] == 'initial' ? 'پیش‌نویس تخصیص اولیه' : 'پیش‌نویس تغییر حقوق ثابت'),
+            subtitle: Text(capDate(draft['from_date'])), trailing: Wrap(children: [
+              if (draft['can_edit'] == true) IconButton(icon: const Icon(Icons.edit_outlined), tooltip: 'ویرایش پیش‌نویس',
+                onPressed: loading ? null : () => edit(draft, true)),
+              if (draft['draft_kind'] == 'initial' && draft['can_submit'] == true)
+                TextButton(onPressed: loading ? null : () => transition(draft, 'assignment', 'submit'), child: const Text('تأیید اولیه')),
+            ])),
+        for (final future in rows(snapshot['future_assignments']))
+          ListTile(title: const Text('تخصیص تأییدشدهٔ آینده'),
+            subtitle: Text('${capDate(future['from_date'])} · پایه: ${toPersianDigits('${future['base'] ?? capEmpty}')} ${future['currency'] ?? ''}')),
+        ...records.where((r) => r['docstatus'] == 0).map(_record),
+      ]),
       if (snapshot['next_start'] case final int next)
-        TextButton(onPressed: loading ? null : () => load(start: next),
-          child: const Text('سوابق بیشتر')),
+        TextButton(onPressed: loading ? null : () => load(start: next), child: const Text('سوابق بیشتر')),
+      ExpansionTile(title: const Text('سوابق تغییر حقوق و احکام مرتبط'), children: [
+        ...widget.historyEntries,
+        if (snapshot['fixed_history_next_start'] case final int next)
+          TextButton(onPressed: loading ? null : () => loadHistory(next), child: const Text('رویدادهای قدیمی‌تر حقوق')),
+        for (final event in rows(snapshot['fixed_history'])) ListTile(
+          title: Text(capText(event['reason'])),
+          subtitle: Text([
+            'تاریخ اثر: ${capDate(event['effective_date'])}',
+            'ثبت‌کننده: ${capText(event['by'])}',
+            if (event['approved_by'] != null) 'تأییدکننده: ${capText(event['approved_by'])}',
+            for (final change in (event['changes'] as List? ?? const []).whereType<List>())
+              if (change.length == 3 && const {'base', 'variable', 'from_date'}.contains(change[0]))
+                '${change[0] == 'base' ? 'حقوق پایه' : change[0] == 'variable' ? 'مبلغ متغیر' : 'تاریخ اثر'}: ${toPersianDigits('${change[1] ?? capEmpty}')} ← ${toPersianDigits('${change[2] ?? capEmpty}')}',
+            for (final change in (event['components'] as List? ?? const []).whereType<List>())
+              if (change.length == 3) '${capText(change[0])}: ${toPersianDigits('${change[1] ?? capEmpty}')} ← ${toPersianDigits('${change[2] ?? capEmpty}')}',
+            if (event['reference'] is Map) 'مرجع: حکم تغییر حقوق',
+          ].join('\n')),
+        ),
       ]),
       if (failure != null) Text(failureMessage(failure!)),
       if (loading) const LinearProgressIndicator(),
@@ -220,6 +327,7 @@ class _CompensationDraftState extends State<_CompensationDraft> {
   String? failure;
   bool busy = false;
   bool referenceChanged = false;
+  StreamSubscription<bool>? session;
   final reason = TextEditingController();
   late final base = TextEditingController(text: '${widget.row?['base'] ?? widget.initialFixed['base'] ?? ''}');
   late final variable = TextEditingController(text: '${widget.row?['variable'] ?? widget.initialFixed['variable'] ?? ''}');
@@ -243,6 +351,9 @@ class _CompensationDraftState extends State<_CompensationDraft> {
   @override
   void initState() {
     super.initState();
+    session = widget.repository.client.authenticationChanges.listen((_) {
+      if (mounted) Navigator.pop(context);
+    });
     if (widget.fixed) rememberFixed();
     if (widget.fixed && widget.row == null) start.addListener(_loadEffective);
   }
@@ -284,6 +395,7 @@ class _CompensationDraftState extends State<_CompensationDraft> {
   @override
   void dispose() {
     fixedLoad++;
+    session?.cancel();
     start.removeListener(_loadEffective);
     base.dispose();
     variable.dispose();
@@ -385,7 +497,7 @@ class _CompensationDraftState extends State<_CompensationDraft> {
                 keyboardType: const TextInputType.numberWithOptions(decimal: true)),
             TextButton.icon(icon: const Icon(Icons.add), label: const Text('افزودن مزایا یا کسور ثابت'),
               onPressed: busy ? null : () async {
-                final row = await _pick('مؤلفهٔ ثابت', widget.components, 'name');
+                final row = await pickSalaryComponent(context, widget.repository, widget.company);
                 if (mounted && row != null) {
                   setState(() => fixedAmounts.putIfAbsent('${row['name']}', TextEditingController.new));
                 }
@@ -394,8 +506,7 @@ class _CompensationDraftState extends State<_CompensationDraft> {
           AppSelectField(
             label: 'مؤلفه', value: component, enabled: !busy,
             onChanged: (value) => setState(() => component = value),
-            onPick: () async => (await _pick('مؤلفهٔ حقوق و مزایا',
-                widget.components, 'name'))?['name'] as String?,
+            onPick: () async => (await pickSalaryComponent(context, widget.repository, widget.company))?['name'] as String?,
           ),
           AppTextField(
             label: widget.currency.isEmpty ? 'مبلغ' : 'مبلغ (${widget.currency})',

@@ -17,6 +17,32 @@ class _InitialSalaryDraftState extends State<_InitialSalaryDraft> {
   final variable = TextEditingController();
   String? selected, error, draftId, revision, minimumDate;
   bool saving = false;
+  StreamSubscription<bool>? session;
+  Map definitions = {};
+  final fixedAmounts = <String, TextEditingController>{};
+
+  void selectStructure(String? value) {
+    selected = value;
+    for (final controller in fixedAmounts.values) { controller.dispose(); }
+    fixedAmounts.clear();
+    final definition = definitions[value];
+    if (definition is Map) {
+      for (final row in (definition['components'] as List? ?? const []).whereType<Map>()) {
+        if (row['variable'] != true && row['salary_component'] is String) {
+          fixedAmounts[row['salary_component'] as String] = TextEditingController(text: row['amount']?.toString() ?? '');
+        }
+      }
+    }
+  }
+
+
+  @override
+  void initState() {
+    super.initState();
+    session = widget.repository.client.authenticationChanges.listen((_) {
+      if (mounted) Navigator.pop(context);
+    });
+  }
 
   Future<void> _openNativeSettings(String doctypeRoute) async {
     final client = widget.repository.client;
@@ -29,6 +55,8 @@ class _InitialSalaryDraftState extends State<_InitialSalaryDraft> {
 
   @override
   void dispose() {
+    for (final controller in fixedAmounts.values) { controller.dispose(); }
+    session?.cancel();
     date.dispose();
     base.dispose();
     variable.dispose();
@@ -38,6 +66,7 @@ class _InitialSalaryDraftState extends State<_InitialSalaryDraft> {
   Future<Map<String, dynamic>> _load() async {
     final data = await widget.repository.initialSalaryOptions(widget.company, widget.employee);
     if (!mounted) return data;
+    definitions = data['structure_definitions'] is Map ? data['structure_definitions'] as Map : {};
     minimumDate = data['minimum_date']?.toString();
     final draft = data['assignment_draft'];
     if (draft is Map) {
@@ -48,6 +77,7 @@ class _InitialSalaryDraftState extends State<_InitialSalaryDraft> {
       base.text = draft['base']?.toString() ?? '';
       variable.text = draft['variable']?.toString() ?? '';
     }
+    selectStructure(selected);
     return data;
   }
 
@@ -66,7 +96,14 @@ class _InitialSalaryDraftState extends State<_InitialSalaryDraft> {
     try {
       await widget.repository.saveInitialSalaryDraft(
           employee: widget.employee, structure: selected!, date: date.text, base: amount,
-          variable: variableAmount.isEmpty ? null : variableAmount, draft: draftId, revision: revision);
+          variable: variableAmount.isEmpty ? null : variableAmount, draft: draftId, revision: revision,
+          structureRevision: (definitions[selected] as Map?)?['revision']?.toString(),
+          currency: (definitions[selected] as Map?)?['currency']?.toString(),
+          components: definitions[selected] == null ? null : [
+            for (final entry in fixedAmounts.entries)
+              if (entry.value.text.trim().isNotEmpty)
+                {'salary_component': entry.key, 'amount': toLatinDigits(entry.value.text.trim()).replaceAll(RegExp(r'[,٬]'), '')},
+          ]);
       if (mounted) Navigator.pop(context, true);
     } catch (failure) {
       if (mounted) setState(() { saving = false; error = failureMessage(failure); });
@@ -106,7 +143,7 @@ class _InitialSalaryDraftState extends State<_InitialSalaryDraft> {
                   child: const Text('تنظیمات اقلام حقوق')),
               ]),
             if (structures.isNotEmpty) ...[
-              const Text('این ثبت فقط پیش‌نویس است. تأیید در HRMS انجام می‌شود.'),
+              const Text('این ثبت پیش‌نویس است؛ تأیید با مجوز مستقل انجام می‌شود.'),
               AppSelectField(
                 label: 'ساختار حقوق', value: selected, enabled: !saving,
                 onPick: () => showDialog<String>(
@@ -120,7 +157,7 @@ class _InitialSalaryDraftState extends State<_InitialSalaryDraft> {
                       )],
                   ),
                 ),
-                onChanged: (value) => setState(() => selected = value),
+                onChanged: (value) => setState(() => selectStructure(value)),
               ),
               AsoudFormDateField(controller: date, required: true,
                   label: 'تاریخ اثر', enabled: !saving),
@@ -130,6 +167,12 @@ class _InitialSalaryDraftState extends State<_InitialSalaryDraft> {
                   enabled: !saving, keyboardType: const TextInputType.numberWithOptions(decimal: true)),
               AppTextField(controller: variable, label: 'حقوق متغیر',
                   enabled: !saving, keyboardType: const TextInputType.numberWithOptions(decimal: true)),
+              for (final entry in fixedAmounts.entries)
+                AppTextField(controller: entry.value, label: entry.key, enabled: !saving,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true)),
+              if (definitions[selected] is Map)
+                for (final row in (((definitions[selected] as Map)['components'] as List?) ?? const []).whereType<Map>())
+                  if (row['variable'] == true) Text('${row['salary_component']} · مبلغ وابسته به فرمول'),
               if (currency != null) Text('ارز: $currency'),
             ],
             if (error != null) Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
