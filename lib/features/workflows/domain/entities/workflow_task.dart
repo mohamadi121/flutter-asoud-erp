@@ -16,6 +16,9 @@ class WorkflowTask extends Equatable {
     this.followup = '',
     this.action = '',
     this.subject = '',
+    this.documentType = '',
+    this.priority = '',
+    this.company = '',
   });
 
   final String id;
@@ -27,6 +30,7 @@ class WorkflowTask extends Equatable {
   /// The instance subject resolved from the summaries batch; empty when the
   /// server list does not carry it, so the card falls back to the instance id.
   final String subject;
+  final String documentType, priority, company;
 
   WorkflowTask copyWith({String? subject}) => WorkflowTask(
         id: id,
@@ -42,6 +46,9 @@ class WorkflowTask extends Equatable {
         followup: followup,
         action: action,
         subject: subject ?? this.subject,
+        documentType: documentType,
+        priority: priority,
+        company: company,
       );
   final DateTime? assignedOn;
   final DateTime? dueOn, reminderSentOn, escalatedOn;
@@ -67,6 +74,9 @@ class WorkflowTask extends Equatable {
         followup,
         action,
         subject,
+        documentType,
+        priority,
+        company,
       ];
 }
 
@@ -222,6 +232,8 @@ class WorkflowInstanceSummary extends Equatable {
     this.completedOn,
     this.localOnly = false,
     this.endOutcome = '',
+    this.priority = '',
+    this.company = '',
   });
   final String id, subject, status, workflowDefinition;
   final String currentStage, currentStageTitle;
@@ -229,7 +241,7 @@ class WorkflowInstanceSummary extends Equatable {
   final String referenceDoctype, referenceName;
   final DateTime? startedOn, completedOn;
   final bool localOnly;
-  final String endOutcome;
+  final String endOutcome, priority, company;
   @override
   List<Object?> get props => [
         id,
@@ -245,6 +257,8 @@ class WorkflowInstanceSummary extends Equatable {
         completedOn,
         localOnly,
         endOutcome,
+        priority,
+        company,
       ];
 }
 

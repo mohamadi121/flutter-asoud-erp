@@ -31,6 +31,8 @@ class WorkflowDefinition extends Equatable {
     this.templateKey,
     this.canDelete = false,
     this.canStartManual = false,
+    this.versionRoot = '',
+    this.publishedVersion = 0,
   });
 
   final String id, code, title, targetDoctype;
@@ -47,6 +49,10 @@ class WorkflowDefinition extends Equatable {
   final bool showInList, userSubmittable, isSystemTemplate;
   final bool canDelete;
   final bool canStartManual;
+  final String versionRoot;
+  final int publishedVersion;
+  bool get isVersionDraft => publishedVersion == 0 &&
+      versionRoot.isNotEmpty && versionRoot != id;
   final List<String> missingRequirements;
 
   @override
@@ -77,6 +83,8 @@ class WorkflowDefinition extends Equatable {
         templateKey,
         canDelete,
         canStartManual,
+        versionRoot,
+        publishedVersion,
       ];
 }
 

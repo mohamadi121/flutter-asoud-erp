@@ -38,6 +38,9 @@ enum _Metric { open, action, overdue }
 
 enum _Sort { newest, oldest, priority }
 
+const _noDocument = '__no_document__';
+const _directiveType = 'دستورات مدیر';
+
 class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver {
   /// The «همه دفاتر مجاز» scope marker for the office selector.
   static const _allOffices = '__all_offices__';
@@ -86,8 +89,10 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   _Metric? _metric;
   _Sort _sort = _Sort.newest;
   String? _type;
+  final _documentTypes = <String>{};
+  bool _serverFilters = false;
   // Office scope: the active office by default, or _allOffices. Empty means
-  // "no active office" (the server then covers every permitted office).
+  // "no active office" (the server resolves the authenticated office).
   String _officeScope = '';
   List<String> _offices = [];
   final _recoverySearch = TextEditingController();
@@ -206,6 +211,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
     final scope = _scope;
     final activeOffice = widget.company;
     final query = _search.text.trim();
+    final type = _type;
     if (more) {
       setState(() { _loadingMore = true; _pageError = null; });
     } else {
@@ -234,7 +240,8 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
               try {
                 final page = await paged.getTasksPage(status: status,
                     company: scope.company, allOffices: scope.allOffices,
-                    cursor: more ? previous!.nextCursor! : '0', query: query, cartableCounts: true);
+                    cursor: more ? previous!.nextCursor! : '0', query: query,
+                    cartableCounts: true, documentType: type, sortOrder: _sort.name);
                 if (!mounted || generation != _loadGeneration) return;
                 final rows = {for (final t in previous?.items ?? <WorkflowTask>[]) t.id: t};
                 for (final t in page.items) { rows[t.id] = t; }
@@ -251,7 +258,8 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
             if (more && previous?.nextCursor == null) return;
             try {
               final page = await paged.getInstancesPage(cursor: more ? previous!.nextCursor! : '0',
-                  company: scope.company, allOffices: scope.allOffices, query: query);
+                  company: scope.company, allOffices: scope.allOffices, query: query,
+                  documentType: type, sortOrder: _sort.name);
               if (!mounted || generation != _loadGeneration) return;
               final rows = {for (final i in previous?.items ?? <WorkflowInstanceSummary>[]) i.id: i};
               for (final i in page.items) { rows[i.id] = i; }
@@ -342,8 +350,6 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
         warnings.add(
             'سقف ۲۰۰ رکورد یکی از فهرست‌های سرور پر شده است. آمار فقط مربوط به داده‌های دریافت‌شده است، نه کل کارتابل.');
       }
-      warnings.add(
-          'گردش‌های عمومی فعلاً اطلاعات بایگانی و اولویت ندارند؛ مختومه‌شدن به‌معنی بایگانی نیست.');
       final sentIds = sent.map((item) => item.id).toSet();
       final ids = {...summaries.keys, ...tasks.keys};
       final items = [
@@ -357,6 +363,8 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
       setState(() {
         _name = user.fullName.isNotEmpty ? user.fullName : user.userId;
         _items = items;
+        if (type == null) _documentTypes.addAll(items.map((item) => item.typeKey));
+        _serverFilters = repository is WorkflowPagedRepository;
         _warnings = warnings;
         _partial = partial || unavailable > 0;
         _canIssue = canIssue;
@@ -450,15 +458,19 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
       };
       return inBox &&
           (_metric == null || item.matches(_metric!)) &&
-          (_type == null || item.type == _type) &&
-          (query.isEmpty ||
+          ((_serverFilters && item.directiveData == null && _type != _directiveType) ||
+            ((_type == null || item.typeKey == _type) &&
+            (query.isEmpty ||
               _normalize(
                       '${item.id} ${item.title} ${item.type} ${item.sender} ${item.recipients}')
-                  .contains(query));
+                  .contains(query))));
     }).toList();
     rows.sort((a, b) {
-      if (_sort == _Sort.priority && a.priority != b.priority) {
-        return (b.priority ?? -1).compareTo(a.priority ?? -1);
+      if (_sort == _Sort.priority) {
+        final priorityOrder = (b.priority ?? -1).compareTo(a.priority ?? -1);
+        if (priorityOrder != 0) return priorityOrder;
+        final dueOrder = _compareDates(a.due, b.due);
+        if (dueOrder != 0) return dueOrder;
       }
       // Missing dates remain last in either direction.
       if (a.date == null && b.date != null) return 1;
@@ -468,6 +480,11 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
       return order != 0 ? order : a.id.compareTo(b.id);
     });
     return rows;
+  }
+
+  int _compareDates(DateTime? first, DateTime? second) {
+    if (first == null) return second == null ? 0 : 1;
+    return second == null ? -1 : first.compareTo(second);
   }
 
   void _clearFilters() {
@@ -487,6 +504,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
     setState(() {
       _officeScope = scope;
       _items = [];
+      _documentTypes.clear();
       _warnings = [];
       _error = null;
       _canIssue = false;
@@ -626,7 +644,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                     if (_error != null) _notice(_error!, error: true),
                     if (_error == null && !_loading)
                       for (final warning in _warnings) _notice(warning),
-                    if (!_loading && _error == null && visible.isEmpty)
+                    if (!_loading && _error == null && visible.isEmpty && !_hasMore)
                       Padding(
                           padding: const EdgeInsets.symmetric(vertical: 32),
                           child: Column(children: [
@@ -883,7 +901,8 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   }
 
   Widget _filterPanel() {
-    final types = _items.map((item) => item.type).toSet().toList()..sort();
+    final types = <String>{_noDocument, _directiveType, ..._documentTypes}.toList()
+      ..sort((first, second) => _typeLabel(first).compareTo(_typeLabel(second)));
     if (_type != null && !types.contains(_type)) types.add(_type!);
     return Card(
         margin: const EdgeInsets.only(top: 10),
@@ -899,7 +918,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
               items: [
                 const DropdownMenuItem(value: '', child: Text('تمام انواع')),
                 for (final type in types)
-                  DropdownMenuItem(value: type, child: Text(type)),
+                  DropdownMenuItem(value: type, child: Text(_typeLabel(type))),
               ],
               onChanged: (value) {
                 setState(() => _type = value == '' ? null : value); _load();
@@ -1094,11 +1113,13 @@ class _Item {
           : tasks.isNotEmpty
               ? persianWorkflowStageTitle(tasks.first.title)
               : id);
-  String get type => directiveData != null
-      ? 'دستورات مدیر'
+  String get typeKey => directiveData != null
+      ? _directiveType
       : summary?.referenceDoctype.isNotEmpty == true
           ? summary!.referenceDoctype
-          : 'گردش کار';
+          : tasks.isNotEmpty && tasks.first.documentType.isNotEmpty
+              ? tasks.first.documentType : _noDocument;
+  String get type => _typeLabel(typeKey);
   String get status => directiveData != null
       ? directiveLabel(directiveData!['status'] as String)
       : summary == null
@@ -1112,8 +1133,10 @@ class _Item {
           .map((e) => directiveMap(e['person'])['name'])
           .join('، ')
       : summary?.currentAssignees.join('، ') ?? '';
-  int? get priority =>
-      const {'Medium': 0, 'High': 1, 'Urgent': 2}[directiveData?['priority']];
+  int? get priority => const {
+    'Low': 0, 'Medium': 1, 'Normal': 1, 'High': 2, 'Urgent': 3,
+  }[directiveData?['priority'] ?? summary?.priority ??
+      (tasks.isEmpty ? null : tasks.first.priority)];
   DateTime? get date => directiveData != null
       ? DateTime.tryParse(directiveData!['creation'] as String)
       : summary?.startedOn ?? (tasks.isEmpty ? null : tasks.first.assignedOn);
@@ -1135,3 +1158,6 @@ class _Item {
         _Metric.overdue => overdue,
       };
 }
+
+String _typeLabel(String key) =>
+    key == _noDocument ? 'گردش کار' : persianDoctypeLabel(key);

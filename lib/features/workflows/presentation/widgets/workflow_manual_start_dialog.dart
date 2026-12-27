@@ -14,10 +14,11 @@ class WorkflowManualStartDialog extends StatefulWidget {
       this.referenceName,
       this.restarting = false,
       this.initialSubject = '',
+      this.company,
       super.key});
   final String definition;
   final FrappeApiClient client;
-  final String? referenceDoctype, referenceName;
+  final String? referenceDoctype, referenceName, company;
   final bool restarting;
   final String initialSubject;
   @override
@@ -29,7 +30,7 @@ class _WorkflowManualStartDialogState extends State<WorkflowManualStartDialog> {
   late final _repository = WorkflowStartExecutionRepository(widget.client);
   late final subject = TextEditingController(text: widget.initialSubject);
   final reason = TextEditingController();
-  bool busy = false, unknown = false;
+  bool busy = false, unknown = false, retryAllowed = false;
   String? error;
   @override
   void dispose() {
@@ -38,9 +39,9 @@ class _WorkflowManualStartDialogState extends State<WorkflowManualStartDialog> {
     super.dispose();
   }
 
-  Future<void> start() async {
+  Future<void> start({bool checkOnly = false}) async {
     if (busy) return;
-    if (subject.text.trim().length < 3 || reason.text.trim().isEmpty) {
+    if (!checkOnly && (subject.text.trim().length < 3 || reason.text.trim().isEmpty)) {
       setState(() => error = 'عنوان حداقل سه نویسه و علت شروع را وارد کنید.');
       return;
     }
@@ -49,16 +50,26 @@ class _WorkflowManualStartDialogState extends State<WorkflowManualStartDialog> {
       error = null;
     });
     try {
-      final instance = await _repository
+      final instance = checkOnly
+          ? await _repository.checkReceipt(widget.definition, company: widget.company)
+          : await _repository
           .start(
               definition: widget.definition,
               subject: subject.text.trim(),
               reason: reason.text.trim(),
+              company: widget.company,
               referenceDoctype: widget.referenceDoctype,
               referenceName: widget.referenceName,
               restart: widget.restarting);
       if (mounted) {
-        Navigator.pop(context, instance);
+        if (instance != null) {
+          Navigator.pop(context, instance);
+        } else {
+          setState(() {
+            retryAllowed = true;
+            error = 'نتیجهٔ شروع هنوز مشخص نیست؛ می‌توانید همین درخواست را دوباره ثبت کنید.';
+          });
+        }
       }
     } catch (failure) {
       if (mounted) {
@@ -123,8 +134,13 @@ class _WorkflowManualStartDialogState extends State<WorkflowManualStartDialog> {
                 TextButton(
                     onPressed: busy ? null : () => Navigator.pop(context),
                     child: const Text('انصراف')),
+                if (unknown && retryAllowed)
+                  TextButton(
+                    onPressed: busy ? null : () => start(),
+                    child: const Text('تلاش دوباره با همین شناسه'),
+                  ),
                 FilledButton(
-                    onPressed: busy ? null : start,
+                    onPressed: busy ? null : () => start(checkOnly: unknown),
                     child: Text(busy
                         ? 'در حال شروع…'
                         : unknown ? 'بررسی نتیجهٔ شروع' : widget.restarting

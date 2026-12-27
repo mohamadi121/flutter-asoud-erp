@@ -63,7 +63,8 @@ class _DesignerViewState extends State<_DesignerView> {
           }
           final stages = [...design.stages]
             ..sort((a, b) => a.sequence.compareTo(b.sequence));
-          final canAdd = stages.isNotEmpty;
+          final published = design.workflow.publishedVersion > 0;
+          final canAdd = stages.isNotEmpty && !published;
           return Scaffold(
             appBar: AsoudHeader(
               title: 'طراحی فرایند',
@@ -88,14 +89,15 @@ class _DesignerViewState extends State<_DesignerView> {
               Expanded(
                 child: WorkflowGraphCanvas(
                   design: design,
-                  onOpenStage: (stage) =>
+                  readOnly: published,
+                  onOpenStage: published ? null : (stage) =>
                       _openStage(context, stage, state.options),
                   onMoveStage: context.read<WorkflowDesignerCubit>().moveStage,
                   onMoveEnd:
                       context.read<WorkflowDesignerCubit>().savePositions,
                   onInsertOnTransition: (edge) => _insertStage(context, edge),
                   onRemoveTransition: (edge) => _removePath(context, edge),
-                  onCreateTransition: (from, to) =>
+                  onCreateTransition: published ? null : (from, to) =>
                       _connectStages(context, from, to),
                 ),
               ),
@@ -235,7 +237,7 @@ class _DesignerViewState extends State<_DesignerView> {
     final choice = await showModalBottomSheet<_WorkflowMenuChoice>(
       context: context,
       showDragHandle: true,
-      builder: (_) => const _WorkflowMenuSheet(),
+      builder: (_) => _WorkflowMenuSheet(canEdit: design.workflow.publishedVersion == 0),
     );
     if (choice == null || !context.mounted) return;
     switch (choice) {
@@ -900,7 +902,8 @@ class _StagePickerSheet extends StatelessWidget {
 enum _WorkflowMenuChoice { edit, validate, dryRun }
 
 class _WorkflowMenuSheet extends StatelessWidget {
-  const _WorkflowMenuSheet();
+  const _WorkflowMenuSheet({required this.canEdit});
+  final bool canEdit;
   @override
   Widget build(BuildContext context) {
     const items = [
@@ -930,7 +933,8 @@ class _WorkflowMenuSheet extends StatelessWidget {
           const Text('تنظیمات فرایند',
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
           const SizedBox(height: 12),
-          for (final item in items)
+          for (final item in items.where((item) =>
+              canEdit || item.$1 != _WorkflowMenuChoice.edit))
             InkWell(
               onTap: () => Navigator.pop(context, item.$1),
               borderRadius: BorderRadius.circular(14),

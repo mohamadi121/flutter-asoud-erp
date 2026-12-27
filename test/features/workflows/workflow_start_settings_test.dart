@@ -131,6 +131,12 @@ class Client extends Fake implements FrappeApiClient {
   bool protocolFailure = false;
   Completer<void>? hold;
   @override
+  Future<dynamic> callAsoudMethod(String method, {Map<String, dynamic>? data}) async {
+    expect(method, 'asoud_erp.api.v1.workflow_operations.get_receipt');
+    expect(data?['request_id'], sent?['request_id']);
+    return {'state': 'unknown'};
+  }
+  @override
   Future<Map<String, dynamic>> callMethod(String method,
       {Map<String, dynamic>? data}) async {
     expect(method, 'asoud_erp.api.v1.workflow_runtime.start_workflow_instance');
@@ -319,6 +325,9 @@ void main() {
     expect(requestId, isNotEmpty);
     await tester.tap(find.text('بررسی نتیجهٔ شروع'));
     await tester.pumpAndSettle();
+    expect(client.calls, 1);
+    await tester.tap(find.text('تلاش دوباره با همین شناسه'));
+    await tester.pumpAndSettle();
     expect(client.calls, 2);
     expect(client.sent!['request_id'], requestId);
     expect(find.textContaining('نتیجهٔ شروع هنوز مشخص نیست'), findsOneWidget);
@@ -340,8 +349,8 @@ void main() {
               WorkflowStartAdditionalFields(value: original, onChanged: (value) => committed.add(value))))));
       await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsNothing);
-      expect(find.text('۱. جلوگیری از شروع تکراری'), findsOneWidget);
-      expect(find.text('۲. جلوگیری از شروع مجدد پس از خاتمه'), findsOneWidget);
+      expect(find.textContaining('جلوگیری از شروع تکراری'), findsNothing);
+      expect(find.byType(CheckboxListTile), findsOneWidget);
       await tester.ensureVisible(
           find.byKey(const ValueKey('workflow-manager-restart')));
       await tester.tap(find.byKey(const ValueKey('workflow-manager-restart')));
@@ -351,19 +360,12 @@ void main() {
       expect(committed, hasLength(1));
       expect(committed.single.allowManagerRestart, isTrue);
       expect(original.allowManagerRestart, isFalse);
-      await tester.scrollUntilVisible(
-          find.text('۳. الزام ثبت علت شروع دستی'), 160,
-          scrollable: find.byType(Scrollable).first);
-      expect(find.text('۳. الزام ثبت علت شروع دستی'), findsOneWidget);
-      await tester.scrollUntilVisible(
-          find.text('۴. ثبت سوابق آغاز گردش کار'), 160,
-          scrollable: find.byType(Scrollable).first);
-      expect(find.text('۴. ثبت سوابق آغاز گردش کار'), findsOneWidget);
+      expect(find.textContaining('ثبت سوابق آغاز گردش کار'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
     testWidgets(
-        'the manual-reason section shows a notice, not a dead input, at $width RTL',
+        'the designer omits system-managed start reason controls at $width RTL',
         (tester) async {
       tester.view.physicalSize = Size(width, 840);
       tester.view.devicePixelRatio = 1;
@@ -375,13 +377,10 @@ void main() {
           home: Scaffold(body: SingleChildScrollView(child:
               WorkflowStartAdditionalFields(value: original, onChanged: (_) {})))));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-          find.text('۳. الزام ثبت علت شروع دستی'), 160,
-          scrollable: find.byType(Scrollable).first);
       // The designer must not show a disabled reason input; it is collected
       // only at real start time.
       expect(find.text('علت شروع گردش کار *'), findsNothing);
-      expect(find.textContaining('در زمان شروع واقعی'), findsOneWidget);
+      expect(find.textContaining('الزام ثبت علت شروع دستی'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 

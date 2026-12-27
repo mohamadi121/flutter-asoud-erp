@@ -31,15 +31,21 @@ void main() {
         'cartable_counts': {'open': 900, 'action': 700, 'overdue': 20}};
     });
     final repo = FrappeWorkflowTaskRepository(client);
-    final page = await repo.getTasksPage(company: 'A', query: 'needle', cartableCounts: true);
+    final page = await repo.getTasksPage(company: 'A', query: 'needle', cartableCounts: true,
+        documentType: 'Purchase Order', sortOrder: 'priority');
     expect(page.total, 501);
     expect(page.counts?['open'], 900);
     expect(requests.single['company'], 'A');
     expect(requests.single['query'], 'needle');
     expect(requests.single['cartable_counts'], isTrue);
-    await repo.getInstancesPage(company: 'B', query: 'sent');
+    expect(requests.single['document_type'], 'Purchase Order');
+    expect(requests.single['sort_order'], 'priority');
+    await repo.getInstancesPage(company: 'B', query: 'sent',
+        documentType: '__no_document__', sortOrder: 'oldest');
     expect(requests.last['company'], 'B');
     expect(requests.last['query'], 'sent');
+    expect(requests.last['document_type'], '__no_document__');
+    expect(requests.last['sort_order'], 'oldest');
   });
 
   test('old server list response is accepted and marked partial', () async {

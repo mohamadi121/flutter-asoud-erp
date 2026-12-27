@@ -7,6 +7,8 @@ import '../../../../core/utils/module_vocabulary.dart';
 import '../../../../core/utils/persian_server_values.dart';
 import '../../../../core/widgets/app_fields.dart';
 import '../../../../core/widgets/asoud_ui.dart';
+import '../../../form_builder/form_excel_page.dart';
+import '../../../form_builder/form_excel_repository.dart';
 import '../../data/workflow_template_repository.dart';
 import '../../domain/repositories/workflow_repository.dart';
 import '../../domain/entities/workflow_definition.dart';
@@ -400,6 +402,19 @@ class _CreationModeOptions extends StatelessWidget {
         trailing: Icon(state.creationMode == mode.$1 ? Icons.radio_button_checked : Icons.radio_button_off,
             color: state.creationMode == mode.$1 ? AsoudColors.primary : AsoudColors.muted),
         onTap: onSelected == null ? null : () => onSelected!(mode.$1)),
+    if (context.read<WorkflowFormCubit>().templates?.client.isAuthenticated == true &&
+        state.company.isNotEmpty)
+      ListTile(
+        leading: const Icon(Icons.table_view_outlined, color: AsoudColors.primary),
+        title: const Text('ورود و خروجی گروهی اکسل'),
+        trailing: const Icon(Icons.chevron_left),
+        onTap: onSelected == null ? null : () {
+          final client = context.read<WorkflowFormCubit>().templates!.client;
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
+            FormExcelPage(repository: FormExcelRepository(client, state.company,
+              workflowMode: true))));
+        },
+      ),
   ]);
 }
 

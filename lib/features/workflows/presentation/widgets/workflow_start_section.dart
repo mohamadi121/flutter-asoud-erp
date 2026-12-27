@@ -230,7 +230,7 @@ class _WorkflowStartSectionState extends State<WorkflowStartSection> {
                     color: AsoudColors.primary, size: 34),
                 title: const Text('تنظیمات اضافی (اختیاری)',
                     style: TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: const Text('کنترل شروع و سوابق گردش کار',
+                subtitle: const Text('مجوز شروع مجدد گردش کار',
                     style: TextStyle(fontSize: 11, color: AsoudColors.muted)),
                 childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
                 children: [WorkflowStartAdditionalFields(value: widget.value,
@@ -238,40 +238,12 @@ class _WorkflowStartSectionState extends State<WorkflowStartSection> {
       ]);
 }
 
-class WorkflowStartAdditionalFields extends StatefulWidget {
+class WorkflowStartAdditionalFields extends StatelessWidget {
   const WorkflowStartAdditionalFields({required this.value, required this.onChanged,
       this.enabled = true, super.key});
   final WorkflowStartSettings value;
   final ValueChanged<WorkflowStartSettings> onChanged;
   final bool enabled;
-  @override
-  State<WorkflowStartAdditionalFields> createState() =>
-      _WorkflowStartAdditionalFieldsState();
-}
-
-class _WorkflowStartAdditionalFieldsState
-    extends State<WorkflowStartAdditionalFields> {
-  Widget notice(String text, {Color color = AsoudColors.primary}) => Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-          color: const Color(0xfff4f7fc),
-          borderRadius: BorderRadius.circular(12)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                    color: color.withValues(alpha: .12),
-                    borderRadius: BorderRadius.circular(16)),
-                child: Text(text.split('\n').first,
-                    style: TextStyle(fontSize: 9, color: color)))),
-        const SizedBox(height: 7),
-        Text(text.split('\n').skip(1).join('\n'),
-            style: const TextStyle(
-                fontSize: 10, height: 1.8, color: AsoudColors.muted)),
-      ]));
   @override
   Widget build(BuildContext context) => Directionality(
       textDirection: TextDirection.rtl,
@@ -280,92 +252,16 @@ class _WorkflowStartAdditionalFieldsState
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(side: const BorderSide(color: AsoudColors.border),
               borderRadius: BorderRadius.circular(14)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  ExpansionTile(
-                          enabled: widget.enabled,
-                          trailing: const _StartPolicyArrow(),
-                          initiallyExpanded: true,
-                          title: const Text('۱. جلوگیری از شروع تکراری',
-                              style: TextStyle(
-                                  fontSize: 13, fontWeight: FontWeight.bold)),
-                          subtitle: const Text(
-                              'جلوگیری از ایجاد چند نمونه فعال برای یک درخواست یا سند.',
-                              style: TextStyle(fontSize: 10)),
-                          childrenPadding: const EdgeInsets.all(12),
-                          children: [
-                        notice(
-                            'فعال\nبه ازای هر درخواست یا سند، شروع هم‌زمان برای همان رکورد مسدود است.',
-                            color: AsoudColors.success)
-                      ]),
-                  const Divider(height: 1, indent: 12, endIndent: 12),
-                  ExpansionTile(
-                          enabled: widget.enabled,
-                          trailing: const _StartPolicyArrow(),
-                          initiallyExpanded: true,
-                          title: const Text(
-                              '۲. جلوگیری از شروع مجدد پس از خاتمه',
-                              style: TextStyle(
-                                  fontSize: 13, fontWeight: FontWeight.bold)),
-                          subtitle: const Text(
-                              'کنترل شروع دوباره برای رکوردهایی که گردش کارشان خاتمه یافته است.',
-                              style: TextStyle(fontSize: 10)),
-                          childrenPadding: const EdgeInsets.all(12),
-                          children: [
-                        notice(
-                            'محدودیت فعال\nشروع مجدد پس از خاتمه برای همان رکورد مسدود می‌شود.',
-                            color: AsoudColors.warning),
-                        CheckboxListTile(
-                            key: const ValueKey('workflow-manager-restart'),
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text('استثناء برای مدیر مجاز',
-                                style: TextStyle(
-                                    fontSize: 12, fontWeight: FontWeight.bold)),
-                            subtitle: const Text(
-                                'اجازه شروع مجدد با مجوز مدیریتی و ثبت علت',
-                                style: TextStyle(fontSize: 10)),
-                            value: widget.value.allowManagerRestart,
-                            onChanged: !widget.enabled ? null : (checked) =>
-                                widget.onChanged(
-                                    widget.value.copyWith(allowManagerRestart: checked == true))),
-                      ]),
-                  const Divider(height: 1, indent: 12, endIndent: 12),
-                  ExpansionTile(
-                          enabled: widget.enabled,
-                          trailing: const _StartPolicyArrow(),
-                          initiallyExpanded: true,
-                          title: const Text('۳. الزام ثبت علت شروع دستی',
-                              style: TextStyle(
-                                  fontSize: 13, fontWeight: FontWeight.bold)),
-                          subtitle: const Text(
-                              'شفاف‌سازی اقدام آغازکننده گردش کار',
-                              style: TextStyle(fontSize: 10)),
-                          childrenPadding: const EdgeInsets.all(12),
-                          children: [
-                        notice(
-                            'فقط شروع دستی\nدر زمان شروع واقعی، آغازکننده ملزم به ثبت علت شروع است؛ این مقدار در صفحهٔ طراح ذخیره نمی‌شود.'),
-                      ]),
-                  const Divider(height: 1, indent: 12, endIndent: 12),
-                  ListTile(
-                          leading: const Icon(Icons.verified_user_outlined,
-                              color: AsoudColors.success),
-                          title: const Text('۴. ثبت سوابق آغاز گردش کار',
-                              style: TextStyle(
-                                  fontSize: 13, fontWeight: FontWeight.bold)),
-                          subtitle: const Text(
-                              'ثبت ایجادکننده، زمان شروع و شناسه گردش کار.',
-                              style: TextStyle(fontSize: 10)),
-                          trailing: Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                              decoration: BoxDecoration(color: AsoudColors.success.withValues(alpha: .1),
-                                  borderRadius: BorderRadius.circular(14)),
-                              child: const Text('همیشه فعال',
-                                  style: TextStyle(fontSize: 10, color: AsoudColors.success)))),
-          ])));
-}
-
-class _StartPolicyArrow extends StatelessWidget {
-  const _StartPolicyArrow();
-  @override
-  Widget build(BuildContext context) => const CircleAvatar(radius: 8,
-      backgroundColor: Color(0xff191919),
-      child: Icon(Icons.keyboard_arrow_down, color: Colors.white, size: 13));
+          child: CheckboxListTile(
+            key: const ValueKey('workflow-manager-restart'),
+            title: const Text('استثناء برای مدیر مجاز',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            subtitle: const Text('اجازه شروع مجدد پس از خاتمه با مجوز مدیریتی و ثبت علت',
+                style: TextStyle(fontSize: 10)),
+            value: value.allowManagerRestart,
+            onChanged: !enabled ? null : (checked) =>
+              onChanged(value.copyWith(allowManagerRestart: checked == true)),
+          ),
+      ),
+  );
 }

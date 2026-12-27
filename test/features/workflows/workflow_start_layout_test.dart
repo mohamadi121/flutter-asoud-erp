@@ -130,7 +130,7 @@ void main() {
       expect(find.byType(WorkflowStartAdditionalFields), findsOneWidget);
       expect(find.byType(BottomSheet), findsNothing);
       await capture(tester, 'workflow-start-additional-${width.toInt()}');
-      await tester.scrollUntilVisible(find.text('۴. ثبت سوابق آغاز گردش کار'), 160,
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('workflow-manager-restart')), 160,
         scrollable: scroll);
       await capture(tester, 'workflow-start-additional-bottom-${width.toInt()}');
       await tester.scrollUntilVisible(find.text('تنظیمات اضافی (اختیاری)'), 120, scrollable: scroll);
