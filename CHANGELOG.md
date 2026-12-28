@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Group existing human-resources operations into permission-aware categories with existing document and salary destinations, personal shortcuts, and retained office statistics. No new business capability is enabled by the navigation change.
+
 - Preserve approval comments; clear task data after revoked access; preserve selected office; add terminal workflow archive, directive paging, older history, notification paging/read-all and unsaved task warnings. Local execution intentionally omitted; GitHub CI required.
 
 - Show sample notifications only in demo mode and keep notification filters consistent during refresh.
