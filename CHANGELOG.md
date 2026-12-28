@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Connect the signed-in HR and Secretariat internal-correspondence destinations
+  to paged inbox/sent/draft/archive views, recipient selection, revision-checked
+  editing and confirmed sending. Clear sensitive views on session/office change
+  and show permission/network failures separately from empty mailboxes. Requires
+  the paired correspondence API; no local tests or build were run.
+
 - Notifications: preserve typed destinations for form runs, directives and exact calendar reminders; native Note detail rechecks access/read state, handles session changes, and supports announcement paging.
 
 - Reuse the notification inbox from HR and employee pages, preserve typed targets,

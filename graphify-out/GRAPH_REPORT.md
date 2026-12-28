@@ -3299,3 +3299,10 @@ Updated AST only for the reported failure source changes; unrelated semantic arc
 Changed source files: 25. Current graph: 20803 nodes, 32990 edges.
 
 - Updated source locations for the reviewed test fixtures and HR diagnostic fixes.
+
+## Secretariat correspondence: targeted update
+
+Updated AST only for the internal correspondence and Secretariat dependency changes; unrelated semantic architecture is preserved.
+Changed source files: 7. Current graph: 20872 nodes, 33094 edges.
+
+- Updated correspondence APIs, native record guards, office-aware UI and authored regressions. Formal registration remains pending its data-model contract.

@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "lib/core/network/frappe_client.dart": {
-    "mtime": 1798488372.258859,
-    "seen": 1798488397.8930411,
-    "ast_hash": "4b82cb6df0290ba6ed243bf7ae7212c6",
+    "mtime": 1798489923.2155812,
+    "seen": 1798490112.1304064,
+    "ast_hash": "c34f651947d0ab456f3490d8c21a9bd1",
     "semantic_hash": ""
   },
   "lib/core/network/session_vault.dart": {
@@ -420,9 +420,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/hr_home_page.dart": {
-    "mtime": 1798488372.275519,
-    "seen": 1798488397.8930411,
-    "ast_hash": "4ffe3ee3d10ac91499594a17fb31d15d",
+    "mtime": 1798489263.970765,
+    "seen": 1798490112.1314144,
+    "ast_hash": "c6c4bf60e99eb5e4d57479d968f6dd72",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/organization_page.dart": {
@@ -942,9 +942,9 @@
     "semantic_hash": ""
   },
   "test/core/network/persistent_session_test.dart": {
-    "mtime": 1798407563.585954,
-    "seen": 1798407658.9354703,
-    "ast_hash": "9dabffc5ca94123fba2ca3200c4f4c46",
+    "mtime": 1798490020.6407213,
+    "seen": 1798490112.1314144,
+    "ast_hash": "aca1ae7780d08905e3f859bf72b49883",
     "semantic_hash": ""
   },
   "test/core/offline/local_record_test.dart": {
@@ -5610,9 +5610,9 @@
     "semantic_hash": ""
   },
   "lib/features/secretariats/presentation/secretariat_home_page.dart": {
-    "mtime": 1798407563.5043237,
-    "seen": 1798407658.9354703,
-    "ast_hash": "3e3ec9d9ebd9cc0a5551beabd23372b6",
+    "mtime": 1798489263.975392,
+    "seen": 1798490112.1314144,
+    "ast_hash": "a5421ec2597d1f2b68d4e71ebff7b286",
     "semantic_hash": ""
   },
   "lib/features/secretariats/presentation/secretariat_members_page.dart": {
@@ -6633,6 +6633,24 @@
     "mtime": 1798488372.275519,
     "seen": 1798488397.8930411,
     "ast_hash": "eec92a5066065acf1aa70bbe414d93f1",
+    "semantic_hash": ""
+  },
+  "lib/features/hr/data/correspondence_repository.dart": {
+    "mtime": 1798490076.876339,
+    "seen": 1798490112.1314144,
+    "ast_hash": "32a6223c607086d28fd023a0106cfac1",
+    "semantic_hash": ""
+  },
+  "lib/features/hr/presentation/pages/correspondence_page.dart": {
+    "mtime": 1798490145.9476795,
+    "seen": 1798490187.3452969,
+    "ast_hash": "cb9885a44aa7fa111e43ae9a27e6f71e",
+    "semantic_hash": ""
+  },
+  "test/features/hr/correspondence_page_test.dart": {
+    "mtime": 1798490056.8466268,
+    "seen": 1798490112.1314144,
+    "ast_hash": "07567db0577cc27b66e84447895ad07a",
     "semantic_hash": ""
   }
 }

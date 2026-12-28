@@ -4,6 +4,8 @@ import '../../../core/offline/offline_sync_service.dart';
 import '../../../core/theme/asoud_colors.dart';
 import '../../../core/utils/failure_message.dart';
 import '../../../core/widgets/asoud_ui.dart';
+import '../../hr/data/correspondence_repository.dart';
+import '../../hr/presentation/pages/correspondence_page.dart';
 import '../data/secretariat_registers.dart';
 import '../data/secretariat_repository.dart';
 import 'secretariat_coverage_page.dart';
@@ -25,6 +27,9 @@ enum _Action {
   members,
   coverage,
   registers,
+  correspondence,
+  correspondenceDrafts,
+  correspondenceArchive,
   incoming,
   outgoing
 }
@@ -58,8 +63,8 @@ const _groups = <_Group>[
     Icons.swap_horiz_rounded,
     _purple,
     [
-      ('در انتظار ثبت رسمی', Icons.assignment_outlined, null),
-      ('مکاتبات داخلی ثبت‌شده', Icons.forum_outlined, null),
+      ('پیش‌نویس مکاتبات داخلی', Icons.assignment_outlined, _Action.correspondenceDrafts),
+      ('مکاتبات داخلی', Icons.forum_outlined, _Action.correspondence),
     ]
   ),
   (
@@ -89,7 +94,7 @@ const _groups = <_Group>[
     [
       ('بایگانی وارده', Icons.archive_outlined, null),
       ('بایگانی صادره', Icons.inventory_2_outlined, null),
-      ('بایگانی داخلی', Icons.folder_outlined, null),
+      ('بایگانی داخلی', Icons.folder_outlined, _Action.correspondenceArchive),
     ]
   ),
   (
@@ -223,6 +228,13 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
   Widget? _destination(_Action action, SecretariatDetails? details) {
     final repository = widget.repository;
     final company = widget.company;
+    if (repository is ServerSecretariatRepository &&
+        (action == _Action.correspondence || action == _Action.correspondenceDrafts ||
+         action == _Action.correspondenceArchive)) {
+      return CorrespondencePage(repository: CorrespondenceRepository(repository.client, company),
+        initialBox: action == _Action.correspondenceDrafts ? 'drafts'
+            : action == _Action.correspondenceArchive ? 'archive' : 'inbox');
+    }
     if (action == _Action.directory && !_loading && _error == null) {
       return SecretariatsPage(
           company: company,
