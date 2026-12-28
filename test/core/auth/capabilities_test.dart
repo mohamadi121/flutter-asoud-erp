@@ -1,7 +1,35 @@
 import 'package:asoud_erp/core/auth/capabilities.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:asoud_erp/core/network/frappe_client.dart';
+import 'package:flutter/widgets.dart';
+
+class _EmployeeClient extends Fake implements FrappeApiClient {
+  @override
+  bool get isAuthenticated => true;
+
+  @override
+  Future<FrappeUserContext> getCurrentUser() async => const FrappeUserContext(
+      userId: 'employee-test', fullName: 'کارمند آزمون', roles: ['Employee']);
+}
 
 void main() {
+  testWidgets('missing provider denies access unless preview is deliberate',
+      (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(Builder(builder: (value) {
+      context = value;
+      return const SizedBox.shrink();
+    }));
+    expect((await capabilitiesOf(context)).canManageWorkflows, isFalse);
+    expect((await capabilitiesOf(context, offlinePreview: true)).canManageWorkflows, isTrue);
+  });
+
+  test('signed-in employee cannot gain writes through preview flag', () async {
+    final caps = await loadCapabilities(_EmployeeClient(), offlinePreview: true);
+    expect(caps.canManageWorkflows, isFalse);
+    expect(caps.canWritePersonnel, isFalse);
+  });
+
   test('salary capabilities follow server grants independently of role names', () {
     final hr = Capabilities.fromRoles(['HR Manager'], permissions: ['salary.orders.view', 'salary.orders.issue']);
     expect(hr.canIssueSalaryOrders, isTrue);

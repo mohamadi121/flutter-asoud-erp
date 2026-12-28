@@ -1,3 +1,4 @@
+import '../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/offline/local_record.dart';
 import 'package:asoud_erp/core/offline/offline_sync_service.dart';
@@ -32,7 +33,7 @@ void main() {
     await tester.pumpWidget(
       RepositoryProvider<OfficeRepository>.value(
         value: repository,
-        child: MaterialApp(
+        child: withAuthorizedTestUser(MaterialApp(
           locale: const Locale('fa'),
           theme: AsoudTheme.light,
           home: Directionality(
@@ -45,7 +46,7 @@ void main() {
               ),
             ),
           ),
-        ),
+        )),
       ),
     );
     await tester.pumpAndSettle();

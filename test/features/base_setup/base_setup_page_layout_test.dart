@@ -54,7 +54,7 @@ Office _officeWithFlags({
       name: 'شرکت نمونه آسود',
       type: OfficeType.legal,
       fiscalYearStart: DateTime(2026),
-      setupComplete: office && accounting && roles,
+      setupComplete: office && accounting,
       officeSaved: office,
       accountingSaved: accounting,
       rolesSaved: roles,
@@ -92,7 +92,6 @@ void main() {
       0: '۰٪ تکمیل شده',
       1: '۵۰٪ تکمیل شده',
       2: '۱۰۰٪ تکمیل شده',
-      3: '۱۰۰٪ تکمیل شده',
     };
     for (final entry in cases.entries) {
       testWidgets('shows ${entry.value} for ${entry.key} saved flags',
@@ -110,7 +109,7 @@ void main() {
         final progress = tester.widget<LinearProgressIndicator>(
           find.byType(LinearProgressIndicator),
         );
-        expect(progress.value, closeTo((flags >= 2 ? 1.0 : flags / 2), 0.0001));
+        expect(progress.value, closeTo(flags / Office.setupStepCount, 0.0001));
       });
     }
   });

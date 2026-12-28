@@ -107,9 +107,9 @@ Widget _app({required FrappeApiClient client}) => MultiRepositoryProvider(
       ],
       child: MaterialApp(
         theme: AsoudTheme.light,
-        home: const Directionality(
+        home: Directionality(
           textDirection: TextDirection.rtl,
-          child: WorkflowListPage(),
+          child: WorkflowListPage(offlinePreview: !client.isAuthenticated),
         ),
       ),
     );

@@ -1,3 +1,4 @@
+import '../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/features/hr/data/personnel_repository.dart';
 import 'package:asoud_erp/features/hr/presentation/pages/personnel_page.dart';
@@ -71,9 +72,9 @@ void main() {
               },
             ],
           });
-      await tester.pumpWidget(MaterialApp(
+      await tester.pumpWidget(withAuthorizedTestUser(MaterialApp(
           theme: AsoudTheme.light,
-          home: PersonnelPage(company: 'office', repository: repository)));
+          home: PersonnelPage(company: 'office', repository: repository))));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       if (width == 390) {
@@ -86,6 +87,9 @@ void main() {
                   PersonnelDetailPage(id: 'person-0', repository: repository)));
       await tester.pumpAndSettle();
       expect(find.text('پرونده پرسنلی'), findsOneWidget);
+      // The authorized fixture uses the older API; unknown summary data must
+      // not be presented as confirmed absent or zero.
+      expect(find.text('اطلاعات در دسترس نیست'), findsWidgets);
       expect(tester.takeException(), isNull);
       if (width == 390) {
         await expectLater(find.byType(Scaffold).last,

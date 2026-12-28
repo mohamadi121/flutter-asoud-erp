@@ -366,7 +366,8 @@ class _PersonnelOverviewState extends State<_PersonnelOverview> {
         PersonnelActivityFeedSlot(
             records: widget.records,
             onRecord: widget.onRecord,
-            activity: widget.file?.activity,
+            activity: widget.file?.raw['legacy_source'] == true
+                ? null : widget.file?.activity,
             state: widget.file?.cards['activity'],
             onActivity: widget.file == null ? null : _openActivity),
       ],

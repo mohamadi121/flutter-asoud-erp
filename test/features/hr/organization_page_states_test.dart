@@ -1,3 +1,4 @@
+import '../../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/features/hr/data/organization_repository.dart';
 import 'package:asoud_erp/features/hr/presentation/pages/organization_page.dart';
@@ -24,8 +25,8 @@ void main() {
     when(() => repository.units(any()))
         .thenAnswer((_) async => {'units': <dynamic>[], 'can_manage': true});
     when(() => repository.employees(any())).thenAnswer((_) async => []);
-    await tester.pumpWidget(MaterialApp(
-        home: OrganizationPage(company: 'شرکت', repository: repository)));
+    await tester.pumpWidget(withAuthorizedTestUser(MaterialApp(
+        home: OrganizationPage(company: 'شرکت', repository: repository))));
     await tester.pumpAndSettle();
   }
 
@@ -50,8 +51,8 @@ void main() {
     when(() => repository.load(any()))
         .thenAnswer((_) async => const OrganizationSnapshot([], 0, false));
     await pump(tester, repository);
-    await tester.pumpWidget(MaterialApp(
-        home: OrganizationPage(company: 'دفتر دوم', repository: repository)));
+    await tester.pumpWidget(withAuthorizedTestUser(MaterialApp(
+        home: OrganizationPage(company: 'دفتر دوم', repository: repository))));
     await tester.pumpAndSettle();
     verify(() => repository.load('شرکت')).called(1);
     verify(() => repository.load('دفتر دوم')).called(1);

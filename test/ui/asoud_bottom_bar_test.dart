@@ -158,7 +158,7 @@ void main() {
     await tester.pumpWidget(
       RepositoryProvider<WorkflowRepository>.value(
         value: FakeWorkflowRepository(),
-        child: const MaterialApp(home: WorkflowListPage()),
+        child: const MaterialApp(home: WorkflowListPage(offlinePreview: true)),
       ),
     );
     await tester.pumpAndSettle();

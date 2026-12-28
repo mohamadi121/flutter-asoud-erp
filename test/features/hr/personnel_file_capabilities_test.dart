@@ -1,3 +1,4 @@
+import '../../helpers/authorized_test_client.dart';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
@@ -449,7 +450,7 @@ Future<void> _pumpDetail(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
-  await tester.pumpWidget(MaterialApp(
+  await tester.pumpWidget(withAuthorizedTestUser(MaterialApp(
     theme: AsoudTheme.light,
     navigatorObservers: observer != null ? [observer] : [],
     home: PersonnelDetailPage(
@@ -457,7 +458,7 @@ Future<void> _pumpDetail(
       repository: people,
       fileRepository: fileRepo,
     ),
-  ));
+  )));
   await tester.pumpAndSettle();
 }
 

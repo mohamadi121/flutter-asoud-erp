@@ -1,3 +1,4 @@
+import '../../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/utils/failure_message.dart';
 import 'package:asoud_erp/core/widgets/app_fields.dart';
@@ -49,9 +50,9 @@ Future<void> _open(WidgetTester tester, _Repository repository, double width) as
   tester.view.physicalSize = Size(width, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(MaterialApp(home: PersonnelOrganizationAssignmentPage(
+  await tester.pumpWidget(withAuthorizedTestUser(MaterialApp(home: PersonnelOrganizationAssignmentPage(
     company: 'شرکت', employeeId: 'E', repository: repository,
-  )));
+  ))));
   await tester.pumpAndSettle();
 }
 

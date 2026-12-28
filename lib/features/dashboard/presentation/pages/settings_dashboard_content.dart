@@ -430,7 +430,7 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> wit
                         Icons.badge_outlined,
                         AsoudColors.warning,
                         onTap: hasOffice
-                            ? () => _open(HrHomePage(company: company!))
+                            ? () => _open(HrHomePage(company: company!, offlinePreview: widget.offlinePreview))
                             : null,
                       ),
                       _ActionCard(

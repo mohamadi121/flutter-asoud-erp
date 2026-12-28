@@ -154,6 +154,10 @@ void main() {
   });
 
   testWidgets('home refreshes setup status after sync', (tester) async {
+    when(() => client.isAuthenticated).thenReturn(true);
+    when(() => client.getCurrentUser()).thenAnswer((_) async => const FrappeUserContext(
+        userId: 'test-admin', fullName: 'مدیر آزمون', roles: ['System Manager'],
+        permissions: ['access.scope_checked', 'site.admin', 'office.create']));
     final incomplete = Office(
       name: 'دفتر نمونه',
       type: OfficeType.legal,

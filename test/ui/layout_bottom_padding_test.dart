@@ -115,7 +115,7 @@ void main() {
           child: const MaterialApp(
               home: Directionality(
             textDirection: TextDirection.rtl,
-            child: WorkflowListPage(),
+            child: WorkflowListPage(offlinePreview: true),
           )),
         ),
       );

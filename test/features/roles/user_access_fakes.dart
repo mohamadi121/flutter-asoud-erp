@@ -52,7 +52,8 @@ class UserAccessClient extends Fake implements FrappeApiClient {
       ]);
     }
     if (method == 'asoud_erp.api.v1.access_profiles.get_account') {
-      return _envelope({'employee': data?['employee'], 'title': '', 'user': '', 'mobile': '', 'email': '', 'catalog': []});
+      final person = (officePeople ?? const <Map<String, dynamic>>[]).where((p) => p['name'] == data?['employee']).firstOrNull;
+      return _envelope({'employee': data?['employee'], 'title': person?['employee_name'] ?? '', 'user': person?['user_id'] ?? '', 'mobile': '', 'email': '', 'catalog': []});
     }
     throw StateError('Unexpected method: $method');
   }

@@ -1,3 +1,4 @@
+import '../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:asoud_erp/features/accounting/presentation/pages/account_form_page.dart';
@@ -71,7 +72,7 @@ void main() {
   testWidgets('داشبورد پیش از ایجاد دفتر در وضعیت خام نمایش داده می‌شود',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
-    await tester.pumpWidget(_app(const DashboardLandingPage()));
+    await tester.pumpWidget(withAuthorizedTestUser(_app(const DashboardLandingPage())));
     await tester.pumpAndSettle();
     expect(find.text('شروع ایجاد دفتر'), findsOneWidget);
     expect(find.text('مشاهده راهنما'), findsOneWidget);

@@ -1,3 +1,4 @@
+import '../../helpers/authorized_test_client.dart';
 import 'dart:async';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/network/api_exception.dart';
@@ -675,7 +676,7 @@ void main() {
         .thenAnswer((_) async => {'provinces': <Map<String, dynamic>>[]});
 
     await tester.pumpWidget(
-        MaterialApp(home: PersonnelPage(company: 'office', repository: repo)));
+        withAuthorizedTestUser(MaterialApp(home: PersonnelPage(company: 'office', repository: repo))));
     await tester.pumpAndSettle();
     expect(find.byTooltip('افزودن پرسنل'), findsOneWidget);
 

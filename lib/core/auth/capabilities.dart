@@ -192,9 +192,8 @@ Future<Capabilities> loadCapabilities(
 
 /// Resolves the capability policy from the ambient client.
 ///
-/// Pages built without a client provider (injected repositories in tests, or a
-/// preview shell) stay fully visible; any other profile failure fails closed so
-/// a broken session never reveals administrative controls.
+/// Only a deliberately entered offline preview is fully visible without a
+/// session. Missing client providers and profile failures otherwise fail closed.
 Future<Capabilities> capabilitiesOf(
   BuildContext context, {
   bool offlinePreview = false,

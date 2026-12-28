@@ -1,3 +1,4 @@
+import '../../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/widgets/app_fields.dart';
@@ -55,22 +56,25 @@ class _Client extends Fake implements FrappeApiClient {
   @override
   bool get isAuthenticated => true;
   @override
-  Stream<bool> get authenticationChanges => const Stream.empty();
+  Stream<bool> get authenticationChanges => idleTestAuthenticationChanges();
   @override
   Future<FrappeUserContext> getCurrentUser() async => const FrappeUserContext(
-      userId: 'hr', fullName: 'منابع انسانی', roles: ['HR Manager']);
+      userId: 'hr', fullName: 'مدیر آزمون', roles: ['System Manager'],
+      permissions: ['access.scope_checked', 'site.admin', 'access.manage']);
 
   @override
   Future<dynamic> callAsoudMethod(String method,
-          {Map<String, dynamic>? data}) async =>
-      {
-        'provinces': [
-          {
-            'name': 'تهران',
-            'cities': ['تهران']
-          }
-        ]
-      };
+      {Map<String, dynamic>? data}) async {
+    if (method == 'asoud_erp.api.v1.personnel_file.get_personnel_file') {
+      throw const ApiException(kind: ApiFailureKind.protocol,
+          message: 'Legacy personnel fixture', statusCode: 404);
+    }
+    return {
+      'provinces': [
+        {'name': 'تهران', 'cities': ['تهران']}
+      ]
+    };
+  }
 
   @override
   Future<Map<String, dynamic>> callMethod(String method,
@@ -115,13 +119,13 @@ Future<void> _open(WidgetTester tester, _Client client,
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  await tester.pumpWidget(MaterialApp(
+  await tester.pumpWidget(withAuthorizedTestUser(MaterialApp(
       builder: (_, child) =>
           Directionality(textDirection: TextDirection.rtl, child: child!),
       home: PersonnelDetailPage(
           id: client.profile['id'] as String,
           repository:
-              PersonnelRepository(client, local: FakeLocalRecordStore()))));
+              PersonnelRepository(client, local: FakeLocalRecordStore()))), client: client));
   await tester.pumpAndSettle();
 }
 

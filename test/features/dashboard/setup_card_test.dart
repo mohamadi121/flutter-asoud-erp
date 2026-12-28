@@ -23,8 +23,10 @@ void main() {
   late _Client client;
   setUp(() {
     client = _Client();
-    when(() => client.isAuthenticated).thenReturn(false);
-    when(() => client.getCurrentUser()).thenThrow(Exception('offline'));
+    when(() => client.isAuthenticated).thenReturn(true);
+    when(() => client.getCurrentUser()).thenAnswer((_) async => const FrappeUserContext(
+        userId: 'test-admin', fullName: 'مدیر آزمون', roles: ['System Manager'],
+        permissions: ['access.scope_checked', 'site.admin', 'office.create']));
   });
 
   testWidgets('incomplete setup shows the card with the real step count',

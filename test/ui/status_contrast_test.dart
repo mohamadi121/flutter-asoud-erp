@@ -80,7 +80,7 @@ void main() {
           theme: AsoudTheme.light,
           home: const Directionality(
             textDirection: TextDirection.rtl,
-            child: WorkflowListPage(),
+            child: WorkflowListPage(offlinePreview: true),
           ),
         ),
       ),

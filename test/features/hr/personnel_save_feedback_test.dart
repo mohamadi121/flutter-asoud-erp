@@ -1,3 +1,4 @@
+import '../../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
@@ -59,12 +60,12 @@ Future<void> _open(
   tester.view.physicalSize = Size(width, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(MaterialApp(
+  await tester.pumpWidget(withAuthorizedTestUser(MaterialApp(
     theme: AsoudTheme.light,
     builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl, child: child!),
     home: PersonnelDetailPage(id: 'P-1', repository: repository),
-  ));
+  )));
   await tester.pumpAndSettle();
   await _tap(tester, 'اطلاعات پرسنلی');
   await _tap(tester, 'اطلاعات فردی');

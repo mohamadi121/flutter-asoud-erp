@@ -187,7 +187,7 @@ class _BaseAccountingSetupPageState extends State<BaseAccountingSetupPage> {
                             ? () => Navigator.of(context).push(
                                   MaterialPageRoute<void>(
                                       builder: (_) => HrHomePage(
-                                          company: widget.officeName!)),
+                                          company: widget.officeName!, offlinePreview: widget.offlinePreview)),
                                 )
                             : null,
                       ),

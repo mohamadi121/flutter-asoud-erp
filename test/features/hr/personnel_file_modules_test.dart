@@ -1,3 +1,4 @@
+import '../../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
@@ -199,7 +200,7 @@ Future<void> _pump(WidgetTester tester, _Files files,
   tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(MaterialApp(
+  await tester.pumpWidget(withAuthorizedTestUser(MaterialApp(
     theme: AsoudTheme.light,
     builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context)
@@ -209,7 +210,7 @@ Future<void> _pump(WidgetTester tester, _Files files,
         id: 'PARTY-1',
         repository: _People(linked: linked),
         fileRepository: files),
-  ));
+  )));
   await tester.pumpAndSettle();
 }
 
@@ -243,7 +244,10 @@ Future<void> _fillContract(WidgetTester tester) async {
 
 class _FixedPayClient extends Fake implements FrappeApiClient {
   @override
-  Stream<bool> get authenticationChanges => const Stream.empty();
+  bool get isAuthenticated => true;
+
+  @override
+  Stream<bool> get authenticationChanges => idleTestAuthenticationChanges();
 
   Map<String, dynamic>? saved;
   @override

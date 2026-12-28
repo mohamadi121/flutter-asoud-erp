@@ -118,7 +118,7 @@ class _OperationsPageState extends State<OperationsPage> {
       }
       final company = widget.company;
       final page = switch (id) {
-        OperationsModule.hr => HrHomePage(company: company),
+        OperationsModule.hr => HrHomePage(company: company, offlinePreview: _preview),
         OperationsModule.secretariat => SecretariatHomePage(
             company: company,
             repository:
