@@ -1,3 +1,7 @@
+# Cartable completion (unreleased)
+
+- Preserve approval comments; clear task data after revoked access; preserve selected office; add terminal workflow archive, directive paging, older history, notification paging/read-all and unsaved task warnings. Local execution intentionally omitted; GitHub CI required.
+
 # Changelog
 
 ## Unreleased

@@ -1,3 +1,8 @@
+import '../../data/generic_request_repository.dart';
+import 'request_flow_pages.dart' show RequestDetailPage;
+import 'dart:async';
+import '../../../../core/utils/failure_message.dart';
+import '../../../../core/network/api_exception.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -11,33 +16,120 @@ import '../widgets/workflow_activity_timeline.dart';
 import '../widgets/workflow_manual_start_dialog.dart';
 import '../../../directives/presentation/directive_pages.dart';
 
-class WorkflowInstanceDetailPage extends StatelessWidget {
+class WorkflowInstanceDetailPage extends StatefulWidget {
   const WorkflowInstanceDetailPage({required this.instance, super.key});
   final String instance;
 
   @override
+  State<WorkflowInstanceDetailPage> createState() => _WorkflowInstanceDetailPageState();
+}
+
+class _WorkflowInstanceDetailPageState extends State<WorkflowInstanceDetailPage>
+    with WidgetsBindingObserver {
+  Future<WorkflowInstanceDetail>? _future;
+  StreamSubscription<bool>? _authentication;
+  int _generation = 0;
+  bool _loadingOlder = false;
+  String? _historyError;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_future != null) return;
+    WidgetsBinding.instance.addObserver(this);
+    _future = context.read<WorkflowTaskRepository>().getInstance(widget.instance);
+    try {
+      _authentication = context.read<FrappeApiClient>().authenticationChanges.listen((_) {
+        if (mounted) _reload();
+      });
+    } on ProviderNotFoundException { /* Repository-only preview. */ }
+  }
+
+  void _reload() {
+    ++_generation;
+    setState(() {
+      _loadingOlder = false;
+      _historyError = null;
+      _future = context.read<WorkflowTaskRepository>().getInstance(widget.instance);
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _reload();
+  }
+
+  @override
+  void dispose() {
+    ++_generation;
+    WidgetsBinding.instance.removeObserver(this);
+    _authentication?.cancel().ignore();
+    super.dispose();
+  }
+
+  Future<void> _older(WorkflowInstanceDetail detail) async {
+    final repository = context.read<WorkflowTaskRepository>();
+    final cursor = detail.historyNextCursor;
+    if (_loadingOlder || cursor == null || repository is! WorkflowHistoryRepository) return;
+    final generation = _generation;
+    setState(() { _loadingOlder = true; _historyError = null; });
+    try {
+      final page = await (repository as WorkflowHistoryRepository).getInstanceHistory(widget.instance, cursor);
+      if (!mounted || generation != _generation) return;
+      final activities = {for (final row in [...page.activities, ...detail.activities]) row.id: row}.values.toList();
+      setState(() {
+        _loadingOlder = false;
+        _future = Future.value(WorkflowInstanceDetail(summary: page.summary,
+          activities: activities, canRestart: page.canRestart, historyNextCursor: page.historyNextCursor));
+      });
+    } catch (error) {
+      if (!mounted || generation != _generation) return;
+      if (error is ApiException && {ApiFailureKind.forbidden, ApiFailureKind.unauthenticated}.contains(error.kind)) {
+        _reload();
+        return;
+      }
+      setState(() { _loadingOlder = false; _historyError = failureMessage(error); });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) => FutureBuilder<WorkflowInstanceDetail>(
-        future: context.read<WorkflowTaskRepository>().getInstance(instance),
+        key: ValueKey(_generation),
+        future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return _shell(const Center(child: CircularProgressIndicator()));
           }
           if (snapshot.hasError) {
             return _shell(
-                const Center(child: Text('دریافت اطلاعات پیگیری ممکن نشد.')));
+                Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(failureMessage(snapshot.error)),
+                  TextButton(onPressed: _reload, child: const Text('تلاش دوباره')),
+                ])));
           }
           final detail = snapshot.requireData;
           if (detail.summary.referenceDoctype ==
                   'ASOUD Internal Communication' &&
               detail.summary.workflowDefinition
                   .startsWith('ASOUD-DIRECTIVE-')) {
-            return DirectiveDetailPage(id: detail.summary.referenceName);
+            return DirectiveDetailPage(id: detail.summary.referenceName, company: detail.summary.company);
           }
           return _shell(ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             children: [
               if (detail.summary.localOnly) const AsoudOfflinePreviewBanner(),
               _InstanceStatusCard(item: detail.summary),
+              if (detail.summary.referenceDoctype == 'ASOUD Workflow Request' &&
+                  detail.summary.referenceName.isNotEmpty)
+                OutlinedButton.icon(icon: const Icon(Icons.description_outlined),
+                  label: const Text('درخواست اصلی، پیوست‌ها و عملیات مجاز'),
+                  onPressed: () async {
+                    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RequestDetailPage(
+                      name: detail.summary.referenceName,
+                      repository: GenericRequestRepository(context.read<FrappeApiClient>(), detail.summary.company),
+                      tasks: context.read<WorkflowTaskRepository>())));
+                    if (mounted) _reload();
+                  }),
               if (detail.canRestart && !detail.summary.localOnly) ...[
                 const SizedBox(height: 12),
                 FilledButton.icon(icon: const Icon(Icons.restart_alt), label: const Text('شروع مجدد با ثبت علت'),
@@ -65,6 +157,10 @@ class WorkflowInstanceDetailPage extends StatelessWidget {
                   pending: detail.summary.status == 'Running',
                   pendingLabel: 'در حال گردش',
                 ),
+              if (_historyError != null) Text(_historyError!),
+              if (detail.historyNextCursor != null && context.read<WorkflowTaskRepository>() is WorkflowHistoryRepository)
+                TextButton(onPressed: _loadingOlder ? null : () => _older(detail),
+                  child: Text(_loadingOlder ? 'در حال دریافت…' : 'سوابق قدیمی‌تر')),
             ],
           ));
         },

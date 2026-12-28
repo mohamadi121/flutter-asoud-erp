@@ -120,6 +120,19 @@ bool _enabled(WidgetTester tester, String label) =>
     tester.widget<ButtonStyleButton>(_button(label)).onPressed != null;
 
 void main() {
+  for (final width in [320.0, 390.0, 430.0]) {
+    testWidgets('ordinary approval sends its comment at $width RTL', (tester) async {
+      final repository = await _open(tester, width);
+      await tester.enterText(find.byType(TextField).first, 'بررسی و تأیید شد');
+      await tester.tap(_button('تأیید'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('تأیید و ثبت'));
+      await tester.pumpAndSettle();
+      expect(repository.calls.single.comment, 'بررسی و تأیید شد');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('certificate HR action sends the optional decision comment',
       (tester) async {
     final repository = await _open(tester, 320, detail: const WorkflowTaskDetail(

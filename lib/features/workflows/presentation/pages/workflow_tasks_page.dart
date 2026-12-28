@@ -70,8 +70,10 @@ class _WorkflowTasksPageState extends State<WorkflowTasksPage> {
                 ..load(null, scope.company, scope.allOffices),
         ),
         BlocProvider(
+          key: ValueKey('instances:${scope.company}:${scope.allOffices}'),
           create: (_) =>
-              WorkflowInstancesCubit(context.read<WorkflowTaskRepository>())
+              WorkflowInstancesCubit(context.read<WorkflowTaskRepository>(),
+                company: scope.company, allOffices: scope.allOffices)
                 ..load(),
         ),
       ],
@@ -118,7 +120,7 @@ class _WorkflowTasksViewState extends State<_WorkflowTasksView> {
             ),
             icon: const Icon(Icons.notifications_none_rounded),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => const WorkflowNotificationsPage(),
+              builder: (_) => WorkflowNotificationsPage(company: widget.officeScope),
             )),
           ),
         ),

@@ -80,6 +80,35 @@ class _Repository implements WorkflowTaskRepository {
 }
 
 void main() {
+  for (final kind in [ApiFailureKind.forbidden, ApiFailureKind.unauthenticated, ApiFailureKind.conflict]) {
+    test('security reload clears private task values: $kind', () async {
+      final repository = _Repository();
+      final cubit = WorkflowTaskDetailCubit(repository, 'TASK-1');
+      addTearDown(cubit.close);
+      await cubit.load();
+      cubit.setValues({'private': 'secret'});
+      cubit.setSupplementaryValues({'private': 'secret'});
+      repository.failure = ApiException(kind: kind, message: 'اجازه دسترسی ندارید');
+      await cubit.load();
+      expect(cubit.state.detail, isNull);
+      expect(cubit.state.values, isEmpty);
+      expect(cubit.state.supplementaryValues, isEmpty);
+      expect(await cubit.submit('Approve'), isFalse);
+      expect(repository.completed, isEmpty);
+    });
+  }
+
+  test('ordinary approval keeps the entered comment', () async {
+    final repository = _Repository()..taskDetail = const WorkflowTaskDetail(
+      task: WorkflowTask(id: 'TASK-1', instance: 'INSTANCE-1', stage: 'STAGE-1',
+        title: 'بررسی', status: 'Open'), stageType: 'Approval');
+    final cubit = WorkflowTaskDetailCubit(repository, 'TASK-1');
+    addTearDown(cubit.close);
+    await cubit.load();
+    expect(await cubit.submit('Approve', comment: 'توضیح تأیید'), isTrue);
+    expect(repository.comment, 'توضیح تأیید');
+  });
+
   test('validation failure preserves supplementary draft and offline state', () async {
     final cubit = WorkflowTaskDetailCubit(_Repository(), 'TASK-1');
     addTearDown(cubit.close);

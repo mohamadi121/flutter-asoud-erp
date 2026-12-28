@@ -79,8 +79,8 @@ class WorkflowActionRepository extends FormRepository
   Future<FormMap> candidates(String query, int start) => runtime(
       'get_workflow_task', {'candidate_query': query, 'candidate_start': start});
 
-  Future<void> reassign(String user) async {
-    await _complete({'action': 'Reassign', 'assignee': user});
+  Future<void> reassign(String user, {String? reason}) async {
+    await _complete({'action': 'Reassign', 'assignee': user, if (reason != null) 'comment': reason});
   }
 
   @override

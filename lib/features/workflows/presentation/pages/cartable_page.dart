@@ -57,6 +57,9 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   final _taskPages = <String, WorkflowPage<WorkflowTask>>{};
   WorkflowPage<WorkflowInstanceSummary>? _sentPage;
   bool _loadingMore = false;
+  List<Map<String, dynamic>> _directives = [];
+  String? _directiveCursor;
+  bool _directivesLoaded = false;
   String? _pageError;
   final _failedPages = <String>{};
   Timer? _searchDebounce;
@@ -70,7 +73,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
     });
   }
   bool get _hasMore => _taskPages.values.any((p) => p.nextCursor != null) ||
-      _sentPage?.nextCursor != null;
+      _sentPage?.nextCursor != null || _directiveCursor != null || _failedPages.isNotEmpty;
 
   void _onScroll() {
     if (_scroll.hasClients && _scroll.position.extentAfter < 300 &&
@@ -217,6 +220,9 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
     } else {
       _taskPages.clear();
       _sentPage = null;
+      _directives = [];
+      _directiveCursor = null;
+      _directivesLoaded = false;
       setState(() { _loading = true; _loadingMore = false; _pageError = null; });
     }
     final warnings = <String>[];
@@ -271,7 +277,9 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
           }(),
         ]);
         if (!mounted || generation != _loadGeneration) return;
-        if (failures.isNotEmpty && !more) throw failures.first;
+        if (failures.isNotEmpty) {
+          warnings.add('بخشی از کارتابل دریافت نشد؛ برای دریافت همان بخش دوباره تلاش کنید.');
+        }
       }
       final groups = repository is WorkflowPagedRepository
           ? _taskPages.values.map((p) => p.items).toList()
@@ -288,17 +296,28 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
           (repository as CompleteWorkflowLists).listsAreComplete;
       final capped = repository is! WorkflowPagedRepository && !complete &&
           (groups.any((group) => group.length >= 200) || sent.length >= 200);
-      var partial = capped;
+      var partial = capped || failures.isNotEmpty;
       var canIssue = false;
       var directives = <Map<String, dynamic>>[];
       try {
         final api = ApiDirectiveRepository(client);
-        directives = await api.list(activeOffice);
+        if (!more || _directiveCursor != null || retryPages.contains('directives')) {
+          final page = await api.listPage(scope.company, allOffices: scope.allOffices,
+              cursor: more ? _directiveCursor : null);
+          if (!mounted || generation != _loadGeneration) return;
+          _directives = {for (final row in [..._directives, ...directiveRows(page['items'])])
+            row['id'] as String: row}.values.toList();
+          _directiveCursor = page['next_cursor'] as String?;
+          _directivesLoaded = true;
+        }
+        directives = _directives;
         if (!mounted || generation != _loadGeneration) return;
         canIssue = (await api.options(activeOffice))
             .allowedActions
             .contains('issue');
-      } catch (_) {
+      } catch (error) {
+        _failedPages.add('directives');
+        failures.add(error);
         partial = true;
         warnings.add(
             'دستورات مدیر دریافت نشد؛ اتصال، مجوز سازمان یا استقرار سرویس دستورات را بررسی کنید.');
@@ -406,7 +425,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   Future<void> _open(_Item item) async {
     if (item.directiveData != null) {
       return _openPage(
-          DirectiveDetailPage(company: widget.company, id: item.id));
+          DirectiveDetailPage(company: item.directiveData!['company'] as String, id: item.id));
     }
     final tasks = item.tasks;
     if (_box == _Box.sent && item.summary != null) {
@@ -637,7 +656,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                               label: const Text('پاک کردن فیلترهای فعال'))),
                     TextButton.icon(
                       onPressed: () => _openPage(
-                          WorkflowTasksPage(company: widget.company)),
+                          WorkflowTasksPage(company: _officeScope)),
                       icon: const Icon(Icons.fact_check_outlined),
                       label: const Text('نیازمند اقدام من و ادامه پیش‌نویس‌ها'),
                     ),
@@ -820,7 +839,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   Widget _metricCard(_Metric metric, String label, IconData icon, Color color) {
     final selected = _metric == metric;
     final serverCount = _taskPages['Open']?.counts?[metric.name];
-    final count = serverCount == null
+    final count = !_directivesLoaded || _directiveCursor != null || _partial ? null : serverCount == null
         ? (_taskPages.isNotEmpty ? null : _items.where((item) => item.matches(metric)).length)
         : serverCount + _items.where((item) => item.directiveData != null && item.matches(metric)).length;
     return Expanded(
@@ -1083,7 +1102,8 @@ class _Item {
   final List<WorkflowTask> tasks;
   final bool sent;
   bool get incoming => directiveData?['incoming'] as bool? ?? tasks.isNotEmpty;
-  bool get archived => directiveData?['archived'] == true;
+  bool get archived => directiveData?['archived'] == true ||
+      (directiveData == null && const {'Completed', 'Rejected', 'Cancelled', 'Failed'}.contains(summary?.status));
   bool get action =>
       directiveData?['needs_action'] as bool? ??
       tasks.any((task) => task.status == 'Open');
@@ -1112,7 +1132,7 @@ class _Item {
           ? summary!.subject
           : tasks.isNotEmpty
               ? persianWorkflowStageTitle(tasks.first.title)
-              : id);
+              : 'گردش کار');
   String get typeKey => directiveData != null
       ? _directiveType
       : summary?.referenceDoctype.isNotEmpty == true

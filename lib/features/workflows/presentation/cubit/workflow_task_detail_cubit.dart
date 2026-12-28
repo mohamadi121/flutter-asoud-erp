@@ -1,3 +1,5 @@
+import 'dart:async';
+import '../../../../core/network/api_exception.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/utils/failure_message.dart';
@@ -56,9 +58,37 @@ class WorkflowTaskDetailState extends Equatable {
 
 class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
   WorkflowTaskDetailCubit(this._repository, this.task, {this.actionClient})
-      : super(const WorkflowTaskDetailState());
+       : super(const WorkflowTaskDetailState()) {
+    _authentication = actionClient?.authenticationChanges.listen((_) {
+      _invalidate();
+      if (!isClosed) emit(const WorkflowTaskDetailState(
+        status: WorkflowTaskDetailStatus.failure,
+        message: 'نشست تغییر کرده است؛ اطلاعات را دوباره دریافت کنید.'));
+    });
+  }
   final WorkflowTaskRepository _repository;
   final String task;
+  int _generation = 0;
+  StreamSubscription<bool>? _authentication;
+  bool _active(int generation) => !isClosed && generation == _generation;
+  void _invalidate() {
+    ++_generation;
+    _valuesEdited = false;
+    _supplementaryEdited = false;
+    _actionRepository = null;
+  }
+  @override
+  Future<void> close() async {
+    _invalidate();
+    await _authentication?.cancel();
+    await super.close();
+  }
+  bool get hasUnsavedChanges => _valuesEdited || _supplementaryEdited;
+  void discardChanges() {
+    _valuesEdited = false;
+    _supplementaryEdited = false;
+    emit(state.copyWith(values: state.detail?.values ?? const {}));
+  }
   bool _valuesEdited = false;
   bool _supplementaryEdited = false;
   final FrappeApiClient? actionClient;
@@ -95,6 +125,7 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
           : null;
 
   Future<bool> performAction(String action) async {
+    final generation = _generation;
     if (state.status == WorkflowTaskDetailStatus.saving) return false;
     if (actionClient == null || state.offline || !actionClient!.isAuthenticated) {
       _failure(StateError('ثبت اقدام نیازمند ارتباط واقعی با سرور است.')); return false;
@@ -103,7 +134,7 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
       ));
     try {
       await _action.perform(action, state.values);
-      if (isClosed) return false;
+      if (!_active(generation)) return false;
       if (action == 'Complete') {
         emit(state.copyWith(clearFeedback: true, status: WorkflowTaskDetailStatus.success,
           message: 'اقدام ثبت و تکمیل شد.')); return true;
@@ -113,14 +144,16 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
       emit(state.copyWith(clearFeedback: true, status: WorkflowTaskDetailStatus.ready,
         message: action == 'Claim' ? 'اقدام دریافت شد.' : 'وضعیت اقدام ثبت شد؛ گردش کار در همین مرحله باقی ماند.'));
       return true;
-    } catch (error) { if (!isClosed) _failure(error); return false; }
+    } catch (error) { if (_active(generation)) _failure(error); return false; }
   }
 
   Future<void> load() async {
+    if (isClosed) return;
+    final generation = ++_generation;
     emit(state.copyWith(status: WorkflowTaskDetailStatus.loading, clearFeedback: true));
     try {
       final detail = await _repository.getTask(task);
-      if (isClosed) return;
+      if (!_active(generation)) return;
       final rawSupplementary = detail.supplementaryForm['values'];
       emit(state.copyWith(clearFeedback: true,
         status: WorkflowTaskDetailStatus.ready,
@@ -132,13 +165,12 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
         offline: _repository.isOfflinePreview,
       ));
     } catch (error) {
-      if (isClosed) return;
-      emit(state.copyWith(clearFeedback: true,
-          status: WorkflowTaskDetailStatus.failure, message: failureDetail(error), failure: error));
+      if (_active(generation)) _failure(error);
     }
   }
 
-  Future<bool> reassign(String user) async {
+  Future<bool> reassign(String user, {String? reason}) async {
+    final generation = _generation;
     if (state.status == WorkflowTaskDetailStatus.saving) return false;
     if (state.detail?.allowReassign != true || state.detail?.task.status != 'Open' || state.detail?.requiresClaim == true ||
         actionClient == null || !actionClient!.isAuthenticated || state.offline) {
@@ -147,13 +179,13 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
     }
     emit(state.copyWith(clearFeedback: true, status: WorkflowTaskDetailStatus.saving));
     try {
-      await _action.reassign(user);
-      if (isClosed) return false;
+      await _action.reassign(user, reason: reason);
+      if (!_active(generation)) return false;
       emit(state.copyWith(clearFeedback: true, status: WorkflowTaskDetailStatus.success,
           message: 'وظیفه به مسئول جدید واگذار شد.'));
       return true;
     } catch (error) {
-      if (!isClosed) _failure(error);
+      if (_active(generation)) _failure(error);
       return false;
     }
   }
@@ -228,7 +260,8 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
   }
 
   Future<bool> saveDraft() async {
-    if (state.status == WorkflowTaskDetailStatus.saving) return false;
+    final generation = _generation;
+    if (state.status == WorkflowTaskDetailStatus.saving || state.detail?.task.status != 'Open' || state.detail?.requiresClaim == true) return false;
     if (_supplementaryBlocked) {
       _supplementaryUnsupported();
       return false;
@@ -247,7 +280,9 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
               supplementaryValues: state.supplementaryValues);
         } else { await _repository.saveDraft(task, state.values); }
       }
-      if (isClosed) return false;
+      if (!_active(generation)) return false;
+      _valuesEdited = false;
+      _supplementaryEdited = false;
       emit(state.copyWith(clearFeedback: true,
           status: WorkflowTaskDetailStatus.ready,
           offline: _repository.isOfflinePreview,
@@ -256,44 +291,59 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
               : 'پیش‌نویس ذخیره شد.'));
       return true;
     } catch (error) {
-      _failure(error);
+      if (_active(generation)) _failure(error);
       return false;
     }
   }
 
   Future<void> setAttachment(
       String key, String filename, List<int> bytes) async {
+    final generation = _generation;
     emit(state.copyWith(clearFeedback: true,
         status: WorkflowTaskDetailStatus.saving,
         offline: state.offline));
     try {
       final url = await _repository.uploadAttachment(
           task: task, filename: filename, bytes: bytes);
-      setValue(key, url);
+      if (_active(generation)) setValue(key, url);
     } catch (error) {
-      _failure(error);
+      if (_active(generation)) _failure(error);
     }
   }
 
   Future<String?> uploadTableAttachment(
       String filename, List<int> bytes) async {
+    final generation = _generation;
     emit(state.copyWith(clearFeedback: true,
         status: WorkflowTaskDetailStatus.saving,
         offline: state.offline));
     try {
       final url = await _repository.uploadAttachment(
           task: task, filename: filename, bytes: bytes);
+      if (!_active(generation)) return null;
       emit(state.copyWith(clearFeedback: true,
           status: WorkflowTaskDetailStatus.ready,
           offline: state.offline));
       return url;
     } catch (error) {
-      _failure(error);
+      if (_active(generation)) _failure(error);
       return null;
     }
   }
 
   Future<bool> submit(String action, {String? comment}) async {
+    final generation = _generation;
+    if (state.status == WorkflowTaskDetailStatus.saving || state.detail == null) return false;
+    final detail = state.detail!;
+    if (detail.task.status != 'Open' || detail.requiresClaim ||
+        (action == 'Reject' && !detail.allowReject) ||
+        (action == 'Return' && !detail.allowReturn)) return false;
+    if ((detail.commentRequired || action == 'Reject' || action == 'Return') &&
+        (comment?.trim().isEmpty ?? true)) {
+      emit(state.copyWith(status: WorkflowTaskDetailStatus.failure,
+        message: 'ثبت توضیحات برای این تصمیم الزامی است.'));
+      return false;
+    }
     final error = validate();
     if ({'Complete', 'Approve'}.contains(action) && error != null) {
       emit(state.copyWith(clearFeedback: true,
@@ -321,6 +371,7 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
         await _repository.completeTask(
             task: task, action: action, comment: comment, response: state.values);
       }
+      if (!_active(generation)) return false;
       emit(state.copyWith(clearFeedback: true,
           status: WorkflowTaskDetailStatus.success,
           offline: _repository.isOfflinePreview,
@@ -329,13 +380,22 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
               : 'اقدام با موفقیت ثبت شد.'));
       return true;
     } catch (error) {
-      _failure(error);
+      if (_active(generation)) _failure(error);
       return false;
     }
   }
 
   void _failure(Object error) {
     if (isClosed) return;
+    if (error is ApiException && {
+      ApiFailureKind.forbidden, ApiFailureKind.unauthenticated,
+      ApiFailureKind.conflict,
+    }.contains(error.kind)) {
+      _invalidate();
+      emit(WorkflowTaskDetailState(status: WorkflowTaskDetailStatus.failure,
+        message: failureDetail(error), failure: error));
+      return;
+    }
     emit(state.copyWith(clearFeedback: true,
       status: WorkflowTaskDetailStatus.failure,
       message: failureDetail(error), failure: error));

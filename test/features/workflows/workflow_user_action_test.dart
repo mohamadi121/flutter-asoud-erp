@@ -43,6 +43,8 @@ WorkflowTaskDetail detail({bool claim = false, bool draft = true, bool reassign 
         allowDraft: draft);
 
 class Client extends Fake implements FrappeApiClient {
+  @override
+  Stream<bool> get authenticationChanges => const Stream.empty();
   final calls = <Map<String, dynamic>>[];
   bool fail = false;
   Completer<void>? hold;

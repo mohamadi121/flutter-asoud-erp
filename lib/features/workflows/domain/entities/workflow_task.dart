@@ -82,6 +82,7 @@ class WorkflowTask extends Equatable {
 
 class WorkflowTaskActivity extends Equatable {
   const WorkflowTaskActivity({
+    this.id = '',
     required this.actor,
     required this.action,
     this.comment = '',
@@ -92,7 +93,7 @@ class WorkflowTaskActivity extends Equatable {
     this.after = const {},
     this.labels = const {},
   });
-  final String actor, action, comment, stageTitle, actorName;
+  final String id, actor, action, comment, stageTitle, actorName;
   final DateTime? createdOn;
 
   /// Field values before and after an edit (`before`/`after` of an activity
@@ -104,6 +105,7 @@ class WorkflowTaskActivity extends Equatable {
   final Map<String, String> labels;
   @override
   List<Object?> get props => [
+        id,
         actor,
         action,
         comment,
@@ -264,10 +266,11 @@ class WorkflowInstanceSummary extends Equatable {
 
 class WorkflowInstanceDetail extends Equatable {
   const WorkflowInstanceDetail(
-      {required this.summary, this.activities = const [], this.canRestart = false});
+      {required this.summary, this.activities = const [], this.canRestart = false, this.historyNextCursor});
   final WorkflowInstanceSummary summary;
   final List<WorkflowTaskActivity> activities;
   final bool canRestart;
+  final String? historyNextCursor;
   @override
-  List<Object> get props => [summary, activities, canRestart];
+  List<Object?> get props => [summary, activities, canRestart, historyNextCursor];
 }

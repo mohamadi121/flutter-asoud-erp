@@ -30,9 +30,11 @@ class WorkflowInstancesState extends Equatable {
 }
 
 class WorkflowInstancesCubit extends Cubit<WorkflowInstancesState> {
-  WorkflowInstancesCubit(this._repository)
+  WorkflowInstancesCubit(this._repository, {this.company, this.allOffices = false})
       : super(const WorkflowInstancesState());
   final WorkflowTaskRepository _repository;
+  final String? company;
+  final bool allOffices;
   int _generation = 0;
   final _cursors = <String>{};
   bool _active(int generation) => !isClosed && generation == _generation;
@@ -45,7 +47,7 @@ class WorkflowInstancesCubit extends Cubit<WorkflowInstancesState> {
     try {
       final repository = _repository;
       final page = repository is WorkflowPagedRepository
-          ? await (repository as WorkflowPagedRepository).getInstancesPage()
+          ? await (repository as WorkflowPagedRepository).getInstancesPage(company: company, allOffices: allOffices)
           : WorkflowPage(await repository.getMyInstances());
       if (!_active(generation)) return;
       _cursors.add('0');
@@ -79,7 +81,7 @@ class WorkflowInstancesCubit extends Cubit<WorkflowInstancesState> {
     update(loading: true);
     try {
       if (_cursors.contains(cursor)) throw const ApiException.protocol();
-      final page = await (repository as WorkflowPagedRepository).getInstancesPage(cursor: cursor);
+      final page = await (repository as WorkflowPagedRepository).getInstancesPage(cursor: cursor, company: company, allOffices: allOffices);
       if (!_active(generation)) return;
       _cursors.add(cursor);
       if (page.nextCursor != null && _cursors.contains(page.nextCursor)) throw const ApiException.protocol();

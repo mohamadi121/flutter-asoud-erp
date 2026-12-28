@@ -12,6 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 class _Client extends Fake implements FrappeApiClient {
   @override
+  Stream<bool> get authenticationChanges => const Stream.empty();
+  @override
   bool get isAuthenticated => true;
 }
 

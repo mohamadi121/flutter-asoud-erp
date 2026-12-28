@@ -5,7 +5,7 @@ import '../../domain/repositories/workflow_notification_repository.dart';
 import '../demo/task_notification_demo_data.dart';
 
 class PreviewWorkflowNotificationRepository
-    implements WorkflowNotificationRepository {
+    implements WorkflowNotificationRepository, WorkflowNotificationPages {
   PreviewWorkflowNotificationRepository(this._remote, {required this.isPreview});
   final bool Function() isPreview;
   final WorkflowNotificationRepository _remote;
@@ -26,6 +26,16 @@ class PreviewWorkflowNotificationRepository
         .map((item) => item.copyWith(isRead: read.contains(item.id)))
         .where((item) => !unreadOnly || !item.isRead)
         .toList(growable: false);
+  }
+
+  @override
+  Future<WorkflowNotificationPage> getPage({bool unreadOnly = false, String? cursor}) async {
+    if (!isPreview() && _remote is WorkflowNotificationPages) {
+      return (_remote as WorkflowNotificationPages).getPage(unreadOnly: unreadOnly, cursor: cursor);
+    }
+    final all = await getNotifications();
+    return WorkflowNotificationPage(all.where((row) => !unreadOnly || !row.isRead).toList(),
+      unread: all.where((row) => !row.isRead).length);
   }
 
   @override

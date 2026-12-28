@@ -68,3 +68,8 @@ abstract interface class WorkflowTaskRepository {
 abstract interface class WorkflowTaskCounts {
   Future<int> getMyTaskCount({String? company, bool allOffices = false});
 }
+
+/// Additive capability; existing task repositories and preview fakes stay valid.
+abstract interface class WorkflowHistoryRepository {
+  Future<WorkflowInstanceDetail> getInstanceHistory(String instance, String cursor);
+}

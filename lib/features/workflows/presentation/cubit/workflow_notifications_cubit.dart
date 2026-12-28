@@ -1,3 +1,4 @@
+import '../../../../core/network/api_exception.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -14,14 +15,20 @@ class WorkflowNotificationsState extends Equatable {
     this.unreadOnly = false,
     this.offline = false,
     this.message,
+    this.nextCursor,
+    this.unreadTotal,
+    this.busy = false,
   });
   final WorkflowNotificationsStatus status;
   final List<WorkflowNotification> items;
   final bool unreadOnly, offline;
   final String? message;
-  int get unreadCount => items.where((item) => !item.isRead).length;
+  final String? nextCursor;
+  final int? unreadTotal;
+  final bool busy;
+  int get unreadCount => unreadTotal ?? items.where((item) => !item.isRead).length;
   @override
-  List<Object?> get props => [status, items, unreadOnly, offline, message];
+  List<Object?> get props => [status, items, unreadOnly, offline, message, nextCursor, unreadTotal, busy];
 }
 
 class WorkflowNotificationsCubit extends Cubit<WorkflowNotificationsState> {
@@ -36,11 +43,16 @@ class WorkflowNotificationsCubit extends Cubit<WorkflowNotificationsState> {
     final filter = unreadOnly ?? state.unreadOnly;
     emit(WorkflowNotificationsState(unreadOnly: filter));
     try {
-      final items = await _repository.getNotifications(unreadOnly: filter);
+      final repository = _repository;
+      final page = repository is WorkflowNotificationPages
+          ? await (repository as WorkflowNotificationPages).getPage(unreadOnly: filter)
+          : null;
+      final items = page?.items ?? await repository.getNotifications(unreadOnly: filter);
       if (isClosed || generation != _loadGeneration) return;
       emit(WorkflowNotificationsState(
         status: WorkflowNotificationsStatus.ready,
         items: items,
+        nextCursor: page?.nextCursor, unreadTotal: page?.unread,
         unreadOnly: filter,
         offline: _repository.isOfflinePreview,
       ));
@@ -54,23 +66,83 @@ class WorkflowNotificationsCubit extends Cubit<WorkflowNotificationsState> {
     }
   }
 
-  Future<void> markRead(WorkflowNotification item) async {
-    if (item.isRead || !_pendingReads.add(item.id)) return;
+  void _error(Object error) {
+    if (isClosed) return;
+    final denied = error is ApiException && {
+      ApiFailureKind.forbidden, ApiFailureKind.unauthenticated,
+    }.contains(error.kind);
+    emit(WorkflowNotificationsState(
+      status: denied ? WorkflowNotificationsStatus.failure : WorkflowNotificationsStatus.ready,
+      items: denied ? const [] : state.items, unreadOnly: state.unreadOnly,
+      offline: state.offline, message: failureMessage(error),
+      nextCursor: denied ? null : state.nextCursor, unreadTotal: denied ? null : state.unreadTotal));
+  }
+
+  Future<void> loadMore() async {
+    final repository = _repository;
+    final cursor = state.nextCursor;
+    if (state.busy || cursor == null || repository is! WorkflowNotificationPages) return;
+    final generation = _loadGeneration;
+    emit(WorkflowNotificationsState(status: state.status, items: state.items,
+      unreadOnly: state.unreadOnly, offline: state.offline, nextCursor: cursor,
+      unreadTotal: state.unreadTotal, busy: true));
+    try {
+      final page = await (repository as WorkflowNotificationPages).getPage(unreadOnly: state.unreadOnly, cursor: cursor);
+      if (isClosed || generation != _loadGeneration) return;
+      if (page.nextCursor == cursor) throw const ApiException.protocol();
+      emit(WorkflowNotificationsState(status: WorkflowNotificationsStatus.ready,
+        items: {for (final row in [...state.items, ...page.items]) row.id: row}.values.toList(),
+        unreadOnly: state.unreadOnly, offline: state.offline,
+        nextCursor: page.nextCursor, unreadTotal: page.unread));
+    } catch (error) {
+      if (!isClosed && generation == _loadGeneration) _error(error);
+    }
+  }
+
+  Future<bool> markRead(WorkflowNotification item) async {
+    if (item.isRead) return true;
+    if (!_pendingReads.add(item.id)) return false;
+    final generation = _loadGeneration;
     try {
       await _repository.markRead(item.id);
-      if (isClosed || state.status != WorkflowNotificationsStatus.ready) return;
-      emit(WorkflowNotificationsState(
-        status: WorkflowNotificationsStatus.ready,
-        items: state.items
-            .map((current) =>
-                current.id == item.id ? current.copyWith(isRead: true) : current)
-            .where((current) => !state.unreadOnly || !current.isRead)
-            .toList(growable: false),
-        unreadOnly: state.unreadOnly,
-        offline: state.offline,
-      ));
-    } finally {
-      _pendingReads.remove(item.id);
+      if (isClosed || generation != _loadGeneration || state.status != WorkflowNotificationsStatus.ready) return false;
+      emit(WorkflowNotificationsState(status: WorkflowNotificationsStatus.ready,
+        items: state.items.map((row) => row.id == item.id ? row.copyWith(isRead: true) : row)
+            .where((row) => !state.unreadOnly || !row.isRead).toList(),
+        unreadOnly: state.unreadOnly, offline: state.offline, nextCursor: state.nextCursor,
+        unreadTotal: state.unreadTotal == null ? null : (state.unreadTotal! - 1).clamp(0, state.unreadTotal!)));
+      return true;
+    } catch (error) {
+      if (!isClosed && generation == _loadGeneration) _error(error);
+      return false;
+    } finally { _pendingReads.remove(item.id); }
+  }
+
+  Future<void> markAllRead() async {
+    if (state.busy || state.status != WorkflowNotificationsStatus.ready) return;
+    final generation = _loadGeneration;
+    final repository = _repository;
+    emit(WorkflowNotificationsState(status: state.status, items: state.items,
+      unreadOnly: state.unreadOnly, offline: state.offline, nextCursor: state.nextCursor,
+      unreadTotal: state.unreadTotal, busy: true));
+    try {
+      String? cursor;
+      final seen = <String>{};
+      do {
+        final page = repository is WorkflowNotificationPages
+          ? await (repository as WorkflowNotificationPages).getPage(unreadOnly: true, cursor: cursor)
+          : WorkflowNotificationPage(await repository.getNotifications(unreadOnly: true), unread: 0);
+        if (isClosed || generation != _loadGeneration) return;
+        for (final item in page.items) {
+          await repository.markRead(item.id);
+          if (isClosed || generation != _loadGeneration) return;
+        }
+        cursor = page.nextCursor;
+        if (cursor != null && !seen.add(cursor)) throw const ApiException.protocol();
+      } while (cursor != null);
+      await load();
+    } catch (error) {
+      if (!isClosed && generation == _loadGeneration) _error(error);
     }
   }
 }

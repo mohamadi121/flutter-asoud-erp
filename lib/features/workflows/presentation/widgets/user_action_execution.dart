@@ -44,7 +44,19 @@ class _UserActionExecutionState extends State<UserActionExecution> {
         isScrollControlled: true, useSafeArea: true, showDragHandle: true,
         builder: (_) => UserActionReassignmentPicker(repository: repository));
     if (user == null || !mounted) return;
-    final done = await context.read<WorkflowTaskDetailCubit>().reassign(user);
+    var reason = '';
+    final confirmed = await showDialog<bool>(context: context,
+      builder: (dialogContext) => StatefulBuilder(builder: (context, update) => AlertDialog(
+        title: const Text('علت واگذاری'),
+        content: SingleChildScrollView(child: TextField(maxLines: 3, maxLength: 1000,
+          decoration: const InputDecoration(labelText: 'علت واگذاری *'),
+          onChanged: (value) => update(() => reason = value.trim()))),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('انصراف')),
+          FilledButton(onPressed: reason.isEmpty ? null : () => Navigator.pop(dialogContext, true),
+            child: const Text('تأیید و واگذاری'))],
+      )));
+    if (confirmed != true || !mounted) return;
+    final done = await context.read<WorkflowTaskDetailCubit>().reassign(user, reason: reason);
     if (done && mounted) Navigator.pop(context, true);
   }
 

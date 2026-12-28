@@ -255,9 +255,27 @@ class _TaskDetailView extends StatelessWidget {
           final detail = state.detail;
           if (detail?.activityType == 'Directive' &&
               detail!.referenceName.isNotEmpty) {
-            return DirectiveDetailPage(id: detail.referenceName);
+            return DirectiveDetailPage(id: detail.referenceName, company: detail.task.company);
           }
-          return Scaffold(
+          final cubit = context.read<WorkflowTaskDetailCubit>();
+          return PopScope(
+            canPop: !cubit.hasUnsavedChanges || state.status == WorkflowTaskDetailStatus.success,
+            onPopInvokedWithResult: (didPop, result) async {
+              if (didPop || state.status == WorkflowTaskDetailStatus.saving) return;
+              final discard = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+                title: const Text('تغییرات ذخیره نشده است'),
+                content: const Text('بدون ذخیره از این اقدام خارج می‌شوید؟'),
+                actions: [TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('ادامه ویرایش')),
+                  TextButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('خروج بدون ذخیره'))],
+              ));
+              if (discard == true && context.mounted) {
+                cubit.discardChanges();
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (context.mounted) Navigator.pop(context);
+                });
+              }
+            },
+            child: Scaffold(
             appBar: AsoudHeader(
               title: detail?.task.title.isNotEmpty == true
                   ? persianWorkflowStageTitle(detail!.task.title)
@@ -411,7 +429,7 @@ class _TaskDetailView extends StatelessWidget {
                 : _isReceipt(detail)
                     ? ReceiptConfirmationBar(task: detail.task.id)
                     : _DecisionBar(detail: detail),
-          );
+          ));
         },
       );
 }
@@ -629,9 +647,7 @@ class _DecisionBarState extends State<_DecisionBar> {
       if (confirmed != true || !mounted) return;
     }
     final trimmed = _reason.text.trim();
-    final comment = action == 'Approve'
-        ? (widget.inlineComment && trimmed.isNotEmpty ? trimmed : null)
-        : trimmed;
+    final comment = trimmed.isEmpty ? null : trimmed;
     final done = await context
         .read<WorkflowTaskDetailCubit>()
         .submit(action, comment: comment);

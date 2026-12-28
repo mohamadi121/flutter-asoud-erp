@@ -14,7 +14,8 @@ class FrappeWorkflowTaskRepository
         CompleteWorkflowLists,
         WorkflowTaskSupplementaryRepository,
         WorkflowInstanceSummariesRepository,
-        WorkflowTaskCounts {
+        WorkflowTaskCounts,
+        WorkflowHistoryRepository {
   FrappeWorkflowTaskRepository(this._client);
   final FrappeClient _client;
   bool _complete = true;
@@ -188,16 +189,23 @@ class FrappeWorkflowTaskRepository
   }
 
   @override
-  Future<WorkflowInstanceDetail> getInstance(String instance) async {
+  Future<WorkflowInstanceDetail> getInstance(String instance) => _getInstance(instance);
+
+  @override
+  Future<WorkflowInstanceDetail> getInstanceHistory(String instance, String cursor) =>
+      _getInstance(instance, cursor: cursor);
+
+  Future<WorkflowInstanceDetail> _getInstance(String instance, {String? cursor}) async {
     final data = await _client.callAsoudMethod(
       'asoud_erp.api.v1.workflow_runtime.get_workflow_instance',
-      data: {'instance': instance},
+      data: {'instance': instance, if (cursor != null) 'history_cursor': cursor},
     );
     if (data is! Map) throw StateError('Invalid workflow instance detail');
     final item = Map<String, dynamic>.from(data);
     final rawActivities = item['activities'];
     return WorkflowInstanceDetail(
       summary: _instance(item),
+      historyNextCursor: item['history_next_cursor'] as String?,
       canRestart: item['can_restart'] == true || item['can_restart'] == 1,
       activities: rawActivities is List
           ? rawActivities.whereType<Map>().map(_activity).toList(growable: false)
@@ -428,6 +436,7 @@ class FrappeWorkflowTaskRepository
 WorkflowTaskActivity _activity(Map<dynamic, dynamic> raw) {
   final value = Map<String, dynamic>.from(raw);
   return WorkflowTaskActivity(
+    id: value['name']?.toString() ?? '',
     actor: value['actor']?.toString() ?? '',
     action: value['action']?.toString() ?? '',
     comment: value['comment']?.toString() ?? '',
