@@ -769,7 +769,7 @@ class _SetupProgress extends StatelessWidget {
               const Divider(height: 18),
               if (done != null && !offline) ...[
                 LinearProgressIndicator(
-                    value: done / 2,
+                    value: done / Office.setupStepCount,
                     color: const Color(0xFF22966B),
                     backgroundColor: const Color(0xFFE3F5EB)),
                 const SizedBox(height: 10),
@@ -781,7 +781,7 @@ class _SetupProgress extends StatelessWidget {
                             ? 'پیش‌نمایش آفلاین؛ وضعیت واقعی پس از ورود نمایش داده می‌شود'
                             : done == null
                                 ? 'وضعیت از سرور دریافت می‌شود'
-                                : '${toPersianDigits(done)} از ${toPersianDigits(3)} مرحله پایه تکمیل شده است',
+                                : '${toPersianDigits(done)} از ${toPersianDigits(Office.setupStepCount)} مرحله پایه تکمیل شده است',
                         style: const TextStyle(
                             fontSize: 10, color: AsoudColors.muted))),
                 FilledButton(

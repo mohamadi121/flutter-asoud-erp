@@ -42,7 +42,7 @@ void main() {
     expect(find.text('راه‌اندازی دفتر کار'), findsOneWidget);
     expect(find.text('ادامه راه‌اندازی'), findsOneWidget);
     expect(find.text('راه‌اندازی دفتر هنوز کامل نیست'), findsOneWidget);
-    expect(find.textContaining('۱ از ۳'), findsOneWidget);
+    expect(find.textContaining('۱ از ۲'), findsOneWidget);
   });
 
   testWidgets('complete setup hides the card', (tester) async {

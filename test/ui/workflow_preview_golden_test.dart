@@ -280,7 +280,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(_app(const WorkflowListPage()));
+    await tester.pumpWidget(_app(const WorkflowListPage(offlinePreview: true)));
     await tester.pumpAndSettle();
     await expectLater(find.byType(MaterialApp),
         matchesGoldenFile('goldens/workflow_list_390.png'));

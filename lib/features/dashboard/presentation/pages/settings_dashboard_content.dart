@@ -422,7 +422,7 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> wit
                           Icons.alt_route_rounded,
                           AsoudColors.success,
                           onTap: hasOffice
-                              ? () => _open(WorkflowListPage(company: company))
+                              ? () => _open(WorkflowListPage(company: company, offlinePreview: widget.offlinePreview))
                               : null,
                         ),
                       _ActionCard(

@@ -27,6 +27,13 @@ class _Server extends Mock implements FrappeApiClient {
   bool reject = false;
   String rejection = 'این گردش‌کار دارای سابقهٔ اجرا است؛ تغییر مجاز نیست.';
   Completer<void>? gate;
+
+  @override
+  Future<FrappeUserContext> getCurrentUser() async => const FrappeUserContext(
+        userId: 'Administrator',
+        fullName: 'Administrator',
+        roles: ['Administrator'],
+      );
   @override
   bool get isAuthenticated => true;
   @override
@@ -63,6 +70,7 @@ Future<void> _open(WidgetTester tester, _Server server, double width) async {
   tester.view.physicalSize = Size(width, 1000);
   tester.view.devicePixelRatio = 1;
   await tester.pumpWidget(MultiRepositoryProvider(providers: [
+    RepositoryProvider<FrappeApiClient>.value(value: server),
     RepositoryProvider<WorkflowRepository>.value(value: FrappeWorkflowRepository(server)),
     RepositoryProvider<WorkflowCardRepository>.value(value: WorkflowCardRepository(server)),
   ], child: MaterialApp(builder: (_, child) => Directionality(textDirection: TextDirection.rtl, child: child!),

@@ -70,12 +70,14 @@ class Office extends Equatable {
   final bool? accountingSaved;
   final bool? rolesSaved;
 
+  static const setupStepCount = 2;
+
   int get savedStepCount {
     if (officeSaved != null || accountingSaved != null) {
       return (officeSaved == true ? 1 : 0) +
           (accountingSaved == true ? 1 : 0);
     }
-    return setupComplete ? 2 : 0;
+    return setupComplete ? setupStepCount : 0;
   }
 
   @override

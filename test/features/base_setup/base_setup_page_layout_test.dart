@@ -90,8 +90,8 @@ void main() {
   group('setup progress percentage', () {
     final cases = <int, String>{
       0: '۰٪ تکمیل شده',
-      1: '۳۳٪ تکمیل شده',
-      2: '۶۶٪ تکمیل شده',
+      1: '۵۰٪ تکمیل شده',
+      2: '۱۰۰٪ تکمیل شده',
       3: '۱۰۰٪ تکمیل شده',
     };
     for (final entry in cases.entries) {
@@ -110,7 +110,7 @@ void main() {
         final progress = tester.widget<LinearProgressIndicator>(
           find.byType(LinearProgressIndicator),
         );
-        expect(progress.value, closeTo(flags / 3, 0.0001));
+        expect(progress.value, closeTo((flags >= 2 ? 1.0 : flags / 2), 0.0001));
       });
     }
   });

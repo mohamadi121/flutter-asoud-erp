@@ -29,10 +29,11 @@ import '../../../dashboard/presentation/pages/dashboard_page.dart';
 import '../../../reports/presentation/pages/reports_hub_page.dart';
 
 class WorkflowListPage extends StatelessWidget {
-  const WorkflowListPage({this.company, this.onCreate, super.key});
+  const WorkflowListPage({this.company, this.onCreate, this.offlinePreview = false, super.key});
 
   final String? company;
   final VoidCallback? onCreate;
+  final bool offlinePreview;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
@@ -41,18 +42,19 @@ class WorkflowListPage extends StatelessWidget {
           repository: context.read<WorkflowRepository>(),
           company: company,
         )..load(),
-        child: _WorkflowCapabilityGate(company: company, onCreate: onCreate),
+        child: _WorkflowCapabilityGate(company: company, onCreate: onCreate, offlinePreview: offlinePreview),
       );
 }
 
 class _WorkflowCapabilityGate extends StatelessWidget {
-  const _WorkflowCapabilityGate({this.company, this.onCreate});
+  const _WorkflowCapabilityGate({this.company, this.onCreate, required this.offlinePreview});
   final String? company;
   final VoidCallback? onCreate;
+  final bool offlinePreview;
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Capabilities>(
-      future: capabilitiesOf(context),
+      future: capabilitiesOf(context, offlinePreview: offlinePreview),
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
           return const Scaffold(

@@ -10,6 +10,7 @@ import 'package:asoud_erp/features/hr/presentation/pages/personnel_page.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -102,7 +103,14 @@ class _Repository extends Mock implements PersonnelRepository {
 
 class _GeoClient extends Fake implements FrappeApiClient {
   @override
-  bool get isAuthenticated => false;
+  bool get isAuthenticated => true;
+
+  @override
+  Future<FrappeUserContext> getCurrentUser() async => const FrappeUserContext(
+        userId: 'Administrator',
+        fullName: 'Administrator',
+        roles: ['Administrator'],
+      );
 
   @override
   Future<dynamic> callAsoudMethod(String method,
@@ -161,10 +169,14 @@ Future<void> _start(WidgetTester tester, _Repository repo,
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  await tester.pumpWidget(MaterialApp(
+  await tester.pumpWidget(RepositoryProvider<FrappeApiClient>.value(
+    value: repo.client,
+    child: MaterialApp(
       theme: AsoudTheme.light,
       home: PersonnelDetailPage(id: id, repository: repo,
-          fileRepository: fileRepository)));
+          fileRepository: fileRepository),
+    ),
+  ));
   await tester.pumpAndSettle();
 }
 

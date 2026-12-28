@@ -242,6 +242,9 @@ Future<void> _fillContract(WidgetTester tester) async {
 }
 
 class _FixedPayClient extends Fake implements FrappeApiClient {
+  @override
+  Stream<bool> get authenticationChanges => const Stream.empty();
+
   Map<String, dynamic>? saved;
   @override
   Future<Map<String, dynamic>> callMethod(String method, {Map<String, dynamic>? data}) async {

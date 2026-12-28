@@ -96,7 +96,7 @@ class _BaseAccountingSetupPageState extends State<BaseAccountingSetupPage> {
                     onTap: hasOffice
                         ? () => Navigator.of(context).push(MaterialPageRoute<void>(
                               builder: (_) => WorkflowListPage(
-                                  company: widget.officeName!),
+                                  company: widget.officeName!, offlinePreview: widget.offlinePreview),
                             ))
                         : null,
                   )),
@@ -470,7 +470,7 @@ class _SetupOverview extends StatelessWidget {
   final bool loadFailed;
   final VoidCallback? onRetry;
 
-  /// Number of completed setup steps (0..3), or null while loading.
+  /// Number of completed setup steps (0..2), or null while loading.
   int? get _completedSteps {
     if (offlinePreview) return 1;
     if (loading) return null;
@@ -480,15 +480,15 @@ class _SetupOverview extends StatelessWidget {
 
   int get _percent {
     final steps = _completedSteps ?? 0;
-    return steps * 100 ~/ 3;
+    return steps * 100 ~/ Office.setupStepCount;
   }
 
   double? get _progress => _completedSteps == null
       ? null
-      : _completedSteps! / 3;
+      : _completedSteps! / Office.setupStepCount;
 
   String get _statusText {
-    if (offlinePreview) return 'پیش‌نمایش آفلاین • ۱ مورد از ۳ مورد';
+    if (offlinePreview) return 'پیش‌نمایش آفلاین • ۱ مورد از ۲ مورد';
     if (loading) return 'در حال دریافت وضعیت راه‌اندازی…';
     if (loadFailed) return 'راه‌اندازی دفتر هنوز کامل نیست.';
     if (status?.setupComplete == true) return 'راه‌اندازی دفتر کامل شده است.';
