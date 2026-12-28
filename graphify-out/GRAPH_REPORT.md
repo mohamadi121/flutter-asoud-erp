@@ -3284,3 +3284,11 @@ _Questions this graph is uniquely positioned to answer:_
   _High betweenness centrality (0.003) - this node is a cross-community bridge._
 - **Should `frappe_client.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.019417475728155338 - nodes in this community are weakly interconnected._
+## Notification completion: targeted update
+
+Updated AST only for the notification-task source changes; unrelated semantic architecture is preserved.
+Changed source files: 19. Current graph: 20710 nodes, 32835 edges.
+
+- Shared native notification reads, recipient/office checks and typed targets.
+- Native Note audience/lifecycle and current-session detail handling.
+- Existing native transport, receipts and after-commit behavior retained.

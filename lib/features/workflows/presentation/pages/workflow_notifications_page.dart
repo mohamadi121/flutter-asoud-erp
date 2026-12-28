@@ -208,6 +208,16 @@ class _NotificationCard extends StatelessWidget {
                               fontSize: 10, color: AsoudColors.muted)),
                     ],
                     const SizedBox(height: 7),
+                    Text(switch (item.documentType) {
+                      'ASOUD Workflow Instance' => 'گردش کار',
+                      'ASOUD Workflow Task' => 'وظیفه',
+                      'ASOUD Workflow Request' => 'درخواست',
+                      'ASOUD Form Entry' => 'فرم',
+                      'ASOUD Internal Communication' => item.target['kind'] == 'Directive' ? 'دستور' : 'مکاتبه',
+                      'Event' => 'یادآور تقویم',
+                      'Note' => 'اطلاعیه',
+                      _ => 'سند',
+                    }, style: const TextStyle(fontSize: 10, color: AsoudColors.muted)),
                     Text(
                       formatDateTimeJalali(item.createdAt),
                       style: const TextStyle(
