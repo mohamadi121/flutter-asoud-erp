@@ -259,7 +259,8 @@ class _TaskDetailView extends StatelessWidget {
           }
           final cubit = context.read<WorkflowTaskDetailCubit>();
           return PopScope(
-            canPop: !cubit.hasUnsavedChanges || state.status == WorkflowTaskDetailStatus.success,
+            canPop: state.status != WorkflowTaskDetailStatus.saving &&
+                (!cubit.hasUnsavedChanges || state.status == WorkflowTaskDetailStatus.success),
             onPopInvokedWithResult: (didPop, result) async {
               if (didPop || state.status == WorkflowTaskDetailStatus.saving) return;
               final discard = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(

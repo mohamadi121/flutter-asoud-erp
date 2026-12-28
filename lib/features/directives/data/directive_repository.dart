@@ -146,13 +146,16 @@ class ApiDirectiveRepository implements DirectiveRepository {
   }
 
   Future<Map<String, dynamic>> listPage(String? company,
-      {bool allOffices = false, String? cursor}) async {
+      {bool allOffices = false, String? cursor, String query = '', String? view,
+        String? box, String sortOrder = 'newest', Map<String, String> filters = const {}}) async {
     if (!client.isAuthenticated) throw StateError('برای دریافت کارتابل وارد شوید.');
     return directiveMap(await DirectiveApiTransport(client).call('list_directives', {
       if (!allOffices) 'company': await resolveCompany(company ?? ''),
       'all_offices': allOffices ? 1 : 0,
       'summary': 1,
-      'start': cursor ?? '0',
+      if (cursor?.startsWith('after:') == true) 'cursor': cursor
+      else 'start': cursor ?? '0',
+      'query': query, 'view': view, 'box': box, 'sort_order': sortOrder, 'filters': filters,
     }));
   }
 

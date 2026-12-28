@@ -1,5 +1,6 @@
 import '../../../../core/widgets/asoud_form.dart';
 import 'dart:async';
+import '../../../../core/network/api_exception.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -61,9 +62,28 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   List<Map<String, dynamic>> _directives = [];
   String? _directiveCursor;
   bool _directivesLoaded = false;
+  Map<String, int>? _directiveCounts;
   String? _pageError;
   final _failedPages = <String>{};
   Timer? _searchDebounce;
+  StreamSubscription<bool>? _authentication;
+
+  bool _securityFailure(Object error) => error is ApiException &&
+      {ApiFailureKind.forbidden, ApiFailureKind.unauthenticated, ApiFailureKind.conflict}.contains(error.kind);
+
+  void _clearProtectedData() {
+    _items = [];
+    _taskPages.clear();
+    _sentPage = null;
+    _directives = [];
+    _directiveCursor = null;
+    _directivesLoaded = false;
+    _directiveCounts = null;
+    _documentTypes.clear();
+    _documentTypeLabels.clear();
+    _canIssue = false;
+    _recovery = null;
+  }
 
   void _searchChanged(String value) {
     _searchDebounce?.cancel();
@@ -187,6 +207,13 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
       // Default to the active office; the selector appears when the user has
       // more than one permitted office.
       _officeScope = widget.company;
+      _authentication = context.read<FrappeApiClient>().authenticationChanges.listen((_) {
+        if (!mounted) return;
+        ++_loadGeneration;
+        ++_recoveryGeneration;
+        setState(_clearProtectedData);
+        _load();
+      });
       _loadOffices();
       _load();
       _loadRecovery();
@@ -196,6 +223,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _authentication?.cancel().ignore();
     WidgetsBinding.instance.removeObserver(this);
     _search.dispose();
     _scroll.dispose();
@@ -238,6 +266,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
       _directives = [];
       _directiveCursor = null;
       _directivesLoaded = false;
+      _directiveCounts = null;
       setState(() { _loading = true; _loadingMore = false; _pageError = null; });
     }
     final warnings = <String>[];
@@ -257,11 +286,11 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
             () async {
               if (retryPages.isNotEmpty && !retryPages.contains(status)) return;
               final previous = _taskPages[status];
-              if (more && previous?.nextCursor == null) return;
+              if (more && previous != null && previous.nextCursor == null) return;
               try {
                 final page = await paged.getTasksPage(status: status,
                     company: scope.company, allOffices: scope.allOffices,
-                    cursor: more ? previous!.nextCursor! : '0', query: query,
+                    cursor: more ? previous?.nextCursor ?? '0' : '0', query: query,
                     cartableCounts: true, documentType: type, sortOrder: _sort.name, view: _queryView, filters: _queryFilters);
                 if (!mounted || generation != _loadGeneration) return;
                 _documentTypeLabels.addAll(page.documentTypes);
@@ -272,15 +301,16 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                     nextCursor: page.nextCursor, total: page.total, counts: page.counts ?? previous?.counts);
               } catch (error) {
                 if (!mounted || generation != _loadGeneration) return;
+                if (_securityFailure(error)) _taskPages.remove(status);
                 _failedPages.add(status); failures.add(error);
               }
             }(),
           () async {
             if (retryPages.isNotEmpty && !retryPages.contains('sent')) return;
             final previous = _sentPage;
-            if (more && previous?.nextCursor == null) return;
+            if (more && previous != null && previous.nextCursor == null) return;
             try {
-              final page = await paged.getInstancesPage(cursor: more ? previous!.nextCursor! : '0',
+              final page = await paged.getInstancesPage(cursor: more ? previous?.nextCursor ?? '0' : '0',
                   company: scope.company, allOffices: scope.allOffices, query: query,
                   documentType: type, sortOrder: _sort.name, view: _queryView, filters: _queryFilters);
               if (!mounted || generation != _loadGeneration) return;
@@ -291,6 +321,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
               _sentPage = WorkflowPage(rows.values.toList(), nextCursor: page.nextCursor, total: page.total, counts: page.counts ?? previous?.counts);
             } catch (error) {
               if (!mounted || generation != _loadGeneration) return;
+              if (_securityFailure(error)) _sentPage = null;
               _failedPages.add('sent'); failures.add(error);
             }
           }(),
@@ -322,12 +353,16 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
         final api = ApiDirectiveRepository(client);
         if (!more || _directiveCursor != null || retryPages.contains('directives')) {
           final page = await api.listPage(scope.company, allOffices: scope.allOffices,
-              cursor: more ? _directiveCursor : null);
+              cursor: more ? _directiveCursor : null, query: query, view: _queryView,
+              box: _box.name, sortOrder: _sort.name, filters: _queryFilters);
           if (!mounted || generation != _loadGeneration) return;
           _directives = {for (final row in [..._directives, ...directiveRows(page['items'])])
             row['id'] as String: row}.values.toList();
           _directiveCursor = page['next_cursor'] as String?;
           _directivesLoaded = true;
+          if (page['cartable_counts'] case final Map counts) {
+            _directiveCounts = {for (final entry in counts.entries) '${entry.key}': (entry.value as num).toInt()};
+          }
         }
         directives = _directives;
         if (!mounted || generation != _loadGeneration) return;
@@ -335,6 +370,11 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
             .allowedActions
             .contains('issue');
       } catch (error) {
+        if (!mounted || generation != _loadGeneration) return;
+        if (_securityFailure(error)) {
+          _directives = []; _directiveCursor = null; _directivesLoaded = false; _directiveCounts = null;
+        }
+        directives = _directives;
         _failedPages.add('directives');
         failures.add(error);
         partial = true;
@@ -363,8 +403,13 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
             summaries[summary.id] = summary;
           }
           // Inaccessible or missing instances are omitted, not an error.
+          final visible = fetched.map((summary) => summary.id).toSet();
+          for (final id in missing.where((id) => !visible.contains(id))) { tasks.remove(id); }
           unavailable = missing.length - fetched.length;
-        } catch (_) {
+        } catch (error) {
+          if (_securityFailure(error)) {
+            for (final id in missing) { tasks.remove(id); }
+          }
           // A successful task page must remain visible even if its optional
           // summaries fail; the cards already support the task-title fallback.
           unavailable = missing.length;
@@ -374,7 +419,8 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
           await Future.wait(missing.skip(offset).take(6).map((id) async {
             try {
               summaries[id] = (await repository.getInstance(id)).summary;
-            } catch (_) {
+            } catch (error) {
+              if (_securityFailure(error)) tasks.remove(id);
               unavailable++;
             }
           }));
@@ -414,6 +460,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
     } catch (error) {
       if (!mounted || generation != _loadGeneration) return;
       if (more) {
+        if (_securityFailure(error)) setState(_clearProtectedData);
         setState(() { _loadingMore = false; _pageError = failureMessage(error); });
         return;
       }
@@ -468,7 +515,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                   ListTile(
                     title: Text(persianWorkflowStageTitle(task.title)),
                     subtitle: Text(
-                        '${task.id} · ${persianWorkflowStatus(task.status)}'),
+                        persianWorkflowStatus(task.status)),
                     trailing: const Icon(Icons.chevron_left),
                     onTap: () => Navigator.pop(context, task),
                   ),
@@ -869,9 +916,12 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   Widget _metricCard(_Metric metric, String label, IconData icon, Color color) {
     final selected = _metric == metric;
     final serverCount = (_taskPages['Open'] ?? _taskPages.values.firstOrNull)?.counts?[metric.name];
-    final count = !_directivesLoaded || _directiveCursor != null || _partial ? null : serverCount == null
+    final directiveCount = _directiveCounts?[metric.name] ??
+        (_directivesLoaded && _directiveCursor == null
+            ? _items.where((item) => item.directiveData != null && item.matches(metric)).length : null);
+    final count = _partial || directiveCount == null ? null : serverCount == null
         ? (_taskPages.isNotEmpty ? null : _items.where((item) => item.matches(metric)).length)
-        : serverCount + _items.where((item) => item.directiveData != null && item.matches(metric)).length;
+        : serverCount + directiveCount;
     return Expanded(
         child: Semantics(
       selected: selected,
@@ -1001,6 +1051,18 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
               onChanged: (value) { setState(() {
                 if (value == null || value.isEmpty) { _queryFilters.remove('priority'); }
                 else { _queryFilters['priority'] = value; }
+              }); _load(); },
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _queryFilters['status'] ?? '', key: ValueKey('status:${_queryFilters['status']}'),
+              isExpanded: true, decoration: const InputDecoration(labelText: 'وضعیت گردش'),
+              items: [const DropdownMenuItem(value: '', child: Text('همهٔ وضعیت‌ها')),
+                for (final status in ['Running', 'Completed', 'Rejected', 'Cancelled', 'Failed'])
+                  DropdownMenuItem(value: status, child: Text(persianWorkflowStatus(status)))],
+              onChanged: (value) { setState(() {
+                if (value == null || value.isEmpty) { _queryFilters.remove('status'); }
+                else { _queryFilters['status'] = value; }
               }); _load(); },
             ),
             const SizedBox(height: 12),

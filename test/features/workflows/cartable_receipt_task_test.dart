@@ -8,7 +8,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
-class _Api extends Mock implements FrappeApiClient {}
+class _Api extends Mock implements FrappeApiClient {
+  @override
+  Stream<bool> get authenticationChanges => const Stream.empty();
+}
 
 class _Tasks implements WorkflowTaskRepository {
   _Tasks(this.open);

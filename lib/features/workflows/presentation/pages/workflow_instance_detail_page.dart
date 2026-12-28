@@ -203,11 +203,7 @@ class WorkflowInstanceOverviewCard extends StatelessWidget {
               'مسئول فعلی',
               item.currentAssignees.isEmpty
                   ? 'بدون مسئول باز'
-                  : item.currentAssignees
-                      .map((a) => a.contains('@')
-                          ? '${String.fromCharCode(0x2066)}$a${String.fromCharCode(0x2069)}'
-                          : a)
-                      .join('، ')),
+                  : item.assigneeNames.isEmpty ? 'مسئول اقدام' : item.assigneeNames.join('، ')),
           if (item.referenceName.isNotEmpty)
             _row('سند مرتبط',
                 '${persianDoctypeLabel(item.referenceDoctype)} • ${item.referenceName}'),

@@ -14,7 +14,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
-class _Api extends Mock implements FrappeApiClient {}
+class _Api extends Mock implements FrappeApiClient {
+  @override
+  Stream<bool> get authenticationChanges => const Stream.empty();
+}
 
 /// A repository that answers the missing-instance summaries through the batch
 /// method (PA-032) and records what it was asked for.
