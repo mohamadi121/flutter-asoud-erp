@@ -79,11 +79,14 @@ void main() {
 
   test('marking read preserves the typed destination', () {
     const item = WorkflowNotification(id: 'event', title: 'تقویم',
-      instance: 'EVENT-1', documentType: 'Event', company: 'office');
+      instance: 'EVENT-1', documentType: 'Event', company: 'office',
+      target: {'calendar_id': 'reminder-1', 'date': '2026-12-28'});
     final read = item.copyWith(isRead: true);
     expect(read.documentType, 'Event');
     expect(read.instance, 'EVENT-1');
     expect(read.company, 'office');
+    expect(read.target['calendar_id'], 'reminder-1');
+    expect(read.target['date'], '2026-12-28');
     expect(read.isRead, isTrue);
   });
 

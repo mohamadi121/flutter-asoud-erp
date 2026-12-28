@@ -83,10 +83,6 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
   EmployeeHome? homeData;
   late Future<Capabilities> capabilities =
       capabilitiesOf(context, offlinePreview: widget.demoPreview);
-  late final WorkflowNotificationRepository? notifications =
-      widget.notifications ?? context.read<WorkflowNotificationRepository?>();
-  late Future<List<WorkflowNotification>> notices =
-      notifications?.getNotifications() ?? Future.value([]);
   int refreshVersion = 0;
 
   @override
@@ -106,9 +102,6 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
     setState(() {
       future = next;
       homeData = null;
-      if (!widget.dailyWork) {
-        notices = notifications?.getNotifications() ?? Future.value([]);
-      }
       capabilities =
           capabilitiesOf(context, offlinePreview: widget.demoPreview);
       refreshVersion++;
@@ -202,10 +195,7 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
                   child: Column(children: [
                 Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-                    child: FutureBuilder<List<WorkflowNotification>>(
-                        future: notices,
-                        builder: (context, alerts) =>
-                            FutureBuilder<EmployeeHome>(
+                    child: FutureBuilder<EmployeeHome>(
                               future: future,
                               builder: (context, home) => _TopBar(
                                   company: widget.company,
@@ -214,7 +204,7 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
                                   onProfile: _profile,
                                   onNotifications: () =>
                                       _push(WorkflowNotificationsPage(company: widget.company))),
-                            ))),
+                            )),
                 Expanded(
                     child: RefreshIndicator(
                         onRefresh: _reload,
@@ -610,6 +600,7 @@ class AnnouncementCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (announcement.important) const Text('مهم', style: TextStyle(color: AsoudColors.warning)),
+                    if (announcement.isRead) const Text('مطالعه شده', style: TextStyle(color: AsoudColors.muted, fontSize: 10)),
                     Text(announcement.title,
                         style: const TextStyle(
                             fontSize: 13, fontWeight: FontWeight.w800)),
@@ -638,7 +629,7 @@ class AnnouncementsPage extends StatefulWidget {
       {required this.repository, this.demoItems, super.key});
   final PersonnelFileRepository repository;
 
-  /// Preview rows; when set, the repository is not called.
+  /// Preview rows are used only without an authenticated session.
   final List<Announcement>? demoItems;
 
   @override
@@ -646,9 +637,11 @@ class AnnouncementsPage extends StatefulWidget {
 }
 
 class _AnnouncementsPageState extends State<AnnouncementsPage> {
+  int _page = 0;
   bool get _demo => widget.demoItems != null && !widget.repository.client.isAuthenticated;
   Future<List<Announcement>> _load() => _demo
-      ? Future.value(widget.demoItems) : widget.repository.announcements();
+      ? Future.value(widget.demoItems) : _page == 0
+          ? widget.repository.announcements() : widget.repository.announcementPage(_page * 50);
   late Future<List<Announcement>> future = _load();
   StreamSubscription<bool>? _session;
   String? _sessionError;
@@ -660,7 +653,10 @@ class _AnnouncementsPageState extends State<AnnouncementsPage> {
       if (!mounted) return;
       setState(() {
         _sessionError = authenticated ? null : 'نشست تغییر کرده است؛ دوباره وارد شوید.';
-        if (authenticated) future = _load();
+        if (authenticated) {
+          _page = 0;
+          future = _load();
+        }
       });
     });
   }
@@ -696,7 +692,7 @@ class _AnnouncementsPageState extends State<AnnouncementsPage> {
               if (!snapshot.hasData) {
                 return const Center(child: CircularProgressIndicator());
               }
-              if (snapshot.data!.isEmpty) {
+              if (snapshot.data!.isEmpty && _page == 0) {
                 return const Center(
                     child: Text('اطلاعیه‌ای وجود ندارد.',
                         style: TextStyle(color: AsoudColors.muted)));
@@ -705,8 +701,16 @@ class _AnnouncementsPageState extends State<AnnouncementsPage> {
                 for (final item in snapshot.data!)
                   AnnouncementCard(announcement: item, onTap: _demo ? null : () async {
                     await showAnnouncementDetail(context, widget.repository.client, item.name);
-                    if (mounted) setState(() { future = widget.repository.announcements(); });
+                    if (mounted) setState(() { future = _load(); });
                   }),
+                if (!_demo) Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  TextButton(onPressed: _page == 0 ? null : () => setState(() {
+                    _page--; future = _load();
+                  }), child: const Text('صفحه قبل')),
+                  TextButton(onPressed: snapshot.data!.length < 50 ? null : () => setState(() {
+                    _page++; future = _load();
+                  }), child: const Text('صفحه بعد')),
+                ]),
               ]);
             },
           ),

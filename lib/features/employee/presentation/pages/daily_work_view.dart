@@ -247,7 +247,8 @@ class _DailyWorkView extends StatelessWidget {
                                   await openNotificationTarget(context, WorkflowNotification(
                                     id: '${item['id']}', title: '${item['title'] ?? ''}', instance: target,
                                     documentType: '${item['document_type'] ?? 'ASOUD Workflow Instance'}',
-                                    company: company));
+                                    company: company,
+                                    target: item['target'] is Map ? Map<String, dynamic>.from(item['target'] as Map) : const {}));
                                   await refresh();
                                 }
                               },

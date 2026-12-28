@@ -1,4 +1,5 @@
 import '../../../hr/presentation/widgets/announcement_detail.dart';
+import '../../../directives/presentation/directive_pages.dart';
 import 'dart:async';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../calendar/calendar_page.dart';
@@ -239,14 +240,21 @@ class _Empty extends StatelessWidget {
 }
 
 Future<void> openNotificationTarget(BuildContext context, WorkflowNotification item) async {
-  if (item.documentType == 'ASOUD Workflow Instance') {
+  final routeType = '${item.target['route_type'] ?? item.documentType}';
+  final routeName = '${item.target['route_name'] ?? item.instance}';
+  if (routeType == 'ASOUD Workflow Instance') {
     await Navigator.push<void>(context, MaterialPageRoute(
-      builder: (_) => WorkflowInstanceDetailPage(instance: item.instance)));
+      builder: (_) => WorkflowInstanceDetailPage(instance: routeName)));
     return;
   }
   final client = context.read<FrappeApiClient>();
   if (item.documentType == 'Note') {
     await showAnnouncementDetail(context, client, item.instance);
+    return;
+  }
+  if (item.documentType == 'ASOUD Internal Communication' && item.target['kind'] == 'Directive') {
+    await Navigator.push<void>(context, MaterialPageRoute(
+      builder: (_) => DirectiveDetailPage(id: item.instance, company: item.company)));
     return;
   }
   final Widget? page = switch (item.documentType) {
@@ -258,7 +266,9 @@ Future<void> openNotificationTarget(BuildContext context, WorkflowNotification i
       repository: FormRepository(client, item.company), entry: item.instance,
       genericTitle: 'جزئیات درخواست'),
     'Event' => Scaffold(appBar: const AsoudHeader(title: 'تقویم'),
-      body: AsoudCalendar(company: item.company)),
+      body: AsoudCalendar(company: item.company,
+        initialDate: DateTime.tryParse('${item.target['date'] ?? ''}'),
+        focusReminderId: item.target['calendar_id']?.toString())),
     _ => null,
   };
   if (page != null) {

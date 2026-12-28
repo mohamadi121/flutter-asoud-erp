@@ -850,3 +850,5 @@ UI/UX and access fixes from the live role-based test of 0.26.2.
 - تنظیمات پایه به شش ماژول مرتبط تفکیک و کارت مستقل مدیریت اشخاص حذف شد.
 - از ترکیب قالب پیش‌فرض سرفصل‌ها با کدینگ دستی جلوگیری شد.
 - حذف امن سرفصل و نمایش پلکانی گروه، کل، معین و تفصیلی اضافه شد.
+
+- Notifications: preserve typed destinations for form runs, directives and exact calendar reminders; native Note detail rechecks access/read state, handles session changes, and supports announcement paging.

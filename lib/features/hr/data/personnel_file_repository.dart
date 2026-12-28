@@ -238,6 +238,15 @@ class PersonnelFileRepository {
         .toList();
   }
 
+  Future<List<Announcement>> announcementPage(int start) async {
+    if (start == 0) return announcements();
+    final rows = await _read('list_announcements', {
+      if (scopedCompany != null) 'company': scopedCompany, 'start': start,
+    });
+    if (rows is! List) throw const ApiException.protocol();
+    return rows.map((row) => Announcement.fromJson(Map<String, dynamic>.from(row as Map))).toList();
+  }
+
   /// The server defaults to the current Jalali month and returns one page.
   Future<AttendancePage> attendance(String profileId,
       {String? fromDate, String? toDate, int start = 0, String? query, String dayFilter = 'all'}) async {
