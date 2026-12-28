@@ -42,7 +42,10 @@ Future<void> _expectGroupEntries(
 ) async {
   final category = find.text(group);
   await tester.ensureVisible(category);
-  await tester.tap(category);
+  // A scroll jump needs a frame before tap uses the updated hit-test position.
+  await tester.pumpAndSettle();
+  expect(category.hitTestable(), findsOneWidget);
+  await tester.tap(category.hitTestable());
   await tester.pumpAndSettle();
   for (final entry in entries) {
     expect(

@@ -29,6 +29,7 @@ void main() {
               'company': 'شرکت الف',
               'start': '0',
               'paged': true,
+              'keyset': 1,
             })).called(1);
   });
 
@@ -44,6 +45,7 @@ void main() {
               'all_offices': 1,
               'start': '0',
               'paged': true,
+              'keyset': 1,
             })).called(1);
   });
 
@@ -55,7 +57,7 @@ void main() {
     await repo.getMyTasks();
     verify(() => client.callAsoudMethod(
             'asoud_erp.api.v1.workflow_runtime.list_my_workflow_tasks',
-            data: {'status': 'Open', 'start': '0', 'paged': true})).called(1);
+            data: {'status': 'Open', 'start': '0', 'paged': true, 'keyset': 1})).called(1);
   });
 
   test('getMyTaskCount reads meta.total from one paged call', () async {

@@ -102,6 +102,7 @@ void main() {
         status: 'Rejected',
         currentStageTitle: 'Approval',
         currentAssignees: ['sales-manager@asoud-demo.local'],
+        assigneeNames: ['sales-manager@asoud-demo.local'],
         referenceDoctype: 'ASOUD Workflow Request',
         referenceName: 'REQ-00021',
       );
@@ -129,6 +130,18 @@ void main() {
       final assigneeWithIsolate = find.textContaining('${String.fromCharCode(0x2066)}sales-manager@asoud-demo.local${String.fromCharCode(0x2069)}');
       expect(assigneeWithIsolate, findsOneWidget);
 
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('overview does not expose a raw assignee id without a display name', (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: Scaffold(body:
+        WorkflowInstanceOverviewCard(item: WorkflowInstanceSummary(
+          id: 'WFI-001', subject: 'درخواست', status: 'Running',
+          currentAssignees: ['private-account@example.com'],
+        )),
+      )));
+      expect(find.textContaining('private-account@example.com'), findsNothing);
+      expect(find.text('مسئول اقدام'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
