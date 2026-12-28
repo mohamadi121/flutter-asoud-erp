@@ -16,7 +16,7 @@ typedef _HrCacheScope = ({
   void Function() check,
 });
 
-class ServerFirstHrRepository implements HrRepository {
+class ServerFirstHrRepository implements HrRepository, ScopedWorkReportRepository {
   ServerFirstHrRepository(
     this.remote, {
     LocalRecordStore? local,
@@ -202,12 +202,61 @@ class ServerFirstHrRepository implements HrRepository {
   }
 
   @override
-  Future<WorkReport> saveReport(WorkReport report) async {
-    final scope = await _scope();
+  Future<WorkReportBatch> reportsForOffice(String company,
+      {required int start, required int length}) async {
+    final scope = await _scope(company);
+    final source = remote;
     try {
-      final saved = await remote.saveReport(report);
+      final WorkReportBatch page;
+      if (source is ScopedWorkReportRepository) {
+        page = await source.reportsForOffice(company, start: start, length: length);
+      } else {
+        final items = await source.reports();
+        page = WorkReportBatch(items.skip(start).take(length).toList(),
+          hasMore: items.length > start + length);
+      }
+      scope.check();
+      for (final value in page.items) {
+        // The freshly fetched status is authoritative but cannot erase
+        // unsent local work or known activity details with a summary.
+        await _saveReport(value, LocalSyncStatus.synced, scope, preservePending: true);
+      }
+      scope.check();
+      if (start != 0 || !scope.cacheable) return page;
+      final cached = await local.list(entityType: '${scope.prefix}hr_work_report');
+      scope.check();
+      final localDrafts = cached.where((row) => row.status != LocalSyncStatus.synced)
+          .map((row) => WorkReport.fromJson(row.payload))
+          .where((report) => report.id.startsWith('local-'));
+      return WorkReportBatch([...localDrafts, ...page.items], hasMore: page.hasMore);
+    } catch (error) {
+      if (!isRetryableOfflineFailure(error) || !scope.offline) rethrow;
+      final cached = (await _localReports(scope)).toList();
+      cached.sort((a, b) {
+        final date = b.date.compareTo(a.date);
+        return date == 0 ? b.id.compareTo(a.id) : date;
+      });
+      return WorkReportBatch(cached.skip(start).take(length).toList(),
+        hasMore: cached.length > start + length, cached: true);
+    }
+  }
+
+  @override
+  Future<WorkReport> saveReport(WorkReport report) => _saveScopedReport(report);
+
+  @override
+  Future<WorkReport> saveReportForOffice(String company, WorkReport report) =>
+      _saveScopedReport(report, company: company);
+
+  Future<WorkReport> _saveScopedReport(WorkReport report, {String? company}) async {
+    final scope = await _scope(company);
+    try {
+      final source = remote;
+      final saved = company != null && source is ScopedWorkReportRepository
+          ? await source.saveReportForOffice(company, report) : await source.saveReport(report);
       scope.check();
       await _saveReport(saved, LocalSyncStatus.synced, scope);
+      scope.check();
       return saved;
     } catch (error) {
       if (!isRetryableOfflineFailure(error) || !scope.offline) rethrow;
@@ -227,14 +276,27 @@ class ServerFirstHrRepository implements HrRepository {
     }
   }
 
-  Future<void> _saveReport(WorkReport value, LocalSyncStatus status, _HrCacheScope scope) async {
+  Future<void> _saveReport(WorkReport value, LocalSyncStatus status, _HrCacheScope scope,
+      {bool preservePending = false}) async {
     scope.check();
     if (!scope.cacheable) return;
-    await local.save(
-          id: '${scope.prefix}hr-report:${value.id}',
-          entityType: '${scope.prefix}hr_work_report',
-          payload: value.toJson(),
-          status: status);
+    final id = '${scope.prefix}hr-report:${value.id}';
+    var payload = {...value.toJson(), 'total_minutes': value.totalMinutes,
+      'manager_comment': value.managerComment};
+    if (preservePending) {
+      final existing = await local.get(id);
+      scope.check();
+      if (existing != null && existing.status != LocalSyncStatus.synced) return;
+      if (existing != null && value.activities.isEmpty &&
+          existing.payload['status'] == value.status) {
+        final activities = existing.payload['activities'];
+        if (activities is List && activities.isNotEmpty) {
+          payload = {...payload, 'activities': activities};
+        }
+      }
+    }
+    await local.save(id: id, entityType: '${scope.prefix}hr_work_report',
+          payload: payload, status: status);
   }
 
   Future<List<WorkReport>> _localReports(_HrCacheScope scope) async {

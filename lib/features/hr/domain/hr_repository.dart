@@ -11,3 +11,17 @@ abstract interface class HrRepository {
   Future<HrCommunication> sendCommunication(HrCommunication communication);
   Future<List<Map<String, dynamic>>> notifications();
 }
+
+
+/// Production work-report methods keep office and paging explicit without
+/// changing the existing preview/fake repository contract.
+class WorkReportBatch {
+  const WorkReportBatch(this.items, {required this.hasMore, this.cached = false});
+  final List<WorkReport> items;
+  final bool hasMore, cached;
+}
+
+abstract interface class ScopedWorkReportRepository {
+  Future<WorkReportBatch> reportsForOffice(String company, {required int start, required int length});
+  Future<WorkReport> saveReportForOffice(String company, WorkReport report);
+}

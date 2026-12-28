@@ -12,6 +12,9 @@ class HrState extends Equatable {
       this.dashboard,
       this.team = const [],
       this.reports = const [],
+      this.reportsHasMore = false,
+      this.reportsLoadingMore = false,
+      this.reportsCached = false,
       this.communications = const [],
       this.notifications = const [],
       this.message});
@@ -19,6 +22,7 @@ class HrState extends Equatable {
   final HrDashboard? dashboard;
   final List<HrEmployee> team;
   final List<WorkReport> reports;
+  final bool reportsHasMore, reportsLoadingMore, reportsCached;
   final List<HrCommunication> communications;
   final List<Map<String, dynamic>> notifications;
   final String? message;
@@ -27,6 +31,9 @@ class HrState extends Equatable {
           HrDashboard? dashboard,
           List<HrEmployee>? team,
           List<WorkReport>? reports,
+          bool? reportsHasMore,
+          bool? reportsLoadingMore,
+          bool? reportsCached,
           List<HrCommunication>? communications,
           List<Map<String, dynamic>>? notifications,
           String? message}) =>
@@ -35,6 +42,9 @@ class HrState extends Equatable {
           dashboard: dashboard ?? this.dashboard,
           team: team ?? this.team,
           reports: reports ?? this.reports,
+          reportsHasMore: reportsHasMore ?? this.reportsHasMore,
+          reportsLoadingMore: reportsLoadingMore ?? this.reportsLoadingMore,
+          reportsCached: reportsCached ?? this.reportsCached,
           communications: communications ?? this.communications,
           notifications: notifications ?? this.notifications,
           message: message);
@@ -44,6 +54,9 @@ class HrState extends Equatable {
         dashboard,
         team,
         reports,
+        reportsHasMore,
+        reportsLoadingMore,
+        reportsCached,
         communications,
         notifications,
         message
@@ -55,6 +68,9 @@ class HrCubit extends Cubit<HrState> {
   int _mailboxLoad = 0;
   int _notificationsLoad = 0;
   int _dashboardLoad = 0;
+  int _reportLoad = 0;
+  int _reportStart = 0;
+  static const _reportPageSize = 30;
   final HrRepository repository;
   final String company;
   Future<void> loadDashboard() async {
@@ -109,20 +125,63 @@ class HrCubit extends Cubit<HrState> {
     }
   }
 
+  Future<WorkReportBatch> _reports(int start) async {
+    final source = repository;
+    if (source is ScopedWorkReportRepository) {
+      return source.reportsForOffice(company, start: start, length: _reportPageSize);
+    }
+    final values = await source.reports();
+    return WorkReportBatch(values.skip(start).take(_reportPageSize).toList(),
+      hasMore: values.length > start + _reportPageSize);
+  }
+
   Future<void> loadReports() async {
-    emit(state.copyWith(status: HrStatus.loading));
+    final request = ++_reportLoad;
+    _reportStart = 0;
+    emit(state.copyWith(status: HrStatus.loading, reportsLoadingMore: false, reportsHasMore: false));
     try {
-      emit(state.copyWith(
-          status: HrStatus.success, reports: await repository.reports()));
+      final page = await _reports(0);
+      if (isClosed || request != _reportLoad) return;
+      _reportStart = _reportPageSize;
+      emit(state.copyWith(status: HrStatus.success, reports: page.items,
+        reportsHasMore: page.hasMore, reportsCached: page.cached));
     } catch (_) {
-      emit(state.copyWith(
-          status: HrStatus.failure, message: 'دریافت گزارش‌های کار ممکن نشد.'));
+      if (isClosed || request != _reportLoad) return;
+      emit(state.copyWith(status: HrStatus.failure, message: 'دریافت گزارش‌های کار ممکن نشد.'));
+    }
+  }
+
+  Future<void> loadMoreReports() async {
+    if (!state.reportsHasMore || state.reportsLoadingMore || state.status == HrStatus.loading) return;
+    final request = _reportLoad;
+    emit(state.copyWith(reportsLoadingMore: true));
+    try {
+      final page = await _reports(_reportStart);
+      if (isClosed || request != _reportLoad) return;
+      if (page.cached != state.reportsCached) {
+        await loadReports(); // Never splice two different data sources into one history.
+        return;
+      }
+      _reportStart += _reportPageSize;
+      final seen = state.reports.map((report) => report.id).toSet();
+      emit(state.copyWith(status: HrStatus.success,
+        reports: [...state.reports, ...page.items.where((report) => seen.add(report.id))],
+        reportsHasMore: page.hasMore, reportsLoadingMore: false));
+    } catch (_) {
+      if (isClosed || request != _reportLoad) return;
+      emit(state.copyWith(status: HrStatus.failure, reportsLoadingMore: false,
+        message: 'دریافت ادامه گزارش‌ها ممکن نشد؛ دوباره تلاش کنید.'));
     }
   }
 
   Future<void> saveReport(WorkReport value) async {
-    await repository.saveReport(value);
-    await loadReports();
+    final source = repository;
+    if (source is ScopedWorkReportRepository) {
+      await source.saveReportForOffice(company, value);
+    } else {
+      await source.saveReport(value);
+    }
+    if (!isClosed) await loadReports();
   }
 
   Future<void> loadCommunications() async {

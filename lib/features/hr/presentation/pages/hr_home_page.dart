@@ -369,18 +369,17 @@ class WorkReportsPage extends StatelessWidget {
                           builder: (context, state) => ListView(
                                 padding:
                                     const EdgeInsets.fromLTRB(16, 12, 16, 90),
-                                children: state.status == HrStatus.failure &&
-                                        state.reports.isEmpty
-                                    ? [
-                                        _Empty(state.message ??
-                                            'دریافت گزارش‌های کار ممکن نشد.')
-                                      ]
-                                    : state.reports.isEmpty
-                                    ? const [
-                                        _Empty('هنوز گزارش کاری ثبت نشده است')
-                                      ]
-                                    : state.reports
-                                        .map((report) => Card(
+                                children: [
+                                  if (state.reportsCached) const Text('سوابق ذخیره‌شده روی دستگاه؛ ممکن است کامل نباشد.'),
+                                  if (state.status == HrStatus.loading && state.reports.isEmpty)
+                                    const Center(child: CircularProgressIndicator())
+                                  else if (state.status == HrStatus.failure && state.reports.isEmpty) ...[
+                                    _Empty(state.message ?? 'دریافت گزارش‌های کار ممکن نشد.'),
+                                    TextButton(onPressed: context.read<HrCubit>().loadReports,
+                                      child: const Text('تلاش دوباره')),
+                                  ] else if (state.reports.isEmpty)
+                                    const _Empty('هنوز گزارش کاری ثبت نشده است'),
+                                  ...state.reports.map((report) => Card(
                                             child: ListTile(
                                                 leading: const AsoudIconBox(
                                                     icon: Icons
@@ -413,6 +412,13 @@ class WorkReportsPage extends StatelessWidget {
                                                             'ارسال به مافوق'))
                                                     : null)))
                                         .toList(),
+                                  if (state.status == HrStatus.failure && state.reports.isNotEmpty)
+                                    Text(state.message ?? 'دریافت گزارش‌ها ممکن نشد.'),
+                                  if (state.reportsLoadingMore) const Center(child: CircularProgressIndicator()),
+                                  if (state.reportsHasMore && !state.reportsLoadingMore)
+                                    OutlinedButton(onPressed: context.read<HrCubit>().loadMoreReports,
+                                      child: const Text('نمایش گزارش‌های بیشتر')),
+                                ],
                               )),
                     ))),
       );
@@ -422,7 +428,7 @@ class WorkReportsPage extends StatelessWidget {
     try {
       final sent =
           await WorkReportSubmissionRepository(context.read<FrappeApiClient>())
-              .send(report);
+              .send(report, company: company);
       messenger.showSnackBar(SnackBar(content: Text(sent.message)));
       await cubit.loadReports();
     } catch (e) {
@@ -482,7 +488,7 @@ class WorkReportsPage extends StatelessWidget {
           // Same server method as a draft (`hr.save_report`), status Submitted.
           final sent = await WorkReportSubmissionRepository(
                   context.read<FrappeApiClient>())
-              .send(report);
+              .send(report, company: company);
           messenger.showSnackBar(SnackBar(content: Text(sent.message)));
           if (context.mounted) await context.read<HrCubit>().loadReports();
         } else {
