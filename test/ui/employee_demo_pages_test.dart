@@ -206,7 +206,14 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      expect(find.text('مرخصی شما تأیید شد'), findsOneWidget);
+      // HR now opens the shared inbox, backed by the same five demo records.
+      expect(find.text('خوانده‌نشده: ۵'), findsOneWidget);
+      for (final notification in demoNotifications()) {
+        await tester.scrollUntilVisible(find.text(notification.title), 150,
+            scrollable: find.byType(Scrollable).first);
+        await tester.pumpAndSettle();
+        expect(find.text(notification.title), findsOneWidget);
+      }
       expect(find.text('اعلان جدیدی وجود ندارد'), findsNothing);
       expect(tester.takeException(), isNull);
     });

@@ -3292,3 +3292,10 @@ Changed source files: 19. Current graph: 20710 nodes, 32835 edges.
 - Shared native notification reads, recipient/office checks and typed targets.
 - Native Note audience/lifecycle and current-session detail handling.
 - Existing native transport, receipts and after-commit behavior retained.
+
+## Reported failure fixes: targeted update
+
+Updated AST only for the reported failure source changes; unrelated semantic architecture is preserved.
+Changed source files: 3. Current graph: 20713 nodes, 32833 edges.
+
+- Updated source locations for the reviewed test fixtures and HR diagnostic fixes.

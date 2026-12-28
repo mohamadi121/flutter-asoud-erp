@@ -27,6 +27,8 @@ class HomeFiles extends my_info.Files {
         'name': 'امیر موفق',
         'designation': 'کارشناس',
         'department_name': 'فروش',
+        // The home badge uses the server total, not a notification list page.
+        'counts': {'unread_notifications': 7},
         if (checkin != null)
           'last_checkin': {'time': checkin, 'log_type': 'IN'},
       });
@@ -210,7 +212,7 @@ void main() {
       expect(find.text('آسود'), findsOneWidget);
       expect(find.text('خانه من'), findsOneWidget);
       expect(find.text('امیر موفق'), findsOneWidget);
-      expect(find.descendant(of: find.byType(Badge), matching: find.text('۴')),
+      expect(find.descendant(of: find.byType(Badge), matching: find.text('۷')),
           findsOneWidget);
       await openOperations(tester);
       expect(

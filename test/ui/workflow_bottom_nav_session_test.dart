@@ -27,6 +27,9 @@ class _ClientWithRoles extends Fake implements FrappeApiClient {
   bool get isAuthenticated => true;
 
   @override
+  Stream<bool> get authenticationChanges => const Stream.empty();
+
+  @override
   Future<FrappeUserContext> getCurrentUser() async => FrappeUserContext(
         userId: 'user@asoud-demo.local',
         fullName: 'کاربر آزمایشی',
