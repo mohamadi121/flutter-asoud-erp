@@ -124,8 +124,10 @@ class _SalaryStructureSettingsPageState extends State<SalaryStructureSettingsPag
     appBar: AppBar(title: const Text('تنظیمات حقوق و مزایا')),
     body: SafeArea(child: FutureBuilder<Map>(future: _options, builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
-      if (snapshot.hasError) return Center(child: TextButton(onPressed: reload,
-        child: Text('${failureMessage(snapshot.error!)} · تلاش دوباره')));
+      if (snapshot.hasError) {
+        return Center(child: TextButton(onPressed: reload,
+          child: Text('${failureMessage(snapshot.error!)} · تلاش دوباره')));
+      }
       final options = snapshot.data ?? {};
       final settings = options['settings'] as Map?;
       final permissions = settings?['permissions'] as Map? ?? {};
@@ -139,7 +141,7 @@ class _SalaryStructureSettingsPageState extends State<SalaryStructureSettingsPag
         ]),
         TextField(decoration: const InputDecoration(labelText: 'جست‌وجو', suffixIcon: Icon(Icons.search)),
           onSubmitted: (value) { _search = value; _start = 0; reload(); }),
-        DropdownButtonFormField<String>(value: _state,
+        DropdownButtonFormField<String>(initialValue: _state,
           decoration: const InputDecoration(labelText: 'وضعیت'),
           items: [for (final entry in {'': 'همه', if (_kind == 'structure') ...{
             'draft': 'پیش‌نویس', 'submitted': 'تأییدشده'}, 'active': 'فعال', 'inactive': 'غیرفعال'}.entries)
@@ -242,7 +244,7 @@ class _SalarySetupEditorState extends State<_SalarySetupEditor> {
       TextField(controller: title, enabled: isNew && !saving, decoration: const InputDecoration(labelText: 'نام')),
       if (widget.kind == 'component') ...[
         TextField(controller: abbreviation, enabled: isNew && !saving, decoration: const InputDecoration(labelText: 'اختصار')),
-        DropdownButtonFormField<String>(value: type, items: const [
+        DropdownButtonFormField<String>(initialValue: type, items: const [
           DropdownMenuItem(value: 'Earning', child: Text('دریافتی')), DropdownMenuItem(value: 'Deduction', child: Text('کسور'))],
           onChanged: isNew && !saving ? (value) => setState(() => type = value!) : null),
         TextField(controller: description, enabled: editable && !saving, decoration: const InputDecoration(labelText: 'توضیح')),

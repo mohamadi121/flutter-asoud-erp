@@ -19,7 +19,7 @@ class _CompensationRecordsState extends State<_CompensationRecords> with Widgets
   Object? failure;
   bool loading = false;
   int generation = 0;
-  String search = "";
+  String search = '';
   late final StreamSubscription<bool> session;
 
   @override
@@ -39,7 +39,7 @@ class _CompensationRecordsState extends State<_CompensationRecords> with Widgets
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) invalidate();
+    if (state == AppLifecycleState.resumed) { invalidate(); }
     else if (mounted) {
       generation++;
       setState(() { data = null; records = []; loading = false; });
