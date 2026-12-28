@@ -35,6 +35,29 @@ Widget _app(FrappeApiClient client, HrRepository repository) =>
       ),
     );
 
+Future<void> _expectGroupEntries(
+  WidgetTester tester,
+  String group,
+  List<String> entries,
+) async {
+  final category = find.text(group);
+  await tester.ensureVisible(category);
+  // A scroll jump needs a frame before tap uses the updated hit-test position.
+  await tester.pumpAndSettle();
+  expect(category.hitTestable(), findsOneWidget);
+  await tester.tap(category.hitTestable());
+  await tester.pumpAndSettle();
+  for (final entry in entries) {
+    expect(
+      find.descendant(of: find.byType(ListTile), matching: find.text(entry)),
+      findsOneWidget,
+    );
+  }
+  await tester.tap(find.byIcon(Icons.chevron_right_rounded));
+  await tester.pumpAndSettle();
+  expect(category, findsOneWidget);
+}
+
 void main() {
   testWidgets('مدیر سیستم بدون پرونده کارمند همه خدمات منابع انسانی را می‌بیند',
       (tester) async {
@@ -74,19 +97,15 @@ void main() {
     await tester.pumpWidget(_app(client, FrappeHrRepository(client)));
     await tester.pumpAndSettle();
 
-    for (final label in [
-      'مدیریت پرسنل',
-      'درخواست‌های مرخصی',
-      'حضور و غیاب',
-      'گزارش کار روزانه',
-      'اعلان‌ها',
-      'احکام تغییر حقوق و مزایا',
-      'تنظیمات حقوق و مزایا',
-    ]) {
-      await tester.scrollUntilVisible(find.text(label), 100,
-          scrollable: find.byType(Scrollable).first);
-      expect(find.text(label), findsOneWidget);
-    }
+    await _expectGroupEntries(tester, 'پرسنل و سازمان', ['مدیریت پرسنل']);
+    await _expectGroupEntries(tester, 'مرخصی و پیگیری',
+        ['درخواست‌های مرخصی', 'گزارش کار روزانه']);
+    await _expectGroupEntries(tester, 'حضور و کارکرد', ['حضور و غیاب']);
+    await _expectGroupEntries(tester, 'حقوق و مزایا',
+        ['احکام تغییر حقوق و مزایا', 'تنظیمات حقوق و مزایا']);
+    await tester.ensureVisible(find.text('اعلان‌ها'));
+    expect(find.text('اعلان‌ها'), findsOneWidget);
+    expect(find.text('پرونده من'), findsNothing);
     verify(() => client.callAsoudMethod(
           'asoud_erp.api.v1.hr.get_dashboard',
           data: any(named: 'data'),
@@ -129,10 +148,9 @@ void main() {
     await tester.pumpWidget(_app(client, FrappeHrRepository(client)));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('درخواست‌های مرخصی'));
-    await tester.pumpAndSettle();
-    expect(find.text('درخواست‌های مرخصی'), findsOneWidget);
-    expect(find.text('حضور و غیاب'), findsOneWidget);
+    await _expectGroupEntries(tester, 'مرخصی و پیگیری', ['درخواست‌های مرخصی']);
+    await _expectGroupEntries(tester, 'حضور و کارکرد', ['حضور و غیاب']);
+    expect(find.text('حقوق و مزایا'), findsNothing);
     expect(find.text('احکام تغییر حقوق و مزایا'), findsNothing);
     expect(find.text('تنظیمات حقوق و مزایا'), findsNothing);
   });

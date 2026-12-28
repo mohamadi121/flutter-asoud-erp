@@ -51,6 +51,7 @@ import '../../../form_builder/forms_page.dart';
 import '../../../workflows/data/generic_request_repository.dart';
 import '../../../workflows/presentation/request_screen_registry.dart';
 import 'organization_page.dart';
+import 'hr_essential_operations_page.dart';
 import 'salary_change_orders_page.dart';
 import 'contracts/hr_contract_issue_page.dart';
 import 'contracts/hr_contracts_page.dart';
@@ -493,28 +494,41 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
         future: future,
         builder: (context, snapshot) {
           final bundle = snapshot.data;
+          final employee = bundle?.file?.employeeId ?? bundle?.data['employee_id']?.toString();
+          final company = bundle?.file?.companyId ?? bundle?.data['company_id']?.toString();
+          final canExit = bundle != null && !widget.readOnly && widget.selfFile == null &&
+              bundle.data['can_manage_exit'] == true && bundle.data['offline'] != true &&
+              employee != null && employee.isNotEmpty && company != null && company.isNotEmpty;
           if (snapshot.connectionState != ConnectionState.done ||
               bundle == null ||
-              !bundle.allowedEdit ||
+              (!bundle.allowedEdit && !canExit) ||
               isLocalPersonnelId(widget.id)) {
             return const SizedBox.shrink();
           }
           return PopupMenuButton<String>(
             tooltip: 'عملیات مدیریتی پرونده',
             enabled: !_importing,
-            onSelected: (_) async {
+            onSelected: (action) async {
               if (bundle.data['offline'] == true) {
                 _notify('برای این عملیات، اتصال به سرور لازم است.');
                 return;
               }
-              final profile = Map<String, dynamic>.from(bundle.data['profile'] as Map);
-              await _import(profile);
+              if (action == 'exit' && canExit) {
+                await Navigator.push<void>(context, MaterialPageRoute(builder: (_) =>
+                  HrEssentialOperationsPage(company: company, employee: employee,
+                    section: HrEssentialSection.exit)));
+                if (mounted) reload();
+              } else if (action == 'import' && bundle.allowedEdit) {
+                final profile = Map<String, dynamic>.from(bundle.data['profile'] as Map);
+                await _import(profile);
+              }
             },
             itemBuilder: (_) => [
-              const PopupMenuItem(
+              if (bundle.allowedEdit) const PopupMenuItem(
                 value: 'import',
                 child: Text('انتقال سوابق پرسنل محلی'),
               ),
+              if (canExit) const PopupMenuItem(value: 'exit', child: Text('خاتمه همکاری')),
             ],
           );
         },

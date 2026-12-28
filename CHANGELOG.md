@@ -11,6 +11,9 @@
 
 - Align task office-scope regressions with keyset pagination. Preserve LTR isolation
   for authorized assignee display names without exposing raw account identifiers.
+- HR: add native shift scheduling and defaults, leave balances/history, attendance review, work report detail/review and non-financial exit inside the personnel dossier. Server-granted visibility; online-only operations.
+
+- Group existing human-resources operations into permission-aware categories with existing document and salary destinations, personal shortcuts, and retained office statistics. No new business capability is enabled by the navigation change.
 
 - Preserve approval comments; clear task data after revoked access; preserve selected office; add terminal workflow archive, directive paging, older history, notification paging/read-all and unsaved task warnings. Local execution intentionally omitted; GitHub CI required.
 - Use the signed-in client and active office for existing accounting reports; display complete ledger totals, truncated rows and actual currency; correct dashboard labels and office refresh. No new reports or page redesign.

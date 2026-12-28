@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "lib/core/network/frappe_client.dart": {
-    "mtime": 1798483897.3015482,
-    "seen": 1798484261.7134335,
-    "ast_hash": "f7887ef6a8eae40ec4812ab37ea91947",
+    "mtime": 1798488372.258859,
+    "seen": 1798488397.8930411,
+    "ast_hash": "4b82cb6df0290ba6ed243bf7ae7212c6",
     "semantic_hash": ""
   },
   "lib/core/network/session_vault.dart": {
@@ -210,9 +210,9 @@
     "semantic_hash": ""
   },
   "lib/features/accounting/presentation/pages/accounting_home_page.dart": {
-    "mtime": 1798407563.2897422,
-    "seen": 1798407658.9354703,
-    "ast_hash": "43655ed06f7b6d54b6782a77528c68a2",
+    "mtime": 1798488336.615374,
+    "seen": 1798488397.8930411,
+    "ast_hash": "abeca6f5ebcb8c1c79cc0e4f8f7007f0",
     "semantic_hash": ""
   },
   "lib/features/accounting/presentation/pages/chart_excel_import_page.dart": {
@@ -420,9 +420,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/hr_home_page.dart": {
-    "mtime": 1798483571.570922,
-    "seen": 1798484261.7134335,
-    "ast_hash": "d7869a92279c2b99787ec5ac4bc0e06e",
+    "mtime": 1798488372.275519,
+    "seen": 1798488397.8930411,
+    "ast_hash": "4ffe3ee3d10ac91499594a17fb31d15d",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/organization_page.dart": {
@@ -444,9 +444,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_page.dart": {
-    "mtime": 1798407566.5034912,
-    "seen": 1798407658.9354703,
-    "ast_hash": "b0a7b1e66eab409aeed9c225ae2b8961",
+    "mtime": 1798488372.275519,
+    "seen": 1798488397.8930411,
+    "ast_hash": "e2180fefd2940f2c6ba7c4720a2f0d9b",
     "semantic_hash": ""
   },
   "lib/features/office_setup/data/models/office_model.dart": {
@@ -630,21 +630,21 @@
     "semantic_hash": ""
   },
   "lib/features/reports/data/repositories/frappe_reports_repository.dart": {
-    "mtime": 1798407563.4567404,
-    "seen": 1798407658.9354703,
-    "ast_hash": "2baa7b1f92b0b229623a2be4f3c18cef",
+    "mtime": 1798488336.6176713,
+    "seen": 1798488397.8930411,
+    "ast_hash": "4a2c8e61060936e6116490307bc68bf6",
     "semantic_hash": ""
   },
   "lib/features/reports/domain/entities/ledger_report.dart": {
-    "mtime": 1798407563.46424,
-    "seen": 1798407658.9354703,
-    "ast_hash": "8d810c7cb38f221401a0fb59853b702c",
+    "mtime": 1798488336.6176713,
+    "seen": 1798488397.8930411,
+    "ast_hash": "b990c3135d710b33e7deeb39363eb747",
     "semantic_hash": ""
   },
   "lib/features/reports/domain/entities/trial_balance.dart": {
-    "mtime": 1798407563.46424,
-    "seen": 1798407658.9354703,
-    "ast_hash": "f674f3f524d6afe9b80cb2de31190885",
+    "mtime": 1798488336.6191335,
+    "seen": 1798488397.8930411,
+    "ast_hash": "5f905c20033c6ee30a776761769a50ff",
     "semantic_hash": ""
   },
   "lib/features/reports/domain/repositories/reports_repository.dart": {
@@ -654,33 +654,33 @@
     "semantic_hash": ""
   },
   "lib/features/reports/presentation/cubit/ledger_cubit.dart": {
-    "mtime": 1798407563.46424,
-    "seen": 1798407658.9354703,
-    "ast_hash": "467f74e517411c0663c54b46e03a8624",
+    "mtime": 1798488336.6191335,
+    "seen": 1798488397.8930411,
+    "ast_hash": "22716e29631e4d750754dee803078621",
     "semantic_hash": ""
   },
   "lib/features/reports/presentation/cubit/trial_balance_cubit.dart": {
-    "mtime": 1798407563.46424,
-    "seen": 1798407658.9354703,
-    "ast_hash": "9f24968dc2846e2f570d8e20c6099d7e",
+    "mtime": 1798488336.6201375,
+    "seen": 1798488397.8930411,
+    "ast_hash": "831af84cbf441f895c0b4f6b683254d4",
     "semantic_hash": ""
   },
   "lib/features/reports/presentation/pages/ledger_page.dart": {
-    "mtime": 1798407563.46424,
-    "seen": 1798407658.9354703,
-    "ast_hash": "351209b3b168f4da12659f41211f619c",
+    "mtime": 1798488336.621175,
+    "seen": 1798488397.8930411,
+    "ast_hash": "995ea90f46e00e1812d5764913979208",
     "semantic_hash": ""
   },
   "lib/features/reports/presentation/pages/report_filters.dart": {
-    "mtime": 1798407563.46424,
-    "seen": 1798407658.9354703,
-    "ast_hash": "d7e8f76d92f3a55a76066983ae1395ab",
+    "mtime": 1798488336.6222227,
+    "seen": 1798488397.8930411,
+    "ast_hash": "9f3a8d6f8d9be5042918980fa07c79a5",
     "semantic_hash": ""
   },
   "lib/features/reports/presentation/pages/trial_balance_page.dart": {
-    "mtime": 1798407563.46424,
-    "seen": 1798407658.9354703,
-    "ast_hash": "7322997be83e7baddfb71ab237945edc",
+    "mtime": 1798488336.6232495,
+    "seen": 1798488397.8930411,
+    "ast_hash": "f9919b002413e24a761fc0ecf30da4ea",
     "semantic_hash": ""
   },
   "lib/features/vouchers/data/repositories/frappe_vouchers_repository.dart": {
@@ -1068,9 +1068,9 @@
     "semantic_hash": ""
   },
   "test/features/reports/accounting_reports_test.dart": {
-    "mtime": 1798407563.6886468,
-    "seen": 1798407658.9354703,
-    "ast_hash": "9e1ceff8a7ea3f6b00bed8383ff936d3",
+    "mtime": 1798488336.62425,
+    "seen": 1798488397.8930411,
+    "ast_hash": "b1891d4068a79102b08f40cc7d447366",
     "semantic_hash": ""
   },
   "test/features/vouchers/accounting_voucher_test.dart": {
@@ -1398,9 +1398,9 @@
     "semantic_hash": ""
   },
   "lib/features/employee/presentation/pages/employee_home_page.dart": {
-    "mtime": 1798484078.6088247,
-    "seen": 1798484261.7134335,
-    "ast_hash": "6d978a7ca1ca8adfe489a4d040f9f1b9",
+    "mtime": 1798488336.6176713,
+    "seen": 1798488397.8930411,
+    "ast_hash": "465038a5c8bdf87c35b57fd13fd9530d",
     "semantic_hash": ""
   },
   "lib/features/employee/presentation/pages/employee_shell.dart": {
@@ -1770,9 +1770,9 @@
     "semantic_hash": ""
   },
   "lib/core/auth/capabilities.dart": {
-    "mtime": 1798407563.2575312,
-    "seen": 1798407658.9354703,
-    "ast_hash": "edea7ba24e33cd16c1d559d16e550b73",
+    "mtime": 1798488336.614374,
+    "seen": 1798488397.8930411,
+    "ast_hash": "9b3f1676c1bb840102e3ce8b6c4e97cd",
     "semantic_hash": ""
   },
   "lib/core/offline/queued_offline_exception.dart": {
@@ -1992,9 +1992,9 @@
     "semantic_hash": ""
   },
   "lib/features/dashboard/presentation/widgets/dashboard_summary_sections.dart": {
-    "mtime": 1798407563.3299925,
-    "seen": 1798407658.9354703,
-    "ast_hash": "111f2dfacee79bc14091f56392a342c8",
+    "mtime": 1798488336.6164255,
+    "seen": 1798488397.8930411,
+    "ast_hash": "4005bb53d96237c3b7f5d5d397698511",
     "semantic_hash": ""
   },
   "lib/features/directives/data/directive_repository.dart": {
@@ -2478,9 +2478,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/data/work_report_submission_repository.dart": {
-    "mtime": 1798407563.3998964,
-    "seen": 1798407658.9354703,
-    "ast_hash": "9fdf8b9612e646d75f0fc73ea4d693d4",
+    "mtime": 1798488372.258859,
+    "seen": 1798488397.8930411,
+    "ast_hash": "ce492d159a26248c41c4e15b524f28bf",
     "semantic_hash": ""
   },
   "lib/features/hr/domain/hr_contract_models.dart": {
@@ -2718,9 +2718,9 @@
     "semantic_hash": ""
   },
   "lib/features/reports/presentation/pages/reports_hub_page.dart": {
-    "mtime": 1798407563.46424,
-    "seen": 1798407658.9354703,
-    "ast_hash": "171792be7267bad236f1c1147d3e67ee",
+    "mtime": 1798488336.6222227,
+    "seen": 1798488397.8930411,
+    "ast_hash": "2fd861e41f09dea95609531af7ceac17",
     "semantic_hash": ""
   },
   "lib/features/request_templates/data/demo_requests.dart": {
@@ -4410,9 +4410,9 @@
     "semantic_hash": ""
   },
   "test/ui/accounting_hub_report_links_test.dart": {
-    "mtime": 1798407563.7699442,
-    "seen": 1798407658.9354703,
-    "ast_hash": "7a9ef7c76bcacab72a7b23f1b18584b6",
+    "mtime": 1798488336.62425,
+    "seen": 1798488397.8930411,
+    "ast_hash": "c199c42ce6be923179f4f47772b42f87",
     "semantic_hash": ""
   },
   "test/ui/asoud_bottom_bar_test.dart": {
@@ -4458,9 +4458,9 @@
     "semantic_hash": ""
   },
   "test/ui/dashboard_summary_kpi_test.dart": {
-    "mtime": 1798407563.783301,
-    "seen": 1798407658.9354703,
-    "ast_hash": "20c6ef51da0172b02da329d1e331d9f7",
+    "mtime": 1798488336.6262503,
+    "seen": 1798488397.8930411,
+    "ast_hash": "3b3055308bf7814c778975647333f0f0",
     "semantic_hash": ""
   },
   "test/ui/display_digits_persian_test.dart": {
@@ -4482,9 +4482,9 @@
     "semantic_hash": ""
   },
   "test/ui/hr_home_privileged_user_test.dart": {
-    "mtime": 1798407566.5386367,
-    "seen": 1798407658.9354703,
-    "ast_hash": "8b48a8643c429068b042c1067d0c6d71",
+    "mtime": 1798488372.275519,
+    "seen": 1798488397.8930411,
+    "ast_hash": "eb2fc0e4f08ce1d2147a4c8168121275",
     "semantic_hash": ""
   },
   "test/ui/layout_bottom_padding_test.dart": {
@@ -4494,9 +4494,9 @@
     "semantic_hash": ""
   },
   "test/ui/layout_clipped_texts_test.dart": {
-    "mtime": 1798482032.4897645,
-    "seen": 1798484261.7134335,
-    "ast_hash": "e41a4c93c996f3693564d860f9160b08",
+    "mtime": 1798488385.3417659,
+    "seen": 1798488397.8930411,
+    "ast_hash": "d5a2185e0e965a4e18057ad05b74bdeb",
     "semantic_hash": ""
   },
   "test/ui/layout_safe_area_and_overflow_test.dart": {
@@ -4536,9 +4536,9 @@
     "semantic_hash": ""
   },
   "test/ui/reports_hub_page_test.dart": {
-    "mtime": 1798407563.803086,
-    "seen": 1798407658.9354703,
-    "ast_hash": "9c25cd2596c3071f72e783b60111ee41",
+    "mtime": 1798488336.6272857,
+    "seen": 1798488397.8930411,
+    "ast_hash": "a21e7e585024ea7aa5027f61323e6e80",
     "semantic_hash": ""
   },
   "test/ui/request_demo_pages_test.dart": {
@@ -6621,6 +6621,18 @@
     "mtime": 1798483924.881195,
     "seen": 1798484261.7134335,
     "ast_hash": "4ccb75fd9afb0bb138690af1b8efdecc",
+    "semantic_hash": ""
+  },
+  "lib/features/hr/presentation/pages/hr_essential_operations_page.dart": {
+    "mtime": 1798488372.275519,
+    "seen": 1798488397.8930411,
+    "ast_hash": "501c97942ff547bd548c0161e6f957d9",
+    "semantic_hash": ""
+  },
+  "test/features/hr/hr_operations_categories_test.dart": {
+    "mtime": 1798488372.275519,
+    "seen": 1798488397.8930411,
+    "ast_hash": "eec92a5066065acf1aa70bbe414d93f1",
     "semantic_hash": ""
   }
 }
