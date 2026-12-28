@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- HR review: reject stale office-scoped report requests, clear report rows after access loss, retain reload actions on errors, and use server-authorized exit finalization flags.
+
 - HR: edit and cancel independent exit drafts with explicit restoration, display daily/hourly leave histories separately, and load own work reports by selected office with server pagination. Requires paired backend PR #116. Existing HR pages and grants retained; local tests and CI checks not executed.
 
 - Notifications: preserve typed destinations for form runs, directives and exact calendar reminders; native Note detail rechecks access/read state, handles session changes, and supports announcement paging.

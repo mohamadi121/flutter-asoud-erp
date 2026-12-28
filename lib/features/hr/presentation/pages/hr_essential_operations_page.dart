@@ -41,6 +41,7 @@ String _status(Object? value) => switch (value) {
   'Approved' => 'تأیید شده',
   'Rejected' => 'رد شده',
   'Cancelled' => 'لغو شده',
+  'Completed' => 'تکمیل شده',
   'Archived' => 'بایگانی شده',
   _ => 'ثبت نشده',
 };
@@ -99,10 +100,11 @@ class _HrEssentialOperationsPageState extends State<HrEssentialOperationsPage> {
           if (employee != null) 'employee': employee}))};
       case HrEssentialSection.leave:
         if (employee == null) return {'rows': <_Row>[]};
+        final kind = _leaveHistoryKind;
         final data = _object(await _request('get_leave_details', {...page,
-          'employee': employee, 'as_of': _iso(_asOf), 'history_kind': _leaveHistoryKind,
+          'employee': employee, 'as_of': _iso(_asOf), 'history_kind': kind,
           if (_filter != null) 'status': _filter}));
-        return {'rows': _rows(data[_leaveHistoryKind == 'hourly' ? 'hourly_requests' : 'applications']),
+        return {'rows': _rows(data[kind == 'hourly' ? 'hourly_requests' : 'applications']),
           'balances': _rows(data['balances'])};
       case HrEssentialSection.checkins:
         return {'rows': _rows(await _call(_client, 'hr_self_service.list_checkin_reviews',
@@ -271,8 +273,6 @@ class _HrEssentialOperationsPageState extends State<HrEssentialOperationsPage> {
 
   Widget _exitBody(_Row state) {
     final interviews = _rows(state['interviews']);
-    final day = DateTime.tryParse(_value(state, 'relieving_date'));
-    final today = DateTime.now();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Card(child: ListTile(title: Text(_value(state, 'employee_name')),
         subtitle: Text('وضعیت: ${_status(state['status'])}\nآخرین روز همکاری: ${_date(state['relieving_date'])}'))),
@@ -285,8 +285,7 @@ class _HrEssentialOperationsPageState extends State<HrEssentialOperationsPage> {
         OutlinedButton(onPressed: _busy ? null : () => _editExit(state), child: const Text('اصلاح پیش‌نویس خروج')),
       if (state['can_cancel'] == true)
         OutlinedButton(onPressed: _busy ? null : () => _cancelExit(state), child: const Text('لغو پیش‌نویس خروج')),
-      if (state['can_finish'] == true &&
-          day != null && day.isBefore(DateTime(today.year, today.month, today.day)))
+      if (state['can_finish'] == true)
         FilledButton(onPressed: _busy ? null : () => _exit(state, finish: true),
           child: const Text('تأیید قطعی پایان همکاری')),
     ]);

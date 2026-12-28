@@ -1,6 +1,7 @@
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 import '../../../../core/network/api_exception.dart';
+import '../../../../core/utils/failure_message.dart';
 import '../../domain/hr_models.dart';
 import '../../domain/hr_repository.dart';
 
@@ -135,6 +136,11 @@ class HrCubit extends Cubit<HrState> {
       hasMore: values.length > start + _reportPageSize);
   }
 
+  bool _reportAccessLost(Object error) => error is ApiException &&
+      (error.kind == ApiFailureKind.forbidden ||
+       error.kind == ApiFailureKind.unauthenticated ||
+       error.code == 'QUEUE_CONTEXT_CHANGED');
+
   Future<void> loadReports() async {
     final request = ++_reportLoad;
     _reportStart = 0;
@@ -145,9 +151,13 @@ class HrCubit extends Cubit<HrState> {
       _reportStart = _reportPageSize;
       emit(state.copyWith(status: HrStatus.success, reports: page.items,
         reportsHasMore: page.hasMore, reportsCached: page.cached));
-    } catch (_) {
+    } catch (error) {
       if (isClosed || request != _reportLoad) return;
-      emit(state.copyWith(status: HrStatus.failure, message: 'دریافت گزارش‌های کار ممکن نشد.'));
+      final accessLost = _reportAccessLost(error);
+      emit(state.copyWith(status: HrStatus.failure,
+        reports: accessLost ? const [] : state.reports,
+        reportsCached: !accessLost && state.reportsCached,
+        message: failureMessage(error)));
     }
   }
 
@@ -167,10 +177,14 @@ class HrCubit extends Cubit<HrState> {
       emit(state.copyWith(status: HrStatus.success,
         reports: [...state.reports, ...page.items.where((report) => seen.add(report.id))],
         reportsHasMore: page.hasMore, reportsLoadingMore: false));
-    } catch (_) {
+    } catch (error) {
       if (isClosed || request != _reportLoad) return;
+      final accessLost = _reportAccessLost(error);
       emit(state.copyWith(status: HrStatus.failure, reportsLoadingMore: false,
-        message: 'دریافت ادامه گزارش‌ها ممکن نشد؛ دوباره تلاش کنید.'));
+        reports: accessLost ? const [] : state.reports,
+        reportsHasMore: !accessLost && state.reportsHasMore,
+        reportsCached: !accessLost && state.reportsCached,
+        message: failureMessage(error)));
     }
   }
 

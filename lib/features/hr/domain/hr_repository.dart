@@ -21,7 +21,7 @@ class WorkReportBatch {
   final bool hasMore, cached;
 }
 
-abstract interface class ScopedWorkReportRepository {
+abstract interface class ScopedWorkReportRepository implements HrRepository {
   Future<WorkReportBatch> reportsForOffice(String company, {required int start, required int length});
   Future<WorkReport> saveReportForOffice(String company, WorkReport report);
 }

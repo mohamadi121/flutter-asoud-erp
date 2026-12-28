@@ -16,7 +16,7 @@ typedef _HrCacheScope = ({
   void Function() check,
 });
 
-class ServerFirstHrRepository implements HrRepository, ScopedWorkReportRepository {
+class ServerFirstHrRepository implements ScopedWorkReportRepository {
   ServerFirstHrRepository(
     this.remote, {
     LocalRecordStore? local,

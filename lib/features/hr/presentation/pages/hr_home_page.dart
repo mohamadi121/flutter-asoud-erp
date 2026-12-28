@@ -412,8 +412,12 @@ class WorkReportsPage extends StatelessWidget {
                                                             'ارسال به مافوق'))
                                                     : null)))
                                         .toList(),
-                                  if (state.status == HrStatus.failure && state.reports.isNotEmpty)
+                                  if (state.status == HrStatus.failure && state.reports.isNotEmpty) ...[
                                     Text(state.message ?? 'دریافت گزارش‌ها ممکن نشد.'),
+                                    if (!state.reportsHasMore)
+                                      TextButton(onPressed: context.read<HrCubit>().loadReports,
+                                        child: const Text('تلاش دوباره')),
+                                  ],
                                   if (state.reportsLoadingMore) const Center(child: CircularProgressIndicator()),
                                   if (state.reportsHasMore && !state.reportsLoadingMore)
                                     OutlinedButton(onPressed: context.read<HrCubit>().loadMoreReports,

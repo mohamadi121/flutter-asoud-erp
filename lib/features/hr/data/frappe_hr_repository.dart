@@ -3,7 +3,7 @@ import '../../../core/network/frappe_client.dart';
 import '../domain/hr_models.dart';
 import '../domain/hr_repository.dart';
 
-class FrappeHrRepository implements HrRepository, ScopedWorkReportRepository {
+class FrappeHrRepository implements ScopedWorkReportRepository {
   const FrappeHrRepository(this.client);
   final FrappeApiClient client;
   Future<dynamic> _call(String method, [Map<String, dynamic>? data]) =>
@@ -61,6 +61,7 @@ class FrappeHrRepository implements HrRepository, ScopedWorkReportRepository {
   @override
   Future<WorkReportBatch> reportsForOffice(String company,
       {required int start, required int length}) async {
+    _checkReportOffice(company);
     final size = length.clamp(1, 99).toInt();
     final rows = _rows(await _call('list_reports', {
       'company': company, 'limit_start': start, 'limit_page_length': size + 1,
@@ -77,7 +78,15 @@ class FrappeHrRepository implements HrRepository, ScopedWorkReportRepository {
   Future<WorkReport> saveReportForOffice(String company, WorkReport report) =>
       _save(report, company);
 
+  void _checkReportOffice(String? company) {
+    final active = _activeCompany;
+    if (company != null && active != null && company != active) {
+      throw FrappeClient.queueContextChanged;
+    }
+  }
+
   Future<WorkReport> _save(WorkReport report, String? company) async {
+    _checkReportOffice(company);
     final result = _object(await _call('save_report', {'payload': {
       ...report.toJson(), if (company != null) 'company': company,
     }}));
