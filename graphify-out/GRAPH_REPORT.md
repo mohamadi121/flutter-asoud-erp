@@ -3296,6 +3296,6 @@ Changed source files: 19. Current graph: 20710 nodes, 32835 edges.
 ## Reported failure fixes: targeted update
 
 Updated AST only for the reported failure source changes; unrelated semantic architecture is preserved.
-Changed source files: 3. Current graph: 20713 nodes, 32833 edges.
+Changed source files: 25. Current graph: 20803 nodes, 32990 edges.
 
 - Updated source locations for the reviewed test fixtures and HR diagnostic fixes.
