@@ -163,7 +163,7 @@ class _MoreTab extends StatelessWidget {
         'اعلان‌های من',
         Icons.notifications_none_rounded,
         AsoudColors.primary,
-        () => push(const WorkflowNotificationsPage())
+        () => push(WorkflowNotificationsPage(company: company))
       ),
       (
         'حساب کاربری · امنیت حساب',

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Reuse the notification inbox from HR and employee pages, preserve typed targets,
+  use server unread counts and snapshot-based bulk reading, and refresh only on
+  the visible page. Session changes clear the inbox and invalidate late responses.
+  Requires the matching backend notification endpoints; no local tests were run.
+
 - Align task office-scope regressions with keyset pagination. Preserve LTR isolation
   for authorized assignee display names without exposing raw account identifiers.
 

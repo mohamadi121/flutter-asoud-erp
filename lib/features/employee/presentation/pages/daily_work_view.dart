@@ -233,23 +233,20 @@ class _DailyWorkView extends StatelessWidget {
                                           overflow: TextOverflow.ellipsis)
                                       : null,
                               onTap: () async {
-                                if (item['read'] != true) {
-                                  try {
-                                    await notificationRepo
-                                        .markRead('${item['id']}');
-                                  } catch (_) {
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(const SnackBar(
-                                              content: Text(
-                                                  'ثبت خوانده‌شدن اعلان ممکن نشد.')));
-                                    }
-                                  }
+                                try {
+                                  await notificationRepo.markRead('${item['id']}');
+                                } catch (_) {
+                                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('ثبت خوانده‌شدن اعلان ممکن نشد.')));
+                                  return;
                                 }
                                 final target = '${item['instance'] ?? ''}';
                                 if (context.mounted && target.isNotEmpty) {
-                                  await open(WorkflowInstanceDetailPage(
-                                      instance: target));
+                                  await openNotificationTarget(context, WorkflowNotification(
+                                    id: '${item['id']}', title: '${item['title'] ?? ''}', instance: target,
+                                    documentType: '${item['document_type'] ?? 'ASOUD Workflow Instance'}',
+                                    company: company));
+                                  await refresh();
                                 }
                               },
                             )),

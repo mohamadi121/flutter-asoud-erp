@@ -33,6 +33,7 @@ const _sessionBootstrapPaths = {
 };
 const secretariatCreateMethod = 'asoud_erp.api.v1.secretariats.create_secretariat';
 const _onlinePersonnelMethods = {
+  'asoud_erp.api.v1.workflow_runtime.mark_all_workflow_notifications_read',
   'asoud_erp.api.v1.hr_onboarding.register_personnel',
   'asoud_erp.api.v1.hr_onboarding.manage_personnel_account',
   'asoud_erp.api.v1.hr_onboarding.issue_temporary_password',

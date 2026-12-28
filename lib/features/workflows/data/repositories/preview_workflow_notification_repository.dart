@@ -5,7 +5,7 @@ import '../../domain/repositories/workflow_notification_repository.dart';
 import '../demo/task_notification_demo_data.dart';
 
 class PreviewWorkflowNotificationRepository
-    implements WorkflowNotificationRepository, WorkflowNotificationPages {
+    implements WorkflowNotificationRepository, WorkflowNotificationPages, WorkflowNotificationBulkRead {
   PreviewWorkflowNotificationRepository(this._remote, {required this.isPreview});
   final bool Function() isPreview;
   final WorkflowNotificationRepository _remote;
@@ -36,6 +36,16 @@ class PreviewWorkflowNotificationRepository
     final all = await getNotifications();
     return WorkflowNotificationPage(all.where((row) => !unreadOnly || !row.isRead).toList(),
       unread: all.where((row) => !row.isRead).length);
+  }
+
+  @override
+  bool get supportsBulkRead => !isPreview() && _remote is WorkflowNotificationBulkRead &&
+      (_remote as WorkflowNotificationBulkRead).supportsBulkRead;
+
+  @override
+  Future<WorkflowNotificationReadBatch> markReadBatch({String? cutoff, String? cursor}) {
+    if (!supportsBulkRead) throw StateError('خواندن گروهی در این نشست در دسترس نیست.');
+    return (_remote as WorkflowNotificationBulkRead).markReadBatch(cutoff: cutoff, cursor: cursor);
   }
 
   @override

@@ -1,3 +1,4 @@
+import '../../../workflows/presentation/pages/workflow_notifications_page.dart';
 // ignore_for_file: curly_braces_in_flow_control_structures
 
 import 'package:flutter/material.dart';
@@ -500,32 +501,7 @@ class HrNotificationsPage extends StatelessWidget {
   const HrNotificationsPage({required this.company, super.key});
   final String company;
   @override
-  Widget build(BuildContext context) => BlocProvider(
-        create: (_) =>
-            HrCubit(context.read<HrRepository>(), company)..loadNotifications(),
-        child: Scaffold(
-            appBar: const AsoudHeader(
-                title: 'اعلان‌ها', subtitle: 'رویدادهای منابع انسانی'),
-            body: BlocBuilder<HrCubit, HrState>(
-                builder: (context, state) => ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: state.notifications.isEmpty
-                        ? const [_Empty('اعلان جدیدی وجود ندارد')]
-                        : state.notifications
-                            .map((item) => Card(
-                                  child: ListTile(
-                                    leading: const AsoudIconBox(
-                                        icon:
-                                            Icons.notifications_active_outlined,
-                                        color: AsoudColors.warning),
-                                    title: Text(persianNotificationTitle(
-                                        item['subject']?.toString() ?? '')),
-                                    subtitle: Text(formatJalaliDateTimeIso(
-                                        item['creation']?.toString() ?? '')),
-                                  ),
-                                ))
-                            .toList()))),
-      );
+  Widget build(BuildContext context) => WorkflowNotificationsPage(company: company);
 }
 
 String _hrLabel(String value) => switch (value) {

@@ -23,7 +23,6 @@ import '../widgets/employee_photo.dart';
 import '../../../workflows/domain/entities/workflow_notification.dart';
 import '../../../workflows/domain/repositories/workflow_notification_repository.dart';
 import '../../../workflows/presentation/pages/workflow_notifications_page.dart';
-import '../../../workflows/presentation/pages/workflow_instance_detail_page.dart';
 import '../../../workflows/data/repositories/frappe_workflow_notification_repository.dart';
 import '../../data/demo/employee_demo_data.dart';
 import '../../data/self_service_repository.dart';
@@ -209,16 +208,10 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
                               builder: (context, home) => _TopBar(
                                   company: widget.company,
                                   now: widget.now ?? DateTime.now(),
-                                  unread: notifications != null
-                                      ? alerts.data
-                                              ?.where((n) => !n.isRead)
-                                              .length ??
-                                          0
-                                      : home.data?.counts.unreadNotifications ??
-                                          0,
+                                  unread: home.data?.counts.unreadNotifications ?? 0,
                                   onProfile: _profile,
                                   onNotifications: () =>
-                                      _push(const WorkflowNotificationsPage())),
+                                      _push(WorkflowNotificationsPage(company: widget.company))),
                             ))),
                 Expanded(
                     child: RefreshIndicator(

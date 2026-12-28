@@ -17,3 +17,15 @@ class WorkflowNotificationPage {
 abstract interface class WorkflowNotificationPages {
   Future<WorkflowNotificationPage> getPage({bool unreadOnly = false, String? cursor});
 }
+
+/// Optional online capability; existing repository fakes remain valid.
+abstract interface class WorkflowNotificationBulkRead {
+  bool get supportsBulkRead;
+  Future<WorkflowNotificationReadBatch> markReadBatch({String? cutoff, String? cursor});
+}
+
+class WorkflowNotificationReadBatch {
+  const WorkflowNotificationReadBatch({required this.cutoff, this.nextCursor});
+  final String cutoff;
+  final String? nextCursor;
+}

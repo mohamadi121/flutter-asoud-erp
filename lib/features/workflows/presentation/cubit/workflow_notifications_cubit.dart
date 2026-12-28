@@ -38,6 +38,15 @@ class WorkflowNotificationsCubit extends Cubit<WorkflowNotificationsState> {
   final _pendingReads = <String>{};
   int _loadGeneration = 0;
 
+  void invalidate() {
+    ++_loadGeneration;
+    emit(WorkflowNotificationsState(status: WorkflowNotificationsStatus.failure,
+      unreadOnly: state.unreadOnly, message: 'نشست یا دسترسی تغییر کرده است؛ دوباره وارد شوید.'));
+  }
+
+  bool get canRefresh => !state.busy && _pendingReads.isEmpty &&
+      state.status != WorkflowNotificationsStatus.loading;
+
   Future<void> load({bool? unreadOnly}) async {
     final generation = ++_loadGeneration;
     final filter = unreadOnly ?? state.unreadOnly;
@@ -82,7 +91,7 @@ class WorkflowNotificationsCubit extends Cubit<WorkflowNotificationsState> {
   Future<void> loadMore() async {
     final repository = _repository;
     final cursor = state.nextCursor;
-    if (state.busy || cursor == null || repository is! WorkflowNotificationPages) return;
+    if (state.busy || _pendingReads.isNotEmpty || cursor == null || repository is! WorkflowNotificationPages) return;
     final generation = _loadGeneration;
     emit(WorkflowNotificationsState(status: state.status, items: state.items,
       unreadOnly: state.unreadOnly, offline: state.offline, nextCursor: cursor,
@@ -101,7 +110,7 @@ class WorkflowNotificationsCubit extends Cubit<WorkflowNotificationsState> {
   }
 
   Future<bool> markRead(WorkflowNotification item) async {
-    if (item.isRead) return true;
+    if (state.busy) return false;
     if (!_pendingReads.add(item.id)) return false;
     final generation = _loadGeneration;
     try {
@@ -111,7 +120,7 @@ class WorkflowNotificationsCubit extends Cubit<WorkflowNotificationsState> {
         items: state.items.map((row) => row.id == item.id ? row.copyWith(isRead: true) : row)
             .where((row) => !state.unreadOnly || !row.isRead).toList(),
         unreadOnly: state.unreadOnly, offline: state.offline, nextCursor: state.nextCursor,
-        unreadTotal: state.unreadTotal == null ? null : (state.unreadTotal! - 1).clamp(0, state.unreadTotal!)));
+        unreadTotal: state.unreadTotal == null ? null : (state.unreadTotal! - (item.isRead ? 0 : 1)).clamp(0, state.unreadTotal!)));
       return true;
     } catch (error) {
       if (!isClosed && generation == _loadGeneration) _error(error);
@@ -120,13 +129,29 @@ class WorkflowNotificationsCubit extends Cubit<WorkflowNotificationsState> {
   }
 
   Future<void> markAllRead() async {
-    if (state.busy || state.status != WorkflowNotificationsStatus.ready) return;
+    if (state.busy || _pendingReads.isNotEmpty || state.status != WorkflowNotificationsStatus.ready) return;
     final generation = _loadGeneration;
     final repository = _repository;
     emit(WorkflowNotificationsState(status: state.status, items: state.items,
       unreadOnly: state.unreadOnly, offline: state.offline, nextCursor: state.nextCursor,
       unreadTotal: state.unreadTotal, busy: true));
     try {
+      if (repository is WorkflowNotificationBulkRead &&
+          (repository as WorkflowNotificationBulkRead).supportsBulkRead) {
+        final bulk = repository as WorkflowNotificationBulkRead;
+        String? cutoff, cursor;
+        final seen = <String>{};
+        do {
+          final result = await bulk.markReadBatch(cutoff: cutoff, cursor: cursor);
+          if (isClosed || generation != _loadGeneration) return;
+          if (cutoff != null && cutoff != result.cutoff) throw const ApiException.protocol();
+          cutoff = result.cutoff;
+          cursor = result.nextCursor;
+          if (cursor != null && !seen.add(cursor)) throw const ApiException.protocol();
+        } while (cursor != null);
+        await load();
+        return;
+      }
       String? cursor;
       final seen = <String>{};
       do {

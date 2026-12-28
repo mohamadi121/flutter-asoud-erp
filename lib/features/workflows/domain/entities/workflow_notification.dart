@@ -6,12 +6,14 @@ class WorkflowNotification extends Equatable {
     required this.title,
     this.message = '',
     this.instance = '',
+    this.documentType = 'ASOUD Workflow Instance',
+    this.company = '',
     this.isRead = false,
     this.createdAt,
     this.localOnly = false,
   });
 
-  final String id, title, message, instance;
+  final String id, title, message, instance, documentType, company;
   final bool isRead, localOnly;
   final DateTime? createdAt;
 
@@ -20,6 +22,7 @@ class WorkflowNotification extends Equatable {
         title: title,
         message: message,
         instance: instance,
+        documentType: documentType, company: company,
         isRead: isRead ?? this.isRead,
         createdAt: createdAt,
         localOnly: localOnly,
@@ -27,5 +30,5 @@ class WorkflowNotification extends Equatable {
 
   @override
   List<Object?> get props =>
-      [id, title, message, instance, isRead, createdAt, localOnly];
+      [id, title, message, instance, documentType, company, isRead, createdAt, localOnly];
 }

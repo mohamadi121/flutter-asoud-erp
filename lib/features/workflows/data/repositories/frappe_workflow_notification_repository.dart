@@ -3,7 +3,7 @@ import '../../domain/entities/workflow_notification.dart';
 import '../../domain/repositories/workflow_notification_repository.dart';
 
 class FrappeWorkflowNotificationRepository
-    implements WorkflowNotificationRepository, WorkflowNotificationPages {
+    implements WorkflowNotificationRepository, WorkflowNotificationPages, WorkflowNotificationBulkRead {
   const FrappeWorkflowNotificationRepository(this._client, {this.company});
   final FrappeApiClient _client;
   final String? company;
@@ -31,6 +31,8 @@ class FrappeWorkflowNotificationRepository
         title: item['subject']?.toString() ?? '',
         message: item['email_content']?.toString() ?? '',
         instance: item['document_name']?.toString() ?? '',
+        documentType: item['document_type']?.toString() ?? 'ASOUD Workflow Instance',
+        company: item['target'] is Map ? '${item['target']['company'] ?? ''}' : company ?? '',
         isRead: item['read'] == 1 || item['read'] == true,
         createdAt: DateTime.tryParse(item['creation']?.toString() ?? ''),
       );
@@ -51,6 +53,8 @@ class FrappeWorkflowNotificationRepository
     final items = (data['items'] as List).whereType<Map>().map((item) => WorkflowNotification(
       id: item['name']?.toString() ?? '', title: item['subject']?.toString() ?? '',
       message: item['email_content']?.toString() ?? '', instance: item['document_name']?.toString() ?? '',
+        documentType: item['document_type']?.toString() ?? 'ASOUD Workflow Instance',
+        company: item['target'] is Map ? '${item['target']['company'] ?? ''}' : company ?? '',
       isRead: item['read'] == 1 || item['read'] == true,
       createdAt: DateTime.tryParse(item['creation']?.toString() ?? ''),
     )).toList();
@@ -61,6 +65,22 @@ class FrappeWorkflowNotificationRepository
   @override
   Future<void> markRead(String notification) => _client.callAsoudMethod(
         'asoud_erp.api.v1.workflow_runtime.mark_workflow_notification_read',
-        data: {'notification': notification},
+        data: {'notification': notification, if (company != null) 'company': company},
       );
+  @override
+  bool get supportsBulkRead => true;
+
+  @override
+  Future<WorkflowNotificationReadBatch> markReadBatch({String? cutoff, String? cursor}) async {
+    final data = await _client.callAsoudMethod(
+      'asoud_erp.api.v1.workflow_runtime.mark_all_workflow_notifications_read', data: {
+        'company': company, if (cutoff != null) 'cutoff': cutoff,
+        if (cursor != null) 'cursor': cursor,
+      });
+    if (data is! Map || data['cutoff'] is! String) {
+      throw StateError('پاسخ ثبت خوانده‌شدن اعلان‌ها معتبر نیست.');
+    }
+    return WorkflowNotificationReadBatch(cutoff: data['cutoff'] as String,
+      nextCursor: data['next_cursor'] as String?);
+  }
 }

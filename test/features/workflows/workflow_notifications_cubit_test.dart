@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/features/workflows/data/repositories/preview_workflow_notification_repository.dart';
 import 'package:asoud_erp/features/workflows/domain/entities/workflow_notification.dart';
@@ -25,8 +26,67 @@ class _OfflineRepository implements WorkflowNotificationRepository {
       );
 }
 
+class _BulkRepository implements WorkflowNotificationRepository, WorkflowNotificationBulkRead {
+  final calls = <(String?, String?)>[];
+  @override
+  bool get supportsBulkRead => true;
+  @override
+  bool get isOfflinePreview => false;
+  @override
+  Future<List<WorkflowNotification>> getNotifications({bool unreadOnly = false}) async =>
+      [WorkflowNotification(id: calls.isEmpty ? 'old' : 'new', title: 'اعلان')];
+  @override
+  Future<void> markRead(String notification) async => throw StateError('Expected bounded bulk operation');
+  @override
+  Future<WorkflowNotificationReadBatch> markReadBatch({String? cutoff, String? cursor}) async {
+    calls.add((cutoff, cursor));
+    return WorkflowNotificationReadBatch(cutoff: '2026-12-28 10:00:00',
+      nextCursor: calls.length == 1 ? 'anchor' : null);
+  }
+}
+
+class _DeferredRepository extends _OfflineRepository {
+  final response = Completer<List<WorkflowNotification>>();
+  @override
+  Future<List<WorkflowNotification>> getNotifications({bool unreadOnly = false}) => response.future;
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('bulk read preserves the server cutoff across batches and reloads new arrivals', () async {
+    final repository = _BulkRepository();
+    final cubit = WorkflowNotificationsCubit(repository);
+    await cubit.load();
+    await cubit.markAllRead();
+    expect(repository.calls, [(null, null), ('2026-12-28 10:00:00', 'anchor')]);
+    expect(cubit.state.items.single.id, 'new');
+    expect(cubit.state.unreadCount, 1);
+    await cubit.close();
+  });
+
+  test('an old session response cannot repopulate invalidated notifications', () async {
+    final repository = _DeferredRepository();
+    final cubit = WorkflowNotificationsCubit(repository);
+    final loading = cubit.load();
+    cubit.invalidate();
+    repository.response.complete([const WorkflowNotification(id: 'old', title: 'محرمانه')]);
+    await loading;
+    expect(cubit.state.items, isEmpty);
+    expect(cubit.state.status, WorkflowNotificationsStatus.failure);
+    await cubit.close();
+  });
+
+  test('marking read preserves the typed destination', () {
+    const item = WorkflowNotification(id: 'event', title: 'تقویم',
+      instance: 'EVENT-1', documentType: 'Event', company: 'office');
+    final read = item.copyWith(isRead: true);
+    expect(read.documentType, 'Event');
+    expect(read.instance, 'EVENT-1');
+    expect(read.company, 'office');
+    expect(read.isRead, isTrue);
+  });
+
 
   test('a real session with a network error does not show demo notifications', () async {
     final repository = PreviewWorkflowNotificationRepository(

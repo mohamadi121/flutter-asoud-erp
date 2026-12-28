@@ -1,3 +1,11 @@
+import 'dart:async';
+import 'package:url_launcher/url_launcher.dart';
+import '../../../calendar/calendar_page.dart';
+import '../../../form_builder/form_repository.dart';
+import '../../../form_builder/form_runtime/traffic_request_details.dart';
+import '../../data/generic_request_repository.dart';
+import 'request_flow_pages.dart';
+import 'workflow_task_detail_page.dart';
 import '../../../../core/network/frappe_client.dart';
 import '../../data/repositories/frappe_workflow_notification_repository.dart';
 import 'package:flutter/material.dart';
@@ -20,6 +28,7 @@ class WorkflowNotificationsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocProvider(
+        key: ValueKey((company, repository)),
         create: (_) => WorkflowNotificationsCubit(
           repository ?? (company != null && context.read<FrappeApiClient>().isAuthenticated
             ? FrappeWorkflowNotificationRepository(context.read<FrappeApiClient>(),
@@ -30,14 +39,69 @@ class WorkflowNotificationsPage extends StatelessWidget {
       );
 }
 
-class _View extends StatelessWidget {
+class _View extends StatefulWidget {
   const _View();
+  @override
+  State<_View> createState() => _ViewState();
+}
+
+class _ViewState extends State<_View> with WidgetsBindingObserver {
+  Timer? _timer;
+  StreamSubscription<bool>? _session;
+  bool _connected = false;
+  bool? _authenticated;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _timer = Timer.periodic(const Duration(seconds: 45), (_) => _refresh());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_connected) return;
+    _connected = true;
+    try {
+      final client = context.read<FrappeApiClient>();
+      _authenticated = client.isAuthenticated;
+      _session = client.authenticationChanges.listen((authenticated) {
+        _authenticated = authenticated;
+        if (!mounted) return;
+        context.read<WorkflowNotificationsCubit>().invalidate();
+        if (authenticated) _refresh();
+      });
+    } on ProviderNotFoundException { /* Repository-only demo and widget tests. */ }
+  }
+
+  void _refresh() {
+    if (!mounted || _authenticated == false || ModalRoute.of(context)?.isCurrent != true ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.inactive ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.hidden) return;
+    final cubit = context.read<WorkflowNotificationsCubit>();
+    if (cubit.canRefresh) unawaited(cubit.load());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _session?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: const AsoudHeader(
           title: 'اعلان‌ها',
-          subtitle: 'رویدادها و کارهای جدید گردش‌کار',
+          subtitle: 'رویدادها و کارهای جدید دفتر',
         ),
         body:
             BlocBuilder<WorkflowNotificationsCubit, WorkflowNotificationsState>(
@@ -99,14 +163,7 @@ class _NotificationCard extends StatelessWidget {
             final read = await context.read<WorkflowNotificationsCubit>().markRead(item);
             if (!read) return;
             if (context.mounted && item.instance.isNotEmpty) {
-              await Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => WorkflowInstanceDetailPage(
-                    instance: item.instance,
-                  ),
-                ),
-              );
+              await openNotificationTarget(context, item);
               if (context.mounted) await context.read<WorkflowNotificationsCubit>().load();
             }
           },
@@ -176,4 +233,38 @@ class _Empty extends StatelessWidget {
               style: TextStyle(fontWeight: FontWeight.w800)),
         ]),
       );
+}
+
+Future<void> openNotificationTarget(BuildContext context, WorkflowNotification item) async {
+  if (item.documentType == 'ASOUD Workflow Instance') {
+    await Navigator.push<void>(context, MaterialPageRoute(
+      builder: (_) => WorkflowInstanceDetailPage(instance: item.instance)));
+    return;
+  }
+  final client = context.read<FrappeApiClient>();
+  final Widget? page = switch (item.documentType) {
+    'ASOUD Workflow Instance' => WorkflowInstanceDetailPage(instance: item.instance),
+    'ASOUD Workflow Task' => WorkflowTaskDetailPage(task: item.instance),
+    'ASOUD Workflow Request' => RequestDetailPage(name: item.instance,
+      repository: GenericRequestRepository(client, item.company)),
+    'ASOUD Form Entry' => TrafficRequestDetailsPage(
+      repository: FormRepository(client, item.company), entry: item.instance,
+      genericTitle: 'جزئیات درخواست'),
+    'Event' => Scaffold(appBar: const AsoudHeader(title: 'تقویم'),
+      body: AsoudCalendar(company: item.company)),
+    _ => null,
+  };
+  if (page != null) {
+    await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => page));
+    return;
+  }
+  // Native Desk remains the existing authorized detail for standard documents.
+  if (client is FrappeClient && client.isAuthenticated && item.instance.isNotEmpty) {
+    final route = item.documentType.toLowerCase().replaceAll(' ', '-');
+    final uri = Uri.parse(client.serverIdentity).resolve(
+      '/app/${Uri.encodeComponent(route)}/${Uri.encodeComponent(item.instance)}');
+    if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+  }
+  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(content: Text('باز کردن مقصد اعلان ممکن نشد.')));
 }
