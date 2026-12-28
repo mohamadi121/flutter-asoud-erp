@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use the signed-in client and active office for existing accounting reports; display complete ledger totals, truncated rows and actual currency; correct dashboard labels and office refresh. No new reports or page redesign.
+
 - Show sample notifications only in demo mode and keep notification filters consistent during refresh.
 
 - Manage persistent salary structure drafts and shared components in the existing

@@ -4,9 +4,11 @@ import '../../../../core/utils/persian_format.dart';
 import '../../../../core/widgets/asoud_jalali_picker.dart';
 
 class ReportFilters extends StatefulWidget {
-  const ReportFilters({required this.requireAccount, required this.onSubmit, this.allowParty = false, super.key});
+  const ReportFilters({required this.requireAccount, required this.onSubmit, this.allowParty = false, this.company, this.loading = false, super.key});
   final bool requireAccount;
   final bool allowParty;
+  final String? company;
+  final bool loading;
   final void Function(String company, DateTime fromDate, DateTime toDate, String account, String partyType, String party) onSubmit;
   @override
   State<ReportFilters> createState() => _ReportFiltersState();
@@ -21,6 +23,22 @@ class _ReportFiltersState extends State<ReportFilters> {
   String _partyType = '';
 
   @override
+  void initState() {
+    super.initState();
+    _company.text = widget.company ?? '';
+  }
+
+  @override
+  void didUpdateWidget(covariant ReportFilters oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.company != widget.company) {
+      _company.text = widget.company ?? '';
+      _account.clear();
+      _party.clear();
+    }
+  }
+
+  @override
   void dispose() {
     _company.dispose();
     _account.dispose();
@@ -32,8 +50,8 @@ class _ReportFiltersState extends State<ReportFilters> {
   Widget build(BuildContext context) => Card(child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(children: [
-          TextField(controller: _company, decoration: const InputDecoration(labelText: 'دفتر در ASOUD ERP *'), onChanged: (_) => setState(() {})),
-          TextField(controller: _account, decoration: InputDecoration(labelText: widget.requireAccount ? 'حساب *' : 'حساب (اختیاری)'), onChanged: (_) => setState(() {})),
+          TextField(controller: _company, readOnly: widget.company != null, enabled: !widget.loading, decoration: const InputDecoration(labelText: 'دفتر در ASOUD ERP *'), onChanged: (_) => setState(() {})),
+          TextField(controller: _account, enabled: !widget.loading, decoration: InputDecoration(labelText: widget.requireAccount ? 'حساب *' : 'حساب (اختیاری)'), onChanged: (_) => setState(() {})),
           const SizedBox(height: 10),
           Row(children: [
             Expanded(child: _DateButton(title: 'از تاریخ', value: _fromDate, onPick: (value) => setState(() => _fromDate = value))),
@@ -50,9 +68,13 @@ class _ReportFiltersState extends State<ReportFilters> {
                 DropdownMenuItem(value: 'Supplier', child: Text('تأمین‌کننده')),
                 DropdownMenuItem(value: 'Employee', child: Text('پرسنل')),
               ],
-              onChanged: (value) => setState(() => _partyType = value ?? ''),
+              onChanged: widget.loading ? null : (value) => setState(() {
+                _partyType = value ?? '';
+                _party.clear();
+              }),
             ),
-            TextField(controller: _party, decoration: const InputDecoration(labelText: 'شناسه طرف حساب')),
+            TextField(controller: _party, enabled: !widget.loading && _partyType.isNotEmpty,
+                decoration: const InputDecoration(labelText: 'شناسه طرف حساب'), onChanged: (_) => setState(() {})),
           ],
           const SizedBox(height: 14),
           SizedBox(width: double.infinity, child: FilledButton.icon(
@@ -63,7 +85,7 @@ class _ReportFiltersState extends State<ReportFilters> {
         ]),
       ));
 
-  bool get _canSubmit => _company.text.trim().isNotEmpty && (!widget.requireAccount || _account.text.trim().isNotEmpty) && !_fromDate.isAfter(_toDate);
+  bool get _canSubmit => !widget.loading && _company.text.trim().isNotEmpty && (!widget.requireAccount || _account.text.trim().isNotEmpty) && !_fromDate.isAfter(_toDate) && (_party.text.trim().isEmpty || _partyType.isNotEmpty);
 }
 
 class _DateButton extends StatelessWidget {

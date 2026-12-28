@@ -10,13 +10,14 @@ import '../cubit/trial_balance_cubit.dart';
 import 'report_filters.dart';
 
 class LedgerPage extends StatelessWidget {
-  const LedgerPage({required this.title, this.allowParty = false, super.key});
+  const LedgerPage({required this.title, this.allowParty = false, this.company, super.key});
   final String title;
   final bool allowParty;
+  final String? company;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-        create: (_) => LedgerCubit(FrappeReportsRepository(FrappeClient())),
+        create: (_) => LedgerCubit(FrappeReportsRepository(context.read<FrappeApiClient?>())),
         child: Scaffold(
           appBar: AppBar(title: Text(title)),
           body: BlocBuilder<LedgerCubit, LedgerState>(builder: (context, state) => ListView(
@@ -24,6 +25,8 @@ class LedgerPage extends StatelessWidget {
             children: [
               ReportFilters(
                 requireAccount: true,
+                company: company,
+                loading: state.status == ReportStatus.loading,
                 allowParty: allowParty,
                 onSubmit: (company, from, to, account, partyType, party) => context.read<LedgerCubit>().load(
                   company: company,
@@ -49,6 +52,9 @@ class _LedgerResult extends StatelessWidget {
   final LedgerReport report;
   @override
   Widget build(BuildContext context) => Column(children: [
+        if (report.currency != null) Text('واحد پول: ${report.currency}'),
+        if (report.truncated) Card(child: Padding(padding: const EdgeInsets.all(12),
+          child: Text('فقط ${formatNumber(report.entries.length)} ردیف از ${formatNumber(report.totalRows ?? report.entries.length)} نمایش داده شده است؛ جمع‌ها مربوط به کل بازه هستند.'))),
         Card(child: Padding(padding: const EdgeInsets.all(14), child: Wrap(spacing: 22, runSpacing: 12, alignment: WrapAlignment.spaceAround, children: [
           _Metric(title: 'افتتاحیه', value: report.openingBalance),
           _Metric(title: 'بدهکار', value: report.totalDebit),
@@ -62,8 +68,8 @@ class _LedgerResult extends StatelessWidget {
           subtitle: Text('${formatDateJalali(entry.date)} • ${entry.account}\n${entry.voucherType} ${entry.voucherNo}${entry.party.isEmpty ? '' : ' • ${entry.party}'}'),
           isThreeLine: true,
           trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text(entry.debit > 0 ? 'بدهکار ${formatNumber(entry.debit.round())}' : 'بستانکار ${formatNumber(entry.credit.round())}'),
-            Text('مانده ${formatNumber(entry.balance.round())}', style: const TextStyle(fontWeight: FontWeight.w800)),
+            Text(entry.debit > 0 ? 'بدهکار ${formatNumber(entry.debit)}' : 'بستانکار ${formatNumber(entry.credit)}'),
+            Text('مانده ${formatNumber(entry.balance)}', style: const TextStyle(fontWeight: FontWeight.w800)),
           ]),
         ))),
       ]);
@@ -74,5 +80,5 @@ class _Metric extends StatelessWidget {
   final String title;
   final double value;
   @override
-  Widget build(BuildContext context) => Column(children: [Text(title, style: Theme.of(context).textTheme.labelSmall), const SizedBox(height: 4), Text(formatNumber(value.round()), style: const TextStyle(fontWeight: FontWeight.w800))]);
+  Widget build(BuildContext context) => Column(children: [Text(title, style: Theme.of(context).textTheme.labelSmall), const SizedBox(height: 4), Text(formatNumber(value), style: const TextStyle(fontWeight: FontWeight.w800))]);
 }

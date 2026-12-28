@@ -97,6 +97,17 @@ void main() {
     });
   }
 
+  testWidgets('an office-scoped refusal overrides a global accounting role', (tester) async {
+    when(() => client.getCurrentUser()).thenAnswer((_) async => const FrappeUserContext(
+      userId: 'accounts@example.com', fullName: 'حسابدار', roles: ['Accounts User'],
+      permissions: ['reports.scope_checked'],
+    ));
+    await tester.pumpWidget(_app(const ReportsHubPage(company: 'Office B'), client));
+    await tester.pumpAndSettle();
+    expect(find.byType(EmptyState), findsOneWidget);
+    expect(find.text('دفتر کل'), findsNothing);
+  });
+
   testWidgets('home reports do not offer financial reports in offline preview',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));

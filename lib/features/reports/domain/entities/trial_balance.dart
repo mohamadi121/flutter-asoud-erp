@@ -23,10 +23,11 @@ class TrialBalanceRow extends Equatable {
 }
 
 class TrialBalanceReport extends Equatable {
-  const TrialBalanceReport({required this.rows, required this.totals});
+  const TrialBalanceReport({required this.rows, required this.totals, this.currency});
   final List<TrialBalanceRow> rows;
   final TrialBalanceRow totals;
+  final String? currency;
   bool get periodIsBalanced => (totals.periodDebit - totals.periodCredit).abs() < .01;
   @override
-  List<Object?> get props => [rows, totals];
+  List<Object?> get props => [rows, totals, currency];
 }

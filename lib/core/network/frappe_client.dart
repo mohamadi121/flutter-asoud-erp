@@ -638,6 +638,9 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
         }
       }
     }
+    if (method.startsWith('asoud_erp.api.v1.dashboard.') && scope != queueContext) {
+      throw queueContextChanged;
+    }
     return result;
   }
 
