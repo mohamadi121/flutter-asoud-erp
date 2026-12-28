@@ -278,7 +278,9 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
     final from = visibleFrom;
     final to = visibleTo;
     if (loadedFrom != from || loadedTo != to || data['coverage_complete'] == false ||
-        fetchedAt == null || DateTime.now().difference(fetchedAt!) >= const Duration(minutes: 2)) _loadView();
+        fetchedAt == null || DateTime.now().difference(fetchedAt!) >= const Duration(minutes: 2)) {
+      _loadView();
+    }
   }
 
   void _loadView() {
@@ -461,8 +463,10 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                               throw StateError('باز کردن سند اصلی ممکن نشد.');
                             }
                           } catch (failure) {
-                            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(_message(failure))));
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(_message(failure))));
+                            }
                           }
                         }),
                     const SizedBox(height: 12),
@@ -489,8 +493,10 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
     final j = JalaliDate.fromDateTime(month);
     final dayRows = (agenda ? items : _on(selected))
         .where((row) => category == 'همه' || row['kind'] == category).toList();
-    if (agenda) dayRows.sort((a, b) => '${a['date']} ${a['time'] ?? ''}'
-        .compareTo('${b['date']} ${b['time'] ?? ''}'));
+    if (agenda) {
+      dayRows.sort((a, b) => '${a['date']} ${a['time'] ?? ''}'
+          .compareTo('${b['date']} ${b['time'] ?? ''}'));
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

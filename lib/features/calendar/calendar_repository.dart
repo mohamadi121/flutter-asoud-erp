@@ -326,11 +326,11 @@ class CalendarRepository {
                 failure.kind == ApiFailureKind.server || failure.kind == ApiFailureKind.protocol;
             attempts[id] = {
               'sync_status': uncertain ? 'uncertain' :
-                  failure?.kind == ApiFailureKind.forbidden ? 'denied' :
-                  failure?.kind == ApiFailureKind.conflict ||
-                          '${failure?.code} ${failure?.message}'.contains('TimestampMismatch') ||
-                          (failure?.message.contains('دستگاه دیگری') ?? false) ? 'conflict' : 'failed',
-              'sync_error': uncertain ? 'نتیجه ارسال تأیید نشده است؛ دوباره تلاش کنید.' : failure?.message,
+                  failure.kind == ApiFailureKind.forbidden ? 'denied' :
+                  failure.kind == ApiFailureKind.conflict ||
+                          '${failure.code} ${failure.message}'.contains('TimestampMismatch') ||
+                          failure.message.contains('دستگاه دیگری') ? 'conflict' : 'failed',
+              'sync_error': uncertain ? 'نتیجه ارسال تأیید نشده است؛ دوباره تلاش کنید.' : failure.message,
             };
             state = {...state, 'pending': pending, 'attempts': attempts};
             await _write(state);
