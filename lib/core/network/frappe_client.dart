@@ -714,6 +714,8 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
             const {'manual_person_code', 'iban', 'account_number', 'card_number'}
                 .any((field) => data?[field] != null)) ||
         method.startsWith('asoud_erp.api.v1.form_excel.') ||
+        method.startsWith('asoud_erp.api.v1.hr_operations.') ||
+        method == 'asoud_erp.api.v1.hr.review_report' ||
         method == 'asoud_erp.api.v1.hr_self_service.review_checkin' ||
         method == 'asoud_erp.api.v1.hr.create_communication' ||
         method == 'asoud_erp.api.v1.personnel_bank.save_bank_details') {
@@ -1010,6 +1012,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     if (method == 'asoud_erp.api.v1.workflow.validate_workflow') return true;
     // Side-effect-free simulation; must fail offline, never be queued.
     if (method == 'asoud_erp.api.v1.workflow.simulate_workflow') return true;
+    if (method == 'asoud_erp.api.v1.hr.review_report') return false;
     final action = method.split('.').last;
     if (action == 'execution_kinds' ||
         action == 'options' ||

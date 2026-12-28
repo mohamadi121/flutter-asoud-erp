@@ -15,6 +15,7 @@ import '../../../../core/utils/failure_message.dart';
 import '../../data/work_report_submission_repository.dart';
 import '../../domain/hr_models.dart';
 import 'organization_page.dart';
+import 'hr_essential_operations_page.dart';
 import '../../domain/hr_repository.dart';
 import '../cubit/hr_cubit.dart';
 import 'personnel_page.dart';
@@ -97,12 +98,28 @@ class _HrHome extends StatelessWidget {
               AsoudTileColors.base, () => _push(context, OrganizationPage(company: company))),
         ];
         final attendance = <_Action>[
+          if (signedIn && data.access['hr.shifts'] == true)
+            _Action('شیفت و برنامه کاری', 'تعریف، تخصیص و شیفت پیش‌فرض', Icons.calendar_month_outlined,
+              AsoudTileColors.base, () => _push(context, HrEssentialOperationsPage(company: company,
+                section: HrEssentialSection.shifts, access: data.access))),
+          if (signedIn && data.access['hr.checkin_reviews'] == true)
+            _Action('بازبینی مغایرت تردد', 'بررسی و تعیین تکلیف ثبت‌ها', Icons.fact_check_outlined,
+              AsoudTileColors.base, () => _push(context, HrEssentialOperationsPage(company: company,
+                section: HrEssentialSection.checkins, access: data.access))),
           if (allowed('attendance'))
             _Action('حضور و غیاب', 'کارکرد و تردد پرسنل', Icons.schedule_rounded,
               AsoudTileColors.base, () => _push(context, PersonnelAttendanceManagementPage(
                 company: company, repository: PersonnelFileRepository(context.read<FrappeApiClient>())))),
         ];
         final followup = <_Action>[
+          if (signedIn && data.access['hr.leave_balances'] == true)
+            _Action('مانده و سوابق مرخصی', 'مانده بومی و وضعیت درخواست‌ها', Icons.beach_access_outlined,
+              AsoudTileColors.base, () => _push(context, HrEssentialOperationsPage(company: company,
+                section: HrEssentialSection.leave, access: data.access))),
+          if (signedIn && data.access['hr.report_reviews'] == true)
+            _Action('بررسی گزارش کار', 'رسیدگی به گزارش‌های مجاز', Icons.fact_check_outlined,
+              AsoudTileColors.base, () => _push(context, HrEssentialOperationsPage(company: company,
+                section: HrEssentialSection.reports, access: data.access))),
           if (allowed('leave_requests'))
             _Action('درخواست‌های مرخصی', 'فهرست درخواست‌ها', Icons.beach_access_outlined,
               AsoudTileColors.base, () => _push(context, LeaveRequestsListPage(company: company))),
@@ -374,6 +391,11 @@ class WorkReportsPage extends StatelessWidget {
                                                         .toIso8601String())),
                                                 subtitle: Text(
                                                     '${report.totalMinutes} دقیقه • ${_hrLabel(report.status)}'),
+                                                onTap: () async {
+                                                  await Navigator.push<void>(context, MaterialPageRoute(builder: (_) =>
+                                                    WorkReportDetailsPage(company: company, reportId: report.id, localReport: report)));
+                                                  if (context.mounted) await context.read<HrCubit>().loadReports();
+                                                },
                                                 trailing: report.id.isNotEmpty &&
                                                         report.activities
                                                             .isNotEmpty &&
