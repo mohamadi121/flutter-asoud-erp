@@ -1,3 +1,4 @@
+import '../../../form_builder/form_editor/editor_widgets.dart' show formModules;
 import '../../../calendar/calendar_page.dart';
 import '../../../../core/widgets/asoud_form.dart';
 import 'dart:async';
@@ -82,6 +83,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
     _directiveCounts = null;
     _documentTypes.clear();
     _documentTypeLabels.clear();
+    _modules.clear();
     _canIssue = false;
     _recovery = null;
   }
@@ -126,6 +128,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   String? _type;
   final _documentTypes = <String>{};
   final _documentTypeLabels = <String, String>{};
+  final _modules = <String>{};
   bool _serverFilters = false;
   // Office scope: the active office by default, or _allOffices. Empty means
   // "no active office" (the server resolves the authenticated office).
@@ -295,6 +298,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                     cartableCounts: true, documentType: type, sortOrder: _sort.name, view: _queryView, filters: _queryFilters);
                 if (!mounted || generation != _loadGeneration) return;
                 _documentTypeLabels.addAll(page.documentTypes);
+                _modules.addAll(page.documentModules.values.where((module) => module.isNotEmpty));
                 _documentTypes.addAll(page.documentTypes.keys);
                 final rows = {for (final t in previous?.items ?? <WorkflowTask>[]) t.id: t};
                 for (final t in page.items) { rows[t.id] = t; }
@@ -316,6 +320,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                   documentType: type, sortOrder: _sort.name, view: _queryView, filters: _queryFilters);
               if (!mounted || generation != _loadGeneration) return;
               _documentTypeLabels.addAll(page.documentTypes);
+                _modules.addAll(page.documentModules.values.where((module) => module.isNotEmpty));
               _documentTypes.addAll(page.documentTypes.keys);
               final rows = {for (final i in previous?.items ?? <WorkflowInstanceSummary>[]) i.id: i};
               for (final i in page.items) { rows[i.id] = i; }
@@ -602,6 +607,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
       _items = [];
       _documentTypes.clear();
       _documentTypeLabels.clear();
+    _modules.clear();
       _warnings = [];
       _error = null;
       _canIssue = false;
@@ -1068,6 +1074,18 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
               onChanged: (value) { setState(() {
                 if (value == null || value.isEmpty) { _queryFilters.remove('status'); }
                 else { _queryFilters['status'] = value; }
+              }); _load(); },
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _queryFilters['module'] ?? '', key: ValueKey('module:${_queryFilters['module']}'),
+              isExpanded: true, decoration: const InputDecoration(labelText: 'ماژول فرم'),
+              items: [const DropdownMenuItem(value: '', child: Text('همهٔ ماژول‌ها')),
+                for (final module in {..._modules, 'HR', if (_queryFilters['module'] != null) _queryFilters['module']!})
+                  DropdownMenuItem(value: module, child: Text(formModules[module] ?? 'سایر فرم‌ها'))],
+              onChanged: (value) { setState(() {
+                if (value == null || value.isEmpty) { _queryFilters.remove('module'); }
+                else { _queryFilters['module'] = value; }
               }); _load(); },
             ),
             const SizedBox(height: 12),

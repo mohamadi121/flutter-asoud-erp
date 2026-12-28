@@ -1,12 +1,12 @@
 import '../entities/workflow_task.dart';
 
 class WorkflowPage<T> {
-  const WorkflowPage(this.items, {this.nextCursor, this.total, this.counts, this.documentTypes = const {}});
+  const WorkflowPage(this.items, {this.nextCursor, this.total, this.counts, this.documentTypes = const {}, this.documentModules = const {}});
   final List<T> items;
   final String? nextCursor;
   final int? total;
   final Map<String, int>? counts;
-  final Map<String, String> documentTypes;
+  final Map<String, String> documentTypes, documentModules;
 }
 
 abstract interface class WorkflowPagedRepository {

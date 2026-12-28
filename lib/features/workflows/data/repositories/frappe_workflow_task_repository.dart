@@ -102,6 +102,8 @@ class FrappeWorkflowTaskRepository
         (int.tryParse(next) == null || int.parse(next) <= (int.tryParse(cursor) ?? -1))))) { throw const ApiException.protocol(); }
     _complete = next == null;
     return WorkflowPage(response['items'] as List, nextCursor: next,
+        documentModules: {for (final row in (response['document_catalog'] as List? ?? const []).whereType<Map>())
+          if (row['key'] is String && row['module'] is String) row['key'] as String: row['module'] as String},
         documentTypes: {for (final row in (response['document_catalog'] as List? ?? const []).whereType<Map>())
           if (row['key'] is String && row['label'] is String) row['key'] as String: row['label'] as String},
         total: response['total'] is int ? response['total'] as int : null,
@@ -146,7 +148,7 @@ class FrappeWorkflowTaskRepository
         company: _rememberTaskCompany(item),
       );
     }).toList(growable: false);
-    return WorkflowPage(items, nextCursor: page.nextCursor, total: page.total, counts: page.counts, documentTypes: page.documentTypes);
+    return WorkflowPage(items, nextCursor: page.nextCursor, total: page.total, counts: page.counts, documentTypes: page.documentTypes, documentModules: page.documentModules);
   }
 
   @override
@@ -190,7 +192,7 @@ class FrappeWorkflowTaskRepository
        if (allOffices) 'all_offices': 1, if (query.isNotEmpty) 'query': query}, cursor);
     return WorkflowPage(page.items.whereType<Map>()
         .map((raw) => _instance(Map<String, dynamic>.from(raw))).toList(),
-        nextCursor: page.nextCursor, total: page.total, documentTypes: page.documentTypes);
+        nextCursor: page.nextCursor, total: page.total, documentTypes: page.documentTypes, documentModules: page.documentModules);
   }
 
   @override
