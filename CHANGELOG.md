@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Directives: add confidential draft editing, grouped server-paged recipient
+  selection, structured progress reports and server-authorized read/archive/discard
+  actions. Preserve separate tab errors, show progress and read timestamps, warn
+  before leaving unsaved forms, and hide an open directive after office/session
+  changes. Requires the paired backend migration and API update. Regression cases
+  authored; no local tests, analyzer or builds were run by user instruction.
+
 - Directives: send and retain the saved draft revision across issue retries, reject
   requests from an obsolete editor context and discard late office/session responses.
   Interpret offset-qualified reminder times correctly when editing. Requires the

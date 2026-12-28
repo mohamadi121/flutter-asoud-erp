@@ -362,6 +362,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
       return;
     }
     _sessionGeneration++;
+    _accessController.add(null);
     _knownUser = null;
     _offlineUntil = null;
     _queueOffice = null;
@@ -439,6 +440,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     final selected = office.trim();
     if (queueOffice != selected) {
       _officeGeneration++;
+      _accessController.add(null);
       _queueOffice = selected;
     }
     final scope = queueContext;
@@ -483,6 +485,8 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
   }
 
   final _authenticationController = StreamController<bool>.broadcast();
+  final _accessController = StreamController<void>.broadcast();
+  Stream<void> get accessChanges => _accessController.stream;
 
   bool _isAuthenticated = false;
 
@@ -530,6 +534,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
   @override
   Future<void> logout() async {
     _sessionGeneration++;
+    _accessController.add(null);
     try {
       // `session.logout` revokes the server session row and audits it; it
       // answers `{ok, data: {revoked}}`. Anything but `revoked: true` is
@@ -637,6 +642,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
             value is String && value.trim().isNotEmpty ? value.trim() : null;
         if (_queueOffice != current) {
           _officeGeneration++;
+          _accessController.add(null);
           _queueOffice = current;
         }
       }
@@ -651,6 +657,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     final value = data?['company'];
     if (value is! String || value.trim().isEmpty) return null;
     _officeGeneration++;
+    _accessController.add(null);
     return value.trim();
   }
 
@@ -659,6 +666,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     // while the network was still confirming it.
     _queueOffice = office;
     _officeGeneration++;
+    _accessController.add(null);
   }
 
   @override
@@ -846,7 +854,11 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
   static const _selectDefaultOffice =
       'asoud_erp.api.v1.setup.set_default_office';
 
-  static bool isAccessOnlineOnly(String method) => method == 'asoud_erp.api.v1.auth.sync_employee_access' || const [
+  static bool isAccessOnlineOnly(String method) => const {
+    'asoud_erp.api.v1.directives.mark_directive_read',
+    'asoud_erp.api.v1.directives.archive_directive',
+    'asoud_erp.api.v1.directives.discard_directive_draft',
+  }.contains(method) || method == 'asoud_erp.api.v1.auth.sync_employee_access' || const [
     'asoud_erp.api.v1.access_profiles.',
     'asoud_erp.api.v1.role_management.',
     'asoud_erp.api.v1.role_access.',
@@ -1390,6 +1402,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
 
   Future<void> _clearSession({bool notify = true}) async {
     _sessionGeneration++;
+    _accessController.add(null);
     _knownUser = null;
     _offlineUntil = null;
     _lastEnteredOffice = null;
@@ -1406,8 +1419,10 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
 
   Future<void> close() async {
     _sessionGeneration++;
+    _accessController.add(null);
     await _cookies.deleteAll();
     await _authenticationController.close();
+    await _accessController.close();
     _dio.close(force: true);
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -10,6 +12,8 @@ import '../data/directive_repository.dart';
 import '../domain/directive_models.dart';
 import '../directive_navigation.dart';
 import 'widgets/directive_widgets.dart';
+import 'widgets/directive_scope_guard.dart';
+import 'widgets/directive_people_picker.dart';
 
 class DirectiveCreatePage extends StatefulWidget {
   const DirectiveCreatePage(
@@ -32,6 +36,14 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
   String priority = 'Medium';
   DateTime? due, reminder;
   bool allowTransfer = false, busy = false, uploading = false, loading = true;
+  bool confidential = false;
+  String? savedState;
+  String _snapshot() => jsonEncode([
+    subject.text, body.text, priority, due?.toIso8601String(),
+    reminder?.toIso8601String(), people.map((p) => p.id).toList(),
+    primary, allowTransfer, confidential, attachments.map((f) => f.id).toList(),
+  ]);
+  bool get dirty => savedState != null && _snapshot() != savedState;
   List<DirectiveAttachment> attachments = [];
   Future<void> Function()? pending;
   bool get locked => busy || uploading || pending != null;
@@ -74,8 +86,10 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
           primary =
               detail.executors.where((e) => e.isPrimary).firstOrNull?.person.id;
           allowTransfer = detail.allowTransfer;
+          confidential = detail.confidential;
           attachments = detail.attachments;
         }
+        savedState = _snapshot();
       });
     } catch (e) {
       if (mounted) {
@@ -97,6 +111,7 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
       executorIds: people.map((p) => p.id).toList(),
       primaryId: primary,
       allowTransfer: allowTransfer,
+      confidential: confidential,
       attachments: List.of(attachments));
   Future<void> _save(bool issue) async {
     if (busy || uploading) return;
@@ -123,6 +138,7 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
         setState(() {
           id = saved;
           pending = null;
+          savedState = _snapshot();
         });
         if (issue) {
           await Navigator.of(context).pushReplacement<void, void>(
@@ -161,7 +177,8 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
   }
 
   @override
-  Widget build(BuildContext context) => Directionality(
+  Widget build(BuildContext context) => DirectiveScopeGuard(repository: repo,
+      isDirty: () => dirty || pending != null, child: Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
           backgroundColor: AsoudColors.background,
@@ -173,6 +190,7 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
           bottomNavigationBar: DirectiveBottomBar(
               company: widget.company,
               selectedIndex: 2,
+              beforeLeave: () => confirmDirectiveExit(context, dirty || pending != null),
               enabled: !busy && !uploading),
           body: loading
               ? const Center(child: CircularProgressIndicator())
@@ -322,22 +340,22 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
                                               }))),
                             OutlinedButton.icon(
                                 icon: const Icon(Icons.person_add_alt),
-                                label: const Text('انتخاب مجری'),
+                                label: const Text('انتخاب مجریان'),
                                 onPressed: locked
                                     ? null
                                     : () async {
-                                        final person =
-                                            await pickDirectivePerson(
-                                                context,
-                                                options!.people
-                                                    .where((p) => !people.any(
-                                                        (s) => s.id == p.id))
-                                                    .toList());
-                                        if (person != null && mounted) {
+                                        final selected = repo is DirectivePeopleRepository
+                                            ? await pickPagedDirectivePeople(context,
+                                                repo as DirectivePeopleRepository, widget.company, selected: people)
+                                            : await pickDirectivePeople(context, options!.people, people);
+                                        if (selected != null && mounted) {
                                           setState(() {
-                                            people.add(person);
+                                            people..clear()..addAll(selected);
+                                            if (!people.any((p) => p.id == primary)) {
+                                              primary = null;
+                                            }
                                             if (people.length == 1) {
-                                              primary = person.id;
+                                              primary = people.single.id;
                                             }
                                           });
                                         }
@@ -378,6 +396,12 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
                                 onChanged: locked
                                     ? null
                                     : (v) => setState(() => allowTransfer = v)),
+                            SwitchListTile(
+                                title: const Text('دستور محرمانه'),
+                                subtitle: const Text('متن دستور در اعلان نمایش داده نمی‌شود.'),
+                                value: confidential,
+                                onChanged: locked ? null : (v) =>
+                                    setState(() => confidential = v)),
                             const Text(
                                 'انتقال با دلیل و حفظ سابقه انجام می‌شود. ویرایش پس از صدور، لغو و تأیید جانشین فعال نیست.'),
                           ])),
@@ -396,7 +420,7 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
                               child: const Text('صدور دستور')),
                         ]),
                     ],
-                  ]))));
+                  ])))));
 }
 
 class DirectiveDetailPage extends StatefulWidget {
@@ -415,6 +439,8 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
   List<DirectiveReport> reports = [];
   List<DirectiveHistory> history = [];
   String? reportCursor, historyCursor, error;
+  String? reportError, historyError;
+  int loadGeneration = 0;
   DirectivePerson? reportAuthor;
   bool loading = true, busy = false;
   int tab = 0;
@@ -425,26 +451,29 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
   }
 
   Future<void> _load() async {
+    final generation = ++loadGeneration;
     try {
       final d = await repo.getDirective(widget.company, widget.id);
-      final r = await repo.reports(widget.company, widget.id,
-          author: reportAuthor?.id);
-      final h = await repo.history(widget.company, widget.id);
-      if (mounted) {
+      if (mounted && generation == loadGeneration) {
         setState(() {
           detail = d;
-          reports = r.items;
-          history = h.items;
-          reportCursor = r.nextCursor;
-          historyCursor = h.nextCursor;
+          reports = [];
+          history = [];
+          reportCursor = historyCursor = null;
           loading = false;
           error = null;
         });
+        await Future.wait([
+          _loadTab(true, generation),
+          _loadTab(false, generation),
+        ]);
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && generation == loadGeneration) {
         setState(() {
           detail = null;
+          reports = [];
+          history = [];
           error = directiveError(e);
           loading = false;
         });
@@ -452,14 +481,58 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
     }
   }
 
+  bool _accessLost(Object e) => e is ApiException && const {
+    ApiFailureKind.forbidden, ApiFailureKind.unauthenticated,
+    ApiFailureKind.cancelled,
+  }.contains(e.kind);
+
+  Future<void> _loadTab(bool report, int generation) async {
+    try {
+      if (report) {
+        final page = await repo.reports(widget.company, widget.id,
+            author: reportAuthor?.id);
+        if (!mounted || generation != loadGeneration) return;
+        setState(() {
+          reports = page.items;
+          reportCursor = page.nextCursor;
+          reportError = null;
+        });
+      } else {
+        final page = await repo.history(widget.company, widget.id);
+        if (!mounted || generation != loadGeneration) return;
+        setState(() {
+          history = page.items;
+          historyCursor = page.nextCursor;
+          historyError = null;
+        });
+      }
+    } catch (e) {
+      if (!mounted || generation != loadGeneration) return;
+      setState(() {
+        if (_accessLost(e)) {
+          loadGeneration++;
+          detail = null;
+          reports = [];
+          history = [];
+          error = directiveError(e);
+        } else if (report) {
+          reportError = directiveError(e);
+        } else {
+          historyError = directiveError(e);
+        }
+      });
+    }
+  }
+
   Future<void> _more(bool report) async {
     if (busy) return;
+    final generation = loadGeneration;
     setState(() => busy = true);
     try {
       if (report) {
         final page = await repo.reports(widget.company, widget.id,
             cursor: reportCursor, author: reportAuthor?.id);
-        if (mounted) {
+        if (mounted && generation == loadGeneration) {
           setState(() {
             reports.addAll(page.items);
             reportCursor = page.nextCursor;
@@ -468,7 +541,7 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
       } else {
         final page = await repo.history(widget.company, widget.id,
             cursor: historyCursor);
-        if (mounted) {
+        if (mounted && generation == loadGeneration) {
           setState(() {
             history.addAll(page.items);
             historyCursor = page.nextCursor;
@@ -476,7 +549,16 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
         }
       }
     } catch (e) {
-      if (mounted) setState(() => error = directiveError(e));
+      if (mounted && generation == loadGeneration) {
+        if (_accessLost(e)) {
+          await _load();
+        } else {
+          setState(() {
+            if (report) { reportError = directiveError(e); }
+            else { historyError = directiveError(e); }
+          });
+        }
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -496,20 +578,27 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
 
   Future<void> _filterReports(DirectivePerson? person) async {
     if (busy) return;
+    final generation = loadGeneration;
     setState(() => busy = true);
     try {
       final page =
           await repo.reports(widget.company, widget.id, author: person?.id);
-      if (!mounted) return;
+      if (!mounted || generation != loadGeneration) return;
       setState(() {
         reportAuthor = person;
         reports = page.items;
         reportCursor = page.nextCursor;
         tab = 1;
-        error = null;
+        reportError = null;
       });
     } catch (e) {
-      if (mounted) setState(() => error = directiveError(e));
+      if (mounted && generation == loadGeneration) {
+        if (_accessLost(e)) {
+          await _load();
+        } else {
+          setState(() => reportError = directiveError(e));
+        }
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -526,7 +615,7 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
   @override
   Widget build(BuildContext context) {
     final d = detail;
-    return Directionality(
+    return DirectiveScopeGuard(repository: repo, child: Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
             backgroundColor: AsoudColors.background,
@@ -552,7 +641,8 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
                                   Text(d.number,
                                       style: const TextStyle(
                                           color: AsoudColors.primary)),
-                                  Chip(label: Text(d.status))
+                                  Chip(label: Text(d.status)),
+                                  Text('مهلت: ${directiveDate(d.dueDate)}'),
                                 ]),
                             const SizedBox(height: 12),
                             AsoudSegmentedControl<int>(
@@ -575,6 +665,15 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
                                       children: [
                                         _line('موضوع دستور', d.subject),
                                         _line('شرح دستور', d.body),
+                                        if (d.confidential)
+                                          const Chip(label: Text('محرمانه')),
+                                        if (d.discarded)
+                                          const Text('پیش‌نویس کنار گذاشته شده؛ سوابق حفظ شده‌اند.'),
+                                        _line('پیشرفت کلی', d.progress == null
+                                            ? 'نامشخص؛ گزارش درصد همه مجریان موجود نیست.'
+                                            : '${toPersianDigits(d.progress.toString())}٪ (میانگین مجریان فعال)'),
+                                        if (d.lastActionAt != null)
+                                          _line('آخرین اقدام', formatJalaliDateTime(d.lastActionAt!)),
                                         _line('صادرکننده', d.issuer.name),
                                         _line('تاریخ صدور',
                                             directiveDate(d.issueDate)),
@@ -626,7 +725,9 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
                                               : () => _filterReports(e.person),
                                           title: Text(e.person.name),
                                           subtitle: Text(
-                                              '${e.isPrimary ? 'مسئول اصلی' : 'مجری'} · ${e.status}${e.overdue ? ' · معوق' : ''}'),
+                                              '${e.isPrimary ? 'مسئول اصلی' : 'مجری'} · ${e.status}${e.overdue ? ' · معوق' : ''}\n'
+                                              'پیشرفت: ${e.progress == null ? 'نامشخص' : '${toPersianDigits(e.progress.toString())}٪'}\n'
+                                              '${e.readAt == null ? 'مشاهده ثبت نشده' : 'مشاهده: ${formatJalaliDateTime(e.readAt!)}'}'),
                                           trailing: const Icon(
                                               Icons.chevron_left,
                                               color: AsoudColors.cyan)),
@@ -655,6 +756,15 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
                                               },
                                               child:
                                                   const Text('ادامه پیش‌نویس')),
+                                        for (final entry in const {
+                                          'mark_read': 'ثبت مشاهده دستور',
+                                          'archive': 'بایگانی دستور مختومه',
+                                          'discard_draft': 'حذف پیش‌نویس از فهرست فعال',
+                                        }.entries)
+                                          if (repo is DirectiveLifecycleRepository && d.can(entry.key))
+                                            OutlinedButton(
+                                                onPressed: busy ? null : () => _action(entry.key),
+                                                child: Text(entry.value)),
                                         if (d.can('start'))
                                           OutlinedButton(
                                               onPressed: () => _action('start'),
@@ -699,6 +809,8 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
                                       ])),
                             ],
                             if (tab == 1) ...[
+                              if (reportError != null)
+                                DirectiveError(reportError!, onRetry: () => _loadTab(true, loadGeneration)),
                               if (reportAuthor != null)
                                 ListTile(
                                     title:
@@ -726,6 +838,15 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
                                               formatJalaliDateTimeIso(
                                                   r.createdAt)),
                                           _line('شرح اقدامات', r.body),
+                                          _line('نوع گزارش', switch (r.reportType) {
+                                            'progress' => 'پیشرفت',
+                                            'correction' => 'اصلاحی',
+                                            _ => 'نهایی',
+                                          }),
+                                          if (r.percentage != null)
+                                            _line('درصد پیشرفت', '${toPersianDigits(r.percentage.toString())}٪'),
+                                          if (r.obstacles.isNotEmpty) _line('موانع', r.obstacles),
+                                          if (r.nextSteps.isNotEmpty) _line('اقدامات بعدی', r.nextSteps),
                                           _line('وضعیت', r.status),
                                           if (r.reviewer != null)
                                             _line('بررسی‌کننده',
@@ -766,6 +887,8 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
                                     child: const Text('گزارش‌های بیشتر')),
                             ],
                             if (tab == 2) ...[
+                              if (historyError != null)
+                                DirectiveError(historyError!, onRetry: () => _loadTab(false, loadGeneration)),
                               if (history.isEmpty)
                                 const Text('رویدادی در دسترس نیست.'),
                               for (final h in history)
@@ -794,7 +917,7 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
                                     child: const Text('سوابق بیشتر')),
                             ],
                           ],
-                        ]))));
+                        ])))));
   }
 }
 
@@ -815,15 +938,25 @@ class _DirectiveActionPage extends StatefulWidget {
 
 class _DirectiveActionPageState extends State<_DirectiveActionPage> {
   final text = TextEditingController();
+  final percentage = TextEditingController();
+  final obstacles = TextEditingController();
+  final nextSteps = TextEditingController();
   DateTime? date;
   DirectivePerson? target;
   String? source, error;
   List<DirectiveAttachment> attachments = [];
   bool busy = false, uploading = false;
+  bool completed = false;
+  bool get dirty => !completed && (text.text.isNotEmpty || percentage.text.isNotEmpty ||
+      obstacles.text.isNotEmpty || nextSteps.text.isNotEmpty || date != null ||
+      target != null || source != null || attachments.isNotEmpty || pending != null);
   Future<void> Function()? pending;
   @override
   void dispose() {
     text.dispose();
+    percentage.dispose();
+    obstacles.dispose();
+    nextSteps.dispose();
     super.dispose();
   }
 
@@ -834,6 +967,9 @@ class _DirectiveActionPageState extends State<_DirectiveActionPage> {
         'approve' => 'تأیید گزارش',
         'return' => 'درخواست اصلاح',
         'transfer' => 'انتقال مسئولیت',
+        'mark_read' => 'ثبت مشاهده دستور',
+        'archive' => 'بایگانی دستور',
+        'discard_draft' => 'کنارگذاری پیش‌نویس',
         _ => 'مختومه کردن دستور'
       };
   Future<void> _submit() async {
@@ -841,6 +977,15 @@ class _DirectiveActionPageState extends State<_DirectiveActionPage> {
     if (pending == null) {
       final action = widget.action;
       final reason = text.text.trim();
+      final percentText = toLatinDigits(percentage.text.trim());
+      final percent = percentText.isEmpty ? null : int.tryParse(percentText);
+      if (['report', 'progress'].contains(action) && percentText.isNotEmpty &&
+          (percent == null || percent < 0 || percent > 100)) {
+        setState(() => error = 'درصد پیشرفت باید عدد صحیح بین صفر و صد باشد.');
+        return;
+      }
+      final chosenObstacles = obstacles.text.trim();
+      final chosenNextSteps = nextSteps.text.trim();
       final d = widget.detail;
       if ((['report', 'progress', 'return', 'transfer'].contains(action) &&
               reason.isEmpty) ||
@@ -860,8 +1005,14 @@ class _DirectiveActionPageState extends State<_DirectiveActionPage> {
           files = List<DirectiveAttachment>.of(attachments);
       pending = () => switch (action) {
             'start' => repo.start(company, d.id, requestKey: key),
+            'mark_read' || 'archive' || 'discard_draft' =>
+              (repo as DirectiveLifecycleRepository).lifecycle(
+                  company, d.id, action, requestKey: key),
             'report' || 'progress' => repo.report(company, d.id,
                 progress: action == 'progress',
+                percentage: percent,
+                obstacles: chosenObstacles,
+                nextSteps: chosenNextSteps,
                 doneDate: chosenDate!,
                 body: reason,
                 attachments: files,
@@ -883,6 +1034,7 @@ class _DirectiveActionPageState extends State<_DirectiveActionPage> {
     });
     try {
       await pending!();
+      completed = true;
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) {
@@ -907,12 +1059,13 @@ class _DirectiveActionPageState extends State<_DirectiveActionPage> {
   Widget build(BuildContext context) {
     final locked = busy || pending != null;
     final d = widget.detail;
-    return Directionality(
+    return DirectiveScopeGuard(repository: widget.repository, isDirty: () => dirty, child: Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
             backgroundColor: AsoudColors.background,
             appBar: AsoudHeader(title: title),
             bottomNavigationBar: DirectiveBottomBar(
+                beforeLeave: () => confirmDirectiveExit(context, dirty),
                 company: widget.company, enabled: !busy && !uploading),
             body: ListView(padding: const EdgeInsets.all(16), children: [
               if (error != null) DirectiveError(error!),
@@ -955,8 +1108,12 @@ class _DirectiveActionPageState extends State<_DirectiveActionPage> {
                               onPressed: locked
                                   ? null
                                   : () async {
-                                      final p = await pickDirectivePerson(
-                                          context, d.transferChoices);
+                                      final repository = widget.repository;
+                                      final p = repository is DirectivePeopleRepository
+                                          ? (await pickPagedDirectivePeople(context,
+                                              repository, widget.company,
+                                              directive: d.id))?.firstOrNull
+                                          : await pickDirectivePerson(context, d.transferChoices);
                                       if (p != null && mounted) {
                                         setState(() => target = p);
                                       }
@@ -966,7 +1123,7 @@ class _DirectiveActionPageState extends State<_DirectiveActionPage> {
                           const Text(
                               'مسئولیت از مجری قبلی به گیرنده جدید منتقل می‌شود؛ سابقه حذف نمی‌شود.'),
                         ],
-                        if (!['close', 'start'].contains(widget.action))
+                        if (!['close', 'start', 'mark_read', 'archive', 'discard_draft'].contains(widget.action))
                           TextField(
                               controller: text,
                               readOnly: locked,
@@ -981,6 +1138,28 @@ class _DirectiveActionPageState extends State<_DirectiveActionPage> {
                                       : widget.action == 'approve'
                                           ? 'توضیح (اختیاری)'
                                           : 'دلیل *'))),
+                        if (['report', 'progress'].contains(widget.action)) ...[
+                          TextField(
+                              controller: percentage,
+                              readOnly: locked,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(labelText: 'درصد پیشرفت (۰ تا ۱۰۰، اختیاری)')),
+                          TextField(
+                              controller: obstacles, readOnly: locked,
+                              minLines: 2, maxLines: 4, maxLength: 4000,
+                              decoration: const InputDecoration(labelText: 'موانع انجام')),
+                          TextField(
+                              controller: nextSteps, readOnly: locked,
+                              minLines: 2, maxLines: 4, maxLength: 4000,
+                              decoration: const InputDecoration(labelText: 'اقدامات بعدی')),
+                          const Text('درصد صد به معنی تأیید نهایی مدیر نیست.'),
+                        ],
+                        if (widget.action == 'mark_read')
+                          const Text('فقط مشاهده دستور ثبت می‌شود؛ شروع کار و خواندن اعلان جدا هستند.'),
+                        if (widget.action == 'archive')
+                          const Text('دستور مختومه بایگانی می‌شود؛ سوابق و پیوست‌ها حفظ می‌شوند.'),
+                        if (widget.action == 'discard_draft')
+                          const Text('پیش‌نویس از فهرست فعال کنار می‌رود و قابل ادامه نیست. سوابق و فایل‌ها برای حسابرسی حفظ می‌شوند. ادامه می‌دهید؟'),
                         if (widget.action == 'start')
                           const Text(
                               'شروع کار ثبت می‌شود؛ گزارش نهایی همچنان برای تأیید مدیر لازم است.'),
@@ -1009,6 +1188,6 @@ class _DirectiveActionPageState extends State<_DirectiveActionPage> {
               FilledButton(
                   onPressed: busy || uploading ? null : _submit,
                   child: Text(pending != null ? 'تلاش دوباره' : title)),
-            ])));
+            ]))));
   }
 }

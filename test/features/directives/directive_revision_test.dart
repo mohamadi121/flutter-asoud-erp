@@ -10,6 +10,7 @@ class _Client implements FrappeClient {
   bool failIssue = true;
   int saves = 0;
   final issues = <Map<String, dynamic>>[];
+  final calls = <({String method, Map<String, dynamic> data})>[];
   Completer<dynamic>? delayed;
 
   @override
@@ -23,6 +24,11 @@ class _Client implements FrappeClient {
   @override
   Future<dynamic> callAsoudMethod(String method,
       {Map<String, dynamic>? data}) async {
+    calls.add((method: method, data: Map.of(data ?? {})));
+    if (method.endsWith('.report') || method.endsWith('.archive_directive') ||
+        method.endsWith('.discard_directive_draft') || method.endsWith('.mark_directive_read')) {
+      return {'id': 'letter'};
+    }
     if (method.endsWith('.save_draft')) {
       saves++;
       return {'id': 'letter', 'version': 7};
@@ -52,6 +58,31 @@ void main() {
       primaryId: 'executor',
       allowTransfer: false,
       attachments: []);
+
+  test('terminal actions retain revision and read receipt has no revision', () async {
+    final client = _Client();
+    final repository = ApiDirectiveRepository(client);
+    await repository.saveDraft('office', draft, requestKey: 'saved');
+    for (final action in ['archive', 'discard_draft', 'mark_read']) {
+      await repository.lifecycle('office', 'letter', action, requestKey: action);
+      expect(client.calls.last.data['version'], action == 'mark_read' ? isNull : 7);
+      expect(FrappeClient.isAccessOnlineOnly(client.calls.last.method), isTrue);
+    }
+    expect((client.calls.first.data['payload'] as Map)['confidential'], isFalse);
+  });
+
+  test('structured progress is sent with the existing report request', () async {
+    final client = _Client();
+    await ApiDirectiveRepository(client).report('office', 'letter',
+        doneDate: DateTime(2026, 12, 29), progress: true, body: 'work',
+        percentage: 70, obstacles: 'dependency', nextSteps: 'review',
+        attachments: [], requestKey: 'progress');
+    expect(client.calls.single.data['payload'], {
+      'done_date': '2026-12-29', 'report_type': 'progress', 'body': 'work',
+      'percentage': 70, 'obstacles': 'dependency', 'next_steps': 'review',
+      'attachment_ids': [],
+    });
+  });
 
   test('issue retry retains the saved revision without saving again', () async {
     final client = _Client();

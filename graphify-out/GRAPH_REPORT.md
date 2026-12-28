@@ -3303,6 +3303,6 @@ Changed source files: 25. Current graph: 20803 nodes, 32990 edges.
 ## Directive revision and access: targeted update
 
 Updated AST only for the directive revision, reminder and access changes; unrelated semantic architecture is preserved.
-Changed source files: 2. Current graph: 20820 nodes, 33013 edges.
+Changed source files: 10. Current graph: 20896 nodes, 33120 edges.
 
 - Updated directive issue revision, notification creation, history protection and office-aware retry handling; regressions are authored but not executed.
