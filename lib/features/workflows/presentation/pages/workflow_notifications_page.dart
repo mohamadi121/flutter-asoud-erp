@@ -275,10 +275,9 @@ Future<void> openNotificationTarget(BuildContext context, WorkflowNotification i
     'ASOUD Form Entry' => TrafficRequestDetailsPage(
       repository: FormRepository(client, item.company), entry: item.instance,
       genericTitle: 'جزئیات درخواست'),
-    'Event' => Scaffold(appBar: const AsoudHeader(title: 'تقویم'),
-      body: AsoudCalendar(company: item.company,
+    'Event' => AsoudCalendar(company: item.company,
         initialDate: DateTime.tryParse('${item.target['date'] ?? ''}'),
-        focusReminderId: item.target['calendar_id']?.toString())),
+        focusReminderId: item.target['calendar_id']?.toString()),
     _ => null,
   };
   if (page != null) {

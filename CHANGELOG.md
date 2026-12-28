@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Calendar: reconcile overlapping cache ranges without dropping multi-day records, retain other months' device reminders, expose per-item retry/conflict recovery, reject replaced session responses, preserve unsent work during reset, use the site timezone, show source filters and event times, and remove the duplicate notification header. Requires the paired calendar backend changes. Local tests/build/analyze were not run by request; device delivery is not verified.
+
 - HR review: reject stale office-scoped report requests, clear report rows after access loss, retain reload actions on errors, and use server-authorized exit finalization flags.
 
 - HR: edit and cancel independent exit drafts with explicit restoration, display daily/hourly leave histories separately, and load own work reports by selected office with server pagination. Requires paired backend PR #116. Existing HR pages and grants retained; local tests and CI checks not executed.
