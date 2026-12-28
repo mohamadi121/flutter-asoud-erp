@@ -51,6 +51,8 @@ class WorkflowTasksCubit extends Cubit<WorkflowTasksState> {
   int _generation = 0;
   final _cursors = <String>{};
   bool _active(int generation) => !isClosed && generation == _generation;
+  bool _revoked(Object error) => error is ApiException &&
+      {ApiFailureKind.forbidden, ApiFailureKind.unauthenticated, ApiFailureKind.conflict}.contains(error.kind);
 
   Future<void> load([String? filter, String? company, bool allOffices = false]) async {
     if (isClosed) return;
@@ -128,6 +130,12 @@ class WorkflowTasksCubit extends Cubit<WorkflowTasksState> {
     } catch (error) {
       if (_active(generation)) {
         _cursors.remove(cursor);
+        if (_revoked(error)) {
+          ++_generation;
+          emit(WorkflowTasksState(status: WorkflowTasksStatus.failure, filter: state.filter,
+            company: state.company, allOffices: state.allOffices, message: failureMessage(error)));
+          return;
+        }
         update(error: failureMessage(error));
       }
     }
@@ -142,7 +150,8 @@ class WorkflowTasksCubit extends Cubit<WorkflowTasksState> {
       final count = await (repository as WorkflowTaskCounts)
           .getMyTaskCount(company: company, allOffices: allOffices);
       return count;
-    } catch (_) {
+    } catch (error) {
+      if (_revoked(error)) rethrow;
       return null;
     }
   }
@@ -165,11 +174,13 @@ class WorkflowTasksCubit extends Cubit<WorkflowTasksState> {
       final subjects = {for (final item in summaries) item.id: item.subject};
       return [
         for (final task in tasks)
+          if (task.instance.isEmpty || subjects.containsKey(task.instance))
           subjects.containsKey(task.instance)
               ? task.copyWith(subject: subjects[task.instance]!)
               : task,
       ];
-    } catch (_) {
+    } catch (error) {
+      if (_revoked(error)) rethrow;
       return tasks;
     }
   }
@@ -194,7 +205,7 @@ class WorkflowTasksCubit extends Cubit<WorkflowTasksState> {
       if (!_active(generation)) return;
       emit(WorkflowTasksState(
           status: WorkflowTasksStatus.failure,
-          tasks: state.tasks,
+          tasks: _revoked(error) ? const [] : state.tasks,
           offline: state.offline,
           filter: state.filter,
           company: state.company,

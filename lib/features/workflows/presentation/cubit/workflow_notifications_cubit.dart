@@ -71,6 +71,7 @@ class WorkflowNotificationsCubit extends Cubit<WorkflowNotificationsState> {
     final denied = error is ApiException && {
       ApiFailureKind.forbidden, ApiFailureKind.unauthenticated,
     }.contains(error.kind);
+    if (denied) ++_loadGeneration;
     emit(WorkflowNotificationsState(
       status: denied ? WorkflowNotificationsStatus.failure : WorkflowNotificationsStatus.ready,
       items: denied ? const [] : state.items, unreadOnly: state.unreadOnly,

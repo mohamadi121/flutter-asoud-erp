@@ -90,6 +90,12 @@ class WorkflowInstancesCubit extends Cubit<WorkflowInstancesState> {
     } catch (error) {
       if (_active(generation)) {
         _cursors.remove(cursor);
+        if (error is ApiException && {ApiFailureKind.forbidden, ApiFailureKind.unauthenticated,
+            ApiFailureKind.conflict}.contains(error.kind)) {
+          ++_generation;
+          emit(WorkflowInstancesState(status: WorkflowInstancesStatus.failure, message: failureMessage(error)));
+          return;
+        }
         update(error: failureMessage(error));
       }
     }
