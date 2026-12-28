@@ -17,6 +17,10 @@ class _SettingsClient extends Fake implements FrappeApiClient {
             ? 'مدیر سیستم'
             : 'مدیر منابع انسانی',
         roles: roles,
+        permissions: [
+          'access.scope_checked',
+          if (roles.contains('System Manager')) ...['site.admin', 'office.create', 'access.manage'],
+        ],
       );
 }
 

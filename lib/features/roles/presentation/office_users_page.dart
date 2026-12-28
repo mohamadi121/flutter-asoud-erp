@@ -469,7 +469,7 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
                         else
                           for (final person in filteredPeople)
                             _personCard(person),
-                        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                        Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
                           TextButton(onPressed: page == 0 ? null : () { page--; load(); },
                             child: const Text('صفحه قبل')),
                           Text('صفحه ${toPersianDigits(page + 1)}'),

@@ -73,11 +73,12 @@ class Office extends Equatable {
   static const setupStepCount = 2;
 
   int get savedStepCount {
+    if (setupComplete) return setupStepCount;
     if (officeSaved != null || accountingSaved != null) {
       return (officeSaved == true ? 1 : 0) +
           (accountingSaved == true ? 1 : 0);
     }
-    return setupComplete ? setupStepCount : 0;
+    return 0;
   }
 
   @override

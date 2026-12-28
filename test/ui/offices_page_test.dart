@@ -1,3 +1,4 @@
+import '../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:asoud_erp/features/office_setup/domain/entities/office.dart';
@@ -27,11 +28,11 @@ final secondOffice = Office(
 Widget app(Widget child) => RepositoryProvider<OfficeRepository>.value(
       value: FakeOfficeRepository(
           offices: [defaultOffice, secondOffice], defaultOffice: defaultOffice),
-      child: MaterialApp(
+      child: withAuthorizedTestUser(MaterialApp(
         locale: const Locale('fa'),
         theme: AsoudTheme.light,
         home: Directionality(textDirection: TextDirection.rtl, child: child),
-      ),
+      )),
     );
 
 void main() {

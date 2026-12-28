@@ -1,3 +1,4 @@
+import '../../helpers/authorized_test_client.dart';
 import 'dart:io';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/features/hr/domain/hr_repository.dart';
@@ -286,8 +287,8 @@ void main() {
   testWidgets('sync notice retries failed sends and refreshes state',
       (tester) async {
     final people = _People();
-    await tester.pumpWidget(MaterialApp(
-        home: PersonnelDetailPage(id: 'PARTY-1', repository: people)));
+    await tester.pumpWidget(withAuthorizedTestUser(MaterialApp(
+        home: PersonnelDetailPage(id: 'PARTY-1', repository: people))));
     await tester.pumpAndSettle();
     expect(find.text('همگام‌سازی نیازمند بررسی است'), findsOneWidget);
     await _tap(tester, 'تلاش مجدد برای همگام‌سازی');
@@ -302,8 +303,8 @@ void main() {
   testWidgets('local records import requires source and confirmation',
       (tester) async {
     final people = _People()..offline = false;
-    await tester.pumpWidget(MaterialApp(
-        home: PersonnelDetailPage(id: 'PARTY-1', repository: people)));
+    await tester.pumpWidget(withAuthorizedTestUser(MaterialApp(
+        home: PersonnelDetailPage(id: 'PARTY-1', repository: people))));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('عملیات مدیریتی پرونده'));
     await tester.pumpAndSettle();

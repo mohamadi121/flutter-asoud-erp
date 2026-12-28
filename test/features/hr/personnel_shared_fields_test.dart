@@ -1,3 +1,4 @@
+import '../../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/core/widgets/app_fields.dart';
 import 'package:asoud_erp/core/widgets/asoud_form.dart';
@@ -43,9 +44,9 @@ class _Repository extends Mock implements PersonnelRepository {
 
 Future<void> _openRecord(WidgetTester tester, _Repository repo,
     {required String kind, required String entry}) async {
-  await tester.pumpWidget(MaterialApp(
+  await tester.pumpWidget(withAuthorizedTestUser(MaterialApp(
       theme: AsoudTheme.light,
-      home: PersonnelDetailPage(id: 'P-1', repository: repo)));
+      home: PersonnelDetailPage(id: 'P-1', repository: repo))));
   await tester.pumpAndSettle();
   await tester.ensureVisible(find.text(kind).last);
   await tester.tap(find.text(kind).last);

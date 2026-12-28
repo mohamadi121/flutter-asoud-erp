@@ -317,7 +317,8 @@ class _StageSettingsPageState extends State<StageSettingsPage> {
 
   // Designer roles may create or copy stage forms; others only bind existing.
   Future<void> _loadFormCapabilities() async {
-    final capabilities = await capabilitiesOf(context);
+    final capabilities = await capabilitiesOf(context,
+        offlinePreview: context.read<WorkflowDesignerCubit?>()?.state.offlinePreview == true);
     if (mounted) setState(() => canEditForms = capabilities.canManageForms);
   }
 

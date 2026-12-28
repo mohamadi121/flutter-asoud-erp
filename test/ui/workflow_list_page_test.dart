@@ -198,7 +198,7 @@ void main() {
           locale: Locale('fa'),
           home: Directionality(
             textDirection: TextDirection.rtl,
-            child: WorkflowListPage(),
+            child: WorkflowListPage(offlinePreview: true),
           ),
         ),
       ),
@@ -223,7 +223,7 @@ void main() {
     await tester.pumpWidget(
       RepositoryProvider<WorkflowRepository>.value(
         value: _WorkflowRepository(),
-        child: const MaterialApp(home: WorkflowListPage()),
+        child: const MaterialApp(home: WorkflowListPage(offlinePreview: true)),
       ),
     );
     await tester.pumpAndSettle();
@@ -239,7 +239,7 @@ void main() {
       RepositoryProvider<WorkflowRepository>.value(
         value: _WorkflowRepository(),
         child: const MaterialApp(
-          home: WorkflowListPage(company: 'شرکت دوم'),
+          home: WorkflowListPage(offlinePreview: true, company: 'شرکت دوم'),
         ),
       ),
     );
@@ -261,7 +261,7 @@ void main() {
       RepositoryProvider<WorkflowRepository>.value(
         value: repository,
         child: const MaterialApp(
-          home: WorkflowListPage(company: 'شرکت دوم'),
+          home: WorkflowListPage(offlinePreview: true, company: 'شرکت دوم'),
         ),
       ),
     );
@@ -319,7 +319,7 @@ void main() {
         child: const MaterialApp(
           home: Directionality(
             textDirection: TextDirection.rtl,
-            child: WorkflowListPage(),
+            child: WorkflowListPage(offlinePreview: true),
           ),
         ),
       ),
@@ -365,7 +365,7 @@ void main() {
     await tester.pumpWidget(
       RepositoryProvider<WorkflowRepository>.value(
         value: _WorkflowRepository(),
-        child: const MaterialApp(home: WorkflowListPage()),
+        child: const MaterialApp(home: WorkflowListPage(offlinePreview: true)),
       ),
     );
     await tester.pumpAndSettle();
@@ -387,7 +387,7 @@ void main() {
       RepositoryProvider<WorkflowRepository>.value(
         value: repository,
         child: MaterialApp(builder: (_, child) => Directionality(
-            textDirection: TextDirection.rtl, child: child!), home: const WorkflowListPage()),
+            textDirection: TextDirection.rtl, child: child!), home: const WorkflowListPage(offlinePreview: true)),
       ),
     );
     await tester.pumpAndSettle();

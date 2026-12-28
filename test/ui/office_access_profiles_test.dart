@@ -320,11 +320,19 @@ void main() {
     await tester.tap(find.text('حسابدار').last);
     await tester.pumpAndSettle();
     expect(repo.writes, isEmpty);
-    await tester.ensureVisible(find.text('اعمال الگوی ذخیره‌شده'));
-    await tester.tap(find.text('اعمال الگوی ذخیره‌شده'));
+    final accessScroll = find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down).last;
+    final apply = find.text('اعمال الگوی ذخیره‌شده');
+    await tester.scrollUntilVisible(apply, 100, scrollable: accessScroll);
+    await Scrollable.ensureVisible(tester.element(apply), alignment: .45);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('ذخیره دسترسی‌ها'));
-    await tester.tap(find.text('ذخیره دسترسی‌ها'));
+    await tester.tap(apply.hitTestable());
+    await tester.pumpAndSettle();
+    final save = find.text('ذخیره دسترسی‌ها');
+    await tester.scrollUntilVisible(save, 160, scrollable: accessScroll);
+    await Scrollable.ensureVisible(tester.element(save), alignment: .45);
+    await tester.pumpAndSettle();
+    await tester.tap(save.hitTestable());
     await tester.pumpAndSettle();
     expect(repo.writes, isEmpty);
     expect(find.text('بازبینی تغییر مجوزها'), findsOneWidget);
@@ -418,8 +426,11 @@ void registerCatalogTreeTests() {
     final repo = Repo()
       ..layout = {'modules': [], 'version': 'initial', 'editable': true};
     Future<void> tap(Finder target) async {
-      await tester.ensureVisible(target);
-      await tester.tap(target);
+      if (target.evaluate().isNotEmpty) {
+        await Scrollable.ensureVisible(tester.element(target), alignment: .45);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(target.hitTestable());
       await tester.pumpAndSettle();
     }
 
@@ -707,7 +718,9 @@ void registerExplicitTemplateTests() {
     final scroll = find.byType(Scrollable).last;
     await tester.scrollUntilVisible(find.text('کنترل و نظارت'), 180,
         scrollable: scroll);
-    await tester.tap(find.text('کنترل و نظارت'));
+    await Scrollable.ensureVisible(tester.element(find.text('کنترل و نظارت')), alignment: .45);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('کنترل و نظارت').hitTestable());
     await tester.pumpAndSettle();
     final check = find.byKey(const ValueKey(actionGrant));
     await tester.ensureVisible(check);
@@ -780,13 +793,17 @@ void registerTemplatePreviewTests() {
           .last;
       await tester.scrollUntilVisible(find.text('کنترل و نظارت'), 160,
           scrollable: accessScroll);
-      await tester.tap(find.text('کنترل و نظارت'));
+      await Scrollable.ensureVisible(tester.element(find.text('کنترل و نظارت')), alignment: .45);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('کنترل و نظارت').hitTestable());
       await tester.pumpAndSettle();
       final check = find.byKey(const ValueKey(actionGrant));
       expect(tester.widget<CheckboxListTile>(check).value, isFalse);
       await tester.scrollUntilVisible(find.text('اعمال الگوی ذخیره‌شده'), -100,
           scrollable: accessScroll);
-      await tester.tap(find.text('اعمال الگوی ذخیره‌شده'));
+      await Scrollable.ensureVisible(tester.element(find.text('اعمال الگوی ذخیره‌شده')), alignment: .45);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('اعمال الگوی ذخیره‌شده').hitTestable());
       await tester.pumpAndSettle();
       expect(tester.widget<CheckboxListTile>(check).value, isTrue);
       expect(repo.writes, isEmpty);

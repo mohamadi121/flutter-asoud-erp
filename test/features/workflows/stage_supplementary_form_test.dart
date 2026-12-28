@@ -1,3 +1,4 @@
+import '../../helpers/authorized_test_client.dart';
 import 'dart:convert';
 
 import 'package:asoud_erp/core/network/api_exception.dart';
@@ -344,7 +345,7 @@ Future<(_Workflows, _Automation)> _open(
   final cubit =
       WorkflowDesignerCubit(repository: workflows, definition: 'WF-1');
   await cubit.load();
-  await tester.pumpWidget(MaterialApp(
+  await tester.pumpWidget(withAuthorizedTestUser(MaterialApp(
     theme: AsoudTheme.light,
     builder: (context, child) =>
         Directionality(textDirection: TextDirection.rtl, child: child!),
@@ -371,7 +372,7 @@ Future<(_Workflows, _Automation)> _open(
         ),
       ),
     ),
-  ));
+  ), client: automation.client));
   await tester.tap(find.text('باز کردن'));
   await tester.pumpAndSettle();
   return (workflows, automation);
