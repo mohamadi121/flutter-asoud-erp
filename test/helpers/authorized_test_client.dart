@@ -4,6 +4,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// An idle session stream whose cancellation completes inside the test zone.
+Stream<bool> idleTestAuthenticationChanges() => Stream<bool>.multi((controller) {
+      controller.onCancel = () async {};
+    }, isBroadcast: true);
+
 /// Explicitly signed-in administrator fixture for tests of authorized edits.
 /// Unexpected endpoints still fail; no fabricated success or network access.
 class AuthorizedTestClient extends Fake implements FrappeApiClient {
@@ -11,7 +16,7 @@ class AuthorizedTestClient extends Fake implements FrappeApiClient {
   bool get isAuthenticated => true;
 
   @override
-  Stream<bool> get authenticationChanges => const Stream.empty();
+  Stream<bool> get authenticationChanges => idleTestAuthenticationChanges();
 
   @override
   Future<FrappeUserContext> getCurrentUser() async => const FrappeUserContext(

@@ -805,6 +805,8 @@ void registerTemplatePreviewTests() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('اعمال الگوی ذخیره‌شده').hitTestable());
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(check, 160, scrollable: accessScroll);
+      await tester.pumpAndSettle();
       expect(tester.widget<CheckboxListTile>(check).value, isTrue);
       expect(repo.writes, isEmpty);
       final save = find.text('ذخیره دسترسی‌ها');

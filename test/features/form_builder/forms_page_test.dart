@@ -64,7 +64,7 @@ class _FakeManagerClient extends Fake implements FrappeApiClient {
         userId: 'admin@asoud.local',
         fullName: 'مدیر سیستم',
         roles: ['System Manager', 'Administrator'],
-        permissions: ['access.scope_checked', 'site.admin', 'salary.orders.design', 'salary.orders.view'],
+        permissions: ['access.scope_checked', 'site.admin', 'access.manage', 'salary.orders.design', 'salary.orders.view'],
         company: 'شرکت داده‌پردازی آسود',
       );
 

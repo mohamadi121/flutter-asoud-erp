@@ -25,14 +25,19 @@ final secondOffice = Office(
   fiscalYearStart: DateTime(2026),
 );
 
-Widget app(Widget child) => RepositoryProvider<OfficeRepository>.value(
+class _PreviewClient extends AuthorizedTestClient {
+  @override
+  bool get isAuthenticated => false;
+}
+
+Widget app(Widget child, {bool preview = false}) => RepositoryProvider<OfficeRepository>.value(
       value: FakeOfficeRepository(
           offices: [defaultOffice, secondOffice], defaultOffice: defaultOffice),
       child: withAuthorizedTestUser(MaterialApp(
         locale: const Locale('fa'),
         theme: AsoudTheme.light,
         home: Directionality(textDirection: TextDirection.rtl, child: child),
-      )),
+      ), client: preview ? _PreviewClient() : null),
     );
 
 void main() {
@@ -137,7 +142,7 @@ void main() {
         defaultOffice: defaultOffice,
         offlinePreview: true,
       ),
-    )));
+    ), preview: true));
     await tester.tap(find.text('ورود به دفتر کار'));
     await tester.pumpAndSettle();
     expect(find.byType(DashboardPage), findsOneWidget);

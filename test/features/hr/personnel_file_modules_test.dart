@@ -244,7 +244,10 @@ Future<void> _fillContract(WidgetTester tester) async {
 
 class _FixedPayClient extends Fake implements FrappeApiClient {
   @override
-  Stream<bool> get authenticationChanges => const Stream.empty();
+  bool get isAuthenticated => true;
+
+  @override
+  Stream<bool> get authenticationChanges => idleTestAuthenticationChanges();
 
   Map<String, dynamic>? saved;
   @override
