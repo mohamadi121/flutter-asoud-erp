@@ -36,7 +36,7 @@ enum _Box { incoming, sent, inprogress, archive }
 
 enum _Metric { open, action, overdue }
 
-enum _Sort { newest, oldest, priority }
+enum _Sort { newest, oldest, priority, due }
 
 const _noDocument = '__no_document__';
 const _directiveType = 'دستورات مدیر';
@@ -88,6 +88,15 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   bool _partial = false;
   bool _canIssue = false;
   bool _filtersOpen = false;
+  String _view = 'all';
+  String get _queryView => _metric == _Metric.action ? 'mine'
+      : _metric == _Metric.overdue ? 'overdue' : _metric == _Metric.open ? 'active'
+      : _view != 'all' ? _view : _box == _Box.archive ? 'archive'
+      : _box == _Box.inprogress ? 'active' : 'all';
+  List<String> get _taskStatuses => _box == _Box.sent || {'others', 'referrals'}.contains(_queryView)
+      ? const [] : {'mine', 'overdue', 'drafts'}.contains(_queryView) ? const ['Open']
+      : _queryView == 'done' ? const ['Completed', 'Rejected']
+      : _queryView == 'archive' ? const ['Any'] : const ['Open', 'Completed', 'Rejected', 'Cancelled'];
   _Box _box = _Box.incoming;
   _Metric? _metric;
   _Sort _sort = _Sort.newest;
@@ -238,7 +247,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
       if (repository is WorkflowPagedRepository) {
         final paged = repository as WorkflowPagedRepository;
         await Future.wait([
-          for (final status in ['Open', 'Completed', 'Rejected', 'Cancelled'])
+          for (final status in _taskStatuses)
             () async {
               if (retryPages.isNotEmpty && !retryPages.contains(status)) return;
               final previous = _taskPages[status];
@@ -247,7 +256,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                 final page = await paged.getTasksPage(status: status,
                     company: scope.company, allOffices: scope.allOffices,
                     cursor: more ? previous!.nextCursor! : '0', query: query,
-                    cartableCounts: true, documentType: type, sortOrder: _sort.name);
+                    cartableCounts: true, documentType: type, sortOrder: _sort.name, view: _queryView);
                 if (!mounted || generation != _loadGeneration) return;
                 final rows = {for (final t in previous?.items ?? <WorkflowTask>[]) t.id: t};
                 for (final t in page.items) { rows[t.id] = t; }
@@ -265,7 +274,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
             try {
               final page = await paged.getInstancesPage(cursor: more ? previous!.nextCursor! : '0',
                   company: scope.company, allOffices: scope.allOffices, query: query,
-                  documentType: type, sortOrder: _sort.name);
+                  documentType: type, sortOrder: _sort.name, view: _queryView);
               if (!mounted || generation != _loadGeneration) return;
               final rows = {for (final i in previous?.items ?? <WorkflowInstanceSummary>[]) i.id: i};
               for (final i in page.items) { rows[i.id] = i; }
@@ -469,12 +478,12 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   List<_Item> get _visible {
     final query = _normalize(_search.text.trim());
     final rows = _items.where((item) {
-      final inBox = switch (_box) {
+      final inBox = {'others', 'referrals'}.contains(_queryView) || (switch (_box) {
         _Box.incoming => item.incoming && !item.archived,
         _Box.sent => item.sent && !item.archived,
         _Box.inprogress => item.open && !item.archived,
         _Box.archive => item.archived,
-      };
+      });
       return inBox &&
           (_metric == null || item.matches(_metric!)) &&
           ((_serverFilters && item.directiveData == null && _type != _directiveType) ||
@@ -485,6 +494,10 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                   .contains(query))));
     }).toList();
     rows.sort((a, b) {
+      if (_sort == _Sort.due) {
+        final dueOrder = _compareDates(a.due, b.due);
+        if (dueOrder != 0) return dueOrder;
+      }
       if (_sort == _Sort.priority) {
         final priorityOrder = (b.priority ?? -1).compareTo(a.priority ?? -1);
         if (priorityOrder != 0) return priorityOrder;
@@ -512,6 +525,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
         _type = null;
         _metric = null;
         _sort = _Sort.newest;
+        _view = 'all';
       });
     _load();
   }
@@ -522,6 +536,9 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   void _switchOffice(String scope) {
     setState(() {
       _officeScope = scope;
+      _view = 'all';
+      _metric = null;
+      _search.clear();
       _items = [];
       _documentTypes.clear();
       _warnings = [];
@@ -838,7 +855,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
 
   Widget _metricCard(_Metric metric, String label, IconData icon, Color color) {
     final selected = _metric == metric;
-    final serverCount = _taskPages['Open']?.counts?[metric.name];
+    final serverCount = (_taskPages['Open'] ?? _taskPages.values.firstOrNull)?.counts?[metric.name];
     final count = !_directivesLoaded || _directiveCursor != null || _partial ? null : serverCount == null
         ? (_taskPages.isNotEmpty ? null : _items.where((item) => item.matches(metric)).length)
         : serverCount + _items.where((item) => item.directiveData != null && item.matches(metric)).length;
@@ -930,6 +947,24 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             DropdownButtonFormField<String>(
+              initialValue: _view, key: ValueKey('view:$_view'), isExpanded: true,
+              decoration: const InputDecoration(labelText: 'نمای کارتابل'),
+              items: const [
+                DropdownMenuItem(value: 'all', child: Text('همهٔ موارد این بخش')),
+                DropdownMenuItem(value: 'mine', child: Text('منتظر اقدام من')),
+                DropdownMenuItem(value: 'others', child: Text('منتظر اقدام سایر کاربران')),
+                DropdownMenuItem(value: 'done', child: Text('اقدامات انجام‌شدهٔ من')),
+                DropdownMenuItem(value: 'drafts', child: Text('پیش‌نویس اقدامات')),
+                DropdownMenuItem(value: 'referrals', child: Text('ارجاعات من')),
+                DropdownMenuItem(value: 'overdue', child: Text('معوق')),
+              ],
+              onChanged: (value) {
+                setState(() { _view = value ?? 'all'; _metric = null; });
+                _load();
+              },
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
               initialValue: _type ?? '',
               key: ValueKey('type:$_type'),
               isExpanded: true,
@@ -956,6 +991,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                     value: _Sort.oldest, child: Text('قدیمی‌ترین ابتدا')),
                 DropdownMenuItem(
                     value: _Sort.priority, child: Text('اولویت بالاتر ابتدا')),
+                DropdownMenuItem(value: _Sort.due, child: Text('نزدیک‌ترین سررسید')),
               ],
               onChanged: (value) {
                 setState(() => _sort = value ?? _Sort.newest); _load();
@@ -1106,7 +1142,7 @@ class _Item {
       (directiveData == null && const {'Completed', 'Rejected', 'Cancelled', 'Failed'}.contains(summary?.status));
   bool get action =>
       directiveData?['needs_action'] as bool? ??
-      tasks.any((task) => task.status == 'Open');
+      !archived && tasks.any((task) => task.canAct);
   bool get open =>
       directiveData?['open'] as bool? ??
       (summary != null ? summary!.status == 'Running' : action);

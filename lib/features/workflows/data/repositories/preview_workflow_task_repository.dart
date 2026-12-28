@@ -103,14 +103,14 @@ class PreviewWorkflowTaskRepository
   @override
   Future<WorkflowPage<WorkflowTask>> getTasksPage({String status = 'Open',
       String? company, bool allOffices = false, String cursor = '0', String query = '',
-      bool cartableCounts = false, String? documentType, String? sortOrder}) async {
+      bool cartableCounts = false, String? documentType, String? sortOrder, String? view}) async {
     final remote = _remote;
     if (remote is WorkflowPagedRepository) {
       try {
         final page = await (remote as WorkflowPagedRepository).getTasksPage(
           status: status, company: company, allOffices: allOffices, cursor: cursor,
           query: query, cartableCounts: cartableCounts,
-          documentType: documentType, sortOrder: sortOrder);
+          documentType: documentType, sortOrder: sortOrder, view: view);
         _offline = false;
         return page;
       } catch (error) {
@@ -123,13 +123,13 @@ class PreviewWorkflowTaskRepository
   @override
   Future<WorkflowPage<WorkflowInstanceSummary>> getInstancesPage({String? status,
       String cursor = '0', String? company, bool allOffices = false, String query = '',
-      String? documentType, String? sortOrder}) async {
+      String? documentType, String? sortOrder, String? view}) async {
     final remote = _remote;
     if (remote is WorkflowPagedRepository) {
       try {
         final page = await (remote as WorkflowPagedRepository).getInstancesPage(
           status: status, cursor: cursor, company: company, allOffices: allOffices,
-          query: query, documentType: documentType, sortOrder: sortOrder);
+          query: query, documentType: documentType, sortOrder: sortOrder, view: view);
         _offline = false;
         return page;
       } catch (error) {

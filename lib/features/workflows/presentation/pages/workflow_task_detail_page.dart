@@ -379,7 +379,7 @@ class _TaskDetailView extends StatelessWidget {
                             const SizedBox(height: 4),
                             const AsoudSectionTitle(title: 'اطلاعات این مرحله'),
                             for (final field in detail.fields) ...[
-                              _DynamicField(field: field, enabled: detail.task.status == 'Open'),
+                              _DynamicField(field: field, enabled: detail.task.canAct),
                               const SizedBox(height: 12),
                             ],
                           ],
@@ -410,19 +410,19 @@ class _TaskDetailView extends StatelessWidget {
                                 values: _technicalValues(detail)),
                           ],
                           if (detail.activities.isNotEmpty ||
-                              detail.task.status == 'Open') ...[
+                              detail.task.canAct) ...[
                             const SizedBox(height: 16),
                             const AsoudSectionTitle(title: 'تاریخچه اقدامات'),
                             WorkflowActivityTimeline(
                               activities: detail.activities,
-                              pending: detail.task.status == 'Open',
+                              pending: detail.task.canAct,
                             ),
                           ],
                         ],
                       ),
                     ),
                   ]),
-            bottomNavigationBar: detail == null || detail.task.status != 'Open' ||
+            bottomNavigationBar: detail == null || !detail.task.canAct ||
                 detail.actionSchema.isNotEmpty || _advanceApprovalField(detail) != null ||
                 _certificateDecision(detail) || _shiftDecision(detail)
                 ? null
@@ -477,28 +477,28 @@ void _openRequest(BuildContext context, WorkflowTaskDetail detail) {
               // running and un-acted); the stage's document_access no longer
               // grants edit. Client-side gates stay for a closed task or a
               // task that still needs claiming.
-              readOnly: detail.task.status != 'Open' || detail.requiresClaim))));
+              readOnly: !detail.task.canAct || detail.requiresClaim))));
 }
 
 /// The sticky decision bar. Approve is the primary action; Reject and Return
 /// are always visible (never hidden behind a menu) and stay disabled until the
 /// user writes the reason they require.
 bool _certificateDecision(WorkflowTaskDetail detail) =>
-    detail.allowOriginalAccess && detail.task.status == 'Open' &&
+    detail.allowOriginalAccess && detail.task.canAct &&
     detail.stageType == 'Approval' && !detail.requiresClaim &&
     detail.actionSchema.isEmpty &&
     detail.submittedForm['builtin_key'] == 'employment_certificate';
 
 bool _shiftDecision(WorkflowTaskDetail detail) {
   final side = formMap(detail.submittedForm['shift_comparison'])['viewer'];
-  return detail.allowOriginalAccess && detail.task.status == 'Open' &&
+  return detail.allowOriginalAccess && detail.task.canAct &&
       detail.stageType == 'Approval' && !detail.requiresClaim &&
       detail.actionSchema.isEmpty && detail.submittedForm['builtin_key'] == 'shift_change' &&
       const {'reviewer', 'colleague'}.contains(side);
 }
 
 WorkflowFormFieldDefinition? _advanceApprovalField(WorkflowTaskDetail detail) {
-  if (!detail.allowOriginalAccess || detail.task.status != 'Open' ||
+  if (!detail.allowOriginalAccess || !detail.task.canAct ||
       detail.stageType != 'Approval' || detail.requiresClaim ||
       detail.actionSchema.isNotEmpty ||
       detail.submittedForm['builtin_key'] != 'salary_advance') {
@@ -923,7 +923,7 @@ class _SupplementaryFormCard extends StatelessWidget {
     final title = '${supplementary['title'] ?? ''}'.trim();
     final schema = formMap(supplementary['schema']);
     final formName = supplementary['form']?.toString() ?? '';
-    final open = detail.task.status == 'Open';
+    final open = detail.task.canAct;
     final values = context.select(
         (WorkflowTaskDetailCubit cubit) => cubit.state.supplementaryValues);
     final repository =

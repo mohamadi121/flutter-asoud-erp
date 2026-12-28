@@ -113,13 +113,13 @@ class FrappeWorkflowTaskRepository
   @override
   Future<WorkflowPage<WorkflowTask>> getTasksPage({String status = 'Open',
       String? company, bool allOffices = false, String cursor = '0', String query = '',
-      bool cartableCounts = false, String? documentType, String? sortOrder}) async {
+      bool cartableCounts = false, String? documentType, String? sortOrder, String? view}) async {
     final page = await _page(
       'asoud_erp.api.v1.workflow_runtime.list_my_workflow_tasks',
       {'status': status, if (query.isNotEmpty) 'query': query,
        if (documentType != null) 'document_type': documentType,
-       if (sortOrder != null) 'sort_order': sortOrder,
-       if (cartableCounts && status == 'Open' && cursor == '0') 'cartable_counts': true, if (allOffices) 'all_offices': 1,
+       if (sortOrder != null) 'sort_order': sortOrder, if (view != null) 'view': view,
+       if (cartableCounts && cursor == '0') 'cartable_counts': true, if (allOffices) 'all_offices': 1,
        if (!allOffices && company != null && company.isNotEmpty) 'company': company}, cursor);
     final items = page.items.whereType<Map>().map((raw) {
       final item = Map<String, dynamic>.from(raw);
@@ -129,6 +129,7 @@ class FrappeWorkflowTaskRepository
         stage: item['workflow_stage']?.toString() ?? '',
         title: item['task_title']?.toString() ?? '',
         status: item['status']?.toString() ?? '',
+        actionable: item['can_act'] as bool?,
         assignedOn: DateTime.tryParse(item['assigned_on']?.toString() ?? ''),
         dueOn: DateTime.tryParse(item['due_on']?.toString() ?? ''),
         reminderSentOn:
@@ -176,12 +177,12 @@ class FrappeWorkflowTaskRepository
   @override
   Future<WorkflowPage<WorkflowInstanceSummary>> getInstancesPage({String? status,
       String cursor = '0', String? company, bool allOffices = false, String query = '',
-      String? documentType, String? sortOrder}) async {
+      String? documentType, String? sortOrder, String? view}) async {
     final page = await _page(
       'asoud_erp.api.v1.workflow_runtime.list_my_workflow_instances',
       {if (status != null) 'status': status, if (company != null) 'company': company,
        if (documentType != null) 'document_type': documentType,
-       if (sortOrder != null) 'sort_order': sortOrder,
+       if (sortOrder != null) 'sort_order': sortOrder, if (view != null) 'view': view,
        if (allOffices) 'all_offices': 1, if (query.isNotEmpty) 'query': query}, cursor);
     return WorkflowPage(page.items.whereType<Map>()
         .map((raw) => _instance(Map<String, dynamic>.from(raw))).toList(),
@@ -311,6 +312,7 @@ class FrappeWorkflowTaskRepository
       stage: item['workflow_stage']?.toString() ?? '',
       title: item['task_title']?.toString() ?? '',
       status: item['status']?.toString() ?? '',
+        actionable: item['can_act'] as bool?,
       action: item['action']?.toString() ?? '',
       company: _rememberTaskCompany(item),
     );

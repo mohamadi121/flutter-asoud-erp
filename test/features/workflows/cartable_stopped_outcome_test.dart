@@ -107,8 +107,11 @@ void main() {
   testWidgets(
       'the cartable shows متوقف شد for a Failed+Stopped instance and ناموفق for a plain Failed one',
       (tester) async {
-    for (final width in [320.0, 390.0]) {
+    for (final width in [320.0, 390.0, 430.0]) {
       await _pump(tester, width);
+      await tester.tap(find.text('بایگانی').first);
+      await tester.pumpAndSettle();
+      // Terminal runs now live in archive; their distinct outcome labels remain.
       // The designed Stop outcome is labelled «متوقف شد», not «ناموفق».
       expect(find.text('وضعیت: متوقف شد'), findsOneWidget);
       // A regular Failed instance keeps «ناموفق».

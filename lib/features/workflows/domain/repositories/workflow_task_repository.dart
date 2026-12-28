@@ -11,10 +11,10 @@ class WorkflowPage<T> {
 abstract interface class WorkflowPagedRepository {
   Future<WorkflowPage<WorkflowTask>> getTasksPage({String status = 'Open',
     String? company, bool allOffices = false, String cursor = '0', String query = '',
-    bool cartableCounts = false, String? documentType, String? sortOrder});
+    bool cartableCounts = false, String? documentType, String? sortOrder, String? view});
   Future<WorkflowPage<WorkflowInstanceSummary>> getInstancesPage({String? status,
     String cursor = '0', String? company, bool allOffices = false, String query = '',
-    String? documentType, String? sortOrder});
+    String? documentType, String? sortOrder, String? view});
 }
 
 /// Optional capability for repositories that fetch every server page.

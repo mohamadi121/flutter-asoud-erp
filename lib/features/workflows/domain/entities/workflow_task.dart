@@ -8,6 +8,7 @@ class WorkflowTask extends Equatable {
     required this.stage,
     required this.title,
     required this.status,
+    this.actionable,
     this.assignedOn,
     this.dueOn,
     this.reminderSentOn,
@@ -26,6 +27,8 @@ class WorkflowTask extends Equatable {
   final String stage;
   final String title;
   final String status;
+  final bool? actionable;
+  bool get canAct => actionable ?? status == 'Open';
 
   /// The instance subject resolved from the summaries batch; empty when the
   /// server list does not carry it, so the card falls back to the instance id.
@@ -38,6 +41,7 @@ class WorkflowTask extends Equatable {
         stage: stage,
         title: title,
         status: status,
+        actionable: actionable,
         assignedOn: assignedOn,
         dueOn: dueOn,
         reminderSentOn: reminderSentOn,
@@ -66,6 +70,7 @@ class WorkflowTask extends Equatable {
         stage,
         title,
         status,
+        actionable,
         assignedOn,
         dueOn,
         reminderSentOn,

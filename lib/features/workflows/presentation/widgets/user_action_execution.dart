@@ -65,7 +65,7 @@ class _UserActionExecutionState extends State<UserActionExecution> {
       BlocBuilder<WorkflowTaskDetailCubit, WorkflowTaskDetailState>(
           builder: (_, state) {
         final detail = widget.detail;
-        final open = detail.task.status == 'Open';
+        final open = detail.task.canAct;
         final saving =
             state.status == WorkflowTaskDetailStatus.saving || uploading;
         final outcome = '${state.values['action_result'] ?? 'done'}';

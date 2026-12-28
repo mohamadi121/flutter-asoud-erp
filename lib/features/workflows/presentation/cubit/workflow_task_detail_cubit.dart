@@ -61,9 +61,10 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
        : super(const WorkflowTaskDetailState()) {
     _authentication = actionClient?.authenticationChanges.listen((_) {
       _invalidate();
-      if (!isClosed) emit(const WorkflowTaskDetailState(
-        status: WorkflowTaskDetailStatus.failure,
-        message: 'نشست تغییر کرده است؛ اطلاعات را دوباره دریافت کنید.'));
+      if (!isClosed) {
+        emit(const WorkflowTaskDetailState(status: WorkflowTaskDetailStatus.failure,
+          message: 'نشست تغییر کرده است؛ اطلاعات را دوباره دریافت کنید.'));
+      }
     });
   }
   final WorkflowTaskRepository _repository;
@@ -172,7 +173,7 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
   Future<bool> reassign(String user, {String? reason}) async {
     final generation = _generation;
     if (state.status == WorkflowTaskDetailStatus.saving) return false;
-    if (state.detail?.allowReassign != true || state.detail?.task.status != 'Open' || state.detail?.requiresClaim == true ||
+    if (state.detail?.allowReassign != true || state.detail?.task.canAct != true || state.detail?.requiresClaim == true ||
         actionClient == null || !actionClient!.isAuthenticated || state.offline) {
       _failure(StateError('واگذاری این اقدام در وضعیت فعلی مجاز نیست.'));
       return false;
@@ -261,7 +262,7 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
 
   Future<bool> saveDraft() async {
     final generation = _generation;
-    if (state.status == WorkflowTaskDetailStatus.saving || state.detail?.task.status != 'Open' || state.detail?.requiresClaim == true) return false;
+    if (state.status == WorkflowTaskDetailStatus.saving || state.detail?.task.canAct != true || state.detail?.requiresClaim == true) return false;
     if (_supplementaryBlocked) {
       _supplementaryUnsupported();
       return false;
@@ -335,9 +336,9 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
     final generation = _generation;
     if (state.status == WorkflowTaskDetailStatus.saving || state.detail == null) return false;
     final detail = state.detail!;
-    if (detail.task.status != 'Open' || detail.requiresClaim ||
+    if (!detail.task.canAct || detail.requiresClaim ||
         (action == 'Reject' && !detail.allowReject) ||
-        (action == 'Return' && !detail.allowReturn)) return false;
+        (action == 'Return' && !detail.allowReturn)) { return false; }
     if ((detail.commentRequired || action == 'Reject' || action == 'Return') &&
         (comment?.trim().isEmpty ?? true)) {
       emit(state.copyWith(status: WorkflowTaskDetailStatus.failure,
