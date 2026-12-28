@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Directives: send and retain the saved draft revision across issue retries, reject
+  requests from an obsolete editor context and discard late office/session responses.
+  Interpret offset-qualified reminder times correctly when editing. Requires the
+  paired backend revision contract. Regression cases authored; local tests and
+  analysis were not run by user instruction.
+
 - HR review: reject stale office-scoped report requests, clear report rows after access loss, retain reload actions on errors, and use server-authorized exit finalization flags.
 
 - HR: edit and cancel independent exit drafts with explicit restoration, display daily/hourly leave histories separately, and load own work reports by selected office with server pagination. Requires paired backend PR #116. Existing HR pages and grants retained; local tests and CI checks not executed.

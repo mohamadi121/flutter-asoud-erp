@@ -67,10 +67,16 @@ class DirectiveApiTransport {
     'history',
     'download_attachment'
   };
-  Future<dynamic> call(String action, Map<String, dynamic> payload) {
+  Future<dynamic> call(String action, Map<String, dynamic> payload) async {
     if (!_methods.contains(action)) throw ArgumentError.value(action, 'action');
-    return client.callAsoudMethod('asoud_erp.api.v1.directives.$action',
+    final concrete = client is FrappeClient ? client as FrappeClient : null;
+    final stamp = concrete?.queueContext;
+    final result = await client.callAsoudMethod('asoud_erp.api.v1.directives.$action',
         data: payload);
+    if (!client.isAuthenticated || concrete?.queueContext != stamp) {
+      throw FrappeClient.queueContextChanged;
+    }
+    return result;
   }
 }
 
@@ -80,8 +86,10 @@ List<Map<String, dynamic>> directiveRows(dynamic value) =>
     (value as List? ?? []).map(directiveMap).toList();
 
 class ApiDirectiveRepository implements DirectiveRepository {
-  ApiDirectiveRepository(this.client);
+  ApiDirectiveRepository(this.client)
+      : _context = client is FrappeClient ? client.queueContext : null;
   final FrappeApiClient client;
+  final Object? _context;
   final Map<String, int> _versions = {};
   Future<String> resolveCompany(String company) async {
     if (!client.isAuthenticated) {
@@ -96,13 +104,20 @@ class ApiDirectiveRepository implements DirectiveRepository {
   }
 
   Future<Map<String, dynamic>> _call(String method, String company,
-          [Map<String, dynamic> data = const {}]) async =>
-      directiveMap(await DirectiveApiTransport(client).call(method, {
+          [Map<String, dynamic> data = const {}]) async {
+    final concrete = client is FrappeClient ? client as FrappeClient : null;
+    if (!client.isAuthenticated || concrete?.queueContext != _context ||
+        (company.isNotEmpty && concrete != null && concrete.queueOffice != null &&
+            concrete.queueOffice != company)) {
+      throw FrappeClient.queueContextChanged;
+    }
+    return directiveMap(await DirectiveApiTransport(client).call(method, {
         'company': ['options', 'list_directives', 'save_draft'].contains(method)
             ? await resolveCompany(company)
             : company,
         ...data
       }));
+  }
   DirectivePerson _person(dynamic raw) {
     final r = directiveMap(raw);
     return DirectivePerson(
@@ -190,7 +205,7 @@ class ApiDirectiveRepository implements DirectiveRepository {
         today: DateTime.parse(r['today'] as String),
         issueDate: DateTime.tryParse(r['issue_date'] as String? ?? ''),
         dueDate: DateTime.tryParse(r['due_date'] as String? ?? ''),
-        reminderAt: DateTime.tryParse(r['reminder_at'] as String? ?? ''),
+        reminderAt: DateTime.tryParse(r['reminder_at'] as String? ?? '')?.toLocal(),
         allowedActions: _actions(r['allowed_actions']),
         executors: directiveRows(r['executors'])
             .map((e) => DirectiveExecutor(
@@ -277,16 +292,23 @@ class ApiDirectiveRepository implements DirectiveRepository {
     return id;
   }
 
-  final Map<String, String> _issuedDrafts = {};
+  final Map<String, ({String id, int version})> _issuedDrafts = {};
   @override
   Future<String> issue(String company, DirectiveDraft draft,
       {required String requestKey, void Function(String)? onDraftSaved}) async {
-    final id = _issuedDrafts[requestKey] ??
-        await saveDraft(company, draft, requestKey: '${requestKey}_draft');
-    _issuedDrafts[requestKey] = id;
-    onDraftSaved?.call(id);
-    final r = await _call(
-        'issue', company, {'directive': id, 'request_key': requestKey});
+    var saved = _issuedDrafts[requestKey];
+    if (saved == null) {
+      final id = await saveDraft(company, draft,
+          requestKey: '${requestKey}_draft');
+      saved = (id: id, version: _versions[id]!);
+      _issuedDrafts[requestKey] = saved;
+    }
+    onDraftSaved?.call(saved.id);
+    final r = await _call('issue', company, {
+      'directive': saved.id,
+      'version': saved.version,
+      'request_key': requestKey
+    });
     return r['id'] as String;
   }
 

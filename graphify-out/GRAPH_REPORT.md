@@ -3299,3 +3299,10 @@ Updated AST only for the reported failure source changes; unrelated semantic arc
 Changed source files: 25. Current graph: 20803 nodes, 32990 edges.
 
 - Updated source locations for the reviewed test fixtures and HR diagnostic fixes.
+
+## Directive revision and access: targeted update
+
+Updated AST only for the directive revision, reminder and access changes; unrelated semantic architecture is preserved.
+Changed source files: 2. Current graph: 20820 nodes, 33013 edges.
+
+- Updated directive issue revision, notification creation, history protection and office-aware retry handling; regressions are authored but not executed.

@@ -1998,9 +1998,9 @@
     "semantic_hash": ""
   },
   "lib/features/directives/data/directive_repository.dart": {
-    "mtime": 1798407563.3299925,
-    "seen": 1798407658.9354703,
-    "ast_hash": "38f2ceb6ab562bc34102e4c7e9b07ab0",
+    "mtime": 1798491557.6115134,
+    "seen": 1798491741.3227396,
+    "ast_hash": "31519271df54c2fa9784865b7b057cc3",
     "semantic_hash": ""
   },
   "lib/features/directives/directive_navigation.dart": {
@@ -6633,6 +6633,12 @@
     "mtime": 1798488372.275519,
     "seen": 1798488397.8930411,
     "ast_hash": "eec92a5066065acf1aa70bbe414d93f1",
+    "semantic_hash": ""
+  },
+  "test/features/directives/directive_revision_test.dart": {
+    "mtime": 1798491701.5454493,
+    "seen": 1798491741.3227396,
+    "ast_hash": "8bc869c0374e8b9fa903ccdd6c8c8a6f",
     "semantic_hash": ""
   }
 }
