@@ -41,6 +41,7 @@ String _status(Object? value) => switch (value) {
   'Approved' => 'تأیید شده',
   'Rejected' => 'رد شده',
   'Cancelled' => 'لغو شده',
+  'Completed' => 'تکمیل شده',
   'Archived' => 'بایگانی شده',
   _ => 'ثبت نشده',
 };
@@ -72,6 +73,7 @@ class _HrEssentialOperationsPageState extends State<HrEssentialOperationsPage> {
   late final FrappeApiClient _client = context.read<FrappeApiClient>();
   _Row? _employee;
   String? _filter;
+  String _leaveHistoryKind = 'daily';
   DateTime _asOf = DateTime.now();
   int _start = 0;
   bool _busy = false;
@@ -98,10 +100,12 @@ class _HrEssentialOperationsPageState extends State<HrEssentialOperationsPage> {
           if (employee != null) 'employee': employee}))};
       case HrEssentialSection.leave:
         if (employee == null) return {'rows': <_Row>[]};
+        final kind = _leaveHistoryKind;
         final data = _object(await _request('get_leave_details', {...page,
-          'employee': employee, 'as_of': _iso(_asOf),
+          'employee': employee, 'as_of': _iso(_asOf), 'history_kind': kind,
           if (_filter != null) 'status': _filter}));
-        return {'rows': _rows(data['applications']), 'balances': _rows(data['balances'])};
+        return {'rows': _rows(data[kind == 'hourly' ? 'hourly_requests' : 'applications']),
+          'balances': _rows(data['balances'])};
       case HrEssentialSection.checkins:
         return {'rows': _rows(await _call(_client, 'hr_self_service.list_checkin_reviews',
           widget.company, {'limit_start': _start, 'limit_page_length': _limit}))};
@@ -215,20 +219,73 @@ class _HrEssentialOperationsPageState extends State<HrEssentialOperationsPage> {
       finish ? 'خاتمه همکاری ثبت شد.' : 'پیش‌نویس خروج ثبت شد.');
   }
 
+  Future<void> _editExit(_Row state) async {
+    final day = await _chooseDate(context,
+      DateTime.tryParse(_value(state, 'relieving_date')) ?? DateTime.now());
+    if (day == null || !mounted) return;
+    final reason = await _reason(context, 'دلیل اصلاح پیش‌نویس خروج');
+    if (reason == null || !mounted) return;
+    await _mutate(() => _request('update_exit_draft', {
+      'employee': widget.employee, 'interview': state['active_draft'],
+      'expected_day': _value(state, 'relieving_date'), 'last_day': _iso(day),
+      'reason': reason,
+    }), 'پیش‌نویس خروج اصلاح شد.');
+  }
+
+  Future<void> _cancelExit(_Row state) async {
+    String? restoreDay;
+    var clearDate = false;
+    String title;
+    if (state['restore_known'] == true) {
+      final previous = _value(state, 'previous_relieving_date');
+      title = previous.isEmpty
+        ? 'لغو خروج و پاک کردن تاریخ پایان همکاری'
+        : 'لغو خروج و بازگردانی تاریخ ${_date(previous)}';
+    } else {
+      final choice = await showDialog<String>(context: context, builder: (ctx) =>
+        AlertDialog(title: const Text('لغو پیش‌نویس خروج'),
+          content: const Text('تاریخ پیش از ثبت این پیش‌نویس مشخص نیست. وضعیت تاریخ پایان همکاری را انتخاب کنید.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+            TextButton(onPressed: () => Navigator.pop(ctx, 'restore'), child: const Text('بازگردانی تاریخ مشخص')),
+            TextButton(onPressed: () => Navigator.pop(ctx, 'clear'), child: const Text('پاک کردن تاریخ پایان')),
+          ]));
+      if (choice == null || !mounted) return;
+      clearDate = choice == 'clear';
+      if (!clearDate) {
+        final day = await _chooseDate(context,
+          DateTime.tryParse(_value(state, 'relieving_date')) ?? DateTime.now());
+        if (day == null || !mounted) return;
+        restoreDay = _iso(day);
+      }
+      title = clearDate ? 'لغو خروج و پاک کردن تاریخ پایان همکاری'
+        : 'لغو خروج و بازگردانی تاریخ ${_date(restoreDay)}';
+    }
+    final reason = await _reason(context, title);
+    if (reason == null || !mounted) return;
+    await _mutate(() => _request('cancel_exit_draft', {
+      'employee': widget.employee, 'interview': state['active_draft'],
+      'expected_day': _value(state, 'relieving_date'), 'reason': reason,
+      if (restoreDay != null) 'restore_day': restoreDay,
+      if (clearDate) 'clear_date': 1,
+    }), 'پیش‌نویس خروج لغو شد.');
+  }
+
   Widget _exitBody(_Row state) {
     final interviews = _rows(state['interviews']);
-    final day = DateTime.tryParse(_value(state, 'relieving_date'));
-    final today = DateTime.now();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Card(child: ListTile(title: Text(_value(state, 'employee_name')),
         subtitle: Text('وضعیت: ${_status(state['status'])}\nآخرین روز همکاری: ${_date(state['relieving_date'])}'))),
       for (final item in interviews) Card(child: ListTile(title: const Text('پرونده خروج'),
         subtitle: Text(_status(item['status'])))),
       const Text('این عملیات فقط رابطه استخدامی را مدیریت می‌کند؛ تسویه مالی و حساب کاربری مستقل از آن هستند.'),
-      if (state['can_write'] == true && state['status'] == 'Active' && interviews.isEmpty)
+      if (state['can_create'] == true)
         FilledButton(onPressed: _busy ? null : () => _exit(state, finish: false), child: const Text('ثبت پیش‌نویس خروج')),
-      if (state['can_write'] == true && state['status'] == 'Active' && interviews.isNotEmpty &&
-          day != null && day.isBefore(DateTime(today.year, today.month, today.day)))
+      if (state['can_edit'] == true)
+        OutlinedButton(onPressed: _busy ? null : () => _editExit(state), child: const Text('اصلاح پیش‌نویس خروج')),
+      if (state['can_cancel'] == true)
+        OutlinedButton(onPressed: _busy ? null : () => _cancelExit(state), child: const Text('لغو پیش‌نویس خروج')),
+      if (state['can_finish'] == true)
         FilledButton(onPressed: _busy ? null : () => _exit(state, finish: true),
           child: const Text('تأیید قطعی پایان همکاری')),
     ]);
@@ -250,6 +307,25 @@ class _HrEssentialOperationsPageState extends State<HrEssentialOperationsPage> {
             tooltip: 'تاریخ پایان تخصیص', icon: const Icon(Icons.edit_calendar_outlined),
             onPressed: _busy ? null : () => _endAssignment(row)) : null));
       case HrEssentialSection.leave:
+        if (row['request_kind'] == 'Hourly') {
+          final status = row['status'] == 'Cancelled' ? _status(row['status']) : switch (row['status_key']) {
+            'draft' => 'پیش‌نویس',
+            'submitted' => 'ارسال شده',
+            'in_review' => 'در حال بررسی',
+            'returned' => 'برگشت داده شده',
+            _ => _status(row['status']),
+          };
+          return Card(child: ListTile(title: Text(_value(row, 'leave_type')),
+            subtitle: Text([
+              _date(row['from_date']),
+              if (_value(row, 'start_time').isNotEmpty && _value(row, 'end_time').isNotEmpty)
+                '${_value(row, 'start_time')} تا ${_value(row, 'end_time')}',
+              if (row['hours'] != null) '${formatNumber(row['hours'])} ساعت',
+              if (row['status'] == 'Approved' && row['native_status'] != 'Created')
+                'ثبت نهایی در دفتر مرخصی تأیید نشده',
+            ].join(' • ')),
+            trailing: Text(status)));
+        }
         return Card(child: ListTile(title: Text(_value(row, 'leave_type')),
           subtitle: Text('${_date(row['from_date'])} تا ${_date(row['to_date'])} • ${formatNumber(row['total_leave_days'])} روز'),
           trailing: Text(_status(row['status']))));
@@ -324,6 +400,18 @@ class _HrEssentialOperationsPageState extends State<HrEssentialOperationsPage> {
                 Card(child: ListTile(title: Text(_value(balance, 'leave_type')),
                   subtitle: Text('مانده قابل استفاده: ${formatNumber(balance['available'])} روز'))),
               const Text('سوابق درخواست مرخصی'),
+              DropdownButtonFormField<String>(
+                initialValue: _leaveHistoryKind,
+                decoration: const InputDecoration(labelText: 'نوع مرخصی'),
+                items: const [
+                  DropdownMenuItem(value: 'daily', child: Text('روزانه')),
+                  DropdownMenuItem(value: 'hourly', child: Text('ساعتی')),
+                ],
+                onChanged: _busy ? null : (value) {
+                  if (value == null || value == _leaveHistoryKind) return;
+                  _leaveHistoryKind = value;
+                  _reload(reset: true);
+                }),
             ],
             if ((widget.section == HrEssentialSection.leave && person != null) ||
                 widget.section == HrEssentialSection.reports)

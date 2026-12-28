@@ -3,7 +3,7 @@ import '../../../core/network/frappe_client.dart';
 import '../domain/hr_models.dart';
 import '../domain/hr_repository.dart';
 
-class FrappeHrRepository implements HrRepository {
+class FrappeHrRepository implements ScopedWorkReportRepository {
   const FrappeHrRepository(this.client);
   final FrappeApiClient client;
   Future<dynamic> _call(String method, [Map<String, dynamic>? data]) =>
@@ -46,15 +46,52 @@ class FrappeHrRepository implements HrRepository {
   @override
   Future<List<Map<String, dynamic>>> organization(String company) async =>
       _rows(await _call('organization_tree', {'company': company}));
+  String? get _activeCompany {
+    final current = client;
+    return current is FrappeClient ? current.queueOffice : null;
+  }
+
   @override
   Future<List<WorkReport>> reports() async =>
-      _rows(await _call('list_reports'))
+      _rows(await _call('list_reports',
+        _activeCompany == null ? null : {'company': _activeCompany}))
           .map(WorkReport.fromJson)
           .toList();
+
+  @override
+  Future<WorkReportBatch> reportsForOffice(String company,
+      {required int start, required int length}) async {
+    _checkReportOffice(company);
+    final size = length.clamp(1, 99).toInt();
+    final rows = _rows(await _call('list_reports', {
+      'company': company, 'limit_start': start, 'limit_page_length': size + 1,
+    }));
+    return WorkReportBatch(rows.take(size).map(WorkReport.fromJson).toList(),
+      hasMore: rows.length > size);
+  }
+
   @override
   Future<WorkReport> saveReport(WorkReport report) async =>
-      WorkReport.fromJson(Map<String, dynamic>.from(
-          await _call('save_report', {'payload': report.toJson()}) as Map));
+      _save(report, _activeCompany);
+
+  @override
+  Future<WorkReport> saveReportForOffice(String company, WorkReport report) =>
+      _save(report, company);
+
+  void _checkReportOffice(String? company) {
+    final active = _activeCompany;
+    if (company != null && active != null && company != active) {
+      throw FrappeClient.queueContextChanged;
+    }
+  }
+
+  Future<WorkReport> _save(WorkReport report, String? company) async {
+    _checkReportOffice(company);
+    final result = _object(await _call('save_report', {'payload': {
+      ...report.toJson(), if (company != null) 'company': company,
+    }}));
+    return WorkReport.fromJson({...report.toJson(), ...result});
+  }
   @override
   Future<List<HrCommunication>> communications({String box = 'inbox'}) async =>
       (await _call('list_communications', {'box': box}) as List)

@@ -61,10 +61,20 @@ class WorkReportSubmissionRepository {
   final FrappeApiClient client;
 
   Future<WorkReportSendResult> send(WorkReport report, {String? company}) async {
+    final current = client;
+    final active = current is FrappeClient ? current.queueOffice : null;
+    final scope = current is FrappeClient ? current.queueContext : null;
+    if (company != null && active != null && company != active) {
+      throw FrappeClient.queueContextChanged;
+    }
+    final selectedCompany = company ?? active;
     final body = await client.callMethod('asoud_erp.api.v1.hr.save_report',
         data: {
-          'payload': {...report.toJson(), 'status': 'Submitted', if (company != null) 'company': company}
+          'payload': {...report.toJson(), 'status': 'Submitted', if (selectedCompany != null) 'company': selectedCompany}
         });
+    if (current is FrappeClient && scope != current.queueContext) {
+      throw FrappeClient.queueContextChanged;
+    }
     final envelope = body['message'];
     final data = envelope is Map ? envelope['data'] : null;
     if (envelope is! Map || envelope['ok'] != true || data is! Map) {
