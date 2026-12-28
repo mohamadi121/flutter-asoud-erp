@@ -1,3 +1,5 @@
+import 'dart:async';
+import '../../../hr/presentation/widgets/announcement_detail.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -588,13 +590,14 @@ class _QuickActions extends StatelessWidget {
 }
 
 class AnnouncementCard extends StatelessWidget {
-  const AnnouncementCard({required this.announcement, super.key});
+  const AnnouncementCard({required this.announcement, this.onTap, super.key});
   final Announcement announcement;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Card(
         margin: const EdgeInsets.only(bottom: 8),
-        child: Padding(
+        child: InkWell(onTap: onTap, child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const AsoudIconBox(
@@ -606,6 +609,7 @@ class AnnouncementCard extends StatelessWidget {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (announcement.important) const Text('مهم', style: TextStyle(color: AsoudColors.warning)),
                     Text(announcement.title,
                         style: const TextStyle(
                             fontSize: 13, fontWeight: FontWeight.w800)),
@@ -624,7 +628,7 @@ class AnnouncementCard extends StatelessWidget {
                   ]),
             ),
           ]),
-        ),
+        )),
       );
 }
 
@@ -642,9 +646,30 @@ class AnnouncementsPage extends StatefulWidget {
 }
 
 class _AnnouncementsPageState extends State<AnnouncementsPage> {
-  late Future<List<Announcement>> future = widget.demoItems != null
-      ? Future.value(widget.demoItems)
-      : widget.repository.announcements();
+  bool get _demo => widget.demoItems != null && !widget.repository.client.isAuthenticated;
+  Future<List<Announcement>> _load() => _demo
+      ? Future.value(widget.demoItems) : widget.repository.announcements();
+  late Future<List<Announcement>> future = _load();
+  StreamSubscription<bool>? _session;
+  String? _sessionError;
+
+  @override
+  void initState() {
+    super.initState();
+    _session = widget.repository.client.authenticationChanges.listen((authenticated) {
+      if (!mounted) return;
+      setState(() {
+        _sessionError = authenticated ? null : 'نشست تغییر کرده است؛ دوباره وارد شوید.';
+        if (authenticated) future = _load();
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _session?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Directionality(
@@ -654,13 +679,15 @@ class _AnnouncementsPageState extends State<AnnouncementsPage> {
           body: FutureBuilder<List<Announcement>>(
             future: future,
             builder: (context, snapshot) {
+              if (_sessionError != null) return Center(child: Text(_sessionError!));
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
               if (snapshot.hasError) {
                 return Center(
                   child: TextButton(
                       onPressed: () => setState(() {
-                            future = widget.demoItems != null
-                                ? Future.value(widget.demoItems)
-                                : widget.repository.announcements();
+                            future = _load();
                           }),
                       child:
                           Text('${_errorText(snapshot.error!)} تلاش دوباره')),
@@ -676,7 +703,10 @@ class _AnnouncementsPageState extends State<AnnouncementsPage> {
               }
               return ListView(padding: const EdgeInsets.all(16), children: [
                 for (final item in snapshot.data!)
-                  AnnouncementCard(announcement: item),
+                  AnnouncementCard(announcement: item, onTap: _demo ? null : () async {
+                    await showAnnouncementDetail(context, widget.repository.client, item.name);
+                    if (mounted) setState(() { future = widget.repository.announcements(); });
+                  }),
               ]);
             },
           ),

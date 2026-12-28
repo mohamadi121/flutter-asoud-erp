@@ -236,8 +236,10 @@ class _DailyWorkView extends StatelessWidget {
                                 try {
                                   await notificationRepo.markRead('${item['id']}');
                                 } catch (_) {
-                                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('ثبت خوانده‌شدن اعلان ممکن نشد.')));
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(content: Text('ثبت خوانده‌شدن اعلان ممکن نشد.')));
+                                  }
                                   return;
                                 }
                                 final target = '${item['instance'] ?? ''}';

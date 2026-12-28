@@ -232,7 +232,7 @@ class PersonnelFileRepository {
               Announcement.fromJson(Map<String, dynamic>.from(row as Map)))
           .toList();
     }
-    return (await _read('list_announcements', {}) as List)
+    return (await _read('list_announcements', {if (scopedCompany != null) 'company': scopedCompany}) as List)
         .map((row) =>
             Announcement.fromJson(Map<String, dynamic>.from(row as Map)))
         .toList();
@@ -398,6 +398,7 @@ class PersonnelFileRepository {
       'title': title,
       'content': content,
       if (expireOn != null) 'expire_on': expireOn,
+      if (scopedCompany != null) 'company': scopedCompany,
     });
   }
 }

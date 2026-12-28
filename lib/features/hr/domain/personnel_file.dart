@@ -1183,16 +1183,19 @@ class Announcement {
       this.title = '',
       this.summary = '',
       this.date = '',
-      this.expiresOn = ''});
+      this.expiresOn = '', this.important = false, this.isRead = false});
 
   factory Announcement.fromJson(Map<String, dynamic> json) => Announcement(
       name: _string(json['name']),
       title: _string(json['title']),
       summary: _string(json['summary']),
       date: _string(json['date']),
-      expiresOn: _string(json['expires_on']));
+      expiresOn: _string(json['expires_on']),
+      important: json['important'] == true || json['important'] == 1,
+      isRead: json['read'] == true || json['read'] == 1);
 
   final String name, title, summary, date, expiresOn;
+  final bool important, isRead;
 }
 
 /// Offline, unreachable or missing-endpoint failures, where the older

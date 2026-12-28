@@ -1,3 +1,4 @@
+import '../../../hr/presentation/widgets/announcement_detail.dart';
 import 'dart:async';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../calendar/calendar_page.dart';
@@ -79,7 +80,9 @@ class _ViewState extends State<_View> with WidgetsBindingObserver {
     if (!mounted || _authenticated == false || ModalRoute.of(context)?.isCurrent != true ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.inactive ||
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.hidden) return;
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.hidden) {
+      return;
+    }
     final cubit = context.read<WorkflowNotificationsCubit>();
     if (cubit.canRefresh) unawaited(cubit.load());
   }
@@ -242,6 +245,10 @@ Future<void> openNotificationTarget(BuildContext context, WorkflowNotification i
     return;
   }
   final client = context.read<FrappeApiClient>();
+  if (item.documentType == 'Note') {
+    await showAnnouncementDetail(context, client, item.instance);
+    return;
+  }
   final Widget? page = switch (item.documentType) {
     'ASOUD Workflow Instance' => WorkflowInstanceDetailPage(instance: item.instance),
     'ASOUD Workflow Task' => WorkflowTaskDetailPage(task: item.instance),
@@ -265,6 +272,8 @@ Future<void> openNotificationTarget(BuildContext context, WorkflowNotification i
       '/app/${Uri.encodeComponent(route)}/${Uri.encodeComponent(item.instance)}');
     if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
   }
-  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(content: Text('باز کردن مقصد اعلان ممکن نشد.')));
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('باز کردن مقصد اعلان ممکن نشد.')));
+  }
 }
