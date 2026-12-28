@@ -61,6 +61,7 @@ class _Repository implements WorkflowTaskRepository {
   Future<WorkflowTaskDetail> getTask(String task) async => taskDetail ?? WorkflowTaskDetail(
         task: (await getMyTasks()).single,
         stageType: 'User Task',
+        allowReturn: true,
         fields: const [
           WorkflowFormFieldDefinition(
               key: 'title', label: 'عنوان', type: 'Short Text', required: true),

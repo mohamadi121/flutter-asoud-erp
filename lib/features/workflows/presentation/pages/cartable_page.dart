@@ -288,7 +288,6 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
         await Future.wait([
           for (final status in _taskStatuses)
             () async {
-              if (retryPages.isNotEmpty && !retryPages.contains(status)) return;
               final previous = _taskPages[status];
               if (more && previous != null && previous.nextCursor == null) return;
               try {
@@ -311,7 +310,6 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
               }
             }(),
           () async {
-            if (retryPages.isNotEmpty && !retryPages.contains('sent')) return;
             final previous = _sentPage;
             if (more && previous != null && previous.nextCursor == null) return;
             try {
@@ -1263,13 +1261,13 @@ class _Item {
   final bool sent;
   bool get incoming => directiveData?['incoming'] as bool? ?? tasks.isNotEmpty;
   bool get archived => directiveData?['archived'] == true ||
-      (directiveData == null && const {'Completed', 'Rejected', 'Cancelled', 'Failed'}.contains(summary?.status));
+      (directiveData == null && _followupTask == null && const {'Completed', 'Rejected', 'Cancelled', 'Failed'}.contains(summary?.status));
   bool get action =>
       directiveData?['needs_action'] as bool? ??
       !archived && tasks.any((task) => task.canAct);
   bool get open =>
       directiveData?['open'] as bool? ??
-      (summary != null ? summary!.status == 'Running' : action);
+      (_followupTask != null || (summary != null ? summary!.status == 'Running' : action));
   bool get overdue =>
       directiveData?['overdue'] as bool? ??
       (open &&

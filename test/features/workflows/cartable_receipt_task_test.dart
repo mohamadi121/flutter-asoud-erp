@@ -25,9 +25,9 @@ class _Tasks implements WorkflowTaskRepository {
   @override
   Future<List<WorkflowInstanceSummary>> getMyInstances(
           {String? status}) async =>
-      const [
+      [
         WorkflowInstanceSummary(
-            id: 'WFI-9', subject: 'درخواست تجهیزات', status: 'Completed'),
+            id: 'WFI-9', subject: 'درخواست تجهیزات', status: open.any((task) => task.followup.isNotEmpty) ? 'Completed' : 'Running'),
       ];
   @override
   Future<WorkflowInstanceDetail> getInstance(String instance) async =>
