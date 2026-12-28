@@ -133,6 +133,64 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('WorkflowInstanceDetailPage overview card uses Tooltip for reference and assignee display name at 320 px', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      const item = WorkflowInstanceSummary(
+        id: 'WFI-001',
+        subject: 'خرید لپ‌تاپ',
+        status: 'Rejected',
+        currentStageTitle: 'Approval',
+        currentAssignees: ['sales-manager@asoud-demo.local'],
+        assigneeNames: ['مدیر واحد فروش و امور مشتریان'],
+        referenceDoctype: 'ASOUD Workflow Request',
+        referenceName: 'REQ-00021',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AsoudTheme.light,
+          home: const Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              body: SingleChildScrollView(
+                child: WorkflowInstanceOverviewCard(item: item),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final refDocTooltip = find.byWidgetPredicate(
+        (w) => w is Tooltip && w.message == 'سند مرتبط',
+      );
+      expect(refDocTooltip, findsOneWidget);
+
+      final assigneeTooltip = find.byWidgetPredicate(
+        (w) => w is Tooltip && w.message == 'مدیر واحد فروش و امور مشتریان',
+      );
+      expect(assigneeTooltip, findsOneWidget);
+      final assignee = find.descendant(
+        of: assigneeTooltip,
+        matching: find.text('مدیر واحد فروش و امور مشتریان'),
+      );
+      expect(assignee, findsOneWidget);
+      final assigneeText = tester.widget<Text>(assignee);
+      expect(assigneeText.softWrap, isTrue);
+      expect(assigneeText.maxLines, 2);
+      expect(assigneeText.overflow, TextOverflow.ellipsis);
+      expect(find.textContaining('sales-manager@asoud-demo.local'), findsNothing);
+      expect(find.byWidgetPredicate(
+        (w) => w is Tooltip &&
+            (w.message?.contains('sales-manager@asoud-demo.local') ?? false),
+      ), findsNothing);
+
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('overview does not expose a raw assignee id without a display name', (tester) async {
       await tester.pumpWidget(const MaterialApp(home: Scaffold(body:
         WorkflowInstanceOverviewCard(item: WorkflowInstanceSummary(
