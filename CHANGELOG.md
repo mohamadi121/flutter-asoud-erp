@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Align task office-scope regressions with keyset pagination. Preserve LTR isolation
+  for authorized assignee display names without exposing raw account identifiers.
+
 - Preserve approval comments; clear task data after revoked access; preserve selected office; add terminal workflow archive, directive paging, older history, notification paging/read-all and unsaved task warnings. Local execution intentionally omitted; GitHub CI required.
 
 - Show sample notifications only in demo mode and keep notification filters consistent during refresh.
