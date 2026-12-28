@@ -22,6 +22,9 @@ abstract interface class DirectiveRepository {
   Future<void> report(String company, String id,
       {required DateTime doneDate,
       bool progress = false,
+      int? percentage,
+      String obstacles = '',
+      String nextSteps = '',
       required String body,
       required List<DirectiveAttachment> attachments,
       required String requestKey});
@@ -45,6 +48,16 @@ abstract interface class DirectiveRepository {
       String company, String attachmentId);
 }
 
+abstract interface class DirectiveLifecycleRepository {
+  Future<void> lifecycle(String company, String id, String action,
+      {required String requestKey});
+}
+
+abstract interface class DirectivePeopleRepository {
+  Future<DirectivePage<DirectivePerson>> people(String company,
+      {String query = '', String? cursor, String? directive});
+}
+
 /// Real API transport, with no demo fallback and no double-unwrapping of the
 /// standard success envelope (FrappeApiClient already does that).
 /// Maps the dedicated directives API contract.
@@ -53,6 +66,7 @@ class DirectiveApiTransport {
   final FrappeApiClient client;
   static const _methods = {
     'options',
+    'list_directive_people',
     'list_directives',
     'get_directive',
     'save_draft',
@@ -65,12 +79,21 @@ class DirectiveApiTransport {
     'upload_attachment',
     'reports',
     'history',
+    'mark_directive_read',
+    'archive_directive',
+    'discard_directive_draft',
     'download_attachment'
   };
-  Future<dynamic> call(String action, Map<String, dynamic> payload) {
+  Future<dynamic> call(String action, Map<String, dynamic> payload) async {
     if (!_methods.contains(action)) throw ArgumentError.value(action, 'action');
-    return client.callAsoudMethod('asoud_erp.api.v1.directives.$action',
+    final concrete = client is FrappeClient ? client as FrappeClient : null;
+    final stamp = concrete?.queueContext;
+    final result = await client.callAsoudMethod('asoud_erp.api.v1.directives.$action',
         data: payload);
+    if (!client.isAuthenticated || concrete?.queueContext != stamp) {
+      throw FrappeClient.queueContextChanged;
+    }
+    return result;
   }
 }
 
@@ -79,9 +102,11 @@ Map<String, dynamic> directiveMap(dynamic value) =>
 List<Map<String, dynamic>> directiveRows(dynamic value) =>
     (value as List? ?? []).map(directiveMap).toList();
 
-class ApiDirectiveRepository implements DirectiveRepository {
-  ApiDirectiveRepository(this.client);
+class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleRepository, DirectivePeopleRepository {
+  ApiDirectiveRepository(this.client)
+      : _context = client is FrappeClient ? client.queueContext : null;
   final FrappeApiClient client;
+  final Object? _context;
   final Map<String, int> _versions = {};
   Future<String> resolveCompany(String company) async {
     if (!client.isAuthenticated) {
@@ -96,13 +121,20 @@ class ApiDirectiveRepository implements DirectiveRepository {
   }
 
   Future<Map<String, dynamic>> _call(String method, String company,
-          [Map<String, dynamic> data = const {}]) async =>
-      directiveMap(await DirectiveApiTransport(client).call(method, {
-        'company': ['options', 'list_directives', 'save_draft'].contains(method)
+          [Map<String, dynamic> data = const {}]) async {
+    final concrete = client is FrappeClient ? client as FrappeClient : null;
+    if (!client.isAuthenticated || concrete?.queueContext != _context ||
+        (company.isNotEmpty && concrete != null && concrete.queueOffice != null &&
+            concrete.queueOffice != company)) {
+      throw FrappeClient.queueContextChanged;
+    }
+    return directiveMap(await DirectiveApiTransport(client).call(method, {
+        'company': ['options', 'list_directives', 'list_directive_people', 'save_draft'].contains(method)
             ? await resolveCompany(company)
             : company,
         ...data
       }));
+  }
   DirectivePerson _person(dynamic raw) {
     final r = directiveMap(raw);
     return DirectivePerson(
@@ -133,7 +165,7 @@ class ApiDirectiveRepository implements DirectiveRepository {
   Set<String> _actions(dynamic value) => Set<String>.from(value as List? ?? []);
   @override
   Future<DirectiveOptions> options(String company) async {
-    final r = await _call('options', company);
+    final r = await _call('options', company, {'include_people': false});
     return DirectiveOptions(
         people: directiveRows(r['people']).map(_person).toList(),
         priorities: directiveRows(r['priorities'])
@@ -173,7 +205,7 @@ class ApiDirectiveRepository implements DirectiveRepository {
 
   @override
   Future<DirectiveDetail> getDirective(String company, String id) async {
-    final r = await _call('get_directive', company, {'directive': id});
+    final r = await _call('get_directive', company, {'directive': id, 'paged_choices': true});
     _versions[id] = (r['version'] as num? ?? 0).toInt();
     return DirectiveDetail(
         id: id,
@@ -185,18 +217,24 @@ class ApiDirectiveRepository implements DirectiveRepository {
         priorityLabel: directiveLabel(r['priority'] as String),
         status: directiveLabel(r['status'] as String),
         isDraft: r['is_draft'] == true,
+        confidential: r['confidential'] == true,
+        discarded: r['discarded'] == true,
+        progress: (r['progress'] as num?)?.toDouble(),
+        lastActionAt: DateTime.tryParse(r['last_action_at'] as String? ?? '')?.toLocal(),
         issuer: _person(r['issuer']),
         currentUserId: r['current_user_id'] as String,
         today: DateTime.parse(r['today'] as String),
         issueDate: DateTime.tryParse(r['issue_date'] as String? ?? ''),
         dueDate: DateTime.tryParse(r['due_date'] as String? ?? ''),
-        reminderAt: DateTime.tryParse(r['reminder_at'] as String? ?? ''),
+        reminderAt: DateTime.tryParse(r['reminder_at'] as String? ?? '')?.toLocal(),
         allowedActions: _actions(r['allowed_actions']),
         executors: directiveRows(r['executors'])
             .map((e) => DirectiveExecutor(
                 person: _person(e['person']),
                 status: directiveLabel(e['status'] as String),
                 isPrimary: e['is_primary'] == true,
+                progress: (e['progress'] as num?)?.toInt(),
+                readAt: DateTime.tryParse(e['read_at'] as String? ?? '')?.toLocal(),
                 overdue: e['overdue'] == true))
             .toList(),
         attachments: directiveRows(r['attachments']).map(_file).toList(),
@@ -221,6 +259,10 @@ class ApiDirectiveRepository implements DirectiveRepository {
                 id: p['id'] as String,
                 author: _person(p['author']),
                 body: p['body'] as String,
+                percentage: (p['percentage'] as num?)?.toInt(),
+                obstacles: p['obstacles'] as String? ?? '',
+                nextSteps: p['next_steps'] as String? ?? '',
+                reportType: p['report_type'] as String? ?? 'final',
                 doneDate: DateTime.parse(p['done_date'] as String),
                 createdAt: p['created_at'] as String,
                 reviewedAt: p['reviewed_at'] as String?,
@@ -269,6 +311,7 @@ class ApiDirectiveRepository implements DirectiveRepository {
         'executor_ids': draft.executorIds,
         'primary_id': draft.primaryId,
         'allow_transfer': draft.allowTransfer,
+        'confidential': draft.confidential,
         'attachment_ids': draft.attachments.map((f) => f.id).toList()
       }
     });
@@ -277,16 +320,48 @@ class ApiDirectiveRepository implements DirectiveRepository {
     return id;
   }
 
-  final Map<String, String> _issuedDrafts = {};
+  final Map<String, ({String id, int version})> _issuedDrafts = {};
+  @override
+  Future<DirectivePage<DirectivePerson>> people(String company,
+      {String query = '', String? cursor, String? directive}) async {
+    final result = await _call('list_directive_people', company, {
+      'query': query, 'start': cursor ?? '0',
+      if (directive != null) 'directive': directive,
+    });
+    return DirectivePage(items: directiveRows(result['items']).map(_person).toList(),
+        nextCursor: result['next_cursor'] as String?);
+  }
+  @override
+  Future<void> lifecycle(String company, String id, String action,
+      {required String requestKey}) async {
+    final method = switch (action) {
+      'mark_read' => 'mark_directive_read',
+      'archive' => 'archive_directive',
+      'discard_draft' => 'discard_directive_draft',
+      _ => throw ArgumentError.value(action, 'action'),
+    };
+    await _call(method, company, {
+      'directive': id,
+      'request_key': requestKey,
+      if (action != 'mark_read') 'version': _versions[id],
+    });
+  }
   @override
   Future<String> issue(String company, DirectiveDraft draft,
       {required String requestKey, void Function(String)? onDraftSaved}) async {
-    final id = _issuedDrafts[requestKey] ??
-        await saveDraft(company, draft, requestKey: '${requestKey}_draft');
-    _issuedDrafts[requestKey] = id;
-    onDraftSaved?.call(id);
-    final r = await _call(
-        'issue', company, {'directive': id, 'request_key': requestKey});
+    var saved = _issuedDrafts[requestKey];
+    if (saved == null) {
+      final id = await saveDraft(company, draft,
+          requestKey: '${requestKey}_draft');
+      saved = (id: id, version: _versions[id]!);
+      _issuedDrafts[requestKey] = saved;
+    }
+    onDraftSaved?.call(saved.id);
+    final r = await _call('issue', company, {
+      'directive': saved.id,
+      'version': saved.version,
+      'request_key': requestKey
+    });
     return r['id'] as String;
   }
 
@@ -294,6 +369,9 @@ class ApiDirectiveRepository implements DirectiveRepository {
   Future<void> report(String company, String id,
       {required DateTime doneDate,
       bool progress = false,
+      int? percentage,
+      String obstacles = '',
+      String nextSteps = '',
       required String body,
       required List<DirectiveAttachment> attachments,
       required String requestKey}) async {
@@ -303,6 +381,9 @@ class ApiDirectiveRepository implements DirectiveRepository {
       'payload': {
         'done_date': _date(doneDate),
         'report_type': progress ? 'progress' : 'final',
+        'percentage': percentage,
+        'obstacles': obstacles,
+        'next_steps': nextSteps,
         'body': body,
         'attachment_ids': attachments.map((f) => f.id).toList()
       }

@@ -645,7 +645,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
             value is String && value.trim().isNotEmpty ? value.trim() : null;
         if (_queueOffice != current) {
           _officeGeneration++;
-          _queueOffice = current;
+              _queueOffice = current;
           _accessController.add(isAuthenticated);
         }
       }
@@ -857,7 +857,11 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
   static const _selectDefaultOffice =
       'asoud_erp.api.v1.setup.set_default_office';
 
-  static bool isAccessOnlineOnly(String method) => method == 'asoud_erp.api.v1.auth.sync_employee_access' || const [
+  static bool isAccessOnlineOnly(String method) => const {
+    'asoud_erp.api.v1.directives.mark_directive_read',
+    'asoud_erp.api.v1.directives.archive_directive',
+    'asoud_erp.api.v1.directives.discard_directive_draft',
+  }.contains(method) || method == 'asoud_erp.api.v1.auth.sync_employee_access' || const [
     'asoud_erp.api.v1.access_profiles.',
     'asoud_erp.api.v1.role_management.',
     'asoud_erp.api.v1.role_access.',

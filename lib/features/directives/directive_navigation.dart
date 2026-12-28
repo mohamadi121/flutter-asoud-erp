@@ -15,11 +15,13 @@ class DirectiveBottomBar extends StatelessWidget {
       {required this.company,
       this.selectedIndex = 3,
       this.enabled = true,
+      this.beforeLeave,
       super.key});
 
   final String company;
   final int selectedIndex;
   final bool enabled;
+  final Future<bool> Function()? beforeLeave;
 
   @override
   Widget build(BuildContext context) => AsoudBottomBar(
@@ -31,8 +33,10 @@ class DirectiveBottomBar extends StatelessWidget {
           AsoudBottomBarItem(icon: Icons.inbox_outlined, label: 'کارتابل'),
           AsoudBottomBarItem(icon: Icons.more_horiz, label: 'بیشتر'),
         ],
-        onSelected: (index) {
+        onSelected: (index) async {
           if (!enabled) return;
+          if (beforeLeave != null && !await beforeLeave!()) return;
+          if (!context.mounted) return;
           if (index == 2) {
             showAsoudCreateMenu(context, company);
             return;

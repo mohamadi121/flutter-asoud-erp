@@ -3300,9 +3300,9 @@ Changed source files: 25. Current graph: 20803 nodes, 32990 edges.
 
 - Updated source locations for the reviewed test fixtures and HR diagnostic fixes.
 
-## Secretariat correspondence: targeted update
+## Directive revision and access: targeted update
 
-Updated AST only for the internal correspondence and Secretariat dependency changes; unrelated semantic architecture is preserved.
-Changed source files: 7. Current graph: 20872 nodes, 33094 edges.
+Updated AST only for the directive revision, reminder and access changes; unrelated semantic architecture is preserved.
+Changed source files: 10. Current graph: 20896 nodes, 33120 edges.
 
-- Updated correspondence APIs, native record guards, office-aware UI and authored regressions. Formal registration remains pending its data-model contract.
+- Updated directive issue revision, notification creation, history protection and office-aware retry handling; regressions are authored but not executed.
