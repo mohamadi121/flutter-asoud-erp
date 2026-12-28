@@ -144,7 +144,7 @@ void main() {
         status: 'Rejected',
         currentStageTitle: 'Approval',
         currentAssignees: ['sales-manager@asoud-demo.local'],
-        assigneeNames: ['???? ???? ???? ? ???? ???????'],
+        assigneeNames: ['مدیر واحد فروش و امور مشتریان'],
         referenceDoctype: 'ASOUD Workflow Request',
         referenceName: 'REQ-00021',
       );
