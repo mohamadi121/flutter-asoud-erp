@@ -87,6 +87,9 @@ void main() {
                   PersonnelDetailPage(id: 'person-0', repository: repository)));
       await tester.pumpAndSettle();
       expect(find.text('پرونده پرسنلی'), findsOneWidget);
+      // The authorized fixture uses the older API; unknown summary data must
+      // not be presented as confirmed absent or zero.
+      expect(find.text('اطلاعات در دسترس نیست'), findsWidgets);
       expect(tester.takeException(), isNull);
       if (width == 390) {
         await expectLater(find.byType(Scaffold).last,
