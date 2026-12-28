@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/frappe_client.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/utils/persian_format.dart';
@@ -189,6 +190,7 @@ class _SystemSummarySectionState extends State<SystemSummarySection> {
           return _live(_header(), const _MetricsLoading());
         }
         if (snapshot.hasError) {
+          if (snapshot.error is! ApiException) return const SizedBox.shrink();
           return _live(
               _header(), _MetricsError(failure: snapshot.error, onRetry: _reload));
         }
@@ -372,7 +374,7 @@ class _MetricsGrid extends StatelessWidget {
         physics: const NeverScrollableScrollPhysics(),
         crossAxisSpacing: 8,
         mainAxisSpacing: 8,
-        mainAxisExtent: demo ? 140 : 126,
+        mainAxisExtent: demo ? 140 : 138,
         children: metrics.map(_MetricCard.new).toList(),
       );
 }
