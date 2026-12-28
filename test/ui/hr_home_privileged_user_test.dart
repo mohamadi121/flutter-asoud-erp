@@ -64,7 +64,8 @@ void main() {
         .thenAnswer((_) async => {
           'employee': null, 'manager_access': true, 'office_roles': ['System Manager'],
           'access': {'personnel': true, 'organization': true, 'attendance': true,
-            'references': true, 'leave_requests': true},
+            'references': true, 'leave_requests': true,
+            'salary.orders.view': true, 'salary.orders.design': true, 'salary.settings.read': true},
           'pending_tasks': 2, 'unread_notifications': 3, 'unread_communications': 1,
         });
 
@@ -79,6 +80,8 @@ void main() {
       'حضور و غیاب',
       'گزارش کار روزانه',
       'اعلان‌ها',
+      'احکام تغییر حقوق و مزایا',
+      'تنظیمات حقوق و مزایا',
     ]) {
       await tester.scrollUntilVisible(find.text(label), 100,
           scrollable: find.byType(Scrollable).first);
@@ -130,6 +133,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('درخواست‌های مرخصی'), findsOneWidget);
     expect(find.text('حضور و غیاب'), findsOneWidget);
+    expect(find.text('احکام تغییر حقوق و مزایا'), findsNothing);
+    expect(find.text('تنظیمات حقوق و مزایا'), findsNothing);
   });
 
   testWidgets('خطای واقعی داشبورد دلیل فارسی و تلاش دوباره را نشان می‌دهد', (

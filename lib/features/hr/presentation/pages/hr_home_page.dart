@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/auth/capabilities.dart';
+import '../../../../core/auth/access_denied.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/theme/asoud_tile_colors.dart';
 import '../../../../core/widgets/asoud_ui.dart';
@@ -41,20 +42,26 @@ Future<Capabilities> _hrCapabilities(BuildContext context) async {
 }
 
 class HrHomePage extends StatelessWidget {
-  const HrHomePage({required this.company, super.key});
+  const HrHomePage({required this.company, this.offlinePreview = false, super.key});
   final String company;
+  final bool offlinePreview;
   @override
-  Widget build(BuildContext context) => BlocProvider(
-        key: ValueKey(company),
-        create: (_) =>
-            HrCubit(context.read<HrRepository>(), company)..loadDashboard(),
-        child: _HrHome(company: company),
-      );
+  Widget build(BuildContext context) {
+    final signedIn = context.read<FrappeApiClient?>()?.isAuthenticated == true;
+    if (!signedIn && !offlinePreview) return const AccessDeniedScaffold();
+    return BlocProvider(
+      key: ValueKey(company),
+      create: (_) =>
+          HrCubit(context.read<HrRepository>(), company)..loadDashboard(),
+      child: _HrHome(company: company, offlinePreview: offlinePreview),
+    );
+  }
 }
 
 class _HrHome extends StatelessWidget {
-  const _HrHome({required this.company});
+  const _HrHome({required this.company, required this.offlinePreview});
   final String company;
+  final bool offlinePreview;
 
   void _push(BuildContext context, Widget page) =>
       Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
@@ -73,8 +80,12 @@ class _HrHome extends StatelessWidget {
             onRetry: context.read<HrCubit>().loadDashboard);
         }
         final data = state.dashboard!;
-        final preview = context.read<FrappeApiClient?>()?.isAuthenticated != true;
-        final caps = preview ? Capabilities.full : Capabilities.fromRoles(data.officeRoles);
+        final signedIn = context.read<FrappeApiClient?>()?.isAuthenticated == true;
+        final preview = offlinePreview && !signedIn;
+        if (!signedIn && !preview) return const Center(child: Text('نشست کاربری معتبر نیست.'));
+        final caps = preview ? Capabilities.full : Capabilities.fromRoles(
+            data.officeRoles,
+            permissions: data.access.entries.where((entry) => entry.value).map((entry) => entry.key));
         bool allowed(String key) => preview || data.access[key] == true;
         final actions = <Widget>[
           if (data.employee.id.isNotEmpty)
