@@ -65,7 +65,7 @@ void main() {
       expect(find.text('مدیریت پرسنل'), findsOneWidget);
       expect(find.text('ساختار سازمانی'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      await tester.pageBack();
+      await tester.tap(find.byIcon(Icons.chevron_right_rounded));
       await tester.pumpAndSettle();
       expect(find.text('پرسنل و سازمان'), findsOneWidget);
     });
