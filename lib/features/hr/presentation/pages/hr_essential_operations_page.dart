@@ -6,6 +6,7 @@ import '../../../../core/network/frappe_client.dart';
 import '../../../../core/utils/failure_message.dart';
 import '../../../../core/utils/persian_format.dart';
 import '../../../../core/widgets/asoud_ui.dart';
+import '../../../../core/widgets/asoud_jalali_picker.dart';
 import '../../../../core/widgets/states.dart';
 import '../../data/work_report_submission_repository.dart';
 import '../../domain/hr_models.dart';
@@ -184,6 +185,16 @@ class _HrEssentialOperationsPageState extends State<HrEssentialOperationsPage> {
     }), 'تخصیص شیفت ثبت شد.');
   }
 
+  Future<void> _endAssignment(_Row row) async {
+    final person = _employee;
+    if (person == null) return;
+    final day = await _chooseDate(context, DateTime.tryParse(_value(row, 'end_date')) ?? DateTime.now());
+    if (day == null || !mounted) return;
+    await _mutate(() => _request('update_shift_end', {
+      'employee': person['name'], 'assignment': row['name'], 'end_date': _iso(day),
+    }), 'تاریخ پایان تخصیص ذخیره شد.');
+  }
+
   Future<void> _checkin(_Row row, String decision) async {
     final reason = await _reason(context, decision == 'approve' ? 'دلیل تأیید تردد' : 'دلیل رد تردد');
     if (reason == null || !mounted) return;
@@ -232,7 +243,10 @@ class _HrEssentialOperationsPageState extends State<HrEssentialOperationsPage> {
                 tooltip: 'ویرایش شیفت', icon: const Icon(Icons.edit_outlined)) : null));
         }
         return Card(child: ListTile(title: Text(_value(row, 'shift_type')),
-          subtitle: Text('${_date(row['start_date'])} تا ${row['end_date'] == null ? 'بدون پایان' : _date(row['end_date'])}')));
+          subtitle: Text('${_date(row['start_date'])} تا ${row['end_date'] == null ? 'بدون پایان' : _date(row['end_date'])}'),
+          trailing: widget.access['hr.shift_edit'] == true ? IconButton(
+            tooltip: 'تاریخ پایان تخصیص', icon: const Icon(Icons.edit_calendar_outlined),
+            onPressed: _busy ? null : () => _endAssignment(row)) : null));
       case HrEssentialSection.leave:
         return Card(child: ListTile(title: Text(_value(row, 'leave_type')),
           subtitle: Text('${_date(row['from_date'])} تا ${_date(row['to_date'])} • ${formatNumber(row['total_leave_days'])} روز'),
@@ -251,7 +265,8 @@ class _HrEssentialOperationsPageState extends State<HrEssentialOperationsPage> {
             Text(flags),
             Wrap(spacing: 8, children: [
               OutlinedButton(onPressed: _busy ? null : () => _checkin(row, 'reject'), child: const Text('رد')),
-              FilledButton(onPressed: _busy ? null : () => _checkin(row, 'approve'), child: const Text('تأیید')),
+              if (widget.access['hr.checkin_approve'] == true)
+                FilledButton(onPressed: _busy ? null : () => _checkin(row, 'approve'), child: const Text('تأیید')),
             ]),
           ])));
       case HrEssentialSection.reports:
@@ -332,8 +347,8 @@ class _HrEssentialOperationsPageState extends State<HrEssentialOperationsPage> {
       }))));
 }
 
-Future<DateTime?> _chooseDate(BuildContext context, DateTime initial) => showDatePicker(
-  context: context, initialDate: initial, firstDate: DateTime(1950), lastDate: DateTime(2200));
+Future<DateTime?> _chooseDate(BuildContext context, DateTime initial) =>
+    showAsoudJalaliPicker(context, initialDate: initial);
 
 Future<String?> _reason(BuildContext context, String title) =>
   showDialog<String>(context: context, builder: (_) => _ReasonDialog(title: title));
@@ -418,7 +433,10 @@ class _ShiftTypeDialogState extends State<_ShiftTypeDialog> {
   @override
   void dispose() { _name.dispose(); super.dispose(); }
   Future<void> _time(bool first) async {
-    final time = await showTimePicker(context: context, initialTime: first ? _first : _last);
+    final time = await showTimePicker(context: context, initialTime: first ? _first : _last,
+      cancelText: 'انصراف', confirmText: 'تأیید', builder: (context, child) => Directionality(
+        textDirection: TextDirection.rtl, child: MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true), child: child!)));
     if (time != null && mounted) setState(() { if (first) { _first = time; } else { _last = time; } });
   }
   @override
@@ -492,7 +510,7 @@ class _WorkReportDetailsPageState extends State<WorkReportDetailsPage> {
     setState(() => _busy = true);
     try {
       if (action == 'send') {
-        await WorkReportSubmissionRepository(_client).send(WorkReport.fromJson(data));
+        await WorkReportSubmissionRepository(_client).send(WorkReport.fromJson(data), company: widget.company);
       } else {
         await _call(_client, 'hr.review_report', widget.company,
           {'report': widget.reportId, 'action': action, if (data['comment'] != null) 'comment': data['comment']});
@@ -523,6 +541,7 @@ class _WorkReportDetailsPageState extends State<WorkReportDetailsPage> {
         if (report.activities.isEmpty) const Text('فعالیتی ثبت نشده است.'),
         for (final activity in report.activities) Card(child: ListTile(title: Text(activity.title),
           subtitle: Text([ '${formatNumber(activity.durationMinutes)} دقیقه',
+            'پیشرفت: ${formatNumber(activity.progress)}٪',
             if (activity.description.isNotEmpty) activity.description,
             if (activity.output.isNotEmpty) 'خروجی: ${activity.output}',
             if (activity.blocker.isNotEmpty) 'مانع: ${activity.blocker}',

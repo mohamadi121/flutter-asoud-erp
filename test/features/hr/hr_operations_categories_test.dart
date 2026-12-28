@@ -71,6 +71,34 @@ void main() {
     });
   }
 
+  testWidgets('essential entries follow explicit office access flags', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_app(const HrDashboard(
+      employee: _employee,
+      access: {
+        'hr.shifts': true,
+        'hr.checkin_reviews': true,
+        'hr.leave_balances': true,
+        'hr.report_reviews': true,
+      },
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حضور و کارکرد'));
+    await tester.pumpAndSettle();
+    expect(find.text('شیفت و برنامه کاری'), findsOneWidget);
+    expect(find.text('بازبینی مغایرت تردد'), findsOneWidget);
+    expect(find.text('حضور و غیاب'), findsNothing);
+    await tester.tap(find.byIcon(Icons.chevron_right_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مرخصی و پیگیری'));
+    await tester.pumpAndSettle();
+    expect(find.text('مانده و سوابق مرخصی'), findsOneWidget);
+    expect(find.text('بررسی گزارش کار'), findsOneWidget);
+    expect(find.text('درخواست‌های مرخصی'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('no empty or unauthorized management categories', (tester) async {
     await tester.pumpWidget(_app(const HrDashboard(
       employee: _employee,
