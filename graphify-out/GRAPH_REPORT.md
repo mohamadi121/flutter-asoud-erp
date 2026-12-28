@@ -3284,3 +3284,9 @@ _Questions this graph is uniquely positioned to answer:_
   _High betweenness centrality (0.003) - this node is a cross-community bridge._
 - **Should `frappe_client.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.019417475728155338 - nodes in this community are weakly interconnected._
+## Reported failure fixes: targeted update
+
+Updated AST only for the reported failure source changes; unrelated semantic architecture is preserved.
+Changed source files: 2. Current graph: 20695 nodes, 32796 edges.
+
+- Updated source locations for the reviewed test fixtures and HR diagnostic fixes.

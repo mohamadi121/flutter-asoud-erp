@@ -131,8 +131,10 @@ class _HrEssentialOperationsPageState extends State<HrEssentialOperationsPage> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(success)));
       _reload(reset: true);
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(failureDetail(error))));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(failureDetail(error))));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

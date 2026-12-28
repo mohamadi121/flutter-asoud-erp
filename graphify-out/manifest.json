@@ -329,12 +329,6 @@
     "ast_hash": "128ed2170ae6c591eb136df99bd6ed0b",
     "semantic_hash": ""
   },
-  "lib/features/base_setup/presentation/pages/roles_setup_page.dart": {
-    "mtime": 1798407563.3216724,
-    "seen": 1798407658.9354703,
-    "ast_hash": "69160a71e92945397fd2db063dfb4a37",
-    "semantic_hash": ""
-  },
   "lib/features/dashboard/domain/entities/erp_module.dart": {
     "mtime": 1798407563.3216724,
     "seen": 1798407658.9354703,
@@ -450,9 +444,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/personnel_page.dart": {
-    "mtime": 1798407566.5034912,
-    "seen": 1798407658.9354703,
-    "ast_hash": "b0a7b1e66eab409aeed9c225ae2b8961",
+    "mtime": 1798486580.510318,
+    "seen": 1798486618.8312612,
+    "ast_hash": "e2180fefd2940f2c6ba7c4720a2f0d9b",
     "semantic_hash": ""
   },
   "lib/features/office_setup/data/models/office_model.dart": {
@@ -597,12 +591,6 @@
     "mtime": 1798407563.4567404,
     "seen": 1798407658.9354703,
     "ast_hash": "8ba37378c42eb86dbeb6315fa560da76",
-    "semantic_hash": ""
-  },
-  "lib/features/parties/presentation/pages/personnel_roles_page.dart": {
-    "mtime": 1798407563.4567404,
-    "seen": 1798407658.9354703,
-    "ast_hash": "56e6e086247f6484b3ebf32d88c3f8cf",
     "semantic_hash": ""
   },
   "lib/features/purchase/data/frappe_purchase_request_repository.dart": {
@@ -1527,60 +1515,6 @@
     "mtime": 1798407563.4866183,
     "seen": 1798407658.9354703,
     "ast_hash": "d857e89e7dd85976380135c706996c66",
-    "semantic_hash": ""
-  },
-  "lib/features/roles/data/role_repository.dart": {
-    "mtime": 1798407563.488164,
-    "seen": 1798407658.9354703,
-    "ast_hash": "16b77fc6cf3a202b1f4dcec9d76879e0",
-    "semantic_hash": ""
-  },
-  "lib/features/roles/domain/bundled_role_catalog.dart": {
-    "mtime": 1798407563.488164,
-    "seen": 1798407658.9354703,
-    "ast_hash": "bd4295f63a80e805d28afebf1d91950d",
-    "semantic_hash": ""
-  },
-  "lib/features/roles/domain/role_catalog.dart": {
-    "mtime": 1798407563.488164,
-    "seen": 1798407658.9354703,
-    "ast_hash": "e7cb2a13ec2b9487065a8acb75b7d368",
-    "semantic_hash": ""
-  },
-  "lib/features/roles/presentation/role_cubit.dart": {
-    "mtime": 1798407563.4918587,
-    "seen": 1798407658.9354703,
-    "ast_hash": "1b77b9a7382f01f054de69b2adfc53b5",
-    "semantic_hash": ""
-  },
-  "lib/features/roles/presentation/role_excel_page.dart": {
-    "mtime": 1798407563.4918587,
-    "seen": 1798407658.9354703,
-    "ast_hash": "5857ce1f96f40b4a9b750f73d01a5bb2",
-    "semantic_hash": ""
-  },
-  "lib/features/roles/presentation/role_form_page.dart": {
-    "mtime": 1798407563.4918587,
-    "seen": 1798407658.9354703,
-    "ast_hash": "3b44c488e2d1555c570258f9a3ccd465",
-    "semantic_hash": ""
-  },
-  "lib/features/roles/presentation/role_setup_page.dart": {
-    "mtime": 1798407563.4918587,
-    "seen": 1798407658.9354703,
-    "ast_hash": "05615debb11f14e2fd1119666ba168ca",
-    "semantic_hash": ""
-  },
-  "lib/features/roles/presentation/role_templates_page.dart": {
-    "mtime": 1798407563.4963443,
-    "seen": 1798407658.9354703,
-    "ast_hash": "85bc14c766b970997728819038c42c9d",
-    "semantic_hash": ""
-  },
-  "lib/features/roles/presentation/roles_page.dart": {
-    "mtime": 1798407563.4963443,
-    "seen": 1798407658.9354703,
-    "ast_hash": "e656b5b5e160fe5b8a3aa49d238c2b60",
     "semantic_hash": ""
   },
   "lib/features/workflows/data/offline_preview_data.dart": {
@@ -2871,18 +2805,6 @@
     "mtime": 1798407563.48067,
     "seen": 1798407658.9354703,
     "ast_hash": "75605b07b68d746306e2f60fccd78bd7",
-    "semantic_hash": ""
-  },
-  "lib/features/roles/presentation/role_permissions_page.dart": {
-    "mtime": 1798407563.4918587,
-    "seen": 1798407658.9354703,
-    "ast_hash": "7f0a2813382c745aecc7eeaebe0cdda7",
-    "semantic_hash": ""
-  },
-  "lib/features/roles/presentation/user_access_page.dart": {
-    "mtime": 1798407563.4963443,
-    "seen": 1798407658.9354703,
-    "ast_hash": "26e6bb8b7ecb859ebd55e7fe415e0c9c",
     "semantic_hash": ""
   },
   "lib/features/workflows/data/demo/request_demo_data.dart": {
@@ -5225,12 +5147,6 @@
     "ast_hash": "4e4ad9444a8d4f6a91b03e46573ae7b8",
     "semantic_hash": ""
   },
-  "lib/features/roles/presentation/role_summary_sheet.dart": {
-    "mtime": 1798407563.4918587,
-    "seen": 1798407658.9354703,
-    "ast_hash": "1d0e4eb7469987db4d322f33ef402fef",
-    "semantic_hash": ""
-  },
   "lib/features/workflows/data/workflow_check_repository.dart": {
     "mtime": 1798407563.5283058,
     "seen": 1798407658.9354703,
@@ -6693,6 +6609,12 @@
     "mtime": 1798407566.5227263,
     "seen": 1798407658.9354703,
     "ast_hash": "98234e86661b432a9b188db09ca9b235",
+    "semantic_hash": ""
+  },
+  "lib/features/hr/presentation/pages/hr_essential_operations_page.dart": {
+    "mtime": 1798486580.510318,
+    "seen": 1798486618.8312612,
+    "ast_hash": "501c97942ff547bd548c0161e6f957d9",
     "semantic_hash": ""
   }
 }

@@ -513,7 +513,7 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
                 _notify('برای این عملیات، اتصال به سرور لازم است.');
                 return;
               }
-              if (action == 'exit' && canExit && employee != null && company != null) {
+              if (action == 'exit' && canExit) {
                 await Navigator.push<void>(context, MaterialPageRoute(builder: (_) =>
                   HrEssentialOperationsPage(company: company, employee: employee,
                     section: HrEssentialSection.exit)));
