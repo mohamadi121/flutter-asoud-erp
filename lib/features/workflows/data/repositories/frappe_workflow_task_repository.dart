@@ -321,6 +321,7 @@ class FrappeWorkflowTaskRepository
       company: _rememberTaskCompany(item),
     );
     return WorkflowTaskDetail(
+      draftSavedOn: item['draft_saved_on']?.toString() ?? '',
       task: taskEntity,
       stageType: item['stage_type']?.toString() ?? '',
       fields: rawFields is List

@@ -234,6 +234,11 @@ class PreviewWorkflowTaskRepository
 
   @override
   Future<WorkflowInstanceDetail> getInstance(String instance) async {
+    if (!instance.startsWith('WFI-OFFLINE-') && !instance.startsWith('DEMO-WFI-')) {
+      final detail = await _remote.getInstance(instance);
+      _offline = false;
+      return detail;
+    }
     if (instance.startsWith('DEMO-WFI-')) {
       _offline = true;
       final timeline = demoInstanceTimeline(instance);
@@ -329,6 +334,11 @@ class PreviewWorkflowTaskRepository
 
   @override
   Future<WorkflowTaskDetail> getTask(String task) async {
+    if (!task.startsWith('WFT-OFFLINE-') && !task.startsWith('WFT-DEMO-')) {
+      final detail = await _remote.getTask(task);
+      _offline = false;
+      return detail;
+    }
     if (task.startsWith('WFT-DEMO-')) {
       _offline = true;
       return demoTaskDetail(task);
@@ -420,6 +430,10 @@ class PreviewWorkflowTaskRepository
 
   @override
   Future<void> saveDraft(String task, Map<String, dynamic> values) async {
+    if (!task.startsWith('WFT-OFFLINE-') && !task.startsWith('WFT-DEMO-')) {
+      await _remote.saveDraft(task, values);
+      return;
+    }
     if (!_offline) {
       try {
         await _remote.saveDraft(task, values);
@@ -489,6 +503,9 @@ class PreviewWorkflowTaskRepository
     required String filename,
     required List<int> bytes,
   }) async {
+    if (!task.startsWith('WFT-OFFLINE-') && !task.startsWith('WFT-DEMO-')) {
+      return _remote.uploadAttachment(task: task, filename: filename, bytes: bytes);
+    }
     if (!_offline) {
       try {
         return await _remote.uploadAttachment(
@@ -526,6 +543,10 @@ class PreviewWorkflowTaskRepository
     String? comment,
     Map<String, dynamic> response = const {},
   }) async {
+    if (!task.startsWith('WFT-OFFLINE-') && !task.startsWith('WFT-DEMO-')) {
+      await _remote.completeTask(task: task, action: action, comment: comment, response: response);
+      return;
+    }
     if (task.startsWith('WFT-DEMO-')) {
       // Demo tasks are samples: acting on one only hides it on this device.
       _offline = true;

@@ -1,3 +1,4 @@
+import 'workflow_instance_detail_page.dart';
 import 'dart:math';
 
 import 'package:file_selector/file_selector.dart';
@@ -299,6 +300,10 @@ class _TaskDetailView extends StatelessWidget {
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
                         children: [
                           _TaskSummaryCard(rows: _summaryRows(detail)),
+                          if (detail.task.canAct && detail.draftSavedOn.isNotEmpty)
+                            Text('آخرین ذخیرهٔ پیش‌نویس اقدام: ${formatJalaliDateTimeIso(detail.draftSavedOn)}'),
+                          if (!detail.task.canAct)
+                            const Text('این وظیفه فقط خواندنی است؛ وضعیت گردش یا مسئول اقدام تغییر کرده است.'),
                           if (detail.allowOriginalAccess && detail.submittedForm.isNotEmpty) ...[
                             const SizedBox(height: 14),
                             const AsoudSectionTitle(title: 'درخواست یا سند ارسال‌شده'),
@@ -410,6 +415,15 @@ class _TaskDetailView extends StatelessWidget {
                             _TechnicalDetailsSection(
                                 values: _technicalValues(detail)),
                           ],
+                          if (detail.task.instance.isNotEmpty)
+                            TextButton.icon(icon: const Icon(Icons.history),
+                              label: const Text('پیگیری گردش و تاریخچهٔ قدیمی‌تر'),
+                              onPressed: () async {
+                                final cubit = context.read<WorkflowTaskDetailCubit>();
+                                await Navigator.of(context).push<void>(MaterialPageRoute(
+                                  builder: (_) => WorkflowInstanceDetailPage(instance: detail.task.instance)));
+                                if (context.mounted) await cubit.load();
+                              }),
                           if (detail.activities.isNotEmpty ||
                               detail.task.canAct) ...[
                             const SizedBox(height: 16),

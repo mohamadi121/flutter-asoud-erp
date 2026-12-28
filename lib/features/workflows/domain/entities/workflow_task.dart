@@ -156,6 +156,7 @@ class WorkflowTaskDetail extends Equatable {
   const WorkflowTaskDetail({
     required this.task,
     required this.stageType,
+    this.draftSavedOn = '',
     this.fields = const [],
     this.values = const {},
     this.activities = const [],
@@ -180,6 +181,7 @@ class WorkflowTaskDetail extends Equatable {
   final String requestName, requestCompany;
   final WorkflowTask task;
   final String stageType;
+  final String draftSavedOn;
   final List<WorkflowFormFieldDefinition> fields;
   final Map<String, dynamic> values;
   final List<WorkflowTaskActivity> activities;
@@ -204,6 +206,7 @@ class WorkflowTaskDetail extends Equatable {
   List<Object> get props => [
         task,
         stageType,
+        draftSavedOn,
         fields,
         values,
         activities,

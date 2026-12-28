@@ -1,3 +1,4 @@
+import '../../../calendar/calendar_page.dart';
 import '../../../../core/widgets/asoud_form.dart';
 import 'dart:async';
 import '../../../../core/network/api_exception.dart';
@@ -737,6 +738,10 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                       icon: const Icon(Icons.fact_check_outlined),
                       label: const Text('نیازمند اقدام من و ادامه پیش‌نویس‌ها'),
                     ),
+                    if (widget.company.isNotEmpty)
+                      TextButton.icon(icon: const Icon(Icons.event_note),
+                        label: const Text('یادآور شخصی در تقویم'),
+                        onPressed: () => _openPage(AsoudCalendar(company: widget.company, createReminder: true))),
                     if (_error != null) _notice(_error!, error: true),
                     if (_error == null && !_loading)
                       for (final warning in _warnings) _notice(warning),

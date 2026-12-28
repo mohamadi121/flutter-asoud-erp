@@ -286,7 +286,7 @@ void main() {
     });
   }
 
-  testWidgets('an omitted batch summary leaves the card, not the page',
+  testWidgets('an inaccessible batch summary removes only its protected card',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -313,7 +313,8 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('درخواست خرید لپ‌تاپ'), findsOneWidget);
-    // The unavailable record is reported, not silently dropped.
+    expect(find.text('تأیید'), findsNothing);
+    // Healthy records remain; the unavailable section is reported.
     expect(find.textContaining('وضعیت گردش برخی دریافتی‌ها قابل دریافت نیست'),
         findsOneWidget);
     expect(tester.takeException(), isNull);

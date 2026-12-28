@@ -46,6 +46,18 @@ class _OfflineRemote implements WorkflowTaskRepository {
 }
 
 void main() {
+  test('real task failures never become successful preview writes', () async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = PreviewWorkflowTaskRepository(_OfflineRemote());
+    await repository.getMyTasks(); // Even if a prior read entered preview mode.
+    await expectLater(repository.getTask('WFT-REAL'), throwsA(isA<ApiException>()));
+    await expectLater(repository.saveDraft('WFT-REAL', {'secret': 'value'}), throwsA(isA<ApiException>()));
+    await expectLater(repository.completeTask(task: 'WFT-REAL', action: 'Approve'), throwsA(isA<ApiException>()));
+    await expectLater(repository.uploadAttachment(task: 'WFT-REAL', filename: 'file.txt', bytes: [1]), throwsA(isA<ApiException>()));
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getString('asoud_workflow_offline_tasks_v1'), isNot(contains('secret')));
+  });
+
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test('پیش‌نویس آفلاین بعد از ساخت دوباره repository باقی می‌ماند', () async {
