@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../../../core/auth/capabilities.dart';
+import '../../../../core/network/frappe_client.dart';
 
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/theme/asoud_tile_colors.dart';
@@ -38,7 +42,9 @@ class AccountingHomePage extends StatelessWidget {
       appBar: const AsoudHeader(
           title: 'حسابداری', subtitle: 'عملیات و گزارش‌های مالی دفتر'),
       body: SafeArea(
-          child: ListView(
+          child: FutureBuilder<Capabilities>(
+            future: context.read<FrappeApiClient?>() == null ? null : capabilitiesOf(context),
+            builder: (context, access) => ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
               children: [
             const Text('حسابداری تعهدی',
@@ -48,7 +54,10 @@ class AccountingHomePage extends StatelessWidget {
             const SizedBox(height: 22),
             ...actions.map((action) {
               final comingSoon = _comingSoon.contains(action.$1);
-              final VoidCallback? onTap = comingSoon
+              final report = action.$1 == 'تراز آزمایشی' || action.$1 == 'دفتر کل';
+              final reportDenied = report && context.read<FrappeApiClient?>() != null &&
+                  access.data?.canSeeReports != true;
+              final VoidCallback? onTap = comingSoon || reportDenied
                   ? null
                   : action.$1 == 'سرفصل حساب‌ها' && company != null
                       ? () => Navigator.of(context).push(
@@ -58,13 +67,13 @@ class AccountingHomePage extends StatelessWidget {
                       : action.$1 == 'تراز آزمایشی'
                       ? () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
-                                builder: (_) => const TrialBalancePage()),
+                                builder: (_) => TrialBalancePage(company: company)),
                           )
                       : action.$1 == 'دفتر کل'
                           ? () => Navigator.of(context).push(
                                 MaterialPageRoute<void>(
                                     builder: (_) =>
-                                        const LedgerPage(title: 'دفتر کل')),
+                                        LedgerPage(title: 'دفتر کل', company: company)),
                               )
                           : action.$1 == 'گروه تفصیلی شناور'
                           ? () => Navigator.of(context).push(
@@ -107,7 +116,7 @@ class AccountingHomePage extends StatelessWidget {
                 ),
               );
             }),
-          ])),
+          ]))),
     );
   }
 }

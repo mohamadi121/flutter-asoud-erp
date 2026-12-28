@@ -295,12 +295,12 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
                                         AsoudColors.primary,
                                         () => _operations(homeData)
                                       ),
-                                      if (access.data?.canSeeAccounting == true)
+                                      if (access.data?.canSeeReports == true)
                                         (
                                           'گزارش‌ها',
                                           Icons.bar_chart_rounded,
                                           AsoudColors.purple,
-                                          () => _push(const ReportsHubPage())
+                                          () => _push(ReportsHubPage(company: widget.company))
                                         ),
                                       (
                                         'کارتابل',

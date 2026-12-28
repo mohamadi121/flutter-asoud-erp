@@ -13,6 +13,7 @@
   for authorized assignee display names without exposing raw account identifiers.
 
 - Preserve approval comments; clear task data after revoked access; preserve selected office; add terminal workflow archive, directive paging, older history, notification paging/read-all and unsaved task warnings. Local execution intentionally omitted; GitHub CI required.
+- Use the signed-in client and active office for existing accounting reports; display complete ledger totals, truncated rows and actual currency; correct dashboard labels and office refresh. No new reports or page redesign.
 
 - Show sample notifications only in demo mode and keep notification filters consistent during refresh.
 

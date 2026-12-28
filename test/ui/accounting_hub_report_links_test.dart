@@ -23,6 +23,8 @@ void main() {
 
       expect(find.byType(LedgerPage), findsOneWidget);
       expect(find.text('حساب *'), findsOneWidget);
+      expect(find.text('شرکت نمونه آسود'), findsOneWidget);
+      expect(tester.widget<TextField>(find.byType(TextField).first).readOnly, isTrue);
       expect(find.text('نمایش گزارش'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

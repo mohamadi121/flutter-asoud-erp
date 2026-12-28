@@ -16,7 +16,8 @@ import 'trial_balance_page.dart';
 /// but the app cannot render yet stays out of the hub instead of being a dead
 /// card (bug #11).
 class ReportsHubPage extends StatelessWidget {
-  const ReportsHubPage({super.key});
+  const ReportsHubPage({this.company, super.key});
+  final String? company;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -32,7 +33,7 @@ class ReportsHubPage extends StatelessWidget {
               if (!snapshot.hasData) {
                 return const Center(child: CircularProgressIndicator());
               }
-              if (!snapshot.data!.canSeeAccounting) {
+              if (!snapshot.data!.canSeeReports) {
                 return const EmptyState(
                   icon: Icons.lock_outline_rounded,
                   title: 'دسترسی به گزارش‌ها',
@@ -46,14 +47,14 @@ class ReportsHubPage extends StatelessWidget {
                   'گردش یک حساب با مانده افتتاحیه و اختتامیه',
                   Icons.menu_book_rounded,
                   AsoudTileColors.base,
-                  const LedgerPage(title: 'دفتر کل'),
+                  LedgerPage(title: 'دفتر کل', company: company),
                 ),
                 (
                   'تراز آزمایشی',
                   'مانده بدهکار و بستانکار همه حساب‌ها در یک دوره',
                   Icons.balance_rounded,
                   AsoudTileColors.base,
-                  const TrialBalancePage(),
+                  TrialBalancePage(company: company),
                 ),
               ];
               return ListView(

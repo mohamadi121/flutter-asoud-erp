@@ -9,11 +9,12 @@ import '../cubit/trial_balance_cubit.dart';
 import 'report_filters.dart';
 
 class TrialBalancePage extends StatelessWidget {
-  const TrialBalancePage({super.key});
+  const TrialBalancePage({this.company, super.key});
+  final String? company;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-        create: (_) => TrialBalanceCubit(FrappeReportsRepository(FrappeClient())),
+        create: (_) => TrialBalanceCubit(FrappeReportsRepository(context.read<FrappeApiClient?>())),
         child: Scaffold(
           appBar: AppBar(title: const Text('تراز آزمایشی')),
           body: BlocBuilder<TrialBalanceCubit, TrialBalanceState>(builder: (context, state) => ListView(
@@ -21,6 +22,8 @@ class TrialBalancePage extends StatelessWidget {
             children: [
               ReportFilters(
                 requireAccount: false,
+                company: company,
+                loading: state.status == ReportStatus.loading,
                 onSubmit: (company, from, to, account, _, __) => context.read<TrialBalanceCubit>().load(company: company, fromDate: from, toDate: to, account: account),
               ),
               const SizedBox(height: 14),
@@ -40,10 +43,11 @@ class _TrialTable extends StatelessWidget {
   Widget build(BuildContext context) => Card(child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (report.currency != null) Text('واحد پول: ${report.currency}'),
           Row(children: [
             Icon(report.periodIsBalanced ? Icons.verified_rounded : Icons.warning_amber_rounded, color: report.periodIsBalanced ? Colors.green : Colors.orange),
             const SizedBox(width: 8),
-            Text(report.periodIsBalanced ? 'گردش دوره تراز است' : 'گردش دوره نامتوازن است', style: const TextStyle(fontWeight: FontWeight.w800)),
+            Expanded(child: Text(report.periodIsBalanced ? 'گردش دوره تراز است' : 'گردش حساب‌های نمایش‌داده‌شده نامتوازن است', style: const TextStyle(fontWeight: FontWeight.w800))),
           ]),
           const SizedBox(height: 12),
           SingleChildScrollView(
@@ -60,7 +64,7 @@ class _TrialTable extends StatelessWidget {
               ],
               rows: [...report.rows, report.totals].map((row) => DataRow(cells: [
                 DataCell(Text(row.account, style: row == report.totals ? const TextStyle(fontWeight: FontWeight.w800) : null)),
-                ...[row.openingDebit, row.openingCredit, row.periodDebit, row.periodCredit, row.closingDebit, row.closingCredit].map((value) => DataCell(Text(formatNumber(value.round())))),
+                ...[row.openingDebit, row.openingCredit, row.periodDebit, row.periodCredit, row.closingDebit, row.closingCredit].map((value) => DataCell(Text(formatNumber(value)))),
               ])).toList(),
             ),
           ),
