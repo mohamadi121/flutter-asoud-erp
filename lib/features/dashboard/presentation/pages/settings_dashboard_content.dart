@@ -69,7 +69,14 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> wit
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && mounted) setState(() => user = _loadUser());
+    if (state == AppLifecycleState.resumed && mounted) _refreshUser();
+  }
+
+  void _refreshUser() {
+    final nextUser = _loadUser();
+    setState(() {
+      user = nextUser;
+    });
   }
 
   Future<FrappeUserContext?> _loadUser() async {
@@ -85,7 +92,7 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> wit
 
   Future<void> _open(Widget page) async {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
-    if (mounted) setState(() => user = _loadUser());
+    if (mounted) _refreshUser();
   }
 
   @override
