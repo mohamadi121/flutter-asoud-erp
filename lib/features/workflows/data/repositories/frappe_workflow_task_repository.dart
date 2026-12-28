@@ -88,7 +88,8 @@ class FrappeWorkflowTaskRepository
   Future<WorkflowPage<dynamic>> _page(String method,
       Map<String, dynamic> filters, String cursor) async {
     final response = await _client.callAsoudMethod(method,
-        data: {...filters, 'start': cursor, 'paged': true});
+        data: {...filters, 'paged': true, 'keyset': 1,
+          if (cursor.startsWith('after:')) 'cursor': cursor else 'start': cursor});
     if (response is List) {
       _complete = false;
       return WorkflowPage(response);
@@ -97,9 +98,12 @@ class FrappeWorkflowTaskRepository
       throw const ApiException.protocol();
     }
     final next = response['next_cursor']?.toString();
-    if (next != null && (int.tryParse(next) == null || int.parse(next) <= int.parse(cursor))) { throw const ApiException.protocol(); }
+    if (next != null && (next == cursor || (!next.startsWith('after:') &&
+        (int.tryParse(next) == null || int.parse(next) <= (int.tryParse(cursor) ?? -1))))) { throw const ApiException.protocol(); }
     _complete = next == null;
     return WorkflowPage(response['items'] as List, nextCursor: next,
+        documentTypes: {for (final row in (response['document_catalog'] as List? ?? const []).whereType<Map>())
+          if (row['key'] is String && row['label'] is String) row['key'] as String: row['label'] as String},
         total: response['total'] is int ? response['total'] as int : null,
         counts: response['cartable_counts'] is Map
             ? Map<String, int>.from(response['cartable_counts'] as Map) : null);
@@ -113,12 +117,12 @@ class FrappeWorkflowTaskRepository
   @override
   Future<WorkflowPage<WorkflowTask>> getTasksPage({String status = 'Open',
       String? company, bool allOffices = false, String cursor = '0', String query = '',
-      bool cartableCounts = false, String? documentType, String? sortOrder, String? view}) async {
+      bool cartableCounts = false, String? documentType, String? sortOrder, String? view, Map<String, String> filters = const {}}) async {
     final page = await _page(
       'asoud_erp.api.v1.workflow_runtime.list_my_workflow_tasks',
       {'status': status, if (query.isNotEmpty) 'query': query,
        if (documentType != null) 'document_type': documentType,
-       if (sortOrder != null) 'sort_order': sortOrder, if (view != null) 'view': view,
+       if (sortOrder != null) 'sort_order': sortOrder, if (view != null) 'view': view, if (filters.isNotEmpty) 'filters': filters,
        if (cartableCounts && cursor == '0') 'cartable_counts': true, if (allOffices) 'all_offices': 1,
        if (!allOffices && company != null && company.isNotEmpty) 'company': company}, cursor);
     final items = page.items.whereType<Map>().map((raw) {
@@ -142,7 +146,7 @@ class FrappeWorkflowTaskRepository
         company: _rememberTaskCompany(item),
       );
     }).toList(growable: false);
-    return WorkflowPage(items, nextCursor: page.nextCursor, total: page.total, counts: page.counts);
+    return WorkflowPage(items, nextCursor: page.nextCursor, total: page.total, counts: page.counts, documentTypes: page.documentTypes);
   }
 
   @override
@@ -177,16 +181,16 @@ class FrappeWorkflowTaskRepository
   @override
   Future<WorkflowPage<WorkflowInstanceSummary>> getInstancesPage({String? status,
       String cursor = '0', String? company, bool allOffices = false, String query = '',
-      String? documentType, String? sortOrder, String? view}) async {
+      String? documentType, String? sortOrder, String? view, Map<String, String> filters = const {}}) async {
     final page = await _page(
       'asoud_erp.api.v1.workflow_runtime.list_my_workflow_instances',
       {if (status != null) 'status': status, if (company != null) 'company': company,
        if (documentType != null) 'document_type': documentType,
-       if (sortOrder != null) 'sort_order': sortOrder, if (view != null) 'view': view,
+       if (sortOrder != null) 'sort_order': sortOrder, if (view != null) 'view': view, if (filters.isNotEmpty) 'filters': filters,
        if (allOffices) 'all_offices': 1, if (query.isNotEmpty) 'query': query}, cursor);
     return WorkflowPage(page.items.whereType<Map>()
         .map((raw) => _instance(Map<String, dynamic>.from(raw))).toList(),
-        nextCursor: page.nextCursor, total: page.total);
+        nextCursor: page.nextCursor, total: page.total, documentTypes: page.documentTypes);
   }
 
   @override
@@ -480,4 +484,8 @@ WorkflowInstanceSummary _instance(Map<String, dynamic> item) =>
       endOutcome: item['end_outcome']?.toString() ?? '',
       priority: item['priority']?.toString() ?? '',
       company: item['company']?.toString() ?? '',
+      documentTypeKey: item['document_type_key']?.toString() ?? '',
+      documentTypeLabel: item['document_type_label']?.toString() ?? '',
+      senderName: item['started_by_name']?.toString() ?? '',
+      assigneeNames: (item['current_assignee_names'] as List? ?? const []).map((value) => value.toString()).toList(),
     );

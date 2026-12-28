@@ -241,6 +241,10 @@ class WorkflowInstanceSummary extends Equatable {
     this.endOutcome = '',
     this.priority = '',
     this.company = '',
+    this.documentTypeKey = '',
+    this.documentTypeLabel = '',
+    this.senderName = '',
+    this.assigneeNames = const [],
   });
   final String id, subject, status, workflowDefinition;
   final String currentStage, currentStageTitle;
@@ -248,7 +252,8 @@ class WorkflowInstanceSummary extends Equatable {
   final String referenceDoctype, referenceName;
   final DateTime? startedOn, completedOn;
   final bool localOnly;
-  final String endOutcome, priority, company;
+  final String endOutcome, priority, company, documentTypeKey, documentTypeLabel, senderName;
+  final List<String> assigneeNames;
   @override
   List<Object?> get props => [
         id,
@@ -265,7 +270,7 @@ class WorkflowInstanceSummary extends Equatable {
         localOnly,
         endOutcome,
         priority,
-        company,
+        company, documentTypeKey, documentTypeLabel, senderName, assigneeNames,
       ];
 }
 

@@ -19,7 +19,7 @@ class PreviewWorkflowTaskRepository
         CompleteWorkflowLists,
         WorkflowTaskSupplementaryRepository,
         WorkflowInstanceSummariesRepository,
-        WorkflowTaskCounts {
+        WorkflowTaskCounts, WorkflowHistoryRepository {
   PreviewWorkflowTaskRepository(this._remote);
   static const _storageKey = 'asoud_workflow_offline_tasks_v1';
   static const _demoDoneKey = 'asoud_workflow_demo_done_v1';
@@ -101,16 +101,25 @@ class PreviewWorkflowTaskRepository
       );
 
   @override
+  Future<WorkflowInstanceDetail> getInstanceHistory(String instance, String cursor) async {
+    final remote = _remote;
+    if (remote is WorkflowHistoryRepository) {
+      return (remote as WorkflowHistoryRepository).getInstanceHistory(instance, cursor);
+    }
+    throw const ApiException.protocol();
+  }
+
+  @override
   Future<WorkflowPage<WorkflowTask>> getTasksPage({String status = 'Open',
       String? company, bool allOffices = false, String cursor = '0', String query = '',
-      bool cartableCounts = false, String? documentType, String? sortOrder, String? view}) async {
+      bool cartableCounts = false, String? documentType, String? sortOrder, String? view, Map<String, String> filters = const {}}) async {
     final remote = _remote;
     if (remote is WorkflowPagedRepository) {
       try {
         final page = await (remote as WorkflowPagedRepository).getTasksPage(
           status: status, company: company, allOffices: allOffices, cursor: cursor,
           query: query, cartableCounts: cartableCounts,
-          documentType: documentType, sortOrder: sortOrder, view: view);
+          documentType: documentType, sortOrder: sortOrder, view: view, filters: filters);
         _offline = false;
         return page;
       } catch (error) {
@@ -123,13 +132,13 @@ class PreviewWorkflowTaskRepository
   @override
   Future<WorkflowPage<WorkflowInstanceSummary>> getInstancesPage({String? status,
       String cursor = '0', String? company, bool allOffices = false, String query = '',
-      String? documentType, String? sortOrder, String? view}) async {
+      String? documentType, String? sortOrder, String? view, Map<String, String> filters = const {}}) async {
     final remote = _remote;
     if (remote is WorkflowPagedRepository) {
       try {
         final page = await (remote as WorkflowPagedRepository).getInstancesPage(
           status: status, cursor: cursor, company: company, allOffices: allOffices,
-          query: query, documentType: documentType, sortOrder: sortOrder, view: view);
+          query: query, documentType: documentType, sortOrder: sortOrder, view: view, filters: filters);
         _offline = false;
         return page;
       } catch (error) {

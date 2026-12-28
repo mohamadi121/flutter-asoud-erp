@@ -1,3 +1,4 @@
+import '../../../../core/widgets/asoud_form.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -89,6 +90,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   bool _canIssue = false;
   bool _filtersOpen = false;
   String _view = 'all';
+  final _queryFilters = <String, String>{};
   String get _queryView => _metric == _Metric.action ? 'mine'
       : _metric == _Metric.overdue ? 'overdue' : _metric == _Metric.open ? 'active'
       : _view != 'all' ? _view : _box == _Box.archive ? 'archive'
@@ -102,6 +104,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   _Sort _sort = _Sort.newest;
   String? _type;
   final _documentTypes = <String>{};
+  final _documentTypeLabels = <String, String>{};
   bool _serverFilters = false;
   // Office scope: the active office by default, or _allOffices. Empty means
   // "no active office" (the server resolves the authenticated office).
@@ -157,7 +160,10 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refreshRecovery();
+    if (state == AppLifecycleState.resumed) {
+      _load();
+      _refreshRecovery();
+    }
   }
 
   @override
@@ -256,8 +262,10 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                 final page = await paged.getTasksPage(status: status,
                     company: scope.company, allOffices: scope.allOffices,
                     cursor: more ? previous!.nextCursor! : '0', query: query,
-                    cartableCounts: true, documentType: type, sortOrder: _sort.name, view: _queryView);
+                    cartableCounts: true, documentType: type, sortOrder: _sort.name, view: _queryView, filters: _queryFilters);
                 if (!mounted || generation != _loadGeneration) return;
+                _documentTypeLabels.addAll(page.documentTypes);
+                _documentTypes.addAll(page.documentTypes.keys);
                 final rows = {for (final t in previous?.items ?? <WorkflowTask>[]) t.id: t};
                 for (final t in page.items) { rows[t.id] = t; }
                 _taskPages[status] = WorkflowPage(rows.values.toList(),
@@ -274,8 +282,10 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
             try {
               final page = await paged.getInstancesPage(cursor: more ? previous!.nextCursor! : '0',
                   company: scope.company, allOffices: scope.allOffices, query: query,
-                  documentType: type, sortOrder: _sort.name, view: _queryView);
+                  documentType: type, sortOrder: _sort.name, view: _queryView, filters: _queryFilters);
               if (!mounted || generation != _loadGeneration) return;
+              _documentTypeLabels.addAll(page.documentTypes);
+              _documentTypes.addAll(page.documentTypes.keys);
               final rows = {for (final i in previous?.items ?? <WorkflowInstanceSummary>[]) i.id: i};
               for (final i in page.items) { rows[i.id] = i; }
               _sentPage = WorkflowPage(rows.values.toList(), nextCursor: page.nextCursor, total: page.total, counts: page.counts ?? previous?.counts);
@@ -526,6 +536,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
         _metric = null;
         _sort = _Sort.newest;
         _view = 'all';
+        _queryFilters.clear();
       });
     _load();
   }
@@ -536,11 +547,13 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   void _switchOffice(String scope) {
     setState(() {
       _officeScope = scope;
+      _queryFilters.clear();
       _view = 'all';
       _metric = null;
       _search.clear();
       _items = [];
       _documentTypes.clear();
+      _documentTypeLabels.clear();
       _warnings = [];
       _error = null;
       _canIssue = false;
@@ -972,13 +985,35 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
               items: [
                 const DropdownMenuItem(value: '', child: Text('تمام انواع')),
                 for (final type in types)
-                  DropdownMenuItem(value: type, child: Text(_typeLabel(type))),
+                  DropdownMenuItem(value: type, child: Text(_documentTypeLabels[type] ?? _typeLabel(type))),
               ],
               onChanged: (value) {
                 setState(() => _type = value == '' ? null : value); _load();
               },
             ),
             const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _queryFilters['priority'] ?? '', key: ValueKey('priority:${_queryFilters['priority']}'),
+              isExpanded: true, decoration: const InputDecoration(labelText: 'اولویت'),
+              items: [const DropdownMenuItem(value: '', child: Text('همهٔ اولویت‌ها')),
+                for (final priority in ['Low', 'Normal', 'High', 'Urgent'])
+                  DropdownMenuItem(value: priority, child: Text(persianPriorityLabel(priority)))],
+              onChanged: (value) { setState(() {
+                if (value == null || value.isEmpty) { _queryFilters.remove('priority'); }
+                else { _queryFilters['priority'] = value; }
+              }); _load(); },
+            ),
+            const SizedBox(height: 12),
+            for (final field in const {'date_from': 'از تاریخ ثبت', 'date_to': 'تا تاریخ ثبت',
+              'due_from': 'سررسید از', 'due_to': 'سررسید تا'}.entries) ...[
+              AsoudFormDateValue(label: field.value, value: _queryFilters[field.key] ?? '',
+                onChanged: (value) {
+                  setState(() { if (value.isEmpty) { _queryFilters.remove(field.key); }
+                    else { _queryFilters[field.key] = value; } });
+                  _searchChanged('');
+                }),
+              const SizedBox(height: 8),
+            ],
             DropdownButtonFormField<_Sort>(
               initialValue: _sort,
               key: ValueKey(_sort),
@@ -1062,7 +1097,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                           Text(item.type,
                               style: const TextStyle(
                                   fontSize: 11, color: AsoudColors.primary)),
-                          Text(item.id,
+                          if (item.tracking.isNotEmpty) Text(item.tracking,
                               textDirection: TextDirection.ltr,
                               style: const TextStyle(
                                   fontSize: 10, color: AsoudColors.muted)),
@@ -1076,7 +1111,11 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                   const SizedBox(height: 8),
                   Text('وضعیت: ${item.status}',
                       style: const TextStyle(fontSize: 12)),
-                  if (_box == _Box.sent && item.recipients.isNotEmpty)
+                  if (item.company.isNotEmpty) Text('دفتر: ${item.company}', style: const TextStyle(fontSize: 11)),
+                  if (item.summary?.currentStageTitle.isNotEmpty == true)
+                    Text('مرحله: ${persianWorkflowStageTitle(item.summary!.currentStageTitle)}', style: const TextStyle(fontSize: 11)),
+                  if (item.priority != null) Text('اولویت: ${persianPriorityLabel(item.priorityCode)}', style: const TextStyle(fontSize: 11)),
+                  if (item.recipients.isNotEmpty)
                     Text('مسئول فعلی: ${item.recipients}',
                         style: const TextStyle(fontSize: 11)),
                   if (_box != _Box.sent && item.sender.isNotEmpty)
@@ -1170,12 +1209,12 @@ class _Item {
               ? persianWorkflowStageTitle(tasks.first.title)
               : 'گردش کار');
   String get typeKey => directiveData != null
-      ? _directiveType
+      ? _directiveType : summary?.documentTypeKey.isNotEmpty == true ? summary!.documentTypeKey
       : summary?.referenceDoctype.isNotEmpty == true
           ? summary!.referenceDoctype
           : tasks.isNotEmpty && tasks.first.documentType.isNotEmpty
               ? tasks.first.documentType : _noDocument;
-  String get type => _typeLabel(typeKey);
+  String get type => summary?.documentTypeLabel.isNotEmpty == true ? summary!.documentTypeLabel : _typeLabel(typeKey);
   String get status => directiveData != null
       ? directiveLabel(directiveData!['status'] as String)
       : summary == null
@@ -1183,12 +1222,15 @@ class _Item {
           : stoppedOutcomeLabel(
                   status: summary!.status, endOutcome: summary!.endOutcome) ??
               persianWorkflowStatus(summary!.status);
-  String get sender => directiveData?['sender'] as String? ?? '';
+  String get sender => directiveData?['sender'] as String? ?? summary?.senderName ?? '';
   String get recipients => directiveData != null
       ? directiveRows(directiveData!['executors'])
           .map((e) => directiveMap(e['person'])['name'])
           .join('، ')
-      : summary?.currentAssignees.join('، ') ?? '';
+      : summary?.assigneeNames.join('، ') ?? '';
+  String get company => directiveData?['company'] as String? ?? summary?.company ?? (tasks.isEmpty ? '' : tasks.first.company);
+  String get tracking => directiveData?['number'] as String? ?? (summary?.referenceDoctype == 'ASOUD Workflow Request' ? summary!.referenceName : '');
+  String get priorityCode => directiveData?['priority'] as String? ?? summary?.priority ?? (tasks.isEmpty ? '' : tasks.first.priority);
   int? get priority => const {
     'Low': 0, 'Medium': 1, 'Normal': 1, 'High': 2, 'Urgent': 3,
   }[directiveData?['priority'] ?? summary?.priority ??
