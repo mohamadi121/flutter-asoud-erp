@@ -1,57 +1,45 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../../../core/network/api_exception.dart';
 import '../../domain/entities/workflow_notification.dart';
 import '../../domain/repositories/workflow_notification_repository.dart';
 import '../demo/task_notification_demo_data.dart';
 
 class PreviewWorkflowNotificationRepository
     implements WorkflowNotificationRepository {
-  PreviewWorkflowNotificationRepository(this._remote);
+  PreviewWorkflowNotificationRepository(this._remote, {required this.isPreview});
+  final bool Function() isPreview;
   final WorkflowNotificationRepository _remote;
   static const _readKey = 'asoud.preview.workflow_notifications.read';
-  bool _offline = false;
 
   @override
-  bool get isOfflinePreview => _offline;
+  bool get isOfflinePreview => isPreview();
 
   @override
   Future<List<WorkflowNotification>> getNotifications(
       {bool unreadOnly = false}) async {
-    try {
-      final result = await _remote.getNotifications(unreadOnly: unreadOnly);
-      _offline = false;
-      return result;
-    } on ApiException catch (error) {
-      if (!_isNetworkFailure(error)) rethrow;
-      _offline = true;
-      final read = (await SharedPreferences.getInstance())
-              .getStringList(_readKey)
-              ?.toSet() ??
-          <String>{};
-      final items = demoNotifications()
-          .map((item) => item.copyWith(isRead: read.contains(item.id)))
-          .where((item) => !unreadOnly || !item.isRead)
-          .toList(growable: false);
-      return items;
-    }
+    if (!isPreview()) return _remote.getNotifications(unreadOnly: unreadOnly);
+    final read = (await SharedPreferences.getInstance())
+            .getStringList(_readKey)
+            ?.toSet() ??
+        <String>{};
+    return demoNotifications()
+        .map((item) => item.copyWith(isRead: read.contains(item.id)))
+        .where((item) => !unreadOnly || !item.isRead)
+        .toList(growable: false);
   }
 
   @override
   Future<void> markRead(String notification) async {
-    if (!_offline) {
+    if (!isPreview()) {
       await _remote.markRead(notification);
       return;
     }
+    if (!demoNotifications().any((item) => item.id == notification)) return;
     final preferences = await SharedPreferences.getInstance();
+    if (!isPreview()) return;
     final read = preferences.getStringList(_readKey)?.toSet() ?? <String>{};
     read.add(notification);
     await preferences.setStringList(_readKey, read.toList());
   }
 
-  bool _isNetworkFailure(ApiException error) => const {
-        ApiFailureKind.network,
-        ApiFailureKind.timeout,
-        ApiFailureKind.server,
-      }.contains(error.kind);
 }

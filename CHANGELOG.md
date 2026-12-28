@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show sample notifications only in demo mode and keep notification filters consistent during refresh.
+
 - Manage persistent salary structure drafts and shared components in the existing
   settings page with server capabilities, search and native lifecycle operations.
   Add initial fixed details, separate compensation sections and revisioned actions;

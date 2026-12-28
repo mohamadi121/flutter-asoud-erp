@@ -253,6 +253,7 @@ class _AsoudErpAppState extends State<AsoudErpApp> {
           RepositoryProvider<WorkflowNotificationRepository>.value(
             value: PreviewWorkflowNotificationRepository(
               FrappeWorkflowNotificationRepository(client),
+              isPreview: () => _localPreview,
             ),
           ),
           RepositoryProvider<PurchaseRequestRepository>.value(

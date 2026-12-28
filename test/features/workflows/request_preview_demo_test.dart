@@ -223,6 +223,7 @@ void main() {
       () async {
     final repository = PreviewWorkflowNotificationRepository(
       _OfflineNotifications(),
+      isPreview: () => true,
     );
     final items = await repository.getNotifications();
     expect(items, hasLength(5));

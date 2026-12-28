@@ -28,10 +28,24 @@ class _OfflineRepository implements WorkflowNotificationRepository {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('اعلان‌های نمونه در قطعی شبکه با برچسب آفلاین نمایش داده می‌شوند',
+  test('a real session with a network error does not show demo notifications', () async {
+    final repository = PreviewWorkflowNotificationRepository(
+      _OfflineRepository(),
+      isPreview: () => false,
+    );
+    final cubit = WorkflowNotificationsCubit(repository);
+    await cubit.load();
+    expect(cubit.state.status, WorkflowNotificationsStatus.failure);
+    expect(cubit.state.offline, isFalse);
+    expect(cubit.state.items, isEmpty);
+    await cubit.close();
+  });
+
+  test('explicit demo renders its local notifications',
       () async {
     final repository = PreviewWorkflowNotificationRepository(
       _OfflineRepository(),
+      isPreview: () => true,
     );
     final cubit = WorkflowNotificationsCubit(repository);
     await cubit.load();
@@ -45,6 +59,7 @@ void main() {
   test('خواندن اعلان آفلاین روی گوشی باقی می‌ماند', () async {
     final repository = PreviewWorkflowNotificationRepository(
       _OfflineRepository(),
+      isPreview: () => true,
     );
     final cubit = WorkflowNotificationsCubit(repository);
     await cubit.load();
@@ -53,7 +68,7 @@ void main() {
     expect(cubit.state.items.first.isRead, isTrue);
 
     final another = WorkflowNotificationsCubit(
-      PreviewWorkflowNotificationRepository(_OfflineRepository()),
+      PreviewWorkflowNotificationRepository(_OfflineRepository(), isPreview: () => true),
     );
     await another.load();
     expect(
