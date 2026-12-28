@@ -164,7 +164,7 @@ void main() {
       expect(find.text('۱۲٬۴۵۰٬۰۰۰ ریال'), findsOneWidget);
       expect(find.text('۸٬۲۰۰٬۰۰۰ ریال'), findsOneWidget);
       expect(find.text('۴۵۶٬۷۰۰٬۰۰۰ ریال'), findsOneWidget);
-      expect(find.text('۶ سند'), findsOneWidget);
+      expect(find.text('۶ مورد'), findsOneWidget);
       expect(find.text('—'), findsNothing);
     });
 
@@ -187,7 +187,7 @@ void main() {
       expect(find.text('۳'), findsOneWidget);
       expect(find.text('۶۸٪'), findsOneWidget);
       expect(find.text('۶'), findsOneWidget);
-      expect(find.text('سالم'), findsOneWidget);
+      expect(find.text('بدون درخواست معطل'), findsOneWidget);
     });
   }
 
@@ -200,7 +200,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('دریافتی امروز'), findsNothing);
-    expect(find.text('موجودی بانک'), findsNothing);
+    expect(find.text('موجودی بانک و صندوق'), findsNothing);
     expect(find.text('فروش امروز'), findsOneWidget);
     expect(find.text('۸٬۲۰۰٬۰۰۰ ریال'), findsOneWidget);
     expect(find.text('—'), findsNothing);

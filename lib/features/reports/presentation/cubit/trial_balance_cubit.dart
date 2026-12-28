@@ -1,6 +1,8 @@
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/utils/failure_message.dart';
+
 import '../../domain/entities/trial_balance.dart';
 import '../../domain/repositories/reports_repository.dart';
 
@@ -20,12 +22,13 @@ class TrialBalanceCubit extends Cubit<TrialBalanceState> {
   final ReportsRepository _repository;
 
   Future<void> load({required String company, required DateTime fromDate, required DateTime toDate, String? account}) async {
+    if (isClosed || state.status == ReportStatus.loading) return;
     emit(const TrialBalanceState(status: ReportStatus.loading));
     try {
       final report = await _repository.getTrialBalance(company: company, fromDate: fromDate, toDate: toDate, account: account);
-      emit(TrialBalanceState(status: ReportStatus.success, report: report));
+      if (!isClosed) emit(TrialBalanceState(status: ReportStatus.success, report: report));
     } catch (error) {
-      emit(TrialBalanceState(status: ReportStatus.failure, message: error.toString()));
+      if (!isClosed) emit(TrialBalanceState(status: ReportStatus.failure, message: failureDetail(error)));
     }
   }
 }

@@ -36,6 +36,7 @@ class Capabilities {
     required this.canWriteHrRecords,
     required this.canWriteOwnHrRecords,
     required this.canSeeAccounting,
+    required this.canSeeReports,
     required this.canSeeSettingsAdmin,
     required this.canReadManagerViews,
     required this.canReadRoleCatalog,
@@ -85,6 +86,9 @@ class Capabilities {
       canWriteHrRecords: system,
       canWriteOwnHrRecords: system || names.contains('Employee'),
       canSeeAccounting: system || accountsManager || accountsUser,
+      canSeeReports: permissions.contains('reports.scope_checked')
+          ? permissions.contains('reports.read')
+          : system || accountsManager || accountsUser,
       canSeeSettingsAdmin: configurationWriter,
       canReadManagerViews:
           system || accountsManager || accountsUser || hrManager,
@@ -122,6 +126,7 @@ class Capabilities {
     canWriteHrRecords: true,
     canWriteOwnHrRecords: true,
     canSeeAccounting: true,
+    canSeeReports: true,
     canSeeSettingsAdmin: true,
     canReadManagerViews: true,
     canReadRoleCatalog: true,
@@ -146,6 +151,7 @@ class Capabilities {
     canWriteHrRecords: false,
     canWriteOwnHrRecords: false,
     canSeeAccounting: false,
+    canSeeReports: false,
     canSeeSettingsAdmin: false,
     canReadManagerViews: false,
     canReadRoleCatalog: false,
@@ -174,6 +180,7 @@ class Capabilities {
   final bool canWriteHrRecords;
   final bool canWriteOwnHrRecords;
   final bool canSeeAccounting;
+  final bool canSeeReports;
   final bool canSeeSettingsAdmin;
   final bool canReadManagerViews;
   final bool canReadRoleCatalog;

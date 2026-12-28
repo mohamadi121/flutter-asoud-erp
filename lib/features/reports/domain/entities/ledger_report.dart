@@ -26,12 +26,15 @@ class LedgerEntry extends Equatable {
 }
 
 class LedgerReport extends Equatable {
-  const LedgerReport({required this.openingBalance, required this.entries, required this.totalDebit, required this.totalCredit, required this.closingBalance});
+  const LedgerReport({required this.openingBalance, required this.entries, required this.totalDebit, required this.totalCredit, required this.closingBalance, this.currency, this.truncated = false, this.totalRows});
   final double openingBalance;
   final List<LedgerEntry> entries;
   final double totalDebit;
   final double totalCredit;
   final double closingBalance;
+  final String? currency;
+  final bool truncated;
+  final int? totalRows;
   @override
-  List<Object?> get props => [openingBalance, entries, totalDebit, totalCredit, closingBalance];
+  List<Object?> get props => [openingBalance, entries, totalDebit, totalCredit, closingBalance, currency, truncated, totalRows];
 }

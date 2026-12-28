@@ -36,11 +36,18 @@ class _HomeMetricsSectionState extends State<HomeMetricsSection> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant HomeMetricsSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.company != oldWidget.company || widget.offlinePreview != oldWidget.offlinePreview) _load();
+  }
+
   void _load() {
+    _future = null;
     final company = widget.company?.trim() ?? '';
     if (widget.offlinePreview || company.isEmpty) return;
     final client = _maybeClient();
-    if (client == null) return;
+    if (client == null || !client.isAuthenticated) return;
     _future = DashboardSummaryRepository(client).loadHome(company);
   }
 
@@ -69,13 +76,10 @@ class _HomeMetricsSectionState extends State<HomeMetricsSection> {
           return const _MetricsLoading();
         }
         if (snapshot.hasError) {
-          // Only a real API failure becomes a visible error with a retry; an
-          // unexpected local error leaves the dashboard as it was.
-          if (snapshot.error is! ApiException) return const SizedBox.shrink();
           return _MetricsError(failure: snapshot.error, onRetry: _reload);
         }
         final summary = snapshot.data;
-        if (summary == null) return const SizedBox.shrink();
+        if (summary == null || summary.company != widget.company?.trim()) return const SizedBox.shrink();
         final currency = summary.currency;
         final metrics = <_Metric>[
           if (summary.todayReceipts != null)
@@ -87,14 +91,14 @@ class _HomeMetricsSectionState extends State<HomeMetricsSection> {
                 _money(summary.todaySales!, currency),
                 hint: 'امروز'),
           if (summary.bankAndCash?.total != null)
-            _Metric('موجودی بانک', Icons.account_balance_outlined,
+            _Metric('موجودی بانک و صندوق', Icons.account_balance_outlined,
                 AsoudColors.purple,
                 _money(summary.bankAndCash!.total!, currency),
                 hint: _bankHint(summary.bankAndCash!)),
           if (summary.openDocuments?.total != null)
-            _Metric('اسناد باز', Icons.description_outlined,
+            _Metric('اسناد و کارهای باز', Icons.description_outlined,
                 AsoudColors.warning,
-                formatCount(summary.openDocuments!.total, 'سند'),
+                formatCount(summary.openDocuments!.total, 'مورد'),
                 hint: 'نیازمند پیگیری'),
         ];
         if (metrics.isEmpty) return const SizedBox.shrink();
@@ -132,10 +136,17 @@ class _SystemSummarySectionState extends State<SystemSummarySection> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant SystemSummarySection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.offlinePreview != oldWidget.offlinePreview) _load();
+  }
+
   void _load() {
+    _future = null;
     if (widget.offlinePreview) return;
     final client = _maybeClient();
-    if (client == null) return;
+    if (client == null || !client.isAuthenticated) return;
     _future = DashboardSummaryRepository(client).loadSystem();
   }
 
@@ -286,9 +297,9 @@ List<_Metric> _systemMetrics(SystemSummary summary,
             _storageValue(summary)!,
             hint: _storageHint(summary)),
       if (summary.pendingWorkflowTasks != null)
-        _Metric('درخواست‌های در انتظار', Icons.pending_actions,
+        _Metric('وظایف باز گردش‌کار', Icons.pending_actions,
             AsoudColors.warning, formatCount(summary.pendingWorkflowTasks),
-            hint: 'گردش‌کار باز', onTap: onOpenTasks),
+            hint: 'در محدوده مجاز سامانه'),
       if (summary.errorsLast24h != null)
         _Metric('خطاهای سیستم', Icons.bug_report_outlined, AsoudColors.purple,
             formatCount(summary.errorsLast24h),
@@ -321,7 +332,8 @@ String? _storageHint(SystemSummary summary) {
 String? _syncValue(SystemSummary summary) {
   final stuck = summary.syncStuckRequests;
   if (stuck != null && stuck > 0) return 'نیازمند بررسی';
-  if (summary.syncLastCompletedOn != null) return 'سالم';
+  if (summary.syncLastCompletedOn != null && stuck == 0) return 'بدون درخواست معطل';
+  if (stuck == null) return null;
   return 'بدون سابقه';
 }
 
@@ -338,13 +350,17 @@ String _formatBytes(int bytes) {
 String _money(num amount, String? currency) {
   final formatted = formatNumber(amount);
   if (currency == null || currency.isEmpty) return formatted;
-  final unit = currency == 'Toman' ? 'تومان' : 'ریال';
+  final unit = switch (currency.toUpperCase()) {
+    'TOMAN' => 'تومان',
+    'IRR' => 'ریال',
+    _ => currency,
+  };
   return '$formatted $unit';
 }
 
 String _bankHint(BankAndCash bank) => bank.accountCount > 0
-    ? formatCount(bank.accountCount, 'حساب بانکی')
-    : 'خزانه';
+    ? formatCount(bank.accountCount, 'حساب بانک و صندوق')
+    : 'بدون حساب قابل مشاهده';
 
 class _MetricsGrid extends StatelessWidget {
   const _MetricsGrid({required this.metrics, this.demo = false, this.columns = 2});
@@ -358,7 +374,7 @@ class _MetricsGrid extends StatelessWidget {
         physics: const NeverScrollableScrollPhysics(),
         crossAxisSpacing: 8,
         mainAxisSpacing: 8,
-        mainAxisExtent: demo ? 140 : 126,
+        mainAxisExtent: demo ? 140 : 138,
         children: metrics.map(_MetricCard.new).toList(),
       );
 }

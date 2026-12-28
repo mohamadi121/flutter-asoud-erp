@@ -1,6 +1,8 @@
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/utils/failure_message.dart';
+
 import '../../domain/entities/ledger_report.dart';
 import '../../domain/repositories/reports_repository.dart';
 import 'trial_balance_cubit.dart';
@@ -19,12 +21,13 @@ class LedgerCubit extends Cubit<LedgerState> {
   final ReportsRepository _repository;
 
   Future<void> load({required String company, required DateTime fromDate, required DateTime toDate, required String account, String? partyType, String? party}) async {
+    if (isClosed || state.status == ReportStatus.loading) return;
     emit(const LedgerState(status: ReportStatus.loading));
     try {
       final report = await _repository.getLedger(company: company, fromDate: fromDate, toDate: toDate, account: account, partyType: partyType, party: party);
-      emit(LedgerState(status: ReportStatus.success, report: report));
+      if (!isClosed) emit(LedgerState(status: ReportStatus.success, report: report));
     } catch (error) {
-      emit(LedgerState(status: ReportStatus.failure, message: error.toString()));
+      if (!isClosed) emit(LedgerState(status: ReportStatus.failure, message: failureDetail(error)));
     }
   }
 }
