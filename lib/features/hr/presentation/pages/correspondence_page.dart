@@ -225,6 +225,53 @@ class _CorrespondenceDetailState extends State<_CorrespondenceDetail> {
   StreamSubscription<bool>? _session;
   bool _busy = false, _revoked = false;
   String? _error;
+  final _reply = TextEditingController();
+  List<Map> _history = [];
+  int? _nextHistory;
+  String? _replyKey, _replyText;
+
+  Future<void> _loadHistory({bool more = false}) async {
+    if (_busy || _revoked) return;
+    setState(() => _busy = true);
+    try {
+      final result = await widget.repository.call('get_history', {
+        'name': widget.detail['id'], 'start': more ? _nextHistory : 0,
+      });
+      if (mounted && !_revoked) {
+        setState(() {
+          _history = [...(more ? _history : <Map>[]), ...(result['items'] as List).cast<Map>()];
+          _nextHistory = result['next_start'] as int?;
+          _error = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() { _error = failureMessage(error); _revoked = failureIsForbidden(error); });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _sendReply() async {
+    if (_busy || _revoked || _reply.text.trim().isEmpty) return;
+    final text = _reply.text.trim();
+    if (_replyText != text) { _replyText = text; _replyKey = newIdentityRequestId(); }
+    setState(() => _busy = true);
+    try {
+      await widget.repository.call('reply_correspondence', {
+        'name': widget.detail['id'], 'text': text, 'request_key': _replyKey,
+      });
+      if (mounted && !_revoked) {
+        _reply.clear();
+        _replyText = null;
+        setState(() => _error = null);
+      }
+    } catch (error) {
+      if (mounted) setState(() { _error = failureMessage(error); _revoked = failureIsForbidden(error); });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (mounted && !_revoked && _reply.text.isEmpty) await _loadHistory();
+  }
   @override
   void initState() {
     super.initState();
@@ -236,6 +283,7 @@ class _CorrespondenceDetailState extends State<_CorrespondenceDetail> {
   @override
   void dispose() {
     _session?.cancel();
+    _reply.dispose();
     super.dispose();
   }
 
@@ -268,6 +316,15 @@ class _CorrespondenceDetailState extends State<_CorrespondenceDetail> {
                             ? 'خوانده‌نشده'
                             : 'خوانده‌شده')),
                   if (_error != null) Text(_error!),
+                  if (data['can_reply'] == true) ...[
+                    TextField(controller: _reply, enabled: !_busy, maxLength: 10000,
+                      minLines: 2, maxLines: 5, decoration: const InputDecoration(labelText: 'پاسخ به مکاتبه')),
+                    TextButton(onPressed: _busy ? null : _sendReply, child: const Text('ثبت پاسخ')),
+                  ],
+                  TextButton(onPressed: _busy ? null : _loadHistory, child: const Text('سوابق مکاتبه')),
+                  for (final event in _history) ListTile(title: Text('${event['text']}'),
+                    subtitle: Text('${event['actor']} · ${formatJalaliDateTimeIso('${event['at']}')}')),
+                  if (_nextHistory != null) TextButton(onPressed: _busy ? null : () => _loadHistory(more: true), child: const Text('سوابق بیشتر')),
                   if (data['can_edit'] == true)
                     TextButton(
                         onPressed: _busy

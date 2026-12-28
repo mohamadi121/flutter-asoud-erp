@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "lib/core/network/frappe_client.dart": {
-    "mtime": 1798492760.1346014,
-    "seen": 1798493096.68925,
-    "ast_hash": "bd978ba69e714032ade713dacfd47d3b",
+    "mtime": 1798493279.3878887,
+    "seen": 1798494279.4774172,
+    "ast_hash": "f8ace545bf0600bb6bf02ea4bfe93db4",
     "semantic_hash": ""
   },
   "lib/core/network/session_vault.dart": {
@@ -420,9 +420,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/hr_home_page.dart": {
-    "mtime": 1798488372.275519,
-    "seen": 1798488397.8930411,
-    "ast_hash": "4ffe3ee3d10ac91499594a17fb31d15d",
+    "mtime": 1798493233.652792,
+    "seen": 1798494279.4774172,
+    "ast_hash": "d5256fce194793d027b36ffe39d6efe7",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/organization_page.dart": {
@@ -942,9 +942,9 @@
     "semantic_hash": ""
   },
   "test/core/network/persistent_session_test.dart": {
-    "mtime": 1798407563.585954,
-    "seen": 1798407658.9354703,
-    "ast_hash": "9dabffc5ca94123fba2ca3200c4f4c46",
+    "mtime": 1798490020.6407213,
+    "seen": 1798494279.4774172,
+    "ast_hash": "aca1ae7780d08905e3f859bf72b49883",
     "semantic_hash": ""
   },
   "test/core/offline/local_record_test.dart": {
@@ -1998,32 +1998,32 @@
     "semantic_hash": ""
   },
   "lib/features/directives/data/directive_repository.dart": {
-    "mtime": 1798492838.326567,
-    "seen": 1798493096.68925,
+    "mtime": 1798493233.6455057,
+    "seen": 1798494279.4774172,
     "ast_hash": "2a3ef71e665c0d6961adaf0b098ae262",
     "semantic_hash": ""
   },
   "lib/features/directives/directive_navigation.dart": {
-    "mtime": 1798492640.2286,
-    "seen": 1798493096.68925,
+    "mtime": 1798493233.6460094,
+    "seen": 1798494279.4774172,
     "ast_hash": "a6d40611946c485f344ef9325160053d",
     "semantic_hash": ""
   },
   "lib/features/directives/domain/directive_models.dart": {
-    "mtime": 1798492489.3214016,
-    "seen": 1798493096.68925,
+    "mtime": 1798493233.6465316,
+    "seen": 1798494279.4774172,
     "ast_hash": "60caa9d3a52ef90b01114a1e15e1b9dc",
     "semantic_hash": ""
   },
   "lib/features/directives/presentation/directive_pages.dart": {
-    "mtime": 1798492886.9229858,
-    "seen": 1798493096.68925,
+    "mtime": 1798493233.6475804,
+    "seen": 1798494279.4774172,
     "ast_hash": "58088b4d4682fe66e1615027f329718e",
     "semantic_hash": ""
   },
   "lib/features/directives/presentation/widgets/directive_widgets.dart": {
-    "mtime": 1798492751.1966257,
-    "seen": 1798493096.68925,
+    "mtime": 1798493233.6491385,
+    "seen": 1798494279.4774172,
     "ast_hash": "a5e5af7db2af27512ad0e372e13e5858",
     "semantic_hash": ""
   },
@@ -5610,9 +5610,9 @@
     "semantic_hash": ""
   },
   "lib/features/secretariats/presentation/secretariat_home_page.dart": {
-    "mtime": 1798407563.5043237,
-    "seen": 1798407658.9354703,
-    "ast_hash": "3e3ec9d9ebd9cc0a5551beabd23372b6",
+    "mtime": 1798494231.323926,
+    "seen": 1798494279.4774172,
+    "ast_hash": "c5e63941a2e3054c2bb165339016439e",
     "semantic_hash": ""
   },
   "lib/features/secretariats/presentation/secretariat_members_page.dart": {
@@ -6090,9 +6090,9 @@
     "semantic_hash": ""
   },
   "test/ui/secretariat_home_page_test.dart": {
-    "mtime": 1798407563.8158026,
-    "seen": 1798407658.9354703,
-    "ast_hash": "1341c3e8150d8bd63aef1314a485a5f0",
+    "mtime": 1798494231.3309205,
+    "seen": 1798494279.4774172,
+    "ast_hash": "2bd809f4d3738d6e065b820c0f0d94d6",
     "semantic_hash": ""
   },
   "test/ui/secretariat_members_page_test.dart": {
@@ -6636,27 +6636,75 @@
     "semantic_hash": ""
   },
   "test/features/directives/directive_revision_test.dart": {
-    "mtime": 1798492729.3490782,
-    "seen": 1798493096.68925,
-    "ast_hash": "c78c2430a87baa5e14369c8ccfb77d91",
+    "mtime": 1798493233.653841,
+    "seen": 1798494279.4774172,
+    "ast_hash": "210c14d51749413869d3ea01d661ee6f",
     "semantic_hash": ""
   },
   "lib/features/directives/presentation/widgets/directive_people_picker.dart": {
-    "mtime": 1798492870.232679,
-    "seen": 1798493096.68925,
-    "ast_hash": "61cd2187dc1a74a585bf381bcd481121",
+    "mtime": 1798493233.6481018,
+    "seen": 1798494279.4774172,
+    "ast_hash": "5b3f4a6de5fe63d770e7bc9d57816921",
     "semantic_hash": ""
   },
   "lib/features/directives/presentation/widgets/directive_scope_guard.dart": {
-    "mtime": 1798492708.795784,
-    "seen": 1798493096.68925,
-    "ast_hash": "6373bcddadc0716b694d8cae1b2873b4",
+    "mtime": 1798493233.64862,
+    "seen": 1798494279.4774172,
+    "ast_hash": "cadf17c587e1d956b79a1928eed36cd7",
     "semantic_hash": ""
   },
   "test/features/directives/directive_detail_test.dart": {
-    "mtime": 1798492708.80178,
-    "seen": 1798493096.68925,
-    "ast_hash": "ef991e2cea66790d7bb3911d3f4a3821",
+    "mtime": 1798493233.6533246,
+    "seen": 1798494279.4774172,
+    "ast_hash": "768fc9f77525edfd3ddbdaa0167ef83a",
+    "semantic_hash": ""
+  },
+  "lib/features/hr/data/correspondence_repository.dart": {
+    "mtime": 1798490076.876339,
+    "seen": 1798494279.4774172,
+    "ast_hash": "32a6223c607086d28fd023a0106cfac1",
+    "semantic_hash": ""
+  },
+  "lib/features/hr/presentation/pages/correspondence_page.dart": {
+    "mtime": 1798493942.4373477,
+    "seen": 1798494279.4774172,
+    "ast_hash": "d1e672d20adfe93244d407599cc9aaba",
+    "semantic_hash": ""
+  },
+  "lib/features/secretariats/data/letter_repository.dart": {
+    "mtime": 1798494030.3872683,
+    "seen": 1798494279.4774172,
+    "ast_hash": "7f3739b2424afb562904df36d4dd2851",
+    "semantic_hash": ""
+  },
+  "lib/features/secretariats/presentation/letter_editor.dart": {
+    "mtime": 1798494255.721493,
+    "seen": 1798494279.4774172,
+    "ast_hash": "d8f2c515843bdbe95f1a5987861c431b",
+    "semantic_hash": ""
+  },
+  "lib/features/secretariats/presentation/letter_options.dart": {
+    "mtime": 1798494030.3932638,
+    "seen": 1798494279.4774172,
+    "ast_hash": "80d78e3df7eefcce10d9a40e37d2b5d5",
+    "semantic_hash": ""
+  },
+  "lib/features/secretariats/presentation/letter_pages.dart": {
+    "mtime": 1798494168.923561,
+    "seen": 1798494279.4774172,
+    "ast_hash": "923b59beec5069d71e269f936ccc6bc8",
+    "semantic_hash": ""
+  },
+  "test/features/hr/correspondence_page_test.dart": {
+    "mtime": 1798490056.8466268,
+    "seen": 1798494279.4774172,
+    "ast_hash": "07567db0577cc27b66e84447895ad07a",
+    "semantic_hash": ""
+  },
+  "test/features/secretariats/letter_pages_test.dart": {
+    "mtime": 1798494168.9239185,
+    "seen": 1798494279.4774172,
+    "ast_hash": "30b669cd143512098469a733fb073768",
     "semantic_hash": ""
   }
 }

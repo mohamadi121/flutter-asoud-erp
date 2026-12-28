@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Secretariat: connect existing operation cards to formal incoming/outgoing letters,
+  authorized draft editing, official registration, native workflow detail, delivery
+  evidence, void/archive, paged filters, live counts, print and current-page CSV.
+  Add internal replies/history, independent file access and session invalidation.
+  Requires the paired backend migration/API. Widget regressions at 320/390/430 px
+  are authored, not executed; no local tests, analyzer or build and no CI edits.
+
 - Connect the signed-in HR and Secretariat internal-correspondence destinations
   to paged inbox/sent/draft/archive views, recipient selection, revision-checked
   editing and confirmed sending. Clear sensitive views on session/office change
