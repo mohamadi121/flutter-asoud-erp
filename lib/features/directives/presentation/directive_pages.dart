@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../../office_setup/data/repositories/frappe_office_repository.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -31,6 +33,7 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
   final form = GlobalKey<FormState>();
   final subject = TextEditingController(), body = TextEditingController();
   DirectiveOptions? options;
+  Set<String> recordActions = {};
   final people = <DirectivePerson>[];
   String? id, primary, error;
   String priority = 'Medium';
@@ -72,6 +75,7 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
       }
       setState(() {
         options = opts;
+        recordActions = detail?.allowedActions ?? opts.allowedActions;
         loading = false;
         error = null;
         if (detail != null) {
@@ -121,7 +125,7 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
   }
 
   Future<void> _save(bool issue) async {
-    if (busy || uploading) return;
+    if (busy || uploading || !recordActions.contains(issue ? 'issue' : 'save_draft')) return;
     if (pending == null) {
       if (issue &&
           (!(form.currentState?.validate() ?? false) ||
@@ -151,6 +155,11 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
           pending = null;
           savedState = _snapshot();
         });
+        if (!issue) {
+          final current = await repo.getDirective(widget.company, saved);
+          if (!mounted) return;
+          setState(() => recordActions = current.allowedActions);
+        }
         if (issue) {
           await Navigator.of(context).pushReplacement<void, void>(
               MaterialPageRoute(
@@ -389,6 +398,8 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
                                   policy: options!.filePolicy,
                                   attachments: attachments,
                                   enabled: !busy && pending == null,
+                                  canUpload: recordActions.contains('upload'),
+                                  canDiscard: recordActions.contains('discard_attachment'),
                                   onChanged: (v) =>
                                       setState(() => attachments = v),
                                   onBusyChanged: (v) =>
@@ -413,7 +424,7 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
                                 onChanged: locked ? null : (v) =>
                                     setState(() => confidential = v)),
                             const Text(
-                                'انتقال با دلیل و حفظ سابقه انجام می‌شود. ویرایش پس از صدور، لغو و تأیید جانشین فعال نیست.'),
+                                'انتقال، لغو و تمدید با مجوز و دلیل ثبت می‌شوند؛ تعیین جانشین از کارتابل مدیر مجاز انجام می‌شود.'),
                           ])),
                       if (busy) const LinearProgressIndicator(),
                       if (pending != null && !busy)
@@ -423,10 +434,10 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
                       else
                         Wrap(spacing: 8, runSpacing: 8, children: [
                           OutlinedButton(
-                              onPressed: locked ? null : () => _save(false),
+                              onPressed: locked || !recordActions.contains('save_draft') ? null : () => _save(false),
                               child: const Text('ذخیره پیش‌نویس')),
                           FilledButton(
-                              onPressed: locked ? null : () => _save(true),
+                              onPressed: locked || !recordActions.contains('issue') ? null : () => _save(true),
                               child: const Text('صدور دستور')),
                         ]),
                     ],
@@ -443,7 +454,7 @@ class DirectiveDetailPage extends StatefulWidget {
 }
 
 class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
-  late final DirectiveRepository repo = widget.repository ??
+  late DirectiveRepository repo = widget.repository ??
       ApiDirectiveRepository(context.read<FrappeApiClient>());
   DirectiveDetail? detail;
   List<DirectiveReport> reports = [];
@@ -574,7 +585,45 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
     }
   }
 
+  Future<bool> _activeOffice() async {
+    final current = repo;
+    if (current is! ApiDirectiveRepository || current.client is! FrappeClient) return true;
+    final client = current.client as FrappeClient;
+    if (client.queueOffice == detail?.company) return true;
+    final company = detail!.company;
+    final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: const Text('تغییر دفتر برای انجام عملیات'),
+      content: Text('برای انجام این عملیات، دفتر فعال به «$company» تغییر کند؟'),
+      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('انصراف')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('تغییر دفتر'))],
+    ));
+    if (confirmed != true || !mounted) return false;
+    try {
+      final offices = FrappeOfficeRepository(client);
+      final available = await offices.listOffices();
+      final office = available.where((row) => row.companyId == company).firstOrNull;
+      if (office == null) throw StateError('دفتر مقصد در دسترس نیست.');
+      await offices.setDefaultOffice(office);
+      if (!mounted || client.queueOffice != company) return false;
+      await client.getCurrentUser();
+      if (!mounted) return false;
+      setState(() {
+        loadGeneration++;
+        repo = ApiDirectiveRepository(client);
+        detail = null;
+        reports = []; history = [];
+        loading = true;
+      });
+      await _load();
+    } catch (e) {
+      if (mounted) setState(() => error = directiveError(e));
+    }
+    // The user acts on newly loaded permissions, never on a pre-switch action.
+    return false;
+  }
+
   Future<void> _action(String action, {DirectiveReport? report}) async {
+    if (!await _activeOffice() || !mounted || detail == null) return;
     final d = detail!;
     await Navigator.of(context).push<void>(MaterialPageRoute(
         builder: (_) => _DirectiveActionPage(
@@ -728,7 +777,7 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
                                           company: widget.company),
                                   ])),
                               DirectiveSection(
-                                  title: 'وضعیت مجریان',
+                                  title: d.status == 'لغوشده' ? 'آخرین وضعیت مجریان پیش از لغو' : 'وضعیت مجریان',
                                   color: AsoudColors.cyan,
                                   child: Column(children: [
                                     for (final e in d.executors)
@@ -759,6 +808,7 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
                                         if (d.can('save_draft'))
                                           FilledButton(
                                               onPressed: () async {
+                                                if (!await _activeOffice() || !mounted) return;
                                                 await Navigator.of(context).push<
                                                         void>(
                                                     MaterialPageRoute(
@@ -1228,6 +1278,7 @@ class _DirectiveActionPageState extends State<_DirectiveActionPage> {
                         attachments: attachments,
                         enabled: !locked,
                         onChanged: (v) => setState(() => attachments = v),
+                        canUpload: d.can('upload'), canDiscard: d.can('discard_attachment'),
                         onBusyChanged: (v) => setState(() => uploading = v))),
               if (busy) const LinearProgressIndicator(),
               FilledButton(

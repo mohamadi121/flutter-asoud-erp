@@ -139,7 +139,8 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
           [Map<String, dynamic> data = const {}]) async {
     final concrete = client is FrappeClient ? client as FrappeClient : null;
     if (!client.isAuthenticated || concrete?.queueContext != _context ||
-        (company.isNotEmpty && concrete != null && concrete.queueOffice != null &&
+        (!const {'get_directive', 'reports', 'history', 'download_attachment'}.contains(method) &&
+            company.isNotEmpty && concrete != null && concrete.queueOffice != null &&
             concrete.queueOffice != company)) {
       throw FrappeClient.queueContextChanged;
     }
@@ -161,7 +162,8 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
       final result = directiveMap(await DirectiveApiTransport(client).call(method, {
         'company': resolved, ...data,
       }));
-      if (key != null && (result['id'] is! String || (result['id'] as String).isEmpty ||
+      if (key != null && !(method == 'recover_directive' && result['completed'] == true) &&
+          (result['id'] is! String || (result['id'] as String).isEmpty ||
           (method == 'save_draft' && result['version'] is! num))) {
         throw const ApiException.protocol();
       }

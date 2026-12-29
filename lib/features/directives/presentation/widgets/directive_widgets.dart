@@ -224,7 +224,7 @@ class DirectiveAttachmentPicker extends StatefulWidget {
       required this.onChanged,
       required this.onBusyChanged,
       this.directiveId,
-      this.enabled = true});
+      this.enabled = true, this.canUpload = false, this.canDiscard = false});
   final DirectiveRepository repository;
   final String company;
   final String? directiveId;
@@ -232,7 +232,7 @@ class DirectiveAttachmentPicker extends StatefulWidget {
   final List<DirectiveAttachment> attachments;
   final ValueChanged<List<DirectiveAttachment>> onChanged;
   final ValueChanged<bool> onBusyChanged;
-  final bool enabled;
+  final bool enabled, canUpload, canDiscard;
   @override
   State<DirectiveAttachmentPicker> createState() =>
       _DirectiveAttachmentPickerState();
@@ -246,7 +246,7 @@ class _DirectiveAttachmentPickerState extends State<DirectiveAttachmentPicker> {
   final _discardKeys = <String, String>{};
 
   Future<void> _remove(DirectiveAttachment file) async {
-    if (busy) return;
+    if (busy || !widget.enabled || !widget.canDiscard) return;
     final repo = widget.repository;
     if (!file.staged || repo is! DirectiveStagedAttachmentRepository || widget.directiveId == null) {
       widget.onChanged(widget.attachments.where((f) => f.id != file.id).toList());
@@ -271,6 +271,7 @@ class _DirectiveAttachmentPickerState extends State<DirectiveAttachmentPicker> {
     }
   }
   Future<void> upload() async {
+    if (!widget.enabled || !widget.canUpload || busy) return;
     if (busy || widget.policy == null) return;
     setState(() {
       busy = true;
@@ -329,7 +330,7 @@ class _DirectiveAttachmentPickerState extends State<DirectiveAttachmentPicker> {
               trailing: IconButton(
                   tooltip: file.staged ? 'کنارگذاری پیوست موقت' : 'حذف پیوست از فرم',
                   icon: const Icon(Icons.close),
-                  onPressed: !widget.enabled || busy
+                  onPressed: !widget.enabled || !widget.canDiscard || busy
                       ? null
                       : () => _remove(file))),
         if (busy) const LinearProgressIndicator(),
@@ -346,7 +347,7 @@ class _DirectiveAttachmentPickerState extends State<DirectiveAttachmentPicker> {
               },
               child: const Text('انصراف از افزودن این فایل')),
         OutlinedButton.icon(
-            onPressed: widget.enabled && !busy && widget.policy != null
+            onPressed: widget.enabled && widget.canUpload && !busy && widget.policy != null
                 ? upload
                 : null,
             icon: const Icon(Icons.attach_file),

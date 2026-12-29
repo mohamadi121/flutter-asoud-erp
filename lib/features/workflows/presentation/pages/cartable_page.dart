@@ -88,6 +88,8 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
     _modules.clear();
     _canIssue = false;
     _recovery = null;
+    _directiveRecoveryPage = null;
+    ++_directiveRecoveryGeneration;
     _pendingDirectiveReceipts = 0;
     _hasDirectiveRecovery = false;
   }
@@ -148,21 +150,29 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
 
   int _pendingDirectiveReceipts = 0;
   bool _hasDirectiveRecovery = false;
+  Map<String, dynamic>? _directiveRecoveryPage;
+  int _directiveRecoveryGeneration = 0;
+  int? _directiveRecoveryLoading;
 
   Future<void> _loadDirectiveRecovery() async {
-    final generation = _recoveryGeneration;
-    if (widget.company.isEmpty) return;
+    final generation = _directiveRecoveryGeneration;
+    if (widget.company.isEmpty || _directiveRecoveryLoading == generation) return;
+    _directiveRecoveryLoading = generation;
     try {
       final result = await ApiDirectiveRepository(context.read<FrappeApiClient>())
           .recoverable(widget.company);
-      if (mounted && generation == _recoveryGeneration) {
-        setState(() => _hasDirectiveRecovery = result['available'] == true &&
-            directiveRows(result['items']).isNotEmpty);
+      if (mounted && generation == _directiveRecoveryGeneration) {
+        setState(() {
+          _directiveRecoveryPage = result;
+          _hasDirectiveRecovery = result['available'] == true;
+        });
       }
     } catch (_) {
-      if (mounted && generation == _recoveryGeneration) {
-        setState(() => _hasDirectiveRecovery = false);
+      if (mounted && generation == _directiveRecoveryGeneration) {
+        setState(() { _hasDirectiveRecovery = false; _directiveRecoveryPage = null; });
       }
+    } finally {
+      if (_directiveRecoveryLoading == generation) _directiveRecoveryLoading = null;
     }
   }
 
@@ -172,14 +182,16 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
     String? cursor;
     try {
       while (mounted && company == widget.company) {
-        final page = await api.recoverable(company, cursor: cursor);
+        final page = cursor == null && _directiveRecoveryPage != null
+            ? _directiveRecoveryPage! : await api.recoverable(company, cursor: cursor);
         if (!mounted || company != widget.company || page['available'] != true) return;
         final rows = directiveRows(page['items']);
         final picked = await showDialog<Map<String, dynamic>>(context: context,
           builder: (context) => AlertDialog(
             title: const Text('دستورات نیازمند مدیر جانشین'),
             content: SizedBox(width: 440, child: ListView(shrinkWrap: true, children: [
-              if (rows.isEmpty) const Text('دستور بلاتکلیف یافت نشد.'),
+              if (rows.isEmpty) Text(page['next_cursor'] == null
+                  ? 'دستور بلاتکلیف یافت نشد.' : 'در این صفحه موردی نیست؛ صفحه بعد را بررسی کنید.'),
               for (final row in rows) ListTile(
                 title: Text('دستور ${row['id']}'),
                 subtitle: Text('مدیر قبلی: ${row['manager']}'),
@@ -274,14 +286,21 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
       if (!mounted || company != widget.company) return;
       final completed = result['state'] == 'completed';
       final unavailable = result['state'] == 'unavailable';
+      final canOpen = completed && result['id'] is String && (result['id'] as String).isNotEmpty;
+      if (completed) {
+        await api.forgetReceipt(company, selected);
+        await _loadDirectiveReceipts();
+      }
+      if (!mounted || company != widget.company) return;
       final choice = await showDialog<String>(context: context, builder: (context) =>
         AlertDialog(title: Text(completed ? 'ثبت در سرور تأیید شد' : 'نتیجه قابل تأیید نیست'),
-          content: Text(completed ? 'عملیات دوباره انجام نمی‌شود. دستور ثبت‌شده را باز کنید.'
+          content: Text(completed ? (canOpen ? 'عملیات دوباره انجام نمی‌شود. دستور ثبت‌شده را باز کنید.'
+              : 'عملیات با موفقیت ثبت شده است؛ اطلاعات دستور با دسترسی فعلی قابل نمایش نیست.')
               : unavailable ? 'دسترسی فعلی به نتیجه ممکن نیست. مجوز و دفتر را بررسی کنید.'
               : 'رسید ثبت‌شده هنوز پیدا نشد؛ این پیام به معنی ناموفق بودن قطعی نیست. قبل از ارسال دوباره فهرست را بررسی کنید.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('بعداً')),
-            if (completed) FilledButton(onPressed: () => Navigator.pop(context, 'open'),
+            if (canOpen) FilledButton(onPressed: () => Navigator.pop(context, 'open'),
                 child: const Text('مشاهده دستور')),
             TextButton(onPressed: () => Navigator.pop(context, 'forget'),
                 child: const Text('کنارگذاری از این فهرست')),
@@ -360,6 +379,9 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   void didUpdateWidget(covariant CartablePage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.company == widget.company) return;
+    ++_directiveRecoveryGeneration;
+    _directiveRecoveryPage = null;
+    _hasDirectiveRecovery = false;
     _recovery = null;
     _recoverySelected = false;
     _recoveryError = false;

@@ -58,6 +58,21 @@ class _DirectiveScopeGuardState extends State<DirectiveScopeGuard> {
   }
 
   @override
+  void didUpdateWidget(DirectiveScopeGuard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repository != widget.repository) {
+      subscription?.cancel();
+      invalid = false;
+      final repository = widget.repository;
+      if (repository is ApiDirectiveRepository && repository.client is FrappeClient) {
+        subscription = (repository.client as FrappeClient).accessChanges.listen((_) {
+          if (mounted) setState(() => invalid = true);
+        });
+      }
+    }
+  }
+
+  @override
   void dispose() {
     subscription?.cancel();
     super.dispose();

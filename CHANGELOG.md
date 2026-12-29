@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Directives: authorized cross-office viewing with confirmed office switching before actions; server draft/file grants; private recovery acknowledgement; cancelled executor history labels and bounded recovery navigation. Requires matching directive API changes. No tests, build, analyze or CI were executed.
+
 - Directives: use the existing cartable and action forms for scoped pending-receipt lookup, manager replacement, cancellation and extension; retain Asoud visuals and secure metadata only. Requires paired backend; tests and CI were not run.
 
 - Directives: route all sensitive actions online, recover and retire private staging files, show executor start/report dates and return reasons, and filter actual directive states without changing Asoud layout. Requires matching backend; no local tests, analyzer or build.
