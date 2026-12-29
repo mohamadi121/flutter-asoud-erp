@@ -788,6 +788,18 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     return result;
   }
 
+  /// Online-only form upload over the same authenticated transport. Progress
+  /// measures HTTP request bytes, not a claim that the server stored the file.
+  Future<Map<String, dynamic>> uploadFormAttachment(Map<String, dynamic> data, {
+    required CancelToken cancelToken, required ProgressCallback onSendProgress,
+  }) async {
+    final scope = queueContext;
+    final result = await _requestJson('POST', '/api/method/asoud_erp.api.v1.forms.upload_file',
+        data: data, cancelToken: cancelToken, onSendProgress: onSendProgress);
+    if (scope != queueContext) throw queueContextChanged;
+    return result;
+  }
+
   /// The largest generated file [downloadBytes] accepts.
   static const maxFileDownloadBytes = 20 * 1024 * 1024;
 
@@ -1196,6 +1208,8 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     Map<String, dynamic>? headers,
     bool isLoginRequest = false,
     int maxResponseBytes = maxJsonResponseBytes,
+    CancelToken? cancelToken,
+    ProgressCallback? onSendProgress,
   }) async {
     final session = _sessionGeneration;
     try {
@@ -1203,6 +1217,8 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
         path,
         data: data,
         queryParameters: queryParameters,
+        cancelToken: cancelToken,
+        onSendProgress: onSendProgress,
         options: Options(
           method: method,
           headers: headers,

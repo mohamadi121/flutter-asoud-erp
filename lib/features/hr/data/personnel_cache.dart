@@ -2,7 +2,8 @@
 /// identity document values. The live response remains unchanged.
 const _privateFields = {
   'account_holder', 'bank_ac_no', 'bank_name', 'account_number', 'iban',
-  'card_number', 'content_base64', 'file_base64', 'national_id',
+  'card_number', 'content_base64', 'file_base64', 'photo_base64', 'image_base64',
+  'base64', 'file_content', 'national_id',
   'birth_certificate_number', 'insurance_number', 'health_insurance_no',
   'salary', 'base_salary', 'housing_allowance', 'transport_allowance',
   'other_allowances', 'deductions', 'net_salary', 'terms',
@@ -33,6 +34,7 @@ Object? personnelCacheValue(Object? input) {
           personnelCacheValue(item),
     ];
   }
+  if (input is String && (input.startsWith('/private/files/') || input.startsWith('data:image/'))) return null;
   return input;
 }
 

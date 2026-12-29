@@ -103,7 +103,8 @@ class GenericRequestRepository {
     if (!_cleanedAttachmentScopes.contains(cleanupScope)) {
       for (final row in await store.list(entityType: _cacheEntity)) {
         if (epoch != _epoch) break;
-        if (row.id.startsWith(prefix) || row.id.startsWith(certificatePrefix)) await store.delete(row.id);
+        if (row.id.startsWith(prefix) || row.id.startsWith(certificatePrefix) ||
+            (row.id.startsWith(key('')) && containsPrivateUpload(row.payload))) await store.delete(row.id);
       }
       if (epoch == _epoch) _cleanedAttachmentScopes.add(cleanupScope);
     }
@@ -146,15 +147,18 @@ class GenericRequestRepository {
       if (epoch != _epoch || !client.isAuthenticated) {
         throw StateError('نشست تغییر کرده است.');
       }
-      await store
-          .save(id: id, entityType: _cacheEntity, payload: {'value': result});
+      if (!containsPrivateUpload(result)) {
+        await store.save(id: id, entityType: _cacheEntity, payload: {'value': result});
+      } else if (await store.get(id) != null) {
+        await store.delete(id);
+      }
       return result;
     } catch (error) {
       if (!offline(error) || epoch != _epoch || !client.isAuthenticated) {
         rethrow;
       }
       final cached = await store.get(id);
-      if (cached == null) rethrow;
+      if (cached == null || containsPrivateUpload(cached.payload)) rethrow;
       return cached.payload['value'];
     }
   }
@@ -907,6 +911,9 @@ class GenericRequestRepository {
       if (item == null || item.payload['scope'] != _scope) {
         throw StateError('دسترسی مجاز نیست.');
       }
+      if (item.payload[privateQueueMarker] == true) {
+        throw StateError(privateUploadReviewMessage);
+      }
       final row = _outboxRow(item);
       return {
         ...row,
@@ -1055,7 +1062,19 @@ class GenericRequestRepository {
       ...filters, 'company': company, 'module': module, 'search': search, 'offset': offset,
     });
     _checkAttachmentContext(scope);
-    if (result is! Map || result['items'] is! List || result['total'] is! int) {
+    if (result is! Map || result['items'] is! List ||
+        (result['total'] is! int && result['summary_complete'] != false)) {
+      throw const ApiException.protocol();
+    }
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<Map<String, dynamic>> attachmentUsage() async {
+    await identify();
+    final scope = attachmentContext;
+    final result = await remote('get_attachment_usage', {'company': company});
+    _checkAttachmentContext(scope);
+    if (result is! Map || result['modules'] is! Map) {
       throw const ApiException.protocol();
     }
     return Map<String, dynamic>.from(result);

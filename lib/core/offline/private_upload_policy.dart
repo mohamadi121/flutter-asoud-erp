@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 /// Private upload bytes must never enter the general-purpose offline database.
+const privateQueueMarker = '_asoud_private_quarantine';
+
 const privateUploadOnlineMessage =
     'فایل خصوصی فقط با اتصال به سرور ارسال می‌شود. فایل انتخاب‌شده را نگه دارید و دوباره تلاش کنید.';
 const privateUploadReviewMessage =
@@ -10,6 +12,7 @@ bool containsPrivateUpload(Object? value) {
   if (value is String) return value.startsWith('/private/files/');
   if (value is List) return value.any(containsPrivateUpload);
   if (value is! Map) return false;
+  if (value[privateQueueMarker] == true) return true;
   for (final entry in value.entries) {
     final key = entry.key.toString().toLowerCase();
     if (const {'content_base64', 'file_base64', 'base64', 'file_content'}.contains(key) &&

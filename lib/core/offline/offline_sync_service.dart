@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'private_upload_policy.dart';
+import 'private_queue_vault.dart';
 
 import '../network/api_exception.dart';
 import '../network/frappe_client.dart';
@@ -79,6 +80,7 @@ class OfflineSyncService {
   final FrappeApiClient _client;
   final LocalRecordStore _local;
   final DateTime Function() _clock;
+  final _privateVault = const PrivateQueueVault();
   final Future<void> Function()? afterSync;
 
   /// Replays the queued generic requests of one company through
@@ -124,7 +126,60 @@ class OfflineSyncService {
     if (scope == null) return const <LocalRecord>[];
     final rows = [...await _unsentFor(scope), ...await _requestsFor(scope)]
       ..sort(_queueOrder);
-    return context == _context && isAuthenticated ? rows : const [];
+    final safeRows = <LocalRecord>[];
+    for (final row in rows) {
+      if (context != _context || !isAuthenticated) return const [];
+      safeRows.add(await _quarantinePrivate(row, scope, context));
+    }
+    return context == _context && isAuthenticated ? safeRows : const [];
+  }
+
+  Future<LocalRecord> _quarantinePrivate(LocalRecord row, QueueScope scope,
+      ({int session, int office})? context) async {
+    if (row.payload[privateQueueMarker] == true ||
+        !privateUploadOperation(row.entityType, row.payload) ||
+        !_ownedBy(row, scope) || _client is! FrappeClient) return row;
+    final queue = OfflineMutationStore.instance;
+    if (!queue.tryReplay(row.id)) return row;
+    try {
+      final latest = await _local.get(row.id);
+      if (latest == null || latest.payload[privateQueueMarker] == true ||
+          !_ownedBy(latest, scope) || !unsentQueueStatuses.contains(latest.status) ||
+          !privateUploadOperation(latest.entityType, latest.payload) ||
+          context != _context) return latest ?? row;
+      await _privateVault.retain(latest);
+      if (context != _context || !isAuthenticated) return row;
+      final still = await _local.get(row.id);
+      if (still == null || still.updatedAt != latest.updatedAt ||
+          !_ownedBy(still, scope) || context != _context) return still ?? row;
+      final local = _local;
+      if (local is! LocalDatabaseStore) return still;
+      if (!await local.redactPrivateQueueRow(
+          latest, _privateVault.marker(latest), privateUploadReviewMessage)) {
+        return await _local.get(latest.id) ?? row;
+      }
+      return await _local.get(latest.id) ?? row;
+    } catch (_) {
+      // Preserve source data if platform secure storage is unavailable.
+      // No raw payload or storage error is logged and replay remains blocked.
+      return row;
+    } finally {
+      queue.releaseSend(row.id);
+    }
+  }
+
+  Future<Map<String, dynamic>> reviewPrivate(String id) async {
+    final context = _context;
+    final scope = await _scope();
+    final row = await _local.get(id);
+    if (scope == null || row == null || context != _context || !_ownedBy(row, scope) ||
+        !privateUploadOperation(row.entityType, row.payload)) {
+      throw FrappeClient.queueContextChanged;
+    }
+    final payload = row.payload[privateQueueMarker] == true
+        ? await _privateVault.review(row) : row.payload;
+    if (context != _context || !isAuthenticated) throw FrappeClient.queueContextChanged;
+    return payload;
   }
 
   Future<int> unsentCount() async => (await unsent()).length;
@@ -262,6 +317,10 @@ class OfflineSyncService {
         !_ownedBy(record, scope)) {
       return false;
     }
+    if (privateUploadOperation(record.entityType, record.payload)) {
+      await _local.setStatus(id, LocalSyncStatus.syncFailed, error: privateUploadReviewMessage);
+      return false;
+    }
     if (!_canReplayPayload(record)) {
       await _reportIncompatible(record);
       return false;
@@ -356,6 +415,9 @@ class OfflineSyncService {
       }
     }
     if (context != _context) return const [];
+    if (record.payload[privateQueueMarker] == true) {
+      await _privateVault.delete(record);
+    }
     for (final row in removed) {
       await _local.delete(row.id);
     }
@@ -365,7 +427,7 @@ class OfflineSyncService {
 
   /// Puts back rows removed by [discardReturning]: the undo of a discard.
   Future<void> restore(List<LocalRecord> records) async {
-    if (records.isEmpty) return;
+    if (records.isEmpty || records.first.payload[privateQueueMarker] == true) return;
     final context = _context;
     final scope = await _scope();
     if (scope == null || context != _context || !_ownedBy(records.first, scope)) {

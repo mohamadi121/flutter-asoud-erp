@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/offline/offline_failure.dart';
@@ -54,6 +55,8 @@ class _FileInputState extends State<_FileInput> {
   List<PlatformFile> _pending = [];
   final List<String> _names = [], _completedLabels = [];
   Uint8List? _retryBytes;
+  CancelToken? _uploadCancel;
+  double? _uploadProgress;
   StreamSubscription<bool>? _access;
   FormRepository? _batchRepository;
   String? _batchForm;
@@ -63,8 +66,9 @@ class _FileInputState extends State<_FileInput> {
     final client = widget.repository.client;
     _access = (client is FrappeClient ? client.accessChanges : client.authenticationChanges).listen((_) {
       if (!mounted) return;
+      _uploadCancel?.cancel();
       setState(() {
-        _cancel = true; _pending.clear(); _retryBytes = null;
+        _cancel = true; _pending.clear(); _retryBytes = null; _uploadProgress = null;
         _names.clear(); _completedLabels.clear(); _completed = 0; _total = 0;
         _error = 'نشست یا دفتر تغییر کرد؛ فایل‌ها را در مقصد جدید دوباره انتخاب کنید.';
       });
@@ -157,9 +161,26 @@ class _FileInputState extends State<_FileInput> {
         }
         if (!_current) return;
         if (_cancel) break;
-        final uploaded = formMap(await widget.repository.call('upload_file', {
-          'form': _batchForm, 'filename': file.name, 'content': base64Encode(_retryBytes!),
-        }));
+        final token = CancelToken();
+        _uploadCancel = token;
+        setState(() => _uploadProgress = null);
+        final data = {'form': _batchForm, 'filename': file.name, 'content': base64Encode(_retryBytes!)};
+        final FormMap uploaded;
+        try {
+          uploaded = formMap(await widget.repository.uploadAttachment(data, cancelToken: token,
+              onSendProgress: (sent, total) {
+                if (_current && !_cancel && total > 0) setState(() =>
+                    _uploadProgress = (sent / total).clamp(0.0, 1.0).toDouble());
+              }));
+        } catch (error) {
+          if (_cancel && _current) {
+            setState(() => _error = 'ارسال متوقف شد؛ فایل ممکن است به سرور رسیده باشد. تلاش مجدد امن است.');
+            return;
+          }
+          rethrow;
+        } finally {
+          if (identical(_uploadCancel, token)) _uploadCancel = null;
+        }
         if (!_current) return;
         final name = uploaded['name'];
         if (name is! String || name.isEmpty) throw StateError('بارگذاری فایل تأیید نشد.');
@@ -169,7 +190,7 @@ class _FileInputState extends State<_FileInput> {
       widget.onChanged(maxFiles > 1 ? List<String>.of(_names) : _names.single);
       if (!_current) return;
       setState(() {
-        _pending.removeAt(0); _retryBytes = null;
+        _pending.removeAt(0); _retryBytes = null; _uploadProgress = null;
         _completed++; _completedLabels.add(file.name);
       });
     }
@@ -190,15 +211,59 @@ class _FileInputState extends State<_FileInput> {
     }
     if (!identical(oldWidget.repository, widget.repository) || oldWidget.formName != widget.formName ||
         oldWidget.f['key'] != widget.f['key']) {
-      _cancel = true; _pending.clear(); _retryBytes = null; _completedLabels.clear(); _error = null;
+      _uploadCancel?.cancel();
+      _cancel = true; _pending.clear(); _retryBytes = null; _uploadProgress = null; _completedLabels.clear(); _error = null;
     }
   }
 
   @override
   void dispose() {
     _access?.cancel();
+    _uploadCancel?.cancel();
     _cancel = true; _pending.clear(); _retryBytes = null;
     super.dispose();
+  }
+
+  Future<void> _pickTemporary() async {
+    if (_busy || !widget.enabled || widget.formName == null) return;
+    _batchRepository = widget.repository;
+    _batchForm = widget.formName;
+    _batchKey = widget.f['key'];
+    final client = widget.repository.client;
+    _batchScope = client is FrappeClient ? client.queueContext : null;
+    setState(() { _busy = true; _error = null; });
+    try {
+      final rows = formMaps(await widget.repository.call('list_temporary_attachments', {'form': _batchForm}));
+      if (!_current) return;
+      final field = widget.f;
+      final extensions = (field['extensions'] as List? ??
+          (field['type'] == 'File' ? ['pdf', 'jpg', 'png'] : ['jpg', 'jpeg', 'png'])).cast<String>();
+      final maxFiles = (field['max_files'] as num?)?.toInt() ?? 1;
+      final selected = widget.value;
+      final existing = (selected is List ? selected : selected == null ? [] : [selected]).map((v) => '$v').toList();
+      final candidates = rows.where((row) {
+        final size = row['size'];
+        return row['name'] is String && !existing.contains(row['name']) &&
+            size is num && size > 0 && size <= ((field['max_mb'] as num?) ?? 10) * 1024 * 1024 &&
+            extensions.contains('${row['label']}'.split('.').last.toLowerCase());
+      }).toList();
+      if (candidates.isEmpty || (maxFiles > 1 && existing.length >= maxFiles)) {
+        throw StateError('فایل موقت قابل انتخاب یا ظرفیت خالی وجود ندارد.');
+      }
+      final name = await showDialog<String>(context: context, builder: (context) => SimpleDialog(
+        title: const Text('انتخاب فایل موقت'),
+        children: [for (final row in candidates) SimpleDialogOption(
+          onPressed: () => Navigator.pop(context, row['name'] as String),
+          child: Text(fileNamesLabel(row['label']))),
+        ],
+      ));
+      if (!_current || name == null) return;
+      widget.onChanged(maxFiles > 1 ? [...existing, name] : name);
+    } catch (error) {
+      _report(error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -251,7 +316,12 @@ class _FileInputState extends State<_FileInput> {
           onPressed: !enabled || policy?.allowUploads == false ? null : _pick,
 
         ),
-        if (_busy) LinearProgressIndicator(value: _total > 0 ? _completed / _total : null),
+        if (enabled && widget.formName != null && repository.runtimeType == FormRepository &&
+            repository.client is FrappeClient && policy == null)
+          TextButton(onPressed: _pickTemporary, child: const Text('انتخاب از فایل‌های موقت')),
+        if (_busy) LinearProgressIndicator(value: _uploadProgress),
+        if (_busy && _uploadProgress != null)
+          Text(_uploadProgress == 1 ? 'در انتظار تأیید سرور' : 'ارسال فایل: ${(_uploadProgress! * 100).floor()}٪'),
         if (_total > 0) Text('$_completed از $_total فایل بارگذاری شد'),
         for (final name in _completedLabels)
           Text('$name — بارگذاری شد', maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -259,8 +329,10 @@ class _FileInputState extends State<_FileInput> {
           Text('${file.name} — ${_busy && file == _pending.first ? 'در حال ارسال' : 'در انتظار ارسال'}',
               maxLines: 1, overflow: TextOverflow.ellipsis),
         if (_error != null) Text(_error!),
-        if (_busy && !_cancel) TextButton(onPressed: () => setState(() => _cancel = true),
-            child: const Text('توقف فایل‌های بعدی')),
+        if (_busy && !_cancel && _pending.isNotEmpty) TextButton(onPressed: () {
+          setState(() => _cancel = true);
+          _uploadCancel?.cancel();
+        }, child: const Text('توقف بارگذاری')),
         if (!_busy && _pending.isNotEmpty && widget.enabled)
           TextButton(onPressed: _resume, child: const Text('ارسال مجدد فایل‌های باقی‌مانده')),
       ],
