@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -10,6 +12,8 @@ import '../../domain/repositories/party_repository.dart';
 import '../cubit/parties_cubit.dart';
 import 'party_form_page.dart';
 import 'party_details_page.dart';
+import 'party_workbook_page.dart';
+import 'party_scope_guard.dart';
 
 class PartyManagementPage extends StatelessWidget {
   const PartyManagementPage(
@@ -22,7 +26,7 @@ class PartyManagementPage extends StatelessWidget {
   final PartyRole? initialRole;
 
   @override
-  Widget build(BuildContext context) => BlocProvider(
+  Widget build(BuildContext context) => PartyScopeGuard(child: BlocProvider(
         create: (_) =>
             PartiesCubit(context.read<PartyRepository>(), company: company)
               ..load(role: initialRole),
@@ -30,7 +34,7 @@ class PartyManagementPage extends StatelessWidget {
             company: company,
             initialRole: initialRole,
             createWhenEmpty: createWhenEmpty),
-      );
+      ));
 }
 
 class _PartyManagementView extends StatefulWidget {
@@ -48,6 +52,23 @@ class _PartyManagementView extends StatefulWidget {
 class _PartyManagementViewState extends State<_PartyManagementView> {
   PartyRole? role;
   String query = '';
+  Timer? _searchTimer;
+  int start = 0;
+  PartyKind? kind;
+  String? review;
+
+  Future<void> _load({int offset = 0}) {
+    start = offset;
+    return context.read<PartiesCubit>().load(role: role, search: query.isEmpty ? null : query, start: start,
+        status: disabled == null ? 'all' : disabled! ? 'inactive' : 'active',
+        kind: kind, review: review);
+  }
+
+  @override
+  void dispose() {
+    _searchTimer?.cancel();
+    super.dispose();
+  }
   bool? disabled;
   bool initialLoadHandled = false;
 
@@ -56,7 +77,7 @@ class _PartyManagementViewState extends State<_PartyManagementView> {
         context,
         MaterialPageRoute<void>(
             builder: (_) => PartyDetailsPage(profile: profile)));
-    if (mounted) await context.read<PartiesCubit>().load(role: role);
+    if (mounted) await _load();
   }
 
   @override
@@ -80,7 +101,7 @@ class _PartyManagementViewState extends State<_PartyManagementView> {
           ),
         ));
     if (changed == true && mounted) {
-      await context.read<PartiesCubit>().load(role: role);
+      await _load();
     }
   }
 
@@ -89,11 +110,13 @@ class _PartyManagementViewState extends State<_PartyManagementView> {
         appBar: const AsoudHeader(
             title: 'اشخاص و شرکت‌ها',
             subtitle: 'مشاهده، ایجاد و ویرایش اطلاعات اشخاص و پرسنل'),
-        floatingActionButton: FloatingActionButton.extended(
+        floatingActionButton: BlocBuilder<PartiesCubit, PartiesState>(
+          builder: (context, state) => state.allowedActions['create'] == true
+              ? FloatingActionButton.extended(
           onPressed: _open,
           icon: const Icon(Icons.person_add_alt_1_rounded),
           label: const Text('شخص جدید'),
-        ),
+        ) : const SizedBox.shrink()),
         body: SafeArea(
             child: BlocConsumer<PartiesCubit, PartiesState>(
           listener: (context, state) {
@@ -113,17 +136,33 @@ class _PartyManagementViewState extends State<_PartyManagementView> {
             initialLoadHandled = true;
             if (widget.createWhenEmpty &&
                 state.status == PartiesStatus.empty &&
-                role == null) {
+                state.allowedActions['create'] == true && role == null) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (mounted) _open();
               });
             }
           },
           builder: (context, state) => RefreshIndicator(
-            onRefresh: () => context.read<PartiesCubit>().load(role: role),
+            onRefresh: () => _load(),
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 90),
               children: [
+                if (context.read<PartyRepository>() case final PartyDirectoryRepository directory)
+                  if (widget.company != null && (state.allowedActions['export'] == true || state.allowedActions['import'] == true))
+                    TextButton.icon(icon: const Icon(Icons.table_view_outlined), label: const Text('ورود و خروجی اکسل'),
+                      onPressed: () async {
+                        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PartyWorkbookPage(
+                          company: widget.company!, repository: directory,
+                          canImport: state.allowedActions['import'] == true && state.allowedActions['create'] == true,
+                          canExport: state.allowedActions['export'] == true,
+                          filters: {'search': query, 'start': start, 'status': disabled == null ? 'all' : disabled! ? 'inactive' : 'active',
+                            if (role != null) 'role': const {PartyRole.customer: 'Customer', PartyRole.supplier: 'Supplier',
+                              PartyRole.employee: 'Employee', PartyRole.shareholder: 'Shareholder', PartyRole.other: 'Other'}[role],
+                            if (kind != null) 'kind': kind == PartyKind.individual ? 'Individual' : 'Organization',
+                            if (review != null) 'review': review},
+                        )));
+                        if (mounted) await _load();
+                      }),
                 if (context.read<PartyRepository>() case LocalPersonnelSuggestions(
                     supportsLocalSuggestions: true))
                   TextButton.icon(
@@ -160,8 +199,13 @@ class _PartyManagementViewState extends State<_PartyManagementView> {
                   decoration: const InputDecoration(
                       hintText: 'جست‌وجوی نام، کد یا شماره تماس',
                       prefixIcon: Icon(Icons.search)),
-                  onChanged: (value) =>
-                      setState(() => query = value.trim().toLowerCase()),
+                  onChanged: (value) {
+                    query = value.trim();
+                    _searchTimer?.cancel();
+                    _searchTimer = Timer(const Duration(milliseconds: 350), () {
+                      if (mounted) _load();
+                    });
+                  },
                 ),
                 const SizedBox(height: 12),
                 Wrap(spacing: 6, runSpacing: 6, children: [
@@ -169,6 +213,23 @@ class _PartyManagementViewState extends State<_PartyManagementView> {
                   _filter('مشتریان', PartyRole.customer),
                   _filter('تأمین‌کنندگان', PartyRole.supplier),
                   _filter('پرسنل', PartyRole.employee),
+                  _filter('سهام‌داران', PartyRole.shareholder),
+                  _filter('سایر', PartyRole.other),
+                ]),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final entry in <PartyKind?, String>{
+                    null: 'همه انواع', PartyKind.individual: 'حقیقی', PartyKind.organization: 'حقوقی',
+                  }.entries)
+                    ChoiceChip(label: Text(entry.value), selected: kind == entry.key,
+                        onSelected: (_) { setState(() => kind = entry.key); _load(); }),
+                ]),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final entry in <String?, String>{
+                    null: 'همه پرونده‌ها', 'identity': 'نیازمند بررسی هویت',
+                    'missing_code': 'بدون کد تفصیلی', 'incomplete': 'فاقد شناسه هویتی',
+                  }.entries)
+                    ChoiceChip(label: Text(entry.value), selected: review == entry.key,
+                        onSelected: (_) { setState(() => review = entry.key); _load(); }),
                 ]),
                 const SizedBox(height: 12),
                 Wrap(spacing: 6, children: [
@@ -180,8 +241,10 @@ class _PartyManagementViewState extends State<_PartyManagementView> {
                     ChoiceChip(
                         label: Text(entry.value),
                         selected: disabled == entry.key,
-                        onSelected: (_) =>
-                            setState(() => disabled = entry.key)),
+                        onSelected: (_) {
+                          setState(() => disabled = entry.key);
+                          _load();
+                        }),
                 ]),
                 if (state.status == PartiesStatus.loading)
                   const LinearProgressIndicator(),
@@ -191,39 +254,38 @@ class _PartyManagementViewState extends State<_PartyManagementView> {
                   ErrorState(
                       failure: state.message ?? 'دریافت اطلاعات انجام نشد.',
                       onRetry: () =>
-                          context.read<PartiesCubit>().load(role: role)),
+                          _load()),
                 ],
-                if (state.items.where(_matches).isEmpty &&
+                if (state.items.isEmpty &&
                     [PartiesStatus.success, PartiesStatus.empty]
                         .contains(state.status))
                   const EmptyState(
                       icon: Icons.people_outline_rounded,
                       title: 'شخصی برای نمایش نیست',
                       description: 'با ثبت شخص جدید، فهرست اینجا کامل می‌شود.'),
-                ...state.items.where(_matches).map((item) =>
+                ...state.items.map((item) =>
                     _PartyCard(profile: item, onTap: () => _details(item))),
+                if (state.status == PartiesStatus.success || state.status == PartiesStatus.empty)
+                  Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(toPersianDigits('${state.total}')),
+                      TextButton(onPressed: start > 0 ? () => _load(offset: (start - 30).clamp(0, start).toInt()) : null,
+                          child: const Icon(Icons.chevron_right)),
+                      TextButton(onPressed: state.nextStart == null ? null : () => _load(offset: state.nextStart!),
+                          child: const Icon(Icons.chevron_left)),
+                    ]),
               ],
             ),
           ),
         )),
       );
 
-  bool _matches(PartyProfile item) =>
-      (disabled == null || item.disabled == disabled) &&
-      [
-        item.displayName,
-        item.mobile ?? '',
-        item.nationalId ?? '',
-        item.sharedPersonCode ?? '',
-        ...item.floatingDetails.map((d) => d.code)
-      ].any((value) => value.toLowerCase().contains(query));
-
   Widget _filter(String label, PartyRole? value) => ChoiceChip(
         label: Text(label),
         selected: role == value,
         onSelected: (_) {
           setState(() => role = value);
-          context.read<PartiesCubit>().load(role: value);
+          _load();
         },
       );
 }

@@ -43,14 +43,24 @@ void main() {
     final repository = _Repository();
     when(() => repository.list(company: 'office'))
         .thenAnswer((_) async => [person, supplier]);
+    when(() => repository.list(company: 'office', search: 'حسن'))
+        .thenAnswer((_) async => [person]);
     await tester.pumpWidget(
         app(repository, const PartyManagementPage(company: 'office')));
     await tester.pumpAndSettle();
     expect(find.text('حسن'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('شرکت دوم'), 150,
+        scrollable: find.byType(Scrollable).first);
     expect(find.text('شرکت دوم'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byType(TextField), -150,
+        scrollable: find.byType(Scrollable).first);
     await tester.enterText(find.byType(TextField), 'حسن');
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.text('شرکت دوم'), findsNothing);
+    await tester.scrollUntilVisible(find.widgetWithText(ListTile, 'حسن'), 150,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'حسن'));
     await tester.pumpAndSettle();
     expect(find.byType(PartyDetailsPage), findsOneWidget);

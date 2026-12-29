@@ -45,6 +45,7 @@ void main() {
     await tester.pumpWidget(RepositoryProvider<PartyRepository>.value(
       value: people, child: MaterialApp(home: PartyDetailsPage(profile: people.row)),
     ));
+    await tester.pumpAndSettle();
     expect(find.text('نیازمند بررسی'), findsOneWidget);
     await tester.tap(find.byTooltip('بررسی هویت'));
     await tester.pumpAndSettle();
@@ -67,6 +68,7 @@ void main() {
     await tester.pumpWidget(RepositoryProvider<PartyRepository>.value(
       value: people, child: MaterialApp(home: PartyDetailsPage(profile: people.row)),
     ));
+    await tester.pumpAndSettle();
     expect(find.text('در انتظار تأیید'), findsOneWidget);
     expect(find.byTooltip('بررسی هویت'), findsNothing);
   });

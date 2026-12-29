@@ -1,7 +1,6 @@
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 
-import '../../../../core/offline/offline_failure.dart';
 import '../../../../core/utils/failure_message.dart';
 import '../../domain/entities/party_profile.dart';
 import '../../domain/repositories/party_repository.dart';
@@ -21,12 +20,18 @@ class PartiesState extends Equatable {
     this.status = PartiesStatus.initial,
     this.items = const [],
     this.message,
+    this.total = 0,
+    this.nextStart,
+    this.allowedActions = const {},
   });
   final PartiesStatus status;
   final List<PartyProfile> items;
   final String? message;
+  final int total;
+  final int? nextStart;
+  final Map<String, bool> allowedActions;
   @override
-  List<Object?> get props => [status, items, message];
+  List<Object?> get props => [status, items, message, total, nextStart, allowedActions];
 }
 
 class PartiesCubit extends Cubit<PartiesState> {
@@ -79,23 +84,33 @@ class PartiesCubit extends Cubit<PartiesState> {
     }
   }
 
-  Future<void> load({PartyRole? role, String? search}) async {
+  Future<void> load({PartyRole? role, String? search, int start = 0,
+      String status = 'all', PartyKind? kind, String? review}) async {
     if (isClosed) return;
     final version = ++_loadVersion;
-    emit(PartiesState(status: PartiesStatus.loading, items: state.items));
+    emit(const PartiesState(status: PartiesStatus.loading));
     try {
-      final items =
-          await repository.list(company: company, role: role, search: search);
+      final Object directory = repository;
+      final PartyPage page;
+      if (directory is PartyDirectoryRepository) {
+        page = await directory.page(company: company, role: role, search: search,
+            start: start, status: status, kind: kind, review: review);
+      } else {
+        final items = await repository.list(company: company, role: role, search: search);
+        page = (items: items, total: items.length, nextStart: null, allowedActions: const {});
+      }
+      final items = page.items;
       if (isClosed || version != _loadVersion) return;
       emit(PartiesState(
         status: items.isEmpty ? PartiesStatus.empty : PartiesStatus.success,
-        items: items,
+        items: items, total: page.total, nextStart: page.nextStart,
+        allowedActions: page.allowedActions,
       ));
     } catch (error) {
       if (isClosed || version != _loadVersion) return;
       emit(PartiesState(
         status: PartiesStatus.failure,
-        items: state.items,
+
         message: failureMessage(error),
       ));
     }
@@ -108,15 +123,6 @@ class PartiesCubit extends Cubit<PartiesState> {
       await load();
       return saved;
     } catch (error) {
-      if (isRetryableOfflineFailure(error)) {
-        final items = await repository.list(company: company);
-        emit(PartiesState(
-          status: PartiesStatus.offlineSaved,
-          items: items,
-          message: 'اطلاعات شخص روی گوشی ذخیره شد و در انتظار همگام‌سازی است.',
-        ));
-        return profile;
-      }
       emit(PartiesState(
         status: PartiesStatus.failure,
         items: state.items,

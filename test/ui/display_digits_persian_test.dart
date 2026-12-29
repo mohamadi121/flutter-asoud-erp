@@ -6,6 +6,7 @@ import 'package:asoud_erp/features/accounting/presentation/pages/chart_of_accoun
 import 'package:asoud_erp/features/accounting/presentation/pages/detail_groups_page.dart';
 import 'package:asoud_erp/features/accounting/domain/repositories/detail_group_repository.dart';
 import 'package:asoud_erp/features/parties/domain/entities/party_profile.dart';
+import 'package:asoud_erp/features/parties/domain/repositories/party_repository.dart';
 import 'package:asoud_erp/features/parties/presentation/pages/party_details_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -81,7 +82,9 @@ void main() {
     );
     await pump(
         tester,
-        PartyDetailsPage(profile: profile),
+        RepositoryProvider<PartyRepository>.value(
+          value: _DigitsPartyRepository(profile),
+          child: const PartyDetailsPage(profile: profile)),
         size: const Size(390, 2000));
     await tester.ensureVisible(find.text('راه‌های ارتباطی'));
     await tester.tap(find.text('راه‌های ارتباطی'));
@@ -92,6 +95,14 @@ void main() {
     expect(profile.mobile, '09120000010');
     expect(tester.takeException(), isNull);
   });
+}
+
+class _DigitsPartyRepository extends Fake implements PartyRepository {
+  _DigitsPartyRepository(this.profile);
+  final PartyProfile profile;
+
+  @override
+  Future<List<PartyProfile>> list({String? company, PartyRole? role, String? search}) async => [profile];
 }
 
 class _DetailGroupsHost extends StatelessWidget {

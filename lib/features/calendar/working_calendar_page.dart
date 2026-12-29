@@ -165,9 +165,11 @@ class _WorkingCalendarPageState extends State<WorkingCalendarPage> {
         if (snapshot.hasError) return ErrorState(failure: snapshot.error!, onRetry: _refresh);
         final data = snapshot.data ?? {};
         final lists = calendarRows(data['lists']);
-        if (lists.isEmpty) return const EmptyState(icon: Icons.calendar_month_outlined,
+        if (lists.isEmpty) {
+          return const EmptyState(icon: Icons.calendar_month_outlined,
           title: 'تقویم کاری متصل نیست',
           description: 'ابتدا تقویم تعطیلات بومی را به دفتر، پرسنل یا شیفت در ERPNext متصل کنید.');
+        }
         final selected = data['selected']?.toString();
         final rows = calendarRows(data['rows']);
         return ListView(padding: const EdgeInsets.all(16), children: [

@@ -97,6 +97,10 @@ class _Server extends Fake implements FrappeApiClient {
       if (listFailure != null) throw listFailure!;
       return [row];
     }
+    if (method.endsWith('.get_party')) {
+      if (listFailure != null) throw listFailure!;
+      return row;
+    }
     if (method == _save) {
       saves.add(data!);
       return _saved(data);
@@ -199,6 +203,9 @@ void main() {
       'iban',
       'card_number',
       'account_number',
+      'credit_limit',
+      'opening_balance',
+      'balance_type',
     ]) {
       expect(sent.containsKey(key), isFalse, reason: key);
     }
@@ -354,6 +361,7 @@ void main() {
     await tester.pumpWidget(_app(server, FrappePartyRepository(server),
         PartyDetailsPage(profile: profile),
         scale: 1.3));
+    await tester.pumpAndSettle();
     await _expand(tester, 'اطلاعات پرسنلی مشترک');
     expect(find.text('کارورز'), findsOneWidget);
     expect(find.text('Intern'), findsNothing);
@@ -520,9 +528,11 @@ void main() {
     expect(draft.payload['profile_revision'], 'rev-1');
     expect(draft.payload.containsKey('iban'), isFalse);
 
-    // While the server has not moved, the waiting edit is what is shown.
+    // Fresh server rows are shown while the waiting edit remains stored.
     var shown = (await repository.list(company: 'دفتر')).single;
-    expect(shown.bankUnavailable, isTrue);
+    expect(shown.pendingSync, isFalse);
+    expect(shown.iban, _iban);
+    expect(local.records.values.single.status, draft.status);
     // Once it has, the waiting edit will be refused and must not hide it.
     server.row = _row({'profile_revision': 'rev-2', 'city': 'ورامین'});
     shown = (await repository.list(company: 'دفتر')).single;
