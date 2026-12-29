@@ -230,6 +230,9 @@ class _SetupResetPageState extends State<SetupResetPage> {
                 style: const TextStyle(color: AsoudColors.danger)),
             for (final blocker in blockers) Padding(padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Text(blocker, style: const TextStyle(color: AsoudColors.danger))),
+            for (final dependency in (plan!['calendar_dependencies'] as List? ?? []))
+              ListTile(dense: true, title: Text('${dependency['name']}'),
+                subtitle: SelectableText('مسیر بررسی وابستگی: ${dependency['route']}')),
             if (details.hasBlockers) ...[
               const AsoudSectionTitle(title: 'کاربران و نقش‌های مانع بازنشانی'),
               const Text('این دسترسی‌ها به حساب‌های خارج از محدوده متصل‌اند؛ ابتدا وابستگی آن‌ها را بررسی کنید.'),

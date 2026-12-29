@@ -110,10 +110,10 @@ class CalendarRepository {
         module: 'workflow_runtime');
 
   Future<CalendarRow> workHolidays(DateTime from, DateTime to,
-      {String? holidayList}) async {
+      {String? holidayList, int targetStart = 0}) async {
     if (!onlineSession) throw StateError('برای مدیریت تقویم کاری به سرور متصل شوید.');
     return _call('get_work_holidays', {
-      'start': calendarDate(from), 'end': calendarDate(to),
+      'start': calendarDate(from), 'end': calendarDate(to), 'target_start': targetStart,
       if (holidayList != null) 'holiday_list': holidayList,
     });
   }
@@ -219,7 +219,7 @@ class CalendarRepository {
   }
 
   Future<CalendarRow> load(DateTime from, DateTime to,
-          {bool refreshRemote = true}) =>
+          {bool refreshRemote = true, String? source}) =>
       _serial(() async {
         var state = await _read();
         if (state['scheduled_reminders'] == null) {
@@ -241,13 +241,14 @@ class CalendarRepository {
             final result = await _call('get_calendar', {
               'start': calendarDate(from),
               'end': calendarDate(to),
+              if (source != null) 'source': source,
             });
             final cache = reconcileCalendarRanges(calendarMap(state['ranges']),
                 calendarDate(from), calendarDate(to), result);
             final scheduled = calendarMap(state['scheduled_reminders']);
             final statuses = calendarMap(result['source_status']);
             scheduled.removeWhere((_, value) => statuses['Reminder'] == 'denied' ||
-                ((statuses['Reminder'] == null || statuses['Reminder'] == 'ok') && calendarOverlaps(
+                ((statuses['Reminder'] == 'ok' || (result['partial'] != true && statuses['Reminder'] == null)) && calendarOverlaps(
                   calendarMap(value), calendarDate(from), calendarDate(to))));
             for (final row in calendarRows(result['items'])) {
               if (row['kind'] == 'Reminder' && statuses['Reminder'] != 'denied') {
@@ -255,7 +256,7 @@ class CalendarRepository {
               }
             }
             state = {...state, 'ranges': cache, 'access_denied': false,
-              'personal_denied': statuses['Reminder'] == 'denied',
+              'personal_denied': statuses.containsKey('Reminder') ? statuses['Reminder'] == 'denied' : state['personal_denied'],
               'validated_at': DateTime.now().toUtc().toIso8601String(),
               'scheduled_reminders': scheduled,
               if (result['timezone'] is String) 'timezone': result['timezone']};
@@ -325,6 +326,8 @@ class CalendarRepository {
           'cached': cached,
           'can_manage': !cached && data['can_manage'] == true,
           'can_import': !cached && data['can_import'] == true,
+          'can_meeting': !cached && data['can_meeting'] == true,
+          'can_personal': data['can_personal'] == true && state['access_denied'] != true && state['personal_denied'] != true,
           'pending_count': pending.length,
           'pending_items': pending.map((row) => {...row,
             ...calendarMap(calendarMap(state['attempts'])['${row['id']}'])}).toList(),
@@ -469,6 +472,14 @@ class CalendarRepository {
     if (edited != null) {
       pending.add({...edited, 'id': id, 'version': item['version'], 'mutation_id': calendarId()});
     }
+    final preferences = calendarMap(state['device_preferences']);
+    if (edited != null) {
+      preferences[id] = {
+        'notification_enabled': edited['notification_enabled'] == true,
+        'reminder_minutes': edited['reminder_minutes'] ?? 0,
+      };
+    }
+    if (server['deleted'] == true) preferences.remove(id);
     attempts.remove(id);
     final ranges = calendarMap(state['ranges']);
     for (final key in ranges.keys.toList()) {
@@ -481,7 +492,7 @@ class CalendarRepository {
     final scheduled = calendarMap(state['scheduled_reminders'])..remove(id);
     if (item['kind'] == 'Reminder') scheduled[id] = item;
     await _write({...state, 'pending': pending, 'attempts': attempts,
-      'ranges': ranges, 'scheduled_reminders': scheduled});
+      'ranges': ranges, 'scheduled_reminders': scheduled, 'device_preferences': preferences});
   });
 
   Future<void> holiday(CalendarRow item) async {
@@ -496,6 +507,15 @@ class CalendarRepository {
 
   Future<CalendarRow> importOfficial(CalendarRow payload) =>
       _call('import_official', {'payload': jsonEncode(payload)});
+
+  Future<CalendarRow> manageWorkCalendar(CalendarRow payload) =>
+      _call('save_work_calendar', {'payload': jsonEncode(payload)});
+
+  Future<CalendarRow> getMeeting(String name) => _call('get_meeting', {'name': name});
+  Future<CalendarRow> meetingPeople(String query, {String? cursor}) =>
+      _call('get_meeting_people', {'query': query, 'start': cursor ?? '0'});
+  Future<CalendarRow> saveMeeting(CalendarRow payload) =>
+      _call('save_meeting', {'payload': jsonEncode(payload)});
 
   Future<void> readAlert(String id) async {
     if (!onlineSession) throw StateError('برای تأیید اعلان به سرور متصل شوید.');

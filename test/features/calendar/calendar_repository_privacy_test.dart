@@ -49,6 +49,31 @@ void main() {
     expect(pending.containsKey('sync_status'), isFalse);
   });
 
+  test('conflict replacement updates device preferences atomically', () async {
+    await storage.write(key: key, value: jsonEncode({
+      'pending': [{'id': 'local', 'mutation_id': 'old', 'version': 'v1'}],
+      'attempts': {'local': {'sync_status': 'conflict'}},
+      'device_preferences': {'local': {'notification_enabled': false, 'reminder_minutes': 0}},
+    }));
+    await repository.resolveConflict('local', {'item': {'id': 'local', 'version': 'v2'}},
+      expectedMutation: 'old', edited: {'notification_enabled': true, 'reminder_minutes': 30});
+    final state = jsonDecode((await storage.read(key: key))!) as Map;
+    expect(state['device_preferences']['local'], {'notification_enabled': true, 'reminder_minutes': 30});
+    expect(state['pending'].single['version'], 'v2');
+  });
+
+  test('accepting server preserves independent device settings', () async {
+    await storage.write(key: key, value: jsonEncode({
+      'pending': [{'id': 'local', 'mutation_id': 'old'}],
+      'attempts': {'local': {'sync_status': 'conflict'}},
+      'device_preferences': {'local': {'notification_enabled': true, 'reminder_minutes': 15}},
+    }));
+    await repository.resolveConflict('local', {'item': {'id': 'local', 'version': 'v2'}});
+    final state = jsonDecode((await storage.read(key: key))!) as Map;
+    expect(state['device_preferences']['local']['reminder_minutes'], 15);
+    expect(state['pending'], isEmpty);
+  });
+
   test('an uncertain send cannot be replaced by conflict resolution', () async {
     final state = {
       'pending': [{'id': 'local', 'mutation_id': 'must-retry-same'}],

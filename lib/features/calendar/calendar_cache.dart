@@ -15,6 +15,7 @@ Map<String, dynamic> _statuses(CalendarCacheRow response) {
   final statuses = Map<String, dynamic>.from(response['source_status'] as Map? ?? {});
   // Older servers omit statuses for personal/display rows. Their enclosing
   // request is atomic, so a successful legacy response covers those sources.
+  if (response['partial'] == true) return statuses;
   for (final source in ['Reminder', 'PersonalDay', 'Organization', 'Official']) {
     statuses.putIfAbsent(source, () => 'ok');
   }
@@ -52,6 +53,9 @@ Map<String, dynamic> reconcileCalendarRanges(Map<String, dynamic> ranges,
       final incoming = byId['${row['id']}'];
       if (incoming != null) {
         rows.add(incoming);
+      } else if (response['partial'] == true && !status.containsKey(source)) {
+        rows.add(row);
+        if (calendarOverlaps(row, from, to)) retained['${row['id']}'] = row;
       } else if (calendarOverlaps(row, from, to)) {
         if (_status(status, source) != 'ok') {
           final stale = {...row, 'stale': true};
@@ -73,7 +77,8 @@ Map<String, dynamic> reconcileCalendarRanges(Map<String, dynamic> ranges,
   }
   result.remove('$from:$to');
   result['$from:$to'] = {
-    ...response, 'source_status': status, 'source_fetched_at': validAt,
+    ...previous, ...response, 'partial': response['partial'] == true,
+    'source_status': {...(previous.isEmpty ? <String, dynamic>{} : _statuses(previous)), ...status}, 'source_fetched_at': validAt,
     'items': [...retained.values, ...fresh], 'fetched_at': now,
   };
   while (result.length > 24) { result.remove(result.keys.first); }
@@ -87,16 +92,17 @@ Map<String, dynamic> readCalendarRanges(
   final sources = <String>{};
   final warnings = <String>{};
   final fetched = <String, dynamic>{};
+  final fetchedByDay = <String, Map<String, String>>{};
   Map<String, dynamic> metadata = {};
   for (final entry in ranges.entries) {
     final value = Map<String, dynamic>.from(entry.value as Map);
     final status = _statuses(value);
     final bounds = entry.key.split(':');
     if (bounds.length != 2 || bounds[0].compareTo(to) > 0 || bounds[1].compareTo(from) < 0) continue;
-    metadata = value;
+    metadata = {...metadata, ...value};
     sources.addAll(status.keys);
     warnings.addAll((value['source_warnings'] as List? ?? []).map((value) => '$value'));
-    fetched.addAll(Map<String, dynamic>.from(value['source_fetched_at'] as Map? ?? {}));
+    final timestamps = Map<String, dynamic>.from(value['source_fetched_at'] as Map? ?? {});
     for (final row in _rows(value['items'])) {
       if (calendarOverlaps(row, from, to)) rows['${row['id']}'] = row;
     }
@@ -104,9 +110,14 @@ Map<String, dynamic> readCalendarRanges(
     final last = DateTime.parse('${bounds[1]}T00:00:00Z');
     for (var day = first; !day.isAfter(last); day = day.add(const Duration(days: 1))) {
       final key = day.toIso8601String().substring(0, 10);
+      fetchedByDay[key] = {
+        ...?fetchedByDay[key],
+        for (final source in status.keys) if (timestamps[source] is String) source: timestamps[source] as String,
+      };
       byDay[key] = {
         for (final source in {...?byDay[key]?.keys, ...status.keys})
-          source: _status(status, source),
+          source: status.containsKey(source) || status.containsKey('*')
+              ? _status(status, source) : byDay[key]?[source] ?? 'unknown',
       };
     }
   }
@@ -119,11 +130,15 @@ Map<String, dynamic> readCalendarRanges(
       final status = byDay[day.toIso8601String().substring(0, 10)];
       final state = status?[source] ?? status?['*'] ?? 'unknown';
       if (state != 'ok') result = state;
+      final timestamp = fetchedByDay[day.toIso8601String().substring(0, 10)]?[source];
+      if (timestamp != null && (fetched[source] == null || timestamp.compareTo(fetched[source] as String) < 0)) {
+        fetched[source] = timestamp;
+      }
     }
     aggregate[source] = result;
   }
   rows.removeWhere((_, row) => aggregate[calendarSource(row)] == 'denied');
   return {...metadata, 'items': rows.values.toList(), 'source_status': aggregate,
-    'source_warnings': warnings.toList(), 'source_fetched_at': fetched,
-    'coverage_complete': aggregate.isNotEmpty && aggregate.values.every((value) => value == 'ok')};
+    'source_warnings': aggregate.values.any((value) => !['ok', 'unavailable', 'denied'].contains(value)) ? warnings.toList() : <String>[], 'source_fetched_at': fetched,
+    'coverage_complete': aggregate.isNotEmpty && aggregate.values.every((value) => value == 'ok' || value == 'unavailable')};
 }

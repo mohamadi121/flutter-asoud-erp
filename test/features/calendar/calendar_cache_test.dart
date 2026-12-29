@@ -3,6 +3,21 @@ import 'package:asoud_erp/core/utils/persian_time_zone.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('source retry preserves healthy rows and coverage across overlapping ranges', () {
+    final ranges = reconcileCalendarRanges({}, '2026-12-01', '2026-12-31', {
+      'items': [{'id': 'task', 'source_type': 'Task', 'date': '2026-12-12'}],
+      'source_status': {'Task': 'ok', 'Event': 'error'},
+    });
+    final updated = reconcileCalendarRanges(ranges, '2026-12-10', '2026-12-16', {
+      'items': [], 'partial': true, 'source_status': {'Event': 'ok'},
+    });
+    final result = readCalendarRanges(updated, '2026-12-10', '2026-12-16');
+    expect((result['items'] as List).single['id'], 'task');
+    expect((result['items'] as List).single['stale'], isNot(true));
+    expect(result['source_status']['Task'], 'ok');
+    expect(result['source_status']['Event'], 'ok');
+  });
+
   final event = <String, dynamic>{'id': 'meeting', 'source_type': 'Event',
     'kind': 'Meeting', 'date': '2026-12-01', 'end_date': '2026-12-20'};
 
