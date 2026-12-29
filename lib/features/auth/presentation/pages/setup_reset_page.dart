@@ -55,7 +55,9 @@ class _SetupResetPageState extends State<SetupResetPage> {
       LocalSyncStatus.localOnly,
       LocalSyncStatus.syncFailed,
     });
-    return records.where((row) {
+    final calendarPending = server == null ? 0 :
+        await pendingCalendarResetWrites(actor: user.userId, server: server);
+    return calendarPending + records.where((row) {
       final data = row.payload;
       return (data['_asoud_owner'] == user.userId &&
           (server == null || data['_asoud_server'] == server)) ||

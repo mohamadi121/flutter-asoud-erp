@@ -3,6 +3,7 @@ import 'dart:math';
 
 import '../../core/config/app_config.dart';
 import 'calendar_device_notifications.dart';
+import 'calendar_cache.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/network/frappe_client.dart';
 import '../../core/offline/session_preferences.dart';
@@ -25,11 +26,21 @@ class CalendarRepository {
   final FrappeApiClient? client;
   final String company;
   String? _identity;
+  ({int session, int office})? _context;
   static Future<void>? _writes;
   SessionPreferences get _preferences => SessionPreferences(client);
 
   Future<String> _scope() async {
     final api = client;
+    if (api is FrappeClient) {
+      final current = api.queueContext;
+      if ((_context != null && _context != current) ||
+          (api.isAuthenticated && !api.isRepresentingPersonnel &&
+              api.queueOffice != company)) {
+        throw FrappeClient.queueContextChanged;
+      }
+      _context ??= current;
+    }
     final user = api != null && api.isAuthenticated
         ? (api is FrappeClient ? api.localStorageUserId : null) ??
             (await api.getCurrentUser()).userId
@@ -62,6 +73,7 @@ class CalendarRepository {
         data: {'company': company, ...data},
       );
     } on ApiException catch (e) {
+      await _scope();
       // Frappe can report missing Python modules as HTTP 417 (validation).
       // Match this endpoint specifically; never downgrade permission failures.
       if (e.kind != ApiFailureKind.forbidden &&
@@ -78,6 +90,7 @@ class CalendarRepository {
       }
       rethrow;
     }
+    await _scope(); // Reject responses belonging to a replaced office/session.
     final envelope = calendarMap(response['message']);
     if (envelope['ok'] != true) throw const ApiException.protocol();
     return calendarMap(envelope['data']);
@@ -90,6 +103,29 @@ class CalendarRepository {
     });
     return calendarMap(result['action_counts']);
   }
+
+  Future<CalendarRow> workHolidays(DateTime from, DateTime to,
+      {String? holidayList}) async {
+    if (!onlineSession) throw StateError('برای مدیریت تقویم کاری به سرور متصل شوید.');
+    return _call('get_work_holidays', {
+      'start': calendarDate(from), 'end': calendarDate(to),
+      if (holidayList != null) 'holiday_list': holidayList,
+    });
+  }
+
+  Future<void> saveWorkHoliday({
+    required String holidayList, required String date, required String version,
+    String? description, bool remove = false,
+  }) => _serial(() async {
+    if (!onlineSession) throw StateError('برای تغییر تقویم کاری به سرور متصل شوید.');
+    final state = await _read();
+    // Invalidate before the online-only write; never serve stale working days.
+    await _write({...state, 'ranges': <String, dynamic>{}});
+    await _call('save_work_holiday', {
+      'holiday_list': holidayList, 'date': date, 'expected_version': version,
+      if (description != null) 'description': description, 'remove': remove ? 1 : 0,
+    });
+  });
 
   Future<String> notificationScope() => _scope();
 
@@ -131,10 +167,18 @@ class CalendarRepository {
           {bool refreshRemote = true}) =>
       _serial(() async {
         var state = await _read();
+        if (state['scheduled_reminders'] == null) {
+          final scheduled = <String, dynamic>{};
+          for (final value in calendarMap(state['ranges']).values) {
+            for (final row in calendarRows(calendarMap(value)['items'])) {
+              if (row['kind'] == 'Reminder') scheduled['${row['id']}'] = row;
+            }
+          }
+          state = {...state, 'scheduled_reminders': scheduled};
+        }
         if (!_preferences.isolated) {
           await CalendarDeviceNotifications.instance.activate(await _scope());
         }
-        final range = '${calendarDate(from)}:${calendarDate(to)}';
         var cached = true;
         String? warning;
         if (onlineSession && refreshRemote) {
@@ -143,24 +187,27 @@ class CalendarRepository {
               'start': calendarDate(from),
               'end': calendarDate(to),
             });
-            final cache = calendarMap(state['ranges']);
-            // A fresh range supersedes overlapping stale cache rows, including deletions.
-            for (final key in cache.keys.toList()) {
-              final previous = calendarMap(cache[key]);
-              previous['items'] = calendarRows(previous['items']).where((row) =>
-                '${row['date']}'.compareTo(calendarDate(to)) > 0 ||
-                '${row['end_date'] ?? row['date']}'.compareTo(calendarDate(from)) < 0).toList();
-              cache[key] = previous;
+            final cache = reconcileCalendarRanges(calendarMap(state['ranges']),
+                calendarDate(from), calendarDate(to), result);
+            final scheduled = calendarMap(state['scheduled_reminders']);
+            scheduled.removeWhere((_, value) => calendarOverlaps(
+                calendarMap(value), calendarDate(from), calendarDate(to)));
+            for (final row in calendarRows(result['items'])) {
+              if (row['kind'] == 'Reminder') scheduled['${row['id']}'] = row;
             }
-            cache.remove(range);
-            cache[range] = result;
-            while (cache.length > 24) {
-              cache.remove(cache.keys.first);
-            }
-            state = {...state, 'ranges': cache};
+            state = {...state, 'ranges': cache, 'access_denied': false,
+              'scheduled_reminders': scheduled,
+              if (result['timezone'] is String) 'timezone': result['timezone']};
             await _write(state);
             cached = false;
           } catch (e) {
+            if (e is ApiException && (e.kind == ApiFailureKind.forbidden ||
+                e.kind == ApiFailureKind.unauthenticated)) {
+              if (!_preferences.isolated) await CalendarDeviceNotifications.instance.clear();
+              // Preserve unsent work but stop serving formerly authorized source rows.
+              await _write({...state, 'access_denied': true, 'ranges': <String, dynamic>{},
+                'scheduled_reminders': <String, dynamic>{}});
+            }
             if (!_offline(e) &&
                 !(e is ApiException &&
                     (e.kind == ApiFailureKind.server ||
@@ -172,7 +219,9 @@ class CalendarRepository {
                 : 'دریافت تقویم از سرور انجام نشد؛ اطلاعات دستگاه نمایش داده می‌شود.';
           }
         }
-        final data = calendarMap(calendarMap(state['ranges'])[range]);
+        final data = readCalendarRanges(calendarMap(state['ranges']),
+            calendarDate(from), calendarDate(to));
+        data['timezone'] = state['timezone'] ?? data['timezone'];
         final rows = calendarRows(data['items']);
         final pending = calendarRows(state['pending']);
         for (final edit in pending) {
@@ -182,30 +231,29 @@ class CalendarRepository {
               '${edit['end_date'] ?? edit['date']}'
                       .compareTo(calendarDate(from)) >=
                   0) {
-            rows.add({...edit, 'pending': true});
+            rows.add({...edit, 'pending': true,
+              ...calendarMap(calendarMap(state['attempts'])['${edit['id']}'])});
           }
         }
         final preferences = calendarMap(state['device_preferences']);
         for (final row in rows) {
           row.addAll(calendarMap(preferences['${row['id']}']));
         }
-        final reminders = <String, CalendarRow>{};
-        for (final rangeData in calendarMap(state['ranges']).values) {
-          for (final row in calendarRows(calendarMap(rangeData)['items'])) {
-            if (row['kind'] == 'Reminder') {
-              reminders['${row['id']}'] = {...row,
-                ...calendarMap(preferences['${row['id']}'])};
-            }
-          }
-        }
+        final reminders = <String, CalendarRow>{
+          for (final entry in calendarMap(state['scheduled_reminders']).entries)
+            entry.key: {...calendarMap(entry.value),
+              ...calendarMap(preferences[entry.key])},
+        };
         for (final row in pending) {
           reminders['${row['id']}'] = {...row, ...calendarMap(preferences['${row['id']}'])};
         }
         String? notificationWarning;
         try {
-          if (!_preferences.isolated) {
+          if (!_preferences.isolated && state['access_denied'] != true) {
             await CalendarDeviceNotifications.instance.reconcile(await _scope(),
               reminders.values.toList(), timezone: data['timezone'] as String?);
+          } else if (!_preferences.isolated) {
+            await CalendarDeviceNotifications.instance.clear();
           }
         } catch (_) {
           notificationWarning = 'زمان‌بندی اعلان گوشی تأیید نشد؛ مجوز اعلان و تنظیمات گوشی را بررسی کنید.';
@@ -216,7 +264,10 @@ class CalendarRepository {
           'cached': cached,
           'can_manage': !cached && data['can_manage'] == true,
           'pending_count': pending.length,
-          'load_warning': warning,
+          'pending_items': pending.map((row) => {...row,
+            ...calendarMap(calendarMap(state['attempts'])['${row['id']}'])}).toList(),
+          'load_warning': warning ?? (data['coverage_complete'] != true
+              ? 'اطلاعات کامل این بازه روی دستگاه موجود نیست؛ به سرور متصل شوید.' : null),
           'notification_warning': notificationWarning,
         };
       });
@@ -233,6 +284,9 @@ class CalendarRepository {
         final pending = calendarRows(state['pending']);
         final previous =
             pending.where((r) => r['id'] == item['id']).firstOrNull;
+        if (previous != null && calendarMap(state['attempts']).containsKey('${item['id']}')) {
+          throw StateError('این تغییر قبلاً ارسال شده است؛ ابتدا نتیجه ارسال را با تلاش مجدد مشخص کنید.');
+        }
         pending.removeWhere((r) => r['id'] == item['id']);
         pending.add({
           ...item,
@@ -248,22 +302,78 @@ class CalendarRepository {
       });
 
   /// Explicit retry; business/permission/conflict failures stay visible, not hidden.
-  Future<void> sync() => _serial(() async {
-        if (!onlineSession) return;
+  Future<void> sync() => _sync(null);
+
+  Future<void> retry(String id) => _sync(id);
+
+  Future<void> _sync(String? onlyId) => _serial(() async {
+        if (!onlineSession) throw StateError('برای ارسال تغییرات به حساب خود متصل شوید.');
         var state = await _read();
         final pending = calendarRows(state['pending']);
-        while (pending.isNotEmpty) {
+        final attempts = calendarMap(state['attempts']);
+        var failures = 0;
+        for (final edit in pending.toList()) {
+          final id = '${edit['id']}';
+          if (onlyId != null && id != onlyId) continue;
+          // Persist uncertainty before sending. Never replace an unacknowledged mutation.
+          attempts[id] = {'sync_status': 'uncertain',
+            'sync_error': 'نتیجه ارسال هنوز تأیید نشده است؛ دوباره تلاش کنید.'};
+          state = {...state, 'pending': pending, 'attempts': attempts};
+          await _write(state);
           try {
-            await _call(
-                'save_personal', {'payload': jsonEncode(pending.first)});
+            final result = await _call('save_personal', {'payload': jsonEncode(edit)});
+            final ranges = calendarMap(state['ranges']);
+            final item = calendarMap(result['item']);
+            for (final key in ranges.keys.toList()) {
+              final range = calendarMap(ranges[key]);
+              final rows = calendarRows(range['items'])..removeWhere((row) => row['id'] == id);
+              if (item.isNotEmpty) rows.add(item);
+              ranges[key] = {...range, 'items': rows};
+            }
+            final scheduled = calendarMap(state['scheduled_reminders']);
+            scheduled.remove(id);
+            if (item['kind'] == 'Reminder') scheduled[id] = item;
+            state = {...state, 'ranges': ranges, 'scheduled_reminders': scheduled};
+            pending.remove(edit);
+            attempts.remove(id);
           } catch (e) {
-            if (_offline(e)) return;
-            rethrow;
+            await _scope();
+            failures++;
+            final failure = e is ApiException ? e : null;
+            if (failure?.kind == ApiFailureKind.forbidden || failure?.kind == ApiFailureKind.unauthenticated) {
+              state = {...state, 'access_denied': true, 'ranges': <String, dynamic>{},
+                'scheduled_reminders': <String, dynamic>{}};
+              if (!_preferences.isolated) await CalendarDeviceNotifications.instance.clear();
+            }
+            final uncertain = _offline(e) || failure == null ||
+                failure.kind == ApiFailureKind.server || failure.kind == ApiFailureKind.protocol;
+            attempts[id] = {
+              'sync_status': uncertain ? 'uncertain' :
+                  failure.kind == ApiFailureKind.forbidden ? 'denied' :
+                  failure.kind == ApiFailureKind.conflict ||
+                          '${failure.code} ${failure.message}'.contains('TimestampMismatch') ||
+                          failure.message.contains('دستگاه دیگری') ? 'conflict' : 'failed',
+              'sync_error': uncertain ? 'نتیجه ارسال تأیید نشده است؛ دوباره تلاش کنید.' : failure.message,
+            };
+            state = {...state, 'pending': pending, 'attempts': attempts};
+            await _write(state);
+            if (uncertain) break; // The connection is unavailable; preserve every later row.
           }
-          pending.removeAt(0);
-          state = {...state, 'pending': pending, 'ranges': <String, dynamic>{}};
+          state = {...state, 'pending': pending, 'attempts': attempts};
           await _write(state);
         }
+        if (failures > 0) throw StateError('برخی تغییرات ارسال نشدند؛ جزئیات هر مورد را بررسی کنید.');
+      });
+
+  Future<void> discardFailed(String id) => _serial(() async {
+        final state = await _read();
+        final attempts = calendarMap(state['attempts']);
+        if (!['conflict', 'denied', 'failed'].contains(calendarMap(attempts[id])['sync_status'])) {
+          throw StateError('نتیجه ارسال نامشخص است؛ ابتدا با همان درخواست دوباره تلاش کنید.');
+        }
+        final pending = calendarRows(state['pending'])..removeWhere((row) => row['id'] == id);
+        attempts.remove(id);
+        await _write({...state, 'pending': pending, 'attempts': attempts});
       });
 
   Future<void> holiday(CalendarRow item) async {

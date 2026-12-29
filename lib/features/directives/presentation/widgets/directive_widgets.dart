@@ -60,7 +60,11 @@ class DirectiveSection extends StatelessWidget {
             BoxShadow(
                 color: Color(0x05000000), blurRadius: 10, offset: Offset(0, 3))
           ]),
-      child: collapsible
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: collapsible
           ? ExpansionTile(
               title: Text(title,
                   style: TextStyle(color: color, fontWeight: FontWeight.bold)),
@@ -76,7 +80,8 @@ class DirectiveSection extends StatelessWidget {
                             color: color, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 12),
                     child
-                  ])));
+                  ])),
+      ));
 }
 
 class DirectiveError extends StatelessWidget {
@@ -143,15 +148,23 @@ Future<DirectivePerson?> pickDirectivePerson(
         useSafeArea: true,
         builder: (_) => _PeoplePicker(people));
 
+Future<List<DirectivePerson>?> pickDirectivePeople(BuildContext context,
+        List<DirectivePerson> people, List<DirectivePerson> selected) =>
+    showModalBottomSheet<List<DirectivePerson>>(
+        context: context, isScrollControlled: true, useSafeArea: true,
+        builder: (_) => _PeoplePicker(people, selected: selected));
+
 class _PeoplePicker extends StatefulWidget {
-  const _PeoplePicker(this.people);
+  const _PeoplePicker(this.people, {this.selected});
   final List<DirectivePerson> people;
+  final List<DirectivePerson>? selected;
   @override
   State<_PeoplePicker> createState() => _PeoplePickerState();
 }
 
 class _PeoplePickerState extends State<_PeoplePicker> {
   String query = '';
+  late final selected = {for (final p in widget.selected ?? <DirectivePerson>[]) p.id: p};
   @override
   Widget build(BuildContext context) {
     final matches = widget.people
@@ -179,11 +192,24 @@ class _PeoplePickerState extends State<_PeoplePicker> {
                               itemCount: matches.length,
                               itemBuilder: (_, index) {
                                 final p = matches[index];
+                                if (widget.selected != null) {
+                                  return CheckboxListTile(
+                                      title: Text(p.name), subtitle: Text(p.description),
+                                      value: selected.containsKey(p.id),
+                                      onChanged: (value) => setState(() {
+                                        if (value == true) { selected[p.id] = p; }
+                                        else { selected.remove(p.id); }
+                                      }));
+                                }
                                 return ListTile(
                                     title: Text(p.name),
                                     subtitle: Text(p.description),
                                     onTap: () => Navigator.pop(context, p));
-                              }))
+                              })),
+                  if (widget.selected != null)
+                    FilledButton(
+                        onPressed: () => Navigator.pop(context, selected.values.toList()),
+                        child: Text('تأیید انتخاب (${selected.length})')),
                 ]))));
   }
 }

@@ -43,9 +43,9 @@ class OperationsRepository {
     final roles = user.roles;
     final isAdmin =
         user.userId == 'Administrator' || roles.contains('System Manager');
-    final hasHr = isAdmin ||
-        roles.contains('HR Manager') ||
-        (user.employeeId?.isNotEmpty == true && user.company == company);
+    // The HR dashboard owns this office-scoped policy. Do not infer access
+    // from account roles or an Employee link, which may be stale or unscoped.
+    final hasHr = await _hrAccess(company);
     final hasFinance =
         isAdmin || Capabilities.fromRoles(roles).canSeeAccounting;
     final modules = {
@@ -76,5 +76,23 @@ class OperationsRepository {
       }
     }
     return modules;
+  }
+
+  Future<bool> _hrAccess(String company) async {
+    try {
+      final data = await client.callAsoudMethod(
+        'asoud_erp.api.v1.hr.get_navigation_access',
+        data: {'company': company},
+      );
+      if (data is! Map ||
+          data['company'] != company ||
+          data['allowed'] is! bool) {
+        throw const ApiException.protocol();
+      }
+      return data['allowed'] as bool;
+    } on ApiException catch (error) {
+      if (error.kind == ApiFailureKind.forbidden) return false;
+      rethrow;
+    }
   }
 }

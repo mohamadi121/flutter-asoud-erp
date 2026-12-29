@@ -16,6 +16,7 @@ import '../utils/failure_message.dart';
 import 'api_exception.dart';
 import 'session_vault.dart';
 import '../offline/offline_failure.dart';
+import '../../features/calendar/calendar_device_notifications.dart';
 
 class FrappeSession {
   const FrappeSession({required this.userId, required this.fullName});
@@ -33,6 +34,9 @@ const _sessionBootstrapPaths = {
 };
 const secretariatCreateMethod = 'asoud_erp.api.v1.secretariats.create_secretariat';
 const _onlinePersonnelMethods = {
+  'asoud_erp.api.v1.correspondence.save_correspondence',
+  'asoud_erp.api.v1.correspondence.mark_correspondence_read',
+  'asoud_erp.api.v1.correspondence.archive_correspondence',
   'asoud_erp.api.v1.personnel_file.update_announcement',
   'asoud_erp.api.v1.personnel_file.mark_announcement_read',
   'asoud_erp.api.v1.workflow_runtime.mark_all_workflow_notifications_read',
@@ -362,6 +366,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
       return;
     }
     _sessionGeneration++;
+    _accessController.add(false);
     _knownUser = null;
     _offlineUntil = null;
     _queueOffice = null;
@@ -438,8 +443,10 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     }
     final selected = office.trim();
     if (queueOffice != selected) {
+      unawaited(CalendarDeviceNotifications.instance.clear().catchError((Object _) {}));
       _officeGeneration++;
       _queueOffice = selected;
+      _accessController.add(isAuthenticated);
     }
     final scope = queueContext;
     final user = _knownUser ?? await getCurrentUser();
@@ -483,6 +490,8 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
   }
 
   final _authenticationController = StreamController<bool>.broadcast();
+  final _accessController = StreamController<bool>.broadcast();
+  Stream<bool> get accessChanges => _accessController.stream;
 
   bool _isAuthenticated = false;
 
@@ -530,6 +539,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
   @override
   Future<void> logout() async {
     _sessionGeneration++;
+    _accessController.add(false);
     try {
       // `session.logout` revokes the server session row and audits it; it
       // answers `{ok, data: {revoked}}`. Anything but `revoked: true` is
@@ -636,8 +646,10 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
         final current =
             value is String && value.trim().isNotEmpty ? value.trim() : null;
         if (_queueOffice != current) {
+          unawaited(CalendarDeviceNotifications.instance.clear().catchError((Object _) {}));
           _officeGeneration++;
-          _queueOffice = current;
+              _queueOffice = current;
+          _accessController.add(isAuthenticated);
         }
       }
     }
@@ -650,7 +662,9 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
   String? _beginOfficeSelection(Map<String, dynamic>? data) {
     final value = data?['company'];
     if (value is! String || value.trim().isEmpty) return null;
+    unawaited(CalendarDeviceNotifications.instance.clear().catchError((Object _) {}));
     _officeGeneration++;
+    _accessController.add(isAuthenticated);
     return value.trim();
   }
 
@@ -659,6 +673,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     // while the network was still confirming it.
     _queueOffice = office;
     _officeGeneration++;
+    _accessController.add(isAuthenticated);
   }
 
   @override
@@ -707,6 +722,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     // Workbooks, correspondence and bank numbers must stay out of the
     // shared persisted mutation queue.
     if (_isReadOnlyAsoudMethod(method) || isAccessOnlineOnly(method) ||
+        method.startsWith('asoud_erp.api.v1.calendar.') ||
         method == 'asoud_erp.api.v1.workflow_runtime.complete_workflow_task' ||
         method == 'asoud_erp.api.v1.workflow_runtime.start_workflow_instance' ||
         method == 'asoud_erp.api.v1.workflow_templates.create_from_template' ||
@@ -805,6 +821,10 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
 
   Future<dynamic> _replayMutation(String mutationId, String operation,
       String target, Map<String, dynamic> data) async {
+    if (operation == 'asoud_method' && target.startsWith('asoud_erp.api.v1.calendar.')) {
+      throw const ApiException(kind: ApiFailureKind.validation,
+        message: 'تغییر تقویم از صف عمومی ارسال نشد؛ آن را در تقویم بازبینی و ارسال کنید.');
+    }
     if (operation == 'asoud_method' && isAccessOnlineOnly(target)) {
       throw const ApiException(kind: ApiFailureKind.validation,
         message: 'عملیات قدیمی دسترسی ارسال نشد؛ تغییرات را در مدیریت کاربران یا کارتابل دسترسی بازبینی کنید.');
@@ -846,7 +866,11 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
   static const _selectDefaultOffice =
       'asoud_erp.api.v1.setup.set_default_office';
 
-  static bool isAccessOnlineOnly(String method) => method == 'asoud_erp.api.v1.auth.sync_employee_access' || const [
+  static bool isAccessOnlineOnly(String method) => const {
+    'asoud_erp.api.v1.directives.mark_directive_read',
+    'asoud_erp.api.v1.directives.archive_directive',
+    'asoud_erp.api.v1.directives.discard_directive_draft',
+  }.contains(method) || method == 'asoud_erp.api.v1.auth.sync_employee_access' || const [
     'asoud_erp.api.v1.access_profiles.',
     'asoud_erp.api.v1.role_management.',
     'asoud_erp.api.v1.role_access.',
@@ -1387,10 +1411,12 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     if (_isAuthenticated == value) return;
     _isAuthenticated = value;
     _authenticationController.add(value);
+    _accessController.add(value);
   }
 
   Future<void> _clearSession({bool notify = true}) async {
     _sessionGeneration++;
+    _accessController.add(false);
     _knownUser = null;
     _offlineUntil = null;
     _lastEnteredOffice = null;
@@ -1407,8 +1433,10 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
 
   Future<void> close() async {
     _sessionGeneration++;
+    if (!_accessController.isClosed) _accessController.add(false);
     await _cookies.deleteAll();
     await _authenticationController.close();
+    await _accessController.close();
     _dio.close(force: true);
   }
 }

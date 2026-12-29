@@ -17,6 +17,8 @@ class _SettingsClient extends Fake implements FrappeApiClient {
   _SettingsClient(this.roles);
   final List<String> roles;
   @override
+  Stream<bool> get authenticationChanges => const Stream.empty();
+  @override
   bool get isAuthenticated => true;
   @override
   Future<dynamic> callAsoudMethod(String method, {Map<String, dynamic>? data}) async {
@@ -173,13 +175,13 @@ void main() {
       'پروفایل‌های دسترسی',
       'گردش کار',
       'دبیرخانه',
+      'منابع انسانی',
     ]) {
       expect(find.text(tile), findsNothing);
     }
     for (final tile in [
       'دفترها',
       'ساختار سازمانی',
-      'منابع انسانی',
       'ثبت درخواست‌ها',
       'کارتابل'
     ]) {

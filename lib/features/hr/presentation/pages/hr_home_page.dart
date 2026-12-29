@@ -16,6 +16,12 @@ import '../../data/work_report_submission_repository.dart';
 import '../../domain/hr_models.dart';
 import 'organization_page.dart';
 import 'hr_essential_operations_page.dart';
+import 'hr_management_reports_page.dart';
+import '../../data/hr_management_reports_repository.dart';
+import '../../../calendar/calendar_repository.dart';
+import '../../../calendar/working_calendar_page.dart';
+import 'correspondence_page.dart';
+import '../../data/correspondence_repository.dart';
 import '../../domain/hr_repository.dart';
 import '../cubit/hr_cubit.dart';
 import 'personnel_page.dart';
@@ -98,6 +104,10 @@ class _HrHome extends StatelessWidget {
               AsoudTileColors.base, () => _push(context, OrganizationPage(company: company))),
         ];
         final attendance = <_Action>[
+          if (signedIn && data.access['hr.work_calendar'] == true)
+            _Action('تقویم کاری و تعطیلات', 'تقویم بومی مؤثر بر شیفت و کارکرد', Icons.calendar_today_outlined,
+              AsoudTileColors.base, () => _push(context, WorkingCalendarPage(
+                repository: CalendarRepository(context.read<FrappeApiClient>(), company)))),
           if (signedIn && data.access['hr.shifts'] == true)
             _Action('شیفت و برنامه کاری', 'تعریف، تخصیص و شیفت پیش‌فرض', Icons.calendar_month_outlined,
               AsoudTileColors.base, () => _push(context, HrEssentialOperationsPage(company: company,
@@ -112,6 +122,10 @@ class _HrHome extends StatelessWidget {
                 company: company, repository: PersonnelFileRepository(context.read<FrappeApiClient>())))),
         ];
         final followup = <_Action>[
+          if (signedIn && data.access['hr.management_reports'] == true)
+            _Action('گزارش‌های مدیریتی', 'آمار پرسنل و سررسید قراردادها و مدارک', Icons.analytics_outlined,
+              AsoudTileColors.base, () => _push(context, HrManagementReportsPage(
+                repository: HrManagementReportsRepository(context.read<FrappeApiClient>(), company)))),
           if (signedIn && data.access['hr.leave_balances'] == true)
             _Action('مانده و سوابق مرخصی', 'مانده بومی و وضعیت درخواست‌ها', Icons.beach_access_outlined,
               AsoudTileColors.base, () => _push(context, HrEssentialOperationsPage(company: company,
@@ -410,8 +424,7 @@ class WorkReportsPage extends StatelessWidget {
                                                             _send(context, report),
                                                         child: const Text(
                                                             'ارسال به مافوق'))
-                                                    : null)))
-                                        .toList(),
+                                                    : null))),
                                   if (state.status == HrStatus.failure && state.reports.isNotEmpty) ...[
                                     Text(state.message ?? 'دریافت گزارش‌ها ممکن نشد.'),
                                     if (!state.reportsHasMore)
@@ -515,7 +528,12 @@ class HrCommunicationsPage extends StatelessWidget {
   const HrCommunicationsPage({required this.company, super.key});
   final String company;
   @override
-  Widget build(BuildContext context) => BlocProvider(
+  Widget build(BuildContext context) {
+    final client = context.read<FrappeApiClient>();
+    if (client.isAuthenticated) {
+      return CorrespondencePage(repository: CorrespondenceRepository(client, company));
+    }
+    return BlocProvider(
         create: (_) => HrCubit(context.read<HrRepository>(), company)
           ..loadCommunications(),
         child: Builder(
@@ -556,6 +574,7 @@ class HrCommunicationsPage extends StatelessWidget {
                               )),
                     ))),
       );
+  }
   Future<void> _compose(BuildContext context) async {
     final recipient = TextEditingController(),
         subject = TextEditingController(),

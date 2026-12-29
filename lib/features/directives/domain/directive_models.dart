@@ -80,13 +80,14 @@ class DirectiveDraft {
       required this.executorIds,
       this.primaryId,
       required this.allowTransfer,
+      this.confidential = false,
       required this.attachments});
   final String? id, primaryId;
   final String subject, body, priority;
   final DateTime? dueDate;
   final DateTime? reminderAt;
   final List<String> executorIds;
-  final bool allowTransfer;
+  final bool allowTransfer, confidential;
   final List<DirectiveAttachment> attachments;
 }
 
@@ -95,10 +96,14 @@ class DirectiveExecutor {
       {required this.person,
       required this.status,
       required this.isPrimary,
+      this.progress,
+      this.readAt,
       required this.overdue});
   final DirectivePerson person;
   final String status;
   final bool isPrimary, overdue;
+  final int? progress;
+  final DateTime? readAt;
 }
 
 class DirectiveReport {
@@ -114,7 +119,13 @@ class DirectiveReport {
       required this.version,
       this.reviewedAt,
       this.reviewer,
+      this.percentage,
+      this.obstacles = '',
+      this.nextSteps = '',
+      this.reportType = 'final',
       this.reviewNote = ''});
+  final int? percentage;
+  final String obstacles, nextSteps, reportType;
   final String? reviewedAt;
   final DirectivePerson? reviewer;
   final String id, body, status, createdAt, reviewNote;
@@ -158,7 +169,14 @@ class DirectiveDetail {
       this.issueDate,
       this.dueDate,
       this.reminderAt,
+      this.confidential = false,
+      this.discarded = false,
+      this.progress,
+      this.lastActionAt,
       this.filePolicy});
+  final bool confidential, discarded;
+  final double? progress;
+  final DateTime? lastActionAt;
   final String id,
       company,
       number,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/network/api_exception.dart';
 import '../../core/network/frappe_client.dart';
@@ -13,7 +14,7 @@ import 'calendar_repository.dart';
 import 'calendar_device_notifications.dart';
 import '../workflows/presentation/pages/workflow_task_detail_page.dart';
 
-const _calendarBlue = Color(0xFF2878DE);
+const _calendarBlue = AsoudColors.primary;
 
 /// The same interactive calendar is used on home and on the full page.
 class AsoudCalendar extends StatefulWidget {
@@ -45,11 +46,20 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
   late DateTime selected =
       DateUtils.dateOnly(widget.initialDate ?? widget.now ?? DateTime.now());
   late DateTime month = selected;
-  bool weekly = false, loading = true, busy = false;
+  bool loading = true, busy = false;
+  String view = 'month';
+  bool get weekly => view == 'week';
+  bool get daily => view == 'day';
+  bool get agenda => view == 'agenda';
   CalendarRow data = {};
   String? error, editing, notificationWarning;
   String newKind = 'Reminder';
   int generation = 0;
+  DateTime? loadedFrom, loadedTo;
+  DateTime? freshFrom, freshTo, fetchedAt;
+  String category = 'همه';
+  DateTime? get today => widget.now == null
+      ? dateInTimeZone(data['timezone'] as String?) : DateUtils.dateOnly(widget.now!);
 
   @override
   void initState() {
@@ -131,10 +141,17 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
     return _add(parseJalaliDate('${total ~/ 12}/${total % 12 + 1}/1')!, -1);
   }
 
-  DateTime get weekStart => _add(selected, -3);
+  DateTime get weekStart => widget.compact
+      ? _add(selected, -3)
+      : _add(selected, -((selected.weekday + 1) % 7));
+  DateTime get visibleFrom => daily ? selected : widget.compact || weekly ? weekStart : first;
+  DateTime get visibleTo => daily ? selected : widget.compact || weekly ? _add(weekStart, 6) : last;
 
   Future<void> _load({bool refreshRemote = true}) async {
     final token = ++generation;
+    final resolveToday = loadedFrom == null && widget.initialDate == null && widget.now == null;
+    final from = visibleFrom;
+    final to = visibleTo;
     if (mounted) {
       setState(() {
         loading = true;
@@ -143,16 +160,31 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
     }
     try {
       final result = await repository.load(
-        widget.compact || weekly ? weekStart : first,
-        widget.compact || weekly ? _add(weekStart, 6) : last,
+        from,
+        to,
         refreshRemote: refreshRemote,
       );
       if (mounted && token == generation) {
         setState(() {
           data = result;
+          loadedFrom = from;
+          loadedTo = to;
+          if (result['cached'] != true) {
+            freshFrom = from;
+            freshTo = to;
+            fetchedAt = DateTime.now();
+          }
           error = result['load_warning'] as String?;
           notificationWarning = result['notification_warning'] as String?;
+          if (resolveToday && today != null) {
+            selected = today!;
+            month = selected;
+          }
         });
+        if (resolveToday && (selected.isBefore(from) || selected.isAfter(to))) {
+          await _load(refreshRemote: refreshRemote);
+          return;
+        }
         await _notificationOpened();
       }
     } catch (e) {
@@ -186,7 +218,10 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
       setState(() => editing = null);
       await _load(refreshRemote: refreshRemote);
     } catch (e) {
-      if (mounted) setState(() => error = _message(e));
+      if (mounted) {
+        await _load(refreshRemote: false);
+        if (mounted) setState(() => error = _message(e));
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -206,11 +241,11 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
           month = selected;
         });
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(row['kind'] == 'Organization'
-              ? 'تعطیلی سازمانی ذخیره شد.'
+          content: Text(row['kind'] == 'Organization' || isPersonnelRepresentation(repository.client)
+              ? 'تغییر در سرور ذخیره شد.'
               : 'روی دستگاه ذخیره شد؛ در انتظار ارسال به سرور.'),
         ));
-      }, refreshRemote: row['kind'] == 'Organization');
+      }, refreshRemote: row['kind'] == 'Organization' || isPersonnelRepresentation(repository.client));
 
   Future<void> _delete(CalendarRow row) async {
     final yes = await showDialog<bool>(
@@ -240,10 +275,26 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
       month = date;
       editing = null;
     });
-    _load();
+    final from = visibleFrom;
+    final to = visibleTo;
+    if (loadedFrom != from || loadedTo != to || data['coverage_complete'] == false ||
+        fetchedAt == null || DateTime.now().difference(fetchedAt!) >= const Duration(minutes: 2)) {
+      _loadView();
+    }
+  }
+
+  void _loadView() {
+    final fresh = freshFrom != null && freshTo != null && fetchedAt != null &&
+        !visibleFrom.isBefore(freshFrom!) && !visibleTo.isAfter(freshTo!) &&
+        DateTime.now().difference(fetchedAt!) < const Duration(minutes: 2);
+    _load(refreshRemote: !fresh);
   }
 
   void _move(int delta) {
+    if (daily) {
+      _select(_add(selected, delta));
+      return;
+    }
     if (weekly || widget.compact) {
       _select(_add(selected, delta * 7));
       return;
@@ -271,7 +322,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
 
   Widget _day(DateTime date) {
     final index = (date.weekday + 1) % 7;
-    final isToday = DateUtils.isSameDay(date, widget.now ?? DateTime.now());
+    final isToday = DateUtils.isSameDay(date, today);
     final chosen = DateUtils.isSameDay(date, selected);
     final rows = _on(date);
     final holiday = date.weekday == DateTime.friday ||
@@ -282,7 +333,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
     final foreground = AsoudTileColors.dayForeground(selected: chosen);
     return Semantics(
       label:
-          '${formatJalaliLong(date)}${isToday ? '، امروز' : ''}${holiday ? '، تعطیل' : ''}',
+          '${formatJalaliLong(date)}${isToday ? '، امروز' : ''}${holiday ? '، نشان تقویمی؛ وضعیت کاری تابع شیفت است' : ''}',
       selected: chosen,
       button: true,
       child: Material(
@@ -360,7 +411,11 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
   }
 
   Color _itemColor(CalendarRow row) =>
-      row['overdue'] == true && row['done'] != true
+      row['kind'] == 'WorkHoliday'
+          ? AsoudColors.danger
+          : row['kind'] == 'HourlyLeave' || row['kind'] == 'WorkShift'
+              ? AsoudColors.primary
+              : row['overdue'] == true && row['done'] != true
           ? AsoudColors.danger
           : row['done'] == true || row['deadline'] == true
               ? const Color(0xFF22966B)
@@ -391,10 +446,34 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                     if (row['all_day'] != true)
                       Text(
                           '${toPersianDigits(row['time'] ?? '')} — ${toPersianDigits(row['end_time'] ?? '')}'),
+                    if (row['half_day'] == true)
+                      Text('نیم‌روز: ${formatJalaliIso('${row['half_day_date'] ?? row['date']}')}'),
                     if ('${row['detail'] ?? ''}'.isNotEmpty) ...[
                       const SizedBox(height: 12),
                       Text('${row['detail']}')
                     ],
+                    if (!['Work Schedule', 'Hourly Leave'].contains(row['source_type']) &&
+                        repository.client is FrappeClient && repository.client!.isAuthenticated &&
+                        !isPersonnelRepresentation(repository.client))
+                      TextButton.icon(icon: const Icon(Icons.open_in_new),
+                        label: const Text('باز کردن سند اصلی در سامانه'),
+                        onPressed: () async {
+                          try {
+                            await repository.notificationScope();
+                            final api = repository.client as FrappeClient;
+                            final route = '${row['source_type']}'.toLowerCase().replaceAll(' ', '-');
+                            final uri = Uri.parse(api.serverIdentity).resolve(
+                                '/app/${Uri.encodeComponent(route)}/${Uri.encodeComponent('${row['source_id']}')}');
+                            if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+                              throw StateError('باز کردن سند اصلی ممکن نشد.');
+                            }
+                          } catch (failure) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(_message(failure))));
+                            }
+                          }
+                        }),
                     const SizedBox(height: 12),
                     OutlinedButton(
                         onPressed: () => Navigator.pop(context),
@@ -408,7 +487,8 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
         date: selected,
         row: row,
         kind: row?['kind'] as String? ?? newKind,
-        busy: busy,
+        busy: busy || loading,
+        deviceNotifications: !isPersonnelRepresentation(repository.client),
         onSave: _save,
         onCancel: () => setState(() => editing = null),
         onDelete: row == null ? null : () => _delete(row),
@@ -416,7 +496,12 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
 
   Widget _content() {
     final j = JalaliDate.fromDateTime(month);
-    final dayRows = _on(selected);
+    final dayRows = (agenda ? items : _on(selected))
+        .where((row) => category == 'همه' || row['kind'] == category).toList();
+    if (agenda) {
+      dayRows.sort((a, b) => '${a['date']} ${a['time'] ?? ''}'
+          .compareTo('${b['date']} ${b['time'] ?? ''}'));
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -467,15 +552,14 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
               icon: const Icon(Icons.chevron_right),
             ),
             Expanded(
-              child: Text(
-                '${j.monthName} ${toPersianDigits(j.year)}',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
+              child: TextButton(onPressed: () async {
+                final date = await showAsoudJalaliPicker(context, initialDate: selected);
+                if (date != null && mounted) _select(date);
+              }, child: Text('${j.monthName} ${toPersianDigits(j.year)}',
+                  textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700))),
             ),
             TextButton(
-              onPressed: () =>
-                  _select(DateUtils.dateOnly(widget.now ?? DateTime.now())),
+              onPressed: today == null ? null : () => _select(today!),
               child: const Text('امروز'),
             ),
             IconButton(
@@ -488,21 +572,28 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
         if (!widget.compact)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: SegmentedButton<bool>(
+            child: SegmentedButton<String>(
+              showSelectedIcon: false,
+              style: const ButtonStyle(padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6))),
               segments: const [
-                ButtonSegment(value: false, label: Text('ماهانه')),
-                ButtonSegment(value: true, label: Text('هفتگی')),
+                ButtonSegment(value: 'month', label: Text('ماهانه')),
+                ButtonSegment(value: 'week', label: Text('هفتگی')),
+                ButtonSegment(value: 'day', label: Text('روزانه')),
+                ButtonSegment(value: 'agenda', label: Text('فهرست')),
               ],
-              selected: {weekly},
+              selected: {view},
               onSelectionChanged: (v) {
                 setState(() {
-                  weekly = v.first;
+                  view = v.first;
                   editing = null;
                 });
-                _load();
+                _loadView();
               },
             ),
           ),
+        if (widget.compact || weekly)
+          Text('${formatJalaliIso(calendarDate(weekStart))} تا ${formatJalaliIso(calendarDate(_add(weekStart, 6)))}',
+              textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
         if (widget.compact || weekly)
           SizedBox(
               height: 80,
@@ -512,7 +603,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                   Expanded(child: _day(_add(weekStart, i))),
                 ],
               ]))
-        else
+        else if (!daily && !agenda)
           GridView.count(
             crossAxisCount: 7,
             mainAxisSpacing: 5,
@@ -573,7 +664,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                           () => repository.readAlert('${alert['id']}'))),
             )),
           Text(
-            'منطقه زمانی: ${data['timezone'] != null ? formatPersianTimeZone('${data['timezone']}', now: widget.now) : 'زمان محلی دستگاه (آفلاین)'}',
+            'منطقه زمانی: ${data['timezone'] != null ? formatPersianTimeZone('${data['timezone']}', now: widget.now) : 'هنوز از سرور دریافت نشده'}',
             style: const TextStyle(fontSize: 11),
           ),
           Text(
@@ -581,6 +672,11 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                 'اطلاعات تعطیلات رسمی هنوز دریافت نشده است.',
             style: const TextStyle(fontSize: 11, color: AsoudColors.muted),
           ),
+          if (calendarMap(data['official_metadata'])['last_reviewed'] != null)
+            Text('آخرین تأیید داده‌های این بازه: ${formatJalaliDateTimeIso('${calendarMap(data['official_metadata'])['last_reviewed']}')}',
+                style: const TextStyle(fontSize: 11, color: AsoudColors.muted)),
+          for (final source in (calendarMap(data['official_metadata'])['source_urls'] as List? ?? []))
+            Text('منبع: $source', style: const TextStyle(fontSize: 11, color: AsoudColors.muted)),
         ],
         if ((data['pending_count'] as num? ?? 0) > 0)
           TextButton.icon(
@@ -590,12 +686,35 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
               '${toPersianDigits(data['pending_count'])} تغییر روی دستگاه؛ ارسال به سرور',
             ),
           ),
+        for (final pending in calendarRows(data['pending_items']))
+          if (pending['sync_error'] != null)
+            Card(child: ListTile(
+              title: Text('${pending['title']}'),
+              subtitle: Text('${pending['sync_error']}'),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(tooltip: 'تلاش مجدد همین مورد', icon: const Icon(Icons.sync),
+                  onPressed: busy ? null : () => _perform(() => repository.retry('${pending['id']}'))),
+                if (['conflict', 'denied', 'failed'].contains(pending['sync_status']))
+                  IconButton(tooltip: 'کنار گذاشتن تغییر محلی',
+                      icon: const Icon(Icons.undo), onPressed: busy ? null : () async {
+                        final confirmed = await showDialog<bool>(context: context,
+                          builder: (context) => AlertDialog(
+                            title: const Text('تغییر محلی کنار گذاشته شود؟'),
+                            content: const Text('نسخه سرور حفظ می‌شود. تغییر ذخیره‌شده روی این دستگاه حذف خواهد شد.'),
+                            actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('انصراف')),
+                              TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('کنار گذاشتن'))]));
+                        if (confirmed == true && mounted) {
+                          await _perform(() => repository.discardFailed('${pending['id']}'));
+                        }
+                      }),
+              ]),
+            )),
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
-                'یادآورهای من',
-                style: TextStyle(fontWeight: FontWeight.w800),
+                agenda ? 'برنامه‌های این ماه' : 'برنامه‌های این روز',
+                style: const TextStyle(fontWeight: FontWeight.w800),
               ),
             ),
             TextButton.icon(
@@ -624,17 +743,33 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
             child: editing == 'new' && newKind == 'Reminder'
                 ? _editor(null)
                 : const SizedBox.shrink()),
+        if (!widget.compact)
+          Wrap(spacing: 4, children: [
+            for (final filter in const {'همه': 'همه', 'Reminder': 'یادآور',
+              'Deadline': 'وظیفه', 'Meeting': 'جلسه', 'Event': 'رویداد',
+              'Mission': 'مأموریت', 'Leave': 'مرخصی', 'PersonalDay': 'روز شخصی',
+              'Organization': 'تعطیلی سازمانی (نمایشی)', 'Official': 'تعطیلی رسمی (نمایشی)',
+              'WorkShift': 'برنامه کاری', 'WorkHoliday': 'تعطیلی کاری', 'HourlyLeave': 'مرخصی ساعتی'}.entries)
+              ChoiceChip(label: Text(filter.value), selected: category == filter.key,
+                onSelected: (_) => setState(() => category = filter.key)),
+          ]),
         if (selected.weekday == DateTime.friday)
           const Text(
-            'جمعه · تعطیل هفتگی',
+            'جمعه · وضعیت کاری تابع تقویم و شیفت پرسنل است',
             style: TextStyle(color: AsoudColors.danger),
           ),
-        if (dayRows.isEmpty)
+        if (dayRows.isEmpty && !loading && error == null && data['coverage_complete'] != false &&
+            (data['source_warnings'] as List? ?? []).isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Text('موردی برای این روز ثبت نشده است.'),
           ),
+        if (editing != null && editing != 'new' && !loading &&
+            !dayRows.any((row) => row['id'] == editing))
+          const Text('این یادآور در اطلاعات مجاز این روز موجود نیست؛ ممکن است حذف یا جابه‌جا شده باشد.'),
         for (final row in dayRows) ...[
+          if (agenda) Text(formatJalaliIso('${row['date']}'),
+              style: const TextStyle(fontSize: 12, color: AsoudColors.muted)),
           Card(
             color: const Color(0xFFF5F8FD),
             margin: const EdgeInsets.symmetric(vertical: 4),
@@ -644,7 +779,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                   ? Checkbox(
                       value: row['done'] == true,
                       onChanged:
-                          busy ? null : (v) => _save({...row, 'done': v}),
+                          busy || loading || row['sync_status'] != null ? null : (v) => _save({...row, 'done': v}),
                     )
                   : Icon(
                       row['kind'] == 'PersonalDay'
@@ -676,18 +811,24 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                 ),
               ),
               subtitle: Text(
-                row['kind'] == 'Reminder'
+                row['kind'] == 'WorkHoliday'
+                    ? 'تعطیل طبق تقویم واقعی پرسنل'
+                    : row['kind'] == 'WorkShift' || row['kind'] == 'HourlyLeave'
+                        ? '${row['record_status'] ?? ''}${row['time'] == null || row['time'] == '' ? '' : ' · ${toPersianDigits(row['time'])} — ${toPersianDigits(row['end_time'] ?? '')}'}${row['scheduled_minutes'] is num ? ' · ${toPersianDigits(row['scheduled_minutes'])} دقیقه برنامه' : ''}'
+                    : row['kind'] == 'Reminder'
                     ? '${toPersianDigits(row['time'] ?? '')}${row['pending'] == true ? ' · منتظر ارسال' : ''}'
                     : row['kind'] == 'PersonalDay'
                         ? 'روز غیرکاری شخصی · بدون ثبت مرخصی'
                         : row['kind'] == 'Official'
-                            ? 'تعطیلی رسمی'
+                            ? 'تعطیلی رسمی · نمایشی'
+                            : row['kind'] == 'Leave'
+                                ? 'مرخصی تأییدشده${row['half_day'] == true ? ' · نیم‌روز' : ''}'
                             : ['Event', 'Meeting', 'Mission']
                                     .contains(row['kind'])
-                                ? '${row['kind'] == 'Meeting' ? 'جلسه' : row['kind'] == 'Mission' ? 'مأموریت' : 'رویداد'} · ${row['record_status'] ?? (row['done'] == true ? 'تکمیل‌شده' : 'ثبت‌شده')}'
+                                ? '${row['kind'] == 'Meeting' ? 'جلسه' : row['kind'] == 'Mission' ? 'مأموریت' : 'رویداد'} · ${row['all_day'] == true ? 'تمام روز' : toPersianDigits('${row['time'] ?? ''} — ${row['end_time'] ?? ''}')} · ${row['stale'] == true ? 'اطلاعات قدیمی' : row['record_status'] ?? (row['done'] == true ? 'تکمیل‌شده' : 'ثبت‌شده')}'
                                 : row['deadline'] == true
                                     ? '${row['overdue'] == true ? 'معوق' : 'مهلت اقدام'} · ${toPersianDigits(row['time'] ?? '')}'
-                                    : 'تعطیلی سازمانی',
+                                    : 'تعطیلی سازمانی · نمایشی',
                 style: const TextStyle(
                   color: _calendarBlue,
                   fontSize: 14,
@@ -700,7 +841,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                   ? null
                   : IconButton(
                       tooltip: 'ویرایش',
-                      onPressed: busy
+                      onPressed: busy || loading || row['sync_status'] != null
                           ? null
                           : () => setState(() => editing = '${row['id']}'),
                       icon: const Icon(Icons.edit_outlined),
@@ -718,6 +859,8 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
           Wrap(
             spacing: 8,
             children: [
+              TextButton.icon(onPressed: busy || loading ? null : () => _load(),
+                  icon: const Icon(Icons.refresh), label: const Text('به‌روزرسانی')),
               TextButton.icon(
                 onPressed: busy
                     ? null
@@ -795,12 +938,14 @@ class CalendarEntryEditor extends StatefulWidget {
     required this.onCancel,
     this.onDelete,
     this.row,
+    this.deviceNotifications = true,
     super.key,
   });
   final DateTime date;
   final String kind;
   final bool busy;
   final CalendarRow? row;
+  final bool deviceNotifications;
   final Future<void> Function(CalendarRow) onSave;
   final VoidCallback onCancel;
   final VoidCallback? onDelete;
@@ -821,6 +966,18 @@ class _CalendarEntryEditorState extends State<CalendarEntryEditor> {
   late int minute =
       int.tryParse('${widget.row?['time'] ?? '09:00'}'.split(':').last) ?? 0;
   late final id = widget.row?['id'] ?? calendarId();
+  String? get dateError {
+    final last = widget.kind == 'Reminder' ? date : end;
+    if (date.year < 1900 || date.year > 2100 || last.year < 1900 || last.year > 2100) {
+      return 'تاریخ انتخاب‌شده خارج از بازه پشتیبانی‌شده است.';
+    }
+    if (last.isBefore(date)) return 'تاریخ پایان باید پس از شروع باشد.';
+    if (DateTime.utc(last.year, last.month, last.day)
+        .difference(DateTime.utc(date.year, date.month, date.day)).inDays > 366) {
+      return 'بازه نباید بیش از ۳۶۶ روز باشد.';
+    }
+    return null;
+  }
   bool timeOpen = false;
   late bool notificationEnabled = widget.row?['notification_enabled'] == true;
   late int reminderMinutes =
@@ -986,7 +1143,7 @@ class _CalendarEntryEditorState extends State<CalendarEntryEditor> {
                       ),
                     ),
                 ],
-                if (widget.kind == 'Reminder') ...[
+                if (widget.kind == 'Reminder' && widget.deviceNotifications && CalendarDeviceNotifications.instance.supported) ...[
                   SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('اعلان روی این گوشی'),
@@ -1030,10 +1187,10 @@ class _CalendarEntryEditorState extends State<CalendarEntryEditor> {
                             ? null
                             : (v) => setState(() => reminderMinutes = v!)),
                 ],
-                if (end.isBefore(date))
-                  const Text(
-                    'تاریخ پایان باید پس از شروع باشد.',
-                    style: TextStyle(color: AsoudColors.danger),
+                if (dateError != null)
+                  Text(
+                    dateError!,
+                    style: const TextStyle(color: AsoudColors.danger),
                   ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -1043,9 +1200,7 @@ class _CalendarEntryEditorState extends State<CalendarEntryEditor> {
                       onPressed: widget.busy
                           ? null
                           : () {
-                              if (!form.currentState!.validate() ||
-                                  (widget.kind != 'Reminder' &&
-                                      end.isBefore(date))) {
+                              if (!form.currentState!.validate() || dateError != null) {
                                 return;
                               }
                               widget.onSave({

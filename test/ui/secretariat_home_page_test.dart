@@ -134,7 +134,9 @@ void main() {
         greaterThan(tester.getCenter(find.text('مکاتبات داخلی')).dx));
     await _tap(tester, 'نامه‌های وارده');
     expect(find.text('ثبت نامه وارده'), findsOneWidget);
-    expect(find.text('به‌زودی'), findsNWidgets(3));
+    // Formal operations require the signed-in server repository and its grants.
+    expect(find.text('در دسترس نیست'), findsNWidgets(3));
+    expect(find.text('به‌زودی'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

@@ -41,7 +41,7 @@ const adminTiles = [
 ];
 
 void main() {
-  testWidgets('hr-manager sees organization and HR but no admin tile at 390 px',
+  testWidgets('hr-manager sees organization but no HR shortcut or admin tile at 390 px',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -51,14 +51,14 @@ void main() {
       expect(find.text(tile), findsNothing,
           reason: 'HR Manager must not see the admin tile «$tile»');
     }
-    expect(find.text('منابع انسانی'), findsOneWidget);
+    expect(find.text('منابع انسانی'), findsNothing);
     expect(find.text('ساختار سازمانی'), findsOneWidget);
     expect(find.text('ثبت درخواست‌ها'), findsOneWidget);
     expect(find.text('کارتابل'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('administrator sees every admin tile and the HR tile at 390 px',
+  testWidgets('administrator sees every admin tile without the duplicate HR shortcut at 390 px',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -73,7 +73,7 @@ void main() {
       expect(find.text(tile), findsOneWidget,
           reason: 'Administrator must see the admin tile «$tile»');
     }
-    expect(find.text('منابع انسانی'), findsOneWidget);
+    expect(find.text('منابع انسانی'), findsNothing);
     expect(find.text('ساختار سازمانی'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -84,7 +84,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(settingsApp(const ['HR User', 'Employee']));
     await tester.pumpAndSettle();
-    for (final tile in [...adminTiles, 'ساختار سازمانی']) {
+    for (final tile in [...adminTiles, 'ساختار سازمانی', 'منابع انسانی']) {
       expect(find.text(tile), findsNothing);
     }
     expect(tester.takeException(), isNull);

@@ -17,7 +17,6 @@ import '../../../base_setup/presentation/pages/base_accounting_setup_page.dart';
 import '../../../roles/presentation/access_profiles_page.dart';
 import '../../../roles/presentation/office_users_page.dart';
 import '../../../roles/data/access_management_repository.dart';
-import '../../../hr/presentation/pages/hr_home_page.dart';
 import '../../../hr/presentation/pages/organization_page.dart';
 import '../../../office_setup/presentation/pages/offices_page.dart';
 import '../../../request_types/presentation/pages/request_types_page.dart';
@@ -425,14 +424,6 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> wit
                               ? () => _open(WorkflowListPage(company: company, offlinePreview: widget.offlinePreview))
                               : null,
                         ),
-                      _ActionCard(
-                        'منابع انسانی',
-                        Icons.badge_outlined,
-                        AsoudColors.warning,
-                        onTap: hasOffice
-                            ? () => _open(HrHomePage(company: company!, offlinePreview: widget.offlinePreview))
-                            : null,
-                      ),
                       _ActionCard(
                         'ثبت درخواست‌ها',
                         Icons.note_add_outlined,
