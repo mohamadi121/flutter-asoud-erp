@@ -45,6 +45,9 @@ class _Requests extends Fake implements GenericRequestRepository {
   Future<List<Map<String, dynamic>>> options() async => requestOptionFixtures();
 
   @override
+  Stream<void> get fileScopeChanges => const Stream.empty();
+
+  @override
   Future<({String filename, String contentType, Uint8List bytes})> attachment(
       String name,
       {bool thumbnail = false}) async {

@@ -356,11 +356,10 @@ class _RowFiles implements RequestRowFiles {
 
   @override
   Future<String?> pick() async {
-    final files =
-        await (controller.filePicker ?? pickRequestFiles)(controller.limits);
-    if (files.isEmpty) return null;
-    final file = files.first;
     try {
+      final files = await controller.chooseAttachments(controller.filePicker ?? pickRequestFiles);
+      if (files.isEmpty || !context.mounted) return null;
+      final file = files.first;
       final ref = controller.addAttachment(
           filename: file.filename, bytes: file.bytes, general: false);
       return 'attachment:$ref';

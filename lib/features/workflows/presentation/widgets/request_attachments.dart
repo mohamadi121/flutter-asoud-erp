@@ -3,9 +3,11 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/utils/failure_message.dart';
+import '../../../../core/utils/file_name_label.dart';
 import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/widgets/asoud_ui.dart';
 import '../../data/generic_request_repository.dart';
@@ -27,24 +29,28 @@ Future<List<RequestPickedFile>> pickRequestFiles(
       allowedExtensions: limits.pickerExtensions);
   if (result == null) return const [];
   if (result.files.length > limits.maxFiles ||
-      result.files.fold<int>(0, (total, file) => total + file.size) > limits.maxTotalBytes) {
+      result.files.any((file) => file.size > limits.maxBytes) ||
+      result.files.fold<int>(0, (sum, file) => sum + file.size) > limits.maxTotalBytes) {
     throw RequestAttachmentException(limits.limitsMessage());
   }
   final picked = <RequestPickedFile>[];
-  var total = 0;
   for (final file in result.files) {
-    if (file.size > limits.maxBytes || file.readStream == null) {
-      throw RequestAttachmentException(limits.limitsMessage());
-    }
-    final bytes = BytesBuilder(copy: false);
-    await for (final chunk in file.readStream!) {
-      total += chunk.length;
-      if (bytes.length + chunk.length > limits.maxBytes || total > limits.maxTotalBytes) {
-        throw RequestAttachmentException(limits.limitsMessage());
+    final stream = file.readStream;
+    final buffer = BytesBuilder(copy: false);
+    if (stream != null) {
+      await for (final chunk in stream) {
+        if (buffer.length + chunk.length > file.size) {
+          throw const RequestAttachmentException('حجم فایل هنگام خواندن تغییر کرد.');
+        }
+        buffer.add(chunk);
       }
-      bytes.add(chunk);
+    } else if (file.bytes != null) {
+      buffer.add(file.bytes!);
     }
-    picked.add((filename: file.name, bytes: bytes.takeBytes()));
+    if (buffer.length == 0 || buffer.length != file.size) {
+      throw const RequestAttachmentException('فایل خالی یا ناقص است.');
+    }
+    picked.add((filename: file.name, bytes: buffer.takeBytes()));
   }
   return picked;
 }
@@ -115,7 +121,7 @@ class _RequestAttachmentThumbnailState
   void _evict() {
     final old = _loaded;
     _loaded = null;
-    if (old != null) unawaited(MemoryImage(old).evict());
+    if (old != null) unawaited(ResizeImage.resizeIfNeeded(128, null, MemoryImage(old)).evict());
   }
 
   void _load() {
@@ -130,7 +136,7 @@ class _RequestAttachmentThumbnailState
       if (!mounted || generation != _generation) return null;
       _loaded = file.bytes;
       return file.bytes;
-    }).catchError((Object _) => null);
+    });
   }
 
   void _subscribe() {
@@ -178,14 +184,17 @@ class _RequestAttachmentThumbnailState
         AsoudIconBox(icon: icon, color: color, size: widget.size);
     if (bytes == null) return fallback();
     return FutureBuilder<Uint8List?>(
+      key: ObjectKey(bytes),
       future: bytes,
       builder: (context, snapshot) {
         final data = snapshot.data;
+        if (snapshot.hasError) return Tooltip(message: failureMessage(snapshot.error), child: fallback());
         if (snapshot.connectionState != ConnectionState.done || data == null) return fallback();
         return ClipRRect(
           borderRadius: BorderRadius.circular(8),
           child: Image.memory(data,
               key: ValueKey('thumb:${widget.repository.attachmentContext}:${widget.entryName}:${widget.attachment.name}'),
+              cacheWidth: 128,
               width: widget.size,
               height: widget.size,
               fit: BoxFit.cover,
@@ -250,7 +259,7 @@ class _RequestAttachmentTileState extends State<RequestAttachmentTile> {
   RequestFileSaver get saver => widget.saver;
   ValueChanged<String>? get onMessage => widget.onMessage;
 
-  Future<void> _download(BuildContext context) async {
+  Future<void> _download(BuildContext context, {bool preview = false}) async {
     if (_busy) return;
     void say(String text) {
       if (onMessage != null) return onMessage!(text);
@@ -273,9 +282,45 @@ class _RequestAttachmentTileState extends State<RequestAttachmentTile> {
           ? await repository.attachment(attachment.name)
           : await repository.entryAttachment(attachment.name, entryName!);
       if (!mounted || scope != repository.attachmentContext) return;
-      await saver(file.filename, file.bytes);
+      if (!preview) {
+        await saver(file.filename, file.bytes);
+        return;
+      }
+      final pdf = file.contentType == 'application/pdf';
+      if (!pdf && !const {'image/png', 'image/jpeg'}.contains(file.contentType)) {
+        return say('پیش‌نمایش این فایل پشتیبانی نمی‌شود.');
+      }
+      final navigator = Navigator.of(context);
+      final route = MaterialPageRoute<void>(builder: (_) => Scaffold(
+        appBar: AsoudHeader(title: 'پیش‌نمایش پیوست', action: IconButton(
+          tooltip: 'ذخیره فایل', icon: const Icon(Icons.download_outlined),
+          onPressed: () async {
+            try {
+              if (scope != repository.attachmentContext) return;
+              await saver(file.filename, file.bytes);
+            } catch (error) {
+              say(failureMessage(error));
+            }
+          },
+        )),
+        body: pdf
+            ? PdfPreview(build: (_) async => file.bytes, useActions: false, canDebug: false)
+            : Center(child: InteractiveViewer(
+                child: Image.memory(file.bytes, cacheWidth: 1600,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Text('تصویر قابل نمایش نیست.')))),
+      ));
+      final scopeSubscription = repository.attachmentChanges.listen((_) {
+        if (route.isActive) navigator.removeRoute(route);
+      });
+      try {
+        await navigator.push(route);
+      } finally {
+        await scopeSubscription.cancel();
+        if (!pdf) await ResizeImage.resizeIfNeeded(1600, null, MemoryImage(file.bytes)).evict();
+      }
     } catch (error) {
-      say(failureMessage(error));
+      if (context.mounted) say(failureMessage(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -296,7 +341,7 @@ class _RequestAttachmentTileState extends State<RequestAttachmentTile> {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                Text(attachment.filename,
+                Text(attachment.filename.isEmpty ? 'پیوست بدون نام' : fileNameLabel(attachment.filename),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -311,6 +356,12 @@ class _RequestAttachmentTileState extends State<RequestAttachmentTile> {
                       style: const TextStyle(
                           fontSize: 10, color: AsoudColors.muted)),
               ])),
+          if (!attachment.isSample && attachment.name.isNotEmpty &&
+              (attachment.isImage || attachment.contentType == 'application/pdf'))
+            IconButton(
+                tooltip: 'پیش‌نمایش پیوست',
+                onPressed: _busy ? null : () => _download(context, preview: true),
+                icon: const Icon(Icons.visibility_outlined)),
           IconButton(
               tooltip: 'دریافت فایل',
               onPressed: _busy ? null : () => _download(context),
@@ -352,7 +403,7 @@ class _RequestAttachmentsPickerState extends State<RequestAttachmentsPicker> {
     if (!enabled) return;
     setState(() => _picking = true);
     try {
-      final files = await (widget.picker ?? controller.filePicker ?? pickRequestFiles)(controller.limits);
+      final files = await controller.chooseAttachments(widget.picker ?? controller.filePicker ?? pickRequestFiles);
       if (!mounted || !widget.enabled) return;
       for (final file in files) {
         controller.addAttachment(filename: file.filename, bytes: file.bytes);
@@ -423,6 +474,19 @@ class _RequestAttachmentsPickerState extends State<RequestAttachmentsPicker> {
                       onRemove: enabled
                           ? () => controller.removeExistingAttachment(file.name)
                           : null),
+                for (final file in controller.detachedAttachments)
+                  ListTile(contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.restore),
+                    title: Text(fileNameLabel(file.filename), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(controller.isRestored(file.name)
+                        ? 'انتخاب شده؛ محرمانگی و محل اتصال اصلی حفظ می‌شود' : 'پیوست برداشته‌شده'),
+                    trailing: TextButton(onPressed: !enabled ? null : () {
+                      try { controller.toggleRestore(file); }
+                      on RequestAttachmentException catch (error) {
+                        if (widget.onMessage != null) { widget.onMessage!(error.message); }
+                        else { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message))); }
+                      }
+                    }, child: Text(controller.isRestored(file.name) ? 'لغو بازیابی' : 'بازیابی'))),
                 for (final draft in controller.generalDrafts)
                   _FileRow(
                       key: ValueKey('draft:${draft.ref}'),

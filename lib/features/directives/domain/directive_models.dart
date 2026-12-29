@@ -163,6 +163,7 @@ class DirectiveDetail {
       required this.allowedActions,
       required this.executors,
       required this.attachments,
+      this.pendingAttachments = const [],
       required this.allowTransfer,
       required this.allReportsApproved,
       required this.transferChoices,
@@ -192,7 +193,7 @@ class DirectiveDetail {
   final DateTime? issueDate, dueDate, reminderAt;
   final Set<String> allowedActions;
   final List<DirectiveExecutor> executors;
-  final List<DirectiveAttachment> attachments;
+  final List<DirectiveAttachment> attachments, pendingAttachments;
   final List<DirectivePerson> transferChoices;
   final DirectiveFilePolicy? filePolicy;
   bool can(String action) => allowedActions.contains(action);

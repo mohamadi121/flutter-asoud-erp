@@ -332,7 +332,11 @@ class _GenericRequestPageState extends State<GenericRequestPage> {
       final removed = form!.removedAttachmentNames;
       final values = form!.payloadValues();
       final text = form!.subjectMode == 'input' ? subject.text.trim() : '';
-      if (uploads.isEmpty && removed.isEmpty) {
+      final restored = form!.restoredAttachmentNames;
+      if (restored.isNotEmpty) {
+        await widget.repository.update(name, text, values, attachments: uploads,
+            removeAttachments: removed, restoreAttachments: restored);
+      } else if (uploads.isEmpty && removed.isEmpty) {
         await widget.repository.update(name, text, values);
       } else {
         await widget.repository.update(

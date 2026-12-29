@@ -123,6 +123,7 @@ class RequestFormController extends ChangeNotifier {
     this.subjectMode = 'input',
     this.subjectLabel = 'عنوان درخواست',
     List<RequestAttachment> existingAttachments = const [],
+    this.detachedAttachments = const [],
     TextEditingController? subject,
   })  : fields = List.unmodifiable(fields),
         existingAttachments = List.unmodifiable(existingAttachments),
@@ -189,6 +190,11 @@ class RequestFormController extends ChangeNotifier {
         for (final row in existing?['attachments'] as List? ?? const [])
           if (row is Map) RequestAttachment.fromMap(row)
       ],
+      detachedAttachments: [
+        for (final row in existing?['deleted_attachments'] as List? ?? const [])
+          if (row is Map && row['allowed_actions'] is List &&
+              (row['allowed_actions'] as List).contains('restore')) RequestAttachment.fromMap(row)
+      ],
       subject: subject,
     );
     if (existing != null && controller.subject.text.isEmpty) {
@@ -237,6 +243,21 @@ class RequestFormController extends ChangeNotifier {
 
   /// Files of the request being edited.
   final List<RequestAttachment> existingAttachments;
+  final List<RequestAttachment> detachedAttachments;
+  final Set<String> _restored = {};
+  List<String> get restoredAttachmentNames => _restored.toList();
+  bool isRestored(String name) => _restored.contains(name);
+
+  void toggleRestore(RequestAttachment file) {
+    if (_restored.remove(file.name)) {
+      notifyListeners();
+      return;
+    }
+    final message = attachmentError(file.filename, file.size);
+    if (message != null) throw RequestAttachmentException(message);
+    _restored.add(file.name);
+    notifyListeners();
+  }
 
   /// The subject text. Only used when [subjectMode] is `input`.
   final TextEditingController subject;
@@ -533,11 +554,29 @@ class RequestFormController extends ChangeNotifier {
   /// Files of the request being edited that were not removed.
   List<RequestAttachment> get keptExistingAttachments => [
         for (final file in existingAttachments)
-          if (!_removedExisting.contains(file.name)) file
+          if (!_removedExisting.contains(file.name)) file,
+        for (final file in detachedAttachments)
+          if (_restored.contains(file.name)) file,
       ];
 
   /// File names to send as `remove_attachments`.
   List<String> get removedAttachmentNames => _removedExisting.toList();
+
+  bool _picking = false;
+
+  Future<List<RequestPickedFile>> chooseAttachments(RequestFilePicker picker) async {
+    if (_picking) return const [];
+    _picking = true;
+    try {
+      return await picker(limits);
+    } on RequestAttachmentException {
+      rethrow;
+    } catch (_) {
+      throw const RequestAttachmentException('خواندن فایل ممکن نشد. دوباره تلاش کنید.');
+    } finally {
+      _picking = false;
+    }
+  }
 
   /// Why a file of [filename] and [size] bytes cannot be added now, or null.
   String? attachmentError(String filename, int size) {
@@ -546,6 +585,7 @@ class RequestFormController extends ChangeNotifier {
     if (!limits.extensions.contains(extension)) {
       return 'فرمت فایل مجاز نیست؛ فرمت‌های مجاز: ${limits.extensionsLabel}.';
     }
+    if (size <= 0) return 'فایل خالی است.';
     if (size > limits.maxBytes) {
       return 'حجم هر فایل حداکثر ${toPersianDigits(limits.maxMb)} مگابایت است.';
     }
@@ -593,6 +633,10 @@ class RequestFormController extends ChangeNotifier {
   /// Marks a file of the edited request for removal and clears the values that
   /// pointed at it.
   void removeExistingAttachment(String name) {
+    if (_restored.remove(name)) {
+      notifyListeners();
+      return;
+    }
     final file = existingAttachments.where((f) => f.name == name).firstOrNull;
     if (file == null || !_removedExisting.add(name)) return;
     if (file.fileUrl.isNotEmpty) _clearReferences(file.fileUrl);

@@ -20,17 +20,26 @@ Concrete repository test fakes are updated for the new scope getters and optiona
 Deploy with the paired backend branch fix/erp-attachments-20261229 and its migration.
 The 22-axis status and unresolved scope are documented in the backend's
 [review report](https://github.com/mohamadi121/frappe-erp-next-2/blob/fix/erp-attachments-20261229/docs/attachments-review-20261229.md).
-This is not final completion of all axes. Full-file preview, per-file upload progress,
-all-module cache coverage and the unavailable organization file center remain open.
+This is not final completion of all axes. The existing branch 53033b9 was explicitly fetched and merged after discovering the
+main-only local fetch refspec. Its PDF/image previews and organization inventory are
+preserved. Inventory now uses the central attachments.inventory.read action and adds
+owner/type/date/status filters. Request rows reuse the attachment preview/download
+component and open the existing request detail. Previews close on scope changes.
+Both supplementary patches (19 files total) were found in Downloads and reviewed.
+Form uploads now show per-file status and completed count, preserve successes, stop
+remaining files, and retry failed transfers using memory only. Access changes clear
+pending bytes. The edit form uses the preserved-scope restore contract; the patch
+that restored files as general attachments was not applied. Atomic request uploads
+still have no independent per-file transport percentage; all-module cache/viewer
+coverage remains open. No claim is made that all 22 axes are complete.
 
 Tests were edited but not run. No build, analyzer, CI, screenshot/layout execution or
 server deployment was performed. Colors, typography, navigation and headers are unchanged.
 
-## Static review and graph refresh
 
-Latest origin/main was fetched again before committing; the base SHA above is unchanged. `git diff --check` reported no whitespace errors after corrections. No runtime verification was performed.
-
-`graphify update .` exited 0: 21,153 nodes, 32,430 edges, 719 communities. It repaired 387 malformed graph fields, skipped 0 nodes/edges, and reported community-label changes. Semantic documentation labels were not regenerated.
+Graph refresh exited 0 (21,223 nodes / 32,542 edges). It repaired 153 malformed graph fields,
+without dropping nodes or edges; semantic documentation labels were not regenerated.
+`git diff --check` found no whitespace errors. These are not runtime test results.
 
 ## Changed files
 
@@ -44,9 +53,24 @@ Latest origin/main was fetched again before committing; the base SHA above is un
 - `lib/core/offline/offline_mutation_store.dart`
 - `lib/core/offline/offline_sync_service.dart`
 - `lib/core/offline/private_upload_policy.dart`
+- `lib/features/dashboard/presentation/pages/attachment_inventory_page.dart`
+- `lib/features/dashboard/presentation/pages/settings_dashboard_content.dart`
+- `lib/features/directives/data/directive_repository.dart`
+- `lib/features/directives/domain/directive_models.dart`
+- `lib/features/directives/presentation/directive_pages.dart`
+- `lib/features/directives/presentation/widgets/directive_widgets.dart`
+- `lib/features/form_builder/form_runtime/field_inputs/file_inputs.dart`
+- `lib/features/form_builder/form_runtime/traffic_request_details.dart`
+- `lib/features/hr/data/personnel_repository.dart`
+- `lib/features/secretariats/presentation/letter_pages.dart`
 - `lib/features/workflows/data/generic_request_repository.dart`
+- `lib/features/workflows/data/repositories/frappe_workflow_task_repository.dart`
+- `lib/features/workflows/presentation/cubit/workflow_task_detail_cubit.dart`
+- `lib/features/workflows/presentation/pages/generic_request_page.dart`
 - `lib/features/workflows/presentation/widgets/request_attachments.dart`
 - `lib/features/workflows/presentation/widgets/request_detail_scaffold.dart`
+- `lib/features/workflows/presentation/widgets/request_field_widgets.dart`
+- `lib/features/workflows/presentation/widgets/request_form_controller.dart`
 - `test/features/request_templates/test_support.dart`
 - `test/features/workflows/generic_request_form_test.dart`
 - `test/features/workflows/generic_request_page_templates_test.dart`

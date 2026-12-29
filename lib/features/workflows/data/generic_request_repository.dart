@@ -28,6 +28,14 @@ class GenericRequestRepository {
   GenericRequestRepository(this.client, this.company, {LocalRecordStore? store})
       : store = store ?? localStoreFor(client);
   final FrappeApiClient client;
+
+  Stream<void> get fileScopeChanges {
+    final api = client;
+    return api is FrappeClient
+        ? api.fileScopeChanges
+        : api.authenticationChanges.map<void>((_) {});
+  }
+
   final String company;
   final LocalRecordStore store;
   String? _owner;
@@ -91,12 +99,13 @@ class GenericRequestRepository {
     }
     _owner = user.userId;
     // Remove only this identity's legacy byte caches; unsent work is retained.
-    final cleanupScope = _scope, prefix = key('get_attachment:');
+    final cleanupScope = _scope, prefix = key('get_attachment:'), certificatePrefix = key('get_certificate:');
     if (!_cleanedAttachmentScopes.contains(cleanupScope)) {
       for (final row in await store.list(entityType: _cacheEntity)) {
-        if (row.id.startsWith(prefix)) await store.delete(row.id);
+        if (epoch != _epoch) break;
+        if (row.id.startsWith(prefix) || row.id.startsWith(certificatePrefix)) await store.delete(row.id);
       }
-      _cleanedAttachmentScopes.add(cleanupScope);
+      if (epoch == _epoch) _cleanedAttachmentScopes.add(cleanupScope);
     }
     if (!client.isAuthenticated || epoch != _epoch) {
       throw StateError('نشست کاربر تغییر کرده است.');
@@ -126,6 +135,9 @@ class GenericRequestRepository {
   Future<dynamic> read(String method, Map<String, dynamic> data,
       {String module = _module}) async {
     await identify();
+    if (method == 'get_attachment' || method == 'get_certificate') {
+      return remote(method, data, module: module);
+    }
     final epoch = _epoch,
         id = key(
             '${module == _module ? '' : '$module.'}$method:${jsonEncode(data)}');
@@ -372,6 +384,9 @@ class GenericRequestRepository {
   Future<Map<String, dynamic>?> create(
       Map<String, dynamic> data, String requestId) async {
     await identify();
+    final epoch = _epoch;
+    final api = client;
+    final scope = api is FrappeClient ? api.queueContext : null;
     final payload = {...data, 'company': company, 'request_id': requestId};
     if (containsPrivateUpload(payload)) {
       if (isLocal) {
@@ -384,10 +399,23 @@ class GenericRequestRepository {
     }
     final id = key(requestId);
     final existing = await store.get(id);
+    if (epoch != _epoch || (api is FrappeClient && api.queueContext != scope)) {
+      throw FrappeClient.queueContextChanged;
+    }
     if (existing != null &&
         jsonEncode(existing.payload['data']) != jsonEncode(payload)) {
       throw StateError(
           'این درخواست قبلاً ثبت شده؛ ابتدا وضعیت همگام‌سازی آن را بررسی کنید.');
+    }
+    final attachments = data['attachments'];
+    if (!isLocal && existing == null && attachments != null &&
+        (attachments is! List || attachments.isNotEmpty)) {
+      final result = await _sendCreate(payload);
+      if (epoch != _epoch || !client.isAuthenticated ||
+          (api is FrappeClient && api.queueContext != scope)) {
+        throw FrappeClient.queueContextChanged;
+      }
+      return result;
     }
     if (existing == null) {
       await store.save(
@@ -1019,6 +1047,20 @@ class GenericRequestRepository {
 
   // Attachments --------------------------------------------------------------
 
+  Future<Map<String, dynamic>> attachmentInventory(
+      String module, String search, int offset, {Map<String, String> filters = const {}}) async {
+    await identify();
+    final scope = attachmentContext;
+    final result = await remote('get_attachment_inventory', {
+      ...filters, 'company': company, 'module': module, 'search': search, 'offset': offset,
+    });
+    _checkAttachmentContext(scope);
+    if (result is! Map || result['items'] is! List || result['total'] is! int) {
+      throw const ApiException.protocol();
+    }
+    return Map<String, dynamic>.from(result);
+  }
+
   /// The content of the File [name] (`attachments[].name`). With [thumbnail]
   /// an image comes downscaled (at most 256 px), without persistent caching.
   Future<({String filename, String contentType, Uint8List bytes})> attachment(
@@ -1049,10 +1091,12 @@ class GenericRequestRepository {
     if (result is! Map || result['content_base64'] is! String) {
       throw const ApiException.protocol();
     }
+    final bytes = decodeFileContent(result['content_base64'],
+        limit: thumbnail ? 512 * 1024 : 10 * 1024 * 1024);
     return (
-      filename: '${result['filename'] ?? name}',
+      filename: '${result['filename'] ?? 'پیوست'}',
       contentType: '${result['content_type'] ?? ''}',
-      bytes: base64Decode(result['content_base64'] as String),
+      bytes: bytes,
     );
   }
 
@@ -1071,7 +1115,7 @@ class GenericRequestRepository {
     return (
       filename: '${result['filename'] ?? request}',
       contentType: '${result['content_type'] ?? 'application/pdf'}',
-      bytes: base64Decode(result['content_base64'] as String),
+      bytes: decodeFileContent(result['content_base64']),
     );
   }
 }

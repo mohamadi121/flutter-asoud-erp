@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/utils/failure_message.dart';
+import '../../../../core/utils/file_name_label.dart';
 import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/widgets/asoud_jalali_picker.dart';
 import '../../data/directive_repository.dart';
@@ -223,13 +224,14 @@ class DirectiveAttachmentPicker extends StatefulWidget {
       required this.attachments,
       required this.onChanged,
       required this.onBusyChanged,
+      this.staged = const [],
       this.directiveId,
       this.enabled = true});
   final DirectiveRepository repository;
   final String company;
   final String? directiveId;
   final DirectiveFilePolicy? policy;
-  final List<DirectiveAttachment> attachments;
+  final List<DirectiveAttachment> attachments, staged;
   final ValueChanged<List<DirectiveAttachment>> onChanged;
   final ValueChanged<bool> onBusyChanged;
   final bool enabled;
@@ -241,6 +243,7 @@ class DirectiveAttachmentPicker extends StatefulWidget {
 class _DirectiveAttachmentPickerState extends State<DirectiveAttachmentPicker> {
   bool busy = false;
   String? error;
+  final removed = <String, DirectiveAttachment>{};
   XFile? pending;
   String? requestKey;
   Future<void> upload() async {
@@ -294,7 +297,7 @@ class _DirectiveAttachmentPickerState extends State<DirectiveAttachmentPicker> {
         for (final file in widget.attachments)
           ListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(file.filename),
+              title: Text(fileNameLabel(file.filename), maxLines: 2, overflow: TextOverflow.ellipsis),
               subtitle: Text(
                   '${file.contentType} · ${toPersianDigits(file.size)} بایت'),
               trailing: IconButton(
@@ -302,9 +305,28 @@ class _DirectiveAttachmentPickerState extends State<DirectiveAttachmentPicker> {
                   icon: const Icon(Icons.close),
                   onPressed: !widget.enabled || busy
                       ? null
-                      : () => widget.onChanged(widget.attachments
-                          .where((f) => f.id != file.id)
-                          .toList()))),
+                      : () {
+                          removed[file.id] = file;
+                          widget.onChanged(widget.attachments
+                              .where((f) => f.id != file.id).toList());
+                        })),
+        if (widget.enabled && widget.policy != null)
+          for (final file in <String, DirectiveAttachment>{
+            for (final file in widget.staged) file.id: file,
+            ...removed,
+          }.values)
+            if (!widget.attachments.any((item) => item.id == file.id))
+              TextButton.icon(
+                icon: const Icon(Icons.restore),
+                label: Text('بازیابی پیوست ${fileNameLabel(file.filename)}',
+                    maxLines: 2, overflow: TextOverflow.ellipsis),
+                onPressed: busy ? null : () {
+                  final invalid = widget.policy!.validate(
+                      file.filename, file.size, widget.attachments.length);
+                  setState(() => error = invalid);
+                  if (invalid == null) widget.onChanged([...widget.attachments, file]);
+                },
+              ),
         if (busy) const LinearProgressIndicator(),
         if (error != null) DirectiveError(error!),
         if (pending != null && !busy)
@@ -350,6 +372,7 @@ class _DirectiveAttachmentTileState extends State<DirectiveAttachmentTile> {
     try {
       final file = await widget.repository
           .downloadAttachment(widget.company, widget.file.id);
+      if (!mounted) return;
       await FilePicker.platform
           .saveFile(fileName: file.filename, bytes: file.bytes);
     } catch (e) {

@@ -11,6 +11,7 @@ import 'package:asoud_erp/features/workflows/domain/entities/request_models.dart
 import 'package:asoud_erp/features/workflows/domain/entities/workflow_task.dart';
 import 'package:asoud_erp/features/workflows/domain/repositories/workflow_task_repository.dart';
 import 'package:asoud_erp/features/workflows/presentation/request_screen_registry.dart';
+import 'package:asoud_erp/features/workflows/presentation/widgets/request_attachments.dart';
 import 'package:asoud_erp/features/workflows/presentation/widgets/request_detail_scaffold.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -77,6 +78,9 @@ class _Repo extends Fake implements GenericRequestRepository {
   }
 
   @override
+  Stream<void> fileScopeChanges = const Stream.empty();
+
+  @override
   Future<({String filename, String contentType, Uint8List bytes})> attachment(
       String name,
       {bool thumbnail = false}) async {
@@ -120,6 +124,29 @@ Future<void> _open(WidgetTester tester, _Repo repo,
 }
 
 void main() {
+  testWidgets('thumbnail follows the File and clears on scope changes', (tester) async {
+    final changes = StreamController<void>.broadcast();
+    addTearDown(changes.close);
+    final repo = _Repo({})..fileScopeChanges = changes.stream;
+    Widget thumb(String id) => MaterialApp(home: Scaffold(
+      body: RequestAttachmentThumbnail(
+        repository: repo,
+        attachment: RequestAttachment(name: id, filename: 'm.png', isImage: true),
+      ),
+    ));
+    await tester.pumpWidget(thumb('first'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('thumb:first')), findsOneWidget);
+    await tester.pumpWidget(thumb('second'));
+    expect(find.byKey(const ValueKey('thumb:first')), findsNothing);
+    await tester.pumpAndSettle();
+    expect(repo.thumbnails, ['first', 'second']);
+    expect(find.byKey(const ValueKey('thumb:second')), findsOneWidget);
+    changes.add(null);
+    await tester.pumpAndSettle();
+    expect(find.byType(Image), findsNothing);
+  });
+
   setUp(RequestScreenRegistry.clear);
 
   testWidgets('shows the status, info, items with thumbnails and the actions',

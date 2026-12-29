@@ -77,6 +77,9 @@ class _Repo extends Fake implements GenericRequestRepository {
   @override
   Future<List<RequestComment>> comments(String name) async => const [];
   @override
+  Stream<void> get fileScopeChanges => const Stream.empty();
+
+  @override
   Future<({String filename, String contentType, Uint8List bytes})> attachment(
       String name,
       {bool thumbnail = false}) async {

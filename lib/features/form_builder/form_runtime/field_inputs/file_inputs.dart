@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/offline/offline_failure.dart';
+import '../../../../core/network/frappe_client.dart';
 import '../../../../core/utils/file_name_label.dart';
 import '../../form_repository.dart';
 import '../traffic_entry_style.dart';
@@ -23,103 +26,244 @@ Widget? buildFileInput({
   if (!['File', 'Image', 'Signature'].contains(type)) {
     return null;
   }
-  final policy = repository is FormAttachmentPolicy ? repository as FormAttachmentPolicy : null;
-  final subtitle = policy != null
-      ? policy.fileLabel(value)
-      : (value == null || value == '' ? 'فایل انتخاب نشده' : fileNamesLabel(value));
+  return _FileInput(f: f, value: value, label: label, repository: repository,
+      formName: formName, onChanged: onChanged, enabled: enabled, compact: compact);
+}
 
-  return Column(
-    children: [
-      if (compact)
-        Container(
-          width: double.infinity,
-          color: trafficPanelMuted,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: Row(children: [
-            Expanded(child: Text(
-              value == null ? 'در صورت نیاز، فایل مرتبط با اصلاح تردد را پیوست کنید.' : subtitle,
-              style: const TextStyle(fontSize: 11),
-            )),
-            if (value != null)
-              IconButton(
-                tooltip: 'برداشتن فایل',
-                onPressed: enabled ? () => onChanged(null) : null,
-                icon: const Icon(Icons.close, size: 16),
-              ),
-          ]),
-        )
-      else Material(
-        color: Colors.transparent,
-        child: ListTile(
-          title: Text(label),
-          subtitle: Text(subtitle),
-          trailing: value == null
-              ? null
-              : IconButton(
-                  onPressed: enabled ? () => onChanged(null) : null,
-                  icon: const Icon(Icons.close),
-                ),
-        ),
-      ),
-      if (enabled && policy?.allowUploads != false) OutlinedButton.icon(
-        icon: const Icon(Icons.attach_file),
-        label: const Text('انتخاب فایل خصوصی'),
-        onPressed: !enabled || policy?.allowUploads == false ? null : () async {
+class _FileInput extends StatefulWidget {
+  const _FileInput({required this.f, required this.value, required this.label,
+    required this.repository, required this.formName, required this.onChanged,
+    required this.enabled, required this.compact});
+  final FormMap f;
+  final dynamic value;
+  final String label;
+  final FormRepository repository;
+  final String? formName;
+  final ValueChanged<dynamic> onChanged;
+  final bool enabled, compact;
+
+  @override
+  State<_FileInput> createState() => _FileInputState();
+}
+
+class _FileInputState extends State<_FileInput> {
+  bool _busy = false;
+  int _completed = 0, _total = 0;
+  bool _cancel = false;
+  String? _error;
+  List<PlatformFile> _pending = [];
+  final List<String> _names = [], _completedLabels = [];
+  Uint8List? _retryBytes;
+  StreamSubscription<bool>? _access;
+  FormRepository? _batchRepository;
+  String? _batchForm;
+  Object? _batchKey, _batchScope;
+
+  void _subscribe() {
+    final client = widget.repository.client;
+    _access = (client is FrappeClient ? client.accessChanges : client.authenticationChanges).listen((_) {
+      if (!mounted) return;
+      setState(() {
+        _cancel = true; _pending.clear(); _retryBytes = null;
+        _names.clear(); _completedLabels.clear(); _completed = 0; _total = 0;
+        _error = 'نشست یا دفتر تغییر کرد؛ فایل‌ها را در مقصد جدید دوباره انتخاب کنید.';
+      });
+    });
+  }
+
+  @override
+  void initState() { super.initState(); _subscribe(); }
+
+  bool get _current {
+    if (!mounted || !widget.enabled || !identical(widget.repository, _batchRepository) ||
+        widget.formName != _batchForm || widget.f['key'] != _batchKey) return false;
+    final client = widget.repository.client;
+    return client is! FrappeClient || client.queueContext == _batchScope;
+  }
+
+  void _report(Object error) {
+    if (!_current) return;
+    setState(() => _error = error is StateError ? '${error.message}' : offlineFailureMessage(error));
+  }
+
+  Future<void> _pick() async {
+    if (_busy) return;
+    _batchRepository = widget.repository;
+    _batchForm = widget.formName;
+    _batchKey = widget.f['key'];
+    final client = widget.repository.client;
+    _batchScope = client is FrappeClient ? client.queueContext : null;
+    setState(() {
+      _busy = true; _cancel = false; _error = null;
+      _completed = 0; _total = 0; _pending = []; _retryBytes = null;
+      _names.clear(); _completedLabels.clear();
+    });
+    try {
+      final field = widget.f;
+      final maxFiles = (field['max_files'] as num?)?.toInt() ?? 1;
+      final result = await FilePicker.platform.pickFiles(withData: false, withReadStream: true,
+          allowMultiple: maxFiles > 1, type: FileType.custom,
+          allowedExtensions: (field['extensions'] as List? ??
+              (field['type'] == 'File' ? ['pdf', 'jpg', 'png'] : ['jpg', 'jpeg', 'png'])).cast<String>());
+      if (result == null || !_current) return;
+      final policy = widget.repository is FormAttachmentPolicy ? widget.repository as FormAttachmentPolicy : null;
+      final value = widget.value;
+      if (policy?.appendUploads == true && maxFiles > 1) {
+        _names.addAll((value is List ? value : value == null ? [] : [value]).map((name) => '$name'));
+      }
+      if (result.files.length + _names.toSet().length > maxFiles ||
+          result.files.fold<int>(0, (total, file) => total + file.size) > 25 * 1024 * 1024) {
+        throw StateError('تعداد یا مجموع حجم فایل‌ها بیش از حد مجاز است.');
+      }
+      if (result.files.any((file) => file.size <= 0 || file.size > 10 * 1024 * 1024 ||
+          file.size > ((field['max_mb'] as num?) ?? 10) * 1024 * 1024)) {
+        throw StateError('حجم فایل خالی یا بیش از حد مجاز است.');
+      }
+      setState(() { _pending = List.of(result.files); _total = _pending.length; });
+      await _sendPending();
+    } catch (error) {
+      _report(error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _sendPending() async {
+    final maxFiles = (widget.f['max_files'] as num?)?.toInt() ?? 1;
+    while (_pending.isNotEmpty && _current && !_cancel) {
+      final file = _pending.first;
+      if (_batchForm == null) {
+        _names.add('پیش‌نمایش محلی: ${file.name}');
+      } else {
+        if (_retryBytes == null) {
+          final buffer = BytesBuilder(copy: false);
           try {
-            final maxFiles = (f['max_files'] as num?)?.toInt() ?? 1;
-            final result = await FilePicker.platform.pickFiles(
-              withData: true,
-              allowMultiple: maxFiles > 1,
-              type: FileType.custom,
-              allowedExtensions: (f['extensions'] as List? ??
-                      (type == 'File'
-                          ? ['pdf', 'jpg', 'png']
-                          : ['jpg', 'jpeg', 'png']))
-                  .cast<String>(),
-            );
-            if (result == null || result.files.any((file) => file.bytes == null)) {
-              return;
-            }
-            if (result.files.length > maxFiles ||
-                result.files.fold<int>(0, (size, file) => size + file.size) >
-                    25 * 1024 * 1024) {
-              throw StateError('تعداد یا مجموع حجم فایل‌ها بیش از حد مجاز است.');
-            }
-            if (result.files.any((file) =>
-                file.size > ((f['max_mb'] as num?) ?? 10) * 1024 * 1024)) {
-              throw StateError('حجم فایل بیش از حد مجاز است.');
-            }
-            final names = <String>[
-              if (policy?.appendUploads == true && maxFiles > 1)
-                ...(value is List ? value : value == null ? [] : [value]).map((name) => '$name'),
-            ];
-            for (final file in result.files) {
-              if (formName == null) {
-                names.add('پیش‌نمایش محلی: ${file.name}');
-                continue;
+            if (file.readStream != null) {
+              await for (final chunk in file.readStream!) {
+                if (!_current) return;
+                if (buffer.length + chunk.length > file.size) throw StateError('حجم فایل هنگام خواندن تغییر کرد.');
+                buffer.add(chunk);
               }
-              final uploaded = formMap(
-                await repository.call('upload_file', {
-                  'form': formName,
-                  'filename': file.name,
-                  'content': base64Encode(file.bytes!),
-                }),
-              );
-              names.add('${uploaded['name']}');
+            } else if (file.bytes != null) {
+              buffer.add(file.bytes!);
             }
-            if (context.mounted) {
-              if (names.toSet().length > maxFiles) throw StateError('تعداد مجموع پیوست‌ها بیش از حد مجاز است.');
-              onChanged(maxFiles > 1 ? names : names.single);
-            }
-          } catch (error) {
-            if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(offlineFailureMessage(error))),
-              );
-            }
+            if (buffer.length == 0 || buffer.length != file.size) throw StateError('فایل خالی یا ناقص است.');
+            _retryBytes = buffer.takeBytes();
+          } catch (_) {
+            // A consumed picker stream cannot be replayed. Keep earlier successes.
+            _pending.clear();
+            throw StateError('خواندن فایل کامل نشد؛ فایل‌های باقی‌مانده را دوباره انتخاب کنید.');
           }
-        },
-      ),
-    ],
-  );
+        }
+        if (!_current) return;
+        if (_cancel) break;
+        final uploaded = formMap(await widget.repository.call('upload_file', {
+          'form': _batchForm, 'filename': file.name, 'content': base64Encode(_retryBytes!),
+        }));
+        if (!_current) return;
+        final name = uploaded['name'];
+        if (name is! String || name.isEmpty) throw StateError('بارگذاری فایل تأیید نشد.');
+        if (!_names.contains(name)) _names.add(name);
+      }
+      if (!_current) return;
+      widget.onChanged(maxFiles > 1 ? List<String>.of(_names) : _names.single);
+      if (!_current) return;
+      setState(() {
+        _pending.removeAt(0); _retryBytes = null;
+        _completed++; _completedLabels.add(file.name);
+      });
+    }
+  }
+
+  Future<void> _resume() async {
+    if (_busy || !_current || !widget.enabled) return;
+    setState(() { _busy = true; _cancel = false; _error = null; });
+    try { await _sendPending(); } catch (error) { _report(error); }
+    finally { if (mounted) setState(() => _busy = false); }
+  }
+
+  @override
+  void didUpdateWidget(covariant _FileInput oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.repository, widget.repository)) {
+      _access?.cancel(); _subscribe();
+    }
+    if (!identical(oldWidget.repository, widget.repository) || oldWidget.formName != widget.formName ||
+        oldWidget.f['key'] != widget.f['key']) {
+      _cancel = true; _pending.clear(); _retryBytes = null; _completedLabels.clear(); _error = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _access?.cancel();
+    _cancel = true; _pending.clear(); _retryBytes = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = widget.value, label = widget.label;
+    final repository = widget.repository;
+    final onChanged = widget.onChanged;
+    final enabled = widget.enabled && !_busy, compact = widget.compact;
+    final policy = repository is FormAttachmentPolicy ? repository as FormAttachmentPolicy : null;
+    final subtitle = policy != null
+        ? policy.fileLabel(value)
+        : (value == null || value == '' ? 'فایل انتخاب نشده' : fileNamesLabel(value));
+
+    return Column(
+      children: [
+        if (compact)
+          Container(
+            width: double.infinity,
+            color: trafficPanelMuted,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(children: [
+              Expanded(child: Text(
+                value == null ? 'در صورت نیاز، فایل مرتبط با اصلاح تردد را پیوست کنید.' : subtitle,
+                style: const TextStyle(fontSize: 11),
+              )),
+              if (value != null)
+                IconButton(
+                  tooltip: 'برداشتن فایل',
+                  onPressed: enabled ? () => onChanged(null) : null,
+                  icon: const Icon(Icons.close, size: 16),
+                ),
+            ]),
+          )
+        else Material(
+          color: Colors.transparent,
+          child: ListTile(
+            title: Text(label),
+            subtitle: Text(subtitle),
+            trailing: value == null
+                ? null
+                : IconButton(
+                    onPressed: enabled ? () => onChanged(null) : null,
+                    icon: const Icon(Icons.close),
+                  ),
+          ),
+        ),
+        if (widget.enabled && policy?.allowUploads != false) OutlinedButton.icon(
+          icon: const Icon(Icons.attach_file),
+          label: Text(_busy ? 'در حال بارگذاری' : 'انتخاب فایل خصوصی'),
+          onPressed: !enabled || policy?.allowUploads == false ? null : _pick,
+
+        ),
+        if (_busy) LinearProgressIndicator(value: _total > 0 ? _completed / _total : null),
+        if (_total > 0) Text('$_completed از $_total فایل بارگذاری شد'),
+        for (final name in _completedLabels)
+          Text('$name — بارگذاری شد', maxLines: 1, overflow: TextOverflow.ellipsis),
+        for (final file in _pending)
+          Text('${file.name} — ${_busy && file == _pending.first ? 'در حال ارسال' : 'در انتظار ارسال'}',
+              maxLines: 1, overflow: TextOverflow.ellipsis),
+        if (_error != null) Text(_error!),
+        if (_busy && !_cancel) TextButton(onPressed: () => setState(() => _cancel = true),
+            child: const Text('توقف فایل‌های بعدی')),
+        if (!_busy && _pending.isNotEmpty && widget.enabled)
+          TextButton(onPressed: _resume, child: const Text('ارسال مجدد فایل‌های باقی‌مانده')),
+      ],
+    );
+  }
 }
