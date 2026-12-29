@@ -39,8 +39,8 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
   bool confidential = false;
   String? savedState;
   String _snapshot() => jsonEncode([
-    subject.text, body.text, priority, due?.toIso8601String(),
-    reminder?.toIso8601String(), people.map((p) => p.id).toList(),
+    subject.text, body.text, priority, due?.microsecondsSinceEpoch,
+    reminder?.microsecondsSinceEpoch, people.map((p) => p.id).toList(),
     primary, allowTransfer, confidential, attachments.map((f) => f.id).toList(),
   ]);
   bool get dirty => savedState != null && _snapshot() != savedState;

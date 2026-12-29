@@ -122,6 +122,7 @@ class _LetterEditorState extends State<LetterEditor> {
   String? date(DateTime? value) => value?.toIso8601String().split('T').first;
   Future<void> save() async {
     if (busy || revoked) return;
+    final receivedOn = received.toUtc().toIso8601String();
     final payload = {
       if (widget.draft != null) 'id': widget.draft!['id'],
       if (widget.draft != null) 'revision': widget.draft!['revision'],
@@ -139,9 +140,7 @@ class _LetterEditorState extends State<LetterEditor> {
       'reference_number': reference.text.trim(),
       'reference_date': date(referenceDate),
       'due_date': date(due),
-      'received_on': widget.direction == 'Incoming'
-          ? received.toUtc().toIso8601String()
-          : null,
+      'received_on': widget.direction == 'Incoming' ? receivedOn : null,
       'recipients': [
         for (final row in recipients) {'user': row['user'], 'kind': row['kind']}
       ],

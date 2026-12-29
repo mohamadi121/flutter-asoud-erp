@@ -102,6 +102,6 @@ void main() {
             repository: LetterRepository(client, 'office'), title: 'مکاتبات')));
     await tester.pumpAndSettle();
     expect(find.text('نامه‌ای در این محدوده یافت نشد.'), findsNothing);
-    expect(find.text('دسترسی ندارید.'), findsOneWidget);
+    expect(find.text('اجازه دسترسی به این بخش را ندارید'), findsOneWidget);
   });
 }
