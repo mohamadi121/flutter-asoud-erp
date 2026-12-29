@@ -281,7 +281,7 @@ class EditorPreviewStep extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                       ),
                     ),
-                    onPressed: () {
+                    onPressed: busy ? null : () async {
                       final problems = schemaProblems(schema);
                       final formValid =
                           previewKey.currentState?.validate() ?? true;
@@ -312,9 +312,26 @@ class EditorPreviewStep extends StatelessWidget {
                         ];
                         onError(allErrors.join('\n'));
                       } else {
-                        onNotice(
-                          'ساختار و مقادیر فرم با موفقیت در حالت آزمایشی اعتبارسنجی شدند. هیچ داده‌ای در سرور ثبت نگردید.',
-                        );
+                        try {
+                          if (!repository.client.isAuthenticated) {
+                            onNotice('کنترل محلی انجام شد؛ برای اعتبارسنجی سرور وارد حساب شوید.');
+                            return;
+                          }
+                          final result = formMap(await repository.call('get_validation', {
+                            'company': repository.company,
+                            'schema': schema,
+                            'values': preview,
+                            if (record['name'] != null && record['local'] != true) 'form': record['name'],
+                          }));
+                          if (!context.mounted) return;
+                          if (result['valid'] != true) {
+                            onError('اعتبارسنجی فرم با موفقیت انجام نشد.');
+                            return;
+                          }
+                          onNotice('ساختار و مقادیر فرم در سرور اعتبارسنجی شدند؛ هیچ داده‌ای ثبت نشد.');
+                        } catch (e) {
+                          if (context.mounted) onError(offlineFailureMessage(e));
+                        }
                       }
                     },
                     icon: const Icon(

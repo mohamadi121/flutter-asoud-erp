@@ -9,6 +9,7 @@ import '../../../../core/utils/failure_message.dart';
 import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/widgets/asoud_jalali_picker.dart';
 import '../../../../core/widgets/asoud_ui.dart';
+import '../../../form_builder/form_editor/design/designer_header.dart';
 import '../../../../core/widgets/states.dart';
 import '../../../../core/widgets/template_text.dart';
 import '../../data/salary_change_order_repository.dart';
@@ -600,7 +601,9 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
 
         return Scaffold(
           backgroundColor: AsoudColors.background,
-          appBar: AsoudHeader(
+          appBar: widget.templateOnly
+              ? DesignerHeader(title: title, subtitle: subtitle)
+              : AsoudHeader(
             title: title,
             subtitle: subtitle,
             action: !widget.templateOnly && _mode != _SalaryChangeViewMode.list
@@ -2223,67 +2226,13 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // Tabs: ویرایش قالب (0) / پیش‌نمایش سند (1)
-        Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF3F5F7),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: InkWell(
-                  onTap: () => setState(() => _builderTab = 0),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    decoration: BoxDecoration(
-                      color: _builderTab == 0 ? Colors.white : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                      boxShadow: _builderTab == 0
-                          ? [BoxShadow(color: Colors.black.withValues(alpha: .06), blurRadius: 4)]
-                          : null,
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      'ویرایش قالب',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: _builderTab == 0 ? FontWeight.bold : FontWeight.normal,
-                        color: _builderTab == 0 ? AsoudColors.primary : AsoudColors.muted,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: InkWell(
-                  onTap: () => setState(() => _builderTab = 1),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    decoration: BoxDecoration(
-                      color: _builderTab == 1 ? Colors.white : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                      boxShadow: _builderTab == 1
-                          ? [BoxShadow(color: Colors.black.withValues(alpha: .06), blurRadius: 4)]
-                          : null,
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      'پیش‌نمایش سند',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: _builderTab == 1 ? FontWeight.bold : FontWeight.normal,
-                        color: _builderTab == 1 ? AsoudColors.primary : AsoudColors.muted,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+        AsoudSegmentedControl<int>(
+          value: _builderTab,
+          options: const [
+            AsoudSegmentedOption(value: 0, label: 'ویرایش قالب'),
+            AsoudSegmentedOption(value: 1, label: 'پیش‌نمایش سند'),
+          ],
+          onChanged: (value) => setState(() => _builderTab = value),
         ),
         const SizedBox(height: 14),
 

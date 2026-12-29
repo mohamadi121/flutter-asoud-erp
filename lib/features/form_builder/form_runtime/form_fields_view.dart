@@ -54,7 +54,7 @@ const formTypes = <String, String>{
 const formSources = <String, String>{
   'Employee': 'پرسنل',
   'Department': 'واحد سازمانی',
-  'Company': 'شرکت‌ها',
+  'Account': 'حساب',
   'Customer': 'مشتریان',
   'Supplier': 'تأمین‌کنندگان',
   'Item': 'کالاها و خدمات',
@@ -98,14 +98,17 @@ const formLinkFilters = <String, Map<String, String>>{
   },
   'Employee': {
     'department': 'واحد سازمانی',
-    'company': 'دفتر / شرکت',
   },
   'Item': {
     'item_group': 'گروه کالا',
   },
-  'Warehouse': {
-    'company': 'دفتر / شرکت',
-  },
+  'Warehouse': {'parent_warehouse': 'انبار والد'},
+  'Customer': {'customer_group': 'گروه مشتری'},
+  'Supplier': {'supplier_group': 'گروه تأمین‌کننده'},
+  'Account': {'account_type': 'نوع حساب'},
+  'Cost Center': {'parent_cost_center': 'مرکز هزینه والد'},
+  'Project': {'status': 'وضعیت پروژه'},
+  'Department': {'parent_department': 'واحد والد'},
 };
 
 class FormFieldsView extends StatelessWidget {

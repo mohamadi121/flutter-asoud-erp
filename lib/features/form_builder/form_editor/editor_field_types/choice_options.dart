@@ -5,7 +5,7 @@ import '../../form_repository.dart';
 import '../../form_runtime/schema_migration.dart';
 
 Widget? buildChoiceOptionsConfig(FormMap f, [VoidCallback? onChanged]) {
-  if (!['Select', 'MultiSelect', 'Checkbox'].contains(f['type'])) {
+  if (!['Select', 'MultiSelect'].contains(f['type'])) {
     return null;
   }
   return ChoiceOptionsListEditor(field: f, onChanged: onChanged);

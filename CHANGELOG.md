@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Personal forms/documents follow-up: retain the distinct personnel-file attachments path; render additional authorized specialist documents and their existing print output; route correction to the original task and cancellation through the existing dialog. Shared designer headers/segments, live nested-column pickers, dependency checks and date-filter count preview. Specialist document designers still retain their specialized editable structures. No test, build or CI execution.
+
+- Forms/personal workspace (partial): separate Boolean and multi-choice editors, expose integer/decimal types, wire conditional-rule and server-preview validation, align link sources, add request date filters and route existing authorized documents through the shared list and document details. Full specialist UI unification, dependency coverage and request/document lifecycle completion remain open. No tests, build, analyzer or CI executed.
+
 - Parties: keep an unchanged balance type out of general profile saves so ordinary edits and creation do not become financial writes. Repair CI analyzer findings and update tests for exact record reloads and the expanded directory filters.
 
 - Parties: server-filtered paging, exact record reloads and action grants replace stale directory cache merging; pending drafts remain stored. Existing dossier screens now expose native contacts, addresses, bank accounts, categories, history, status reasons and bounded XLSX import/export. Both detail routes use the existing accordion page. Banking/credit values are excluded from persisted party cache; office/session changes hide retained dossier state. Person and organization forms keep one creation request ID across retries. Android contact sharing uses the system chooser; calls/maps use the existing URL launcher. Requires paired party backend and migration. No local tests, analysis, lint or build were run; see `docs/parties-delivery-2026-12-29.md`.

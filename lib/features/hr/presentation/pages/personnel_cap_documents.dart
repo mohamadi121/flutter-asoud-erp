@@ -681,6 +681,7 @@ class _PersonalDocumentBodyState extends State<_PersonalDocumentBody> {
       String value(String key) => '${row[key] ?? ''}';
       String date(String key) => capDate(value(key).split(' ').first);
       final stages = (row['stages'] as List? ?? const []).whereType<Map>();
+      final hasPrint = row['has_print'] == true;
       return ListView(padding: const EdgeInsets.all(16), children: [
         Text(value('subject'), style: const TextStyle(
           color: AsoudColors.text, fontSize: 18, fontWeight: FontWeight.w800)),
@@ -711,13 +712,13 @@ class _PersonalDocumentBodyState extends State<_PersonalDocumentBody> {
             if (value('terms').isNotEmpty) 'شرایط قرارداد': value('terms'),
             'فایل اصلی': value('filename').isEmpty ? 'فایلی برای نمایش در دسترس نیست' : value('filename'),
           }),
-          if (value('filename').isNotEmpty)
+          if (value('filename').isNotEmpty || hasPrint)
             OutlinedButton.icon(
               icon: const Icon(Icons.download_outlined),
-              label: const Text('دریافت فایل اصلی'),
+              label: Text(hasPrint ? 'دریافت نسخهٔ چاپی' : 'دریافت فایل اصلی'),
               onPressed: () => savePersonnelFileAttachment(context, widget.download),
             ),
-          if (value('filename').toLowerCase().endsWith('.pdf'))
+          if (hasPrint || value('filename').toLowerCase().endsWith('.pdf'))
             OutlinedButton.icon(
               icon: const Icon(Icons.picture_as_pdf_outlined),
               label: const Text('پیش‌نمایش و چاپ فایل'),

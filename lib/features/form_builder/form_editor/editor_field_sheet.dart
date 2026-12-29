@@ -143,7 +143,7 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
       'not_equal', 'not_equal_message', 'compare', 'next_day_allowed',
       'before_or_equal', 'before_or_equal_message', 'time_after', 'time_after_message',
       'schedule_of', 'from_field', 'to_field', 'execution_key',
-      'template_body',
+      'template_body', 'min_selected', 'max_selected', 'style', 'link_filter',
     };
     setState(() {
       for (final key in typeSpecificKeys) {
@@ -208,18 +208,37 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
       setState(() => labelError = 'حداقل نمی‌تواند از حداکثر بیشتر باشد');
       return;
     }
-    if (['Select', 'Checkbox'].contains(f['type'])) {
+    if (const ['Integer', 'Decimal', 'Money'].contains(f['type']) &&
+        f['precision'] != null) {
+      final precision = f['precision'];
+      if (precision is! num || precision != precision.round() ||
+          precision < 0 || precision > 4) {
+        setState(() => labelError = 'تعداد اعشار باید بین صفر تا چهار باشد');
+        return;
+      }
+      f['precision'] = precision.toInt();
+    }
+    if (['Select', 'MultiSelect'].contains(f['type'])) {
       final options = choiceOptions(f);
       if (options.isEmpty) {
         setState(() => labelError = 'حداقل یک گزینه معتبر وارد کنید');
         return;
       }
-      if (f['type'] == 'Checkbox') {
+      if (f['type'] == 'MultiSelect') {
         final minSelected = f['min_selected'] as num? ?? 0;
         final maxSelected = f['max_selected'] as num?;
-        if (maxSelected != null && minSelected > maxSelected) {
+        if (minSelected < 0 || minSelected != minSelected.round() ||
+            (maxSelected != null && (maxSelected < minSelected ||
+                maxSelected != maxSelected.round() || maxSelected > options.length)) ||
+            minSelected > options.length) {
           setState(() => labelError = 'حداقل انتخاب نمی‌تواند از حداکثر بیشتر باشد');
           return;
+        }
+        f['min_selected'] = minSelected.toInt();
+        if (maxSelected == null) {
+          f.remove('max_selected');
+        } else {
+          f['max_selected'] = maxSelected.toInt();
         }
       }
     }
@@ -544,8 +563,14 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
         return _buildTimeSettings();
       case 'Select':
         return _buildSelectSettings(multi: false);
-      case 'Checkbox':
+      case 'MultiSelect':
         return _buildSelectSettings(multi: true);
+      case 'Checkbox':
+        return SwitchListTile(
+          title: const Text('مقدار پیش‌فرض'),
+          value: f['default'] == true,
+          onChanged: (v) => set('default', v),
+        );
       case 'Formula':
         return _buildFormulaBasicSettings();
       case 'Table':
@@ -595,10 +620,17 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
           groupValue: mode,
           onChanged: (v) {
             if (v == null) return;
-            set('source_mode', v);
-            if (v == 'asoud') {
-              f.putIfAbsent('source', () => 'Employee');
-            }
+            if (v == mode) return;
+            setState(() {
+              f['source_mode'] = v;
+              f.remove('default');
+              f.remove('link_filter');
+              if (v == 'asoud') {
+                f.putIfAbsent('source', () => 'Employee');
+              } else {
+                f.remove('source');
+              }
+            });
           },
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -642,7 +674,7 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
             selectedLabel: f['default'] is Map ? f['default']['label'] : null,
             repository: widget.repository,
             onSelected: (item) {
-              set('default', item);
+              set('default', item?['name']);
             },
           ),
         ] else ...[
@@ -1204,7 +1236,9 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
         f: f,
         schema: widget.schema,
         set: set,
-        onEditColumn: editSchemaField,
+        onEditColumn: (context, schema, original, {column = false, parentNative}) =>
+                  editSchemaField(context, schema, original, column: column,
+                    parentNative: parentNative, repository: widget.repository),
         onSelectType: _selectType,
       );
     }
@@ -1312,7 +1346,9 @@ class _FieldSheetModalState extends State<_FieldSheetModal> {
             f: f,
             schema: widget.schema,
             set: set,
-            onEditColumn: editSchemaField,
+            onEditColumn: (context, schema, original, {column = false, parentNative}) =>
+                  editSchemaField(context, schema, original, column: column,
+                    parentNative: parentNative, repository: widget.repository),
           ),
           ...buildFormulaConfig(
             f: f,

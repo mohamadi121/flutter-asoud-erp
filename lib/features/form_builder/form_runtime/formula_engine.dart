@@ -515,7 +515,36 @@ List<String> schemaProblems(FormMap schema) {
         problems.add('${field['label']}: مقدار از فیلد معتبر نیست.');
       }
     }
-    for (final bound in ['not_equal', 'before_or_equal', 'time_after']) {
+    final linked = formMap(field['link_filter']);
+    final comparison = formMap(field['compare']);
+    final references = <dynamic>[
+      if (linked.isNotEmpty) linked['value_field'],
+      if (comparison.isNotEmpty) ...[comparison['current'], comparison['proposed']],
+      for (final match in RegExp(r'\{\{form\.([a-z][a-z0-9_]{0,59})\}\}')
+          .allMatches('${field['template_body'] ?? ''}')) match.group(1),
+    ];
+    if (references.any((key) => key == null || !fields.any((f) => f['key'] == key))) {
+      problems.add('${field['label']}: فیلد وابسته حذف شده است.');
+    }
+    final formula = formMap(field['formula']);
+    if (formula['table'] != null) {
+      final tables = fields.where((f) => f['key'] == formula['table'] && f['type'] == 'Table');
+      final columns = tables.isEmpty ? <String>{}
+          : formMaps(tables.first['columns']).map((f) => '${f['key']}').toSet();
+      if (tables.isEmpty ||
+          (formula['columns'] as List? ?? const []).any((key) => !columns.contains(key))) {
+        problems.add('${field['label']}: ستون محاسبات وجود ندارد.');
+      }
+    }
+    if (field['type'] == 'Table') {
+      final columns = formMaps(field['columns']);
+      if (columns.isNotEmpty) {
+        problems.addAll(schemaProblems({
+          'kind': 'Document', 'title': field['label'], 'sections': [{'fields': columns}],
+        }));
+      }
+    }
+    for (final bound in ['not_equal', 'after_or_equal', 'before_or_equal', 'time_after']) {
       if ('${field[bound] ?? ''}'.isNotEmpty && !fields.any((f) => f['key'] == field[bound])) {
         problems.add('${field['label']}: فیلد مقایسه حذف شده است.');
       }
@@ -525,6 +554,12 @@ List<String> schemaProblems(FormMap schema) {
   for (final field in fields) {
     final formula = formMap(field['formula']);
     for (final dependency in [...(formula['inputs'] as List? ?? []), if (formula['table'] != null) formula['table']]) { graph['${field['key']}']!.add('$dependency'); }
+    final dependencies = [
+      formMap(field['link_filter'])['value_field'],
+      parseFetchFrom(field['fetch_from'])?.link,
+      field['after_or_equal'], field['before_or_equal'], field['time_after'],
+    ];
+    graph['${field['key']}']!.addAll(dependencies.whereType<String>().where((key) => key.isNotEmpty));
   }
   for (final rule in formMaps(schema['rules'])) {
     if (!keys.contains(rule['target'])) { problems.add('فیلد مقصد قانون حذف شده است.'); continue; }

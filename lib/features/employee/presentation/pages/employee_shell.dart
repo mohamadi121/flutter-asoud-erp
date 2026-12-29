@@ -147,6 +147,13 @@ class _MoreTab extends StatelessWidget {
         AsoudColors.danger,
         () => push(MyInfoPage(repository: files, showDocuments: true))
       ),
+      if (!previewDemo)
+        (
+          'اسناد من',
+          Icons.description_outlined,
+          AsoudColors.primary,
+          () => push(GenericRequestsPage(company: company, personalWorkspace: true, documents: true))
+        ),
       (
         'حضور و غیاب',
         Icons.schedule_rounded,

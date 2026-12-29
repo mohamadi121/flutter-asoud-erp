@@ -634,6 +634,10 @@ class _EditorDesignStepState extends State<EditorDesignStep> {
         return;
       }
       final fields = formMaps(sections[si]['fields']);
+      final candidate = copyForm(widget.schema);
+      final remaining = formMaps(candidate['sections'])..removeAt(si);
+      candidate['sections'] = remaining;
+      if (!_deletionAllowed(context, candidate)) return;
       final confirm = await formConfirm(
         context,
         'بخش «${sections[si]['title']}» شامل ${toPersianDigits(fields.length)} فیلد حذف شود؟',
@@ -645,6 +649,17 @@ class _EditorDesignStepState extends State<EditorDesignStep> {
         });
       }
     }
+  }
+
+  bool _deletionAllowed(BuildContext context, FormMap candidate) {
+    final prior = schemaProblems(widget.schema).toSet();
+    final added = schemaProblems(candidate).where((problem) => !prior.contains(problem) &&
+        problem != 'حداقل یک فیلد لازم است.').toList();
+    if (added.isEmpty) return true;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('ابتدا وابستگی‌های فیلد را اصلاح کنید: ${added.join('؛ ')}'),
+    ));
+    return false;
   }
 
   Future<void> _handleFieldAction(
@@ -661,6 +676,14 @@ class _EditorDesignStepState extends State<EditorDesignStep> {
       widget.schema['sections'] = sections;
       await widget.onEditField(sections[si], fi);
     } else if (action == 'delete') {
+      final candidate = copyForm(widget.schema);
+      final remaining = formMaps(candidate['sections']);
+      remaining[si]['fields'] = formMaps(remaining[si]['fields'])..removeAt(fi);
+      candidate['sections'] = remaining;
+      candidate['rules'] = formMaps(candidate['rules']).where((r) =>
+          r['target'] != f['key'] &&
+          !formMaps(r['conditions']).any((c) => c['field'] == f['key'])).toList();
+      if (!_deletionAllowed(context, candidate)) return;
       final confirm =
           await formConfirm(context, 'فیلد و قوانین وابسته حذف شوند؟');
       if (!confirm || !context.mounted) {

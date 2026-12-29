@@ -13,6 +13,7 @@ import 'editor_design_step.dart';
 import 'editor_field_sheet.dart';
 import 'editor_info_step.dart';
 import 'editor_preview_step.dart';
+import 'editor_rules_step.dart';
 import 'editor_widgets.dart';
 import 'request_review_editor.dart';
 
@@ -185,6 +186,7 @@ class _FormEditorPageState extends State<FormEditorPage> {
       index == null
           ? {'key': 'f_${newFormId()}', 'label': '', 'type': 'Text'}
           : fields[index],
+      repository: widget.repository,
     );
     if (result == null || !mounted) return;
     change(() {
@@ -236,8 +238,8 @@ class _FormEditorPageState extends State<FormEditorPage> {
         change: change,
         save: save,
         onPreviewChanged: (v) => setState(() => preview = v),
-        onError: (e) => setState(() => error = e),
-        onNotice: (n) => setState(() => notice = n),
+        onError: (e) => setState(() { error = e; notice = null; }),
+        onNotice: (n) => setState(() { notice = n; error = null; }),
       );
 
   @override
@@ -265,6 +267,8 @@ class _FormEditorPageState extends State<FormEditorPage> {
               padding: const EdgeInsets.all(16),
               children: [
                 if (previewMode) ...[
+                  if (error != null) DesignerStatusBanner(error!, isError: true),
+                  if (notice != null) DesignerStatusBanner(notice!, isError: false),
                   previewStep(),
                   const SizedBox(height: 16),
                 ] else ...[
@@ -280,6 +284,10 @@ class _FormEditorPageState extends State<FormEditorPage> {
                     schema: schema,
                     change: change,
                     onEditField: editField,
+                  ),
+                  ExpansionTile(
+                    title: const Text('قواعد شرطی فرم'),
+                    children: [EditorRulesStep(schema: schema, change: change)],
                   ),
                   if (schema['kind'] == 'Request')
                     RequestReviewEditor(schema: schema, change: change),

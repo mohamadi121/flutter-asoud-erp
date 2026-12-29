@@ -762,9 +762,34 @@ class _PersonalFilterSheetState extends State<_PersonalFilterSheet> {
   late final _to = TextEditingController(text: widget.initial.to ?? '');
   late final _valid = TextEditingController(text: widget.initial.validOn ?? '');
   final _form = GlobalKey<FormState>();
+  Timer? _dateDebounce;
+
+  String? _dateValue(TextEditingController c) => c.text.isEmpty ? null : c.text;
+
+  bool get _invalidRange => _from.text.isNotEmpty && _to.text.isNotEmpty &&
+      _from.text.compareTo(_to.text) > 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _from.addListener(_dateChanged);
+    _to.addListener(_dateChanged);
+    _valid.addListener(_dateChanged);
+  }
+
+  void _dateChanged() {
+    _dateDebounce?.cancel();
+    _dateDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) change(filter);
+    });
+  }
 
   @override
   void dispose() {
+    _dateDebounce?.cancel();
+    _from.removeListener(_dateChanged);
+    _to.removeListener(_dateChanged);
+    _valid.removeListener(_dateChanged);
     _from.dispose();
     _to.dispose();
     _valid.dispose();
@@ -772,8 +797,10 @@ class _PersonalFilterSheetState extends State<_PersonalFilterSheet> {
   }
 
   void change(_PersonalFilters value) => setState(() {
-    filter = value;
-    count = widget.count(filter);
+    filter = _PersonalFilters(module: value.module, type: value.type,
+        status: value.status, oldest: value.oldest, from: _dateValue(_from),
+        to: _dateValue(_to), validOn: widget.documents ? _dateValue(_valid) : null);
+    count = _invalidRange ? Future<int>.value(0) : widget.count(filter);
   });
 
   Widget select(String label, String value, Map<String, String> options, ValueChanged<String> change) =>
@@ -820,19 +847,23 @@ class _PersonalFilterSheetState extends State<_PersonalFilterSheet> {
             (v) => change(_PersonalFilters(module: filter.module, type: filter.type, status: v, oldest: filter.oldest))),
         select('ترتیب', filter.oldest ? 'oldest' : 'newest', const {'newest': 'جدیدترین', 'oldest': 'قدیمی‌ترین'},
             (v) => change(_PersonalFilters(module: filter.module, type: filter.type, status: filter.status, oldest: v == 'oldest'))),
-        if (widget.documents) ...[
-          AsoudFormDateField(controller: _from, label: 'از تاریخ صدور', clearable: true),
-          AsoudFormDateField(controller: _to, label: 'تا تاریخ صدور', clearable: true),
+        AsoudFormDateField(controller: _from,
+            label: widget.documents ? 'از تاریخ صدور' : 'از تاریخ ثبت', clearable: true),
+        AsoudFormDateField(controller: _to,
+            label: widget.documents ? 'تا تاریخ صدور' : 'تا تاریخ ثبت', clearable: true),
+        if (widget.documents)
           AsoudFormDateField(controller: _valid, label: 'معتبر در تاریخ', clearable: true),
-        ],
         TextButton(onPressed: () {
           _from.clear();
           _to.clear();
           _valid.clear();
           change(const _PersonalFilters());
         }, child: const Text('پاک کردن فیلترها')),
+        if (_invalidRange)
+          const Text('تاریخ شروع نباید پس از تاریخ پایان باشد.',
+              style: TextStyle(color: AsoudColors.danger)),
         FutureBuilder<int>(future: count, builder: (context, snapshot) => FilledButton(
-          onPressed: () {
+          onPressed: _invalidRange ? null : () {
             if (!_form.currentState!.validate()) return;
             String? value(TextEditingController c) => c.text.isEmpty ? null : c.text;
             Navigator.pop(context, _PersonalFilters(

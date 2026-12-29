@@ -34,7 +34,7 @@ const basicFieldCards = <FieldTypeCardData>[
   ),
   FieldTypeCardData(
     typeKey: 'Integer',
-    label: 'عدد',
+    label: 'عدد صحیح',
     icon: Icons.tag_rounded,
     bgColor: Color(0xFFE5F7EF),
     iconColor: Color(0xFF0B6B3A),
@@ -70,7 +70,7 @@ const basicFieldCards = <FieldTypeCardData>[
     iconColor: Color(0xFF12B8C4),
   ),
   FieldTypeCardData(
-    typeKey: 'Checkbox',
+    typeKey: 'MultiSelect',
     label: 'چک‌لیست',
     icon: Icons.rule_rounded,
     bgColor: Color(0xFFE6F6F7),
@@ -82,6 +82,20 @@ const basicFieldCards = <FieldTypeCardData>[
     icon: Icons.calculate_outlined,
     bgColor: Color(0xFFF2EAFE),
     iconColor: Color(0xFF7C24E8),
+  ),
+  FieldTypeCardData(
+    typeKey: 'Checkbox',
+    label: 'چک‌باکس',
+    icon: Icons.check_box_outlined,
+    bgColor: Color(0xFFE6F6F7),
+    iconColor: Color(0xFF12B8C4),
+  ),
+  FieldTypeCardData(
+    typeKey: 'Decimal',
+    label: 'عدد اعشاری',
+    icon: Icons.tag_rounded,
+    bgColor: Color(0xFFE5F7EF),
+    iconColor: Color(0xFF0B6B3A),
   ),
   // Row 4 (Section 9 additions)
   FieldTypeCardData(

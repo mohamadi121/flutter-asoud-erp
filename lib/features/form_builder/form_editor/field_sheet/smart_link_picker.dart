@@ -32,6 +32,7 @@ class _SmartLinkPickerDropdownState extends State<SmartLinkPickerDropdown> {
   String? errorMessage;
   List<FormMap> results = [];
   Timer? debounceTimer;
+  int _generation = 0;
   late TextEditingController searchCtrl;
 
   @override
@@ -47,7 +48,23 @@ class _SmartLinkPickerDropdownState extends State<SmartLinkPickerDropdown> {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(covariant SmartLinkPickerDropdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.source != oldWidget.source || widget.company != oldWidget.company ||
+        widget.repository != oldWidget.repository) {
+      debounceTimer?.cancel();
+      _generation++;
+      results = [];
+      errorMessage = null;
+      isLoading = false;
+      if (isOpen) _fetchResults(searchCtrl.text);
+    }
+  }
+
   void _onSearchChanged(String query) {
+    _generation++;
+    setState(() { results = []; isLoading = true; errorMessage = null; });
     debounceTimer?.cancel();
     debounceTimer = Timer(const Duration(milliseconds: 300), () {
       _fetchResults(query);
@@ -56,13 +73,14 @@ class _SmartLinkPickerDropdownState extends State<SmartLinkPickerDropdown> {
 
   Future<void> _fetchResults(String query) async {
     if (!mounted) return;
+    final generation = ++_generation;
     setState(() {
       isLoading = true;
       errorMessage = null;
     });
 
     try {
-      if (widget.repository != null) {
+      if (widget.repository?.client.isAuthenticated == true) {
         final list = formMaps(
           await widget.repository!.call('get_link_options', {
             'company': widget.company ?? widget.repository!.company,
@@ -70,7 +88,7 @@ class _SmartLinkPickerDropdownState extends State<SmartLinkPickerDropdown> {
             'query': query,
           }),
         );
-        if (mounted) {
+        if (mounted && generation == _generation) {
           setState(() {
             results = list;
             isLoading = false;
@@ -79,7 +97,7 @@ class _SmartLinkPickerDropdownState extends State<SmartLinkPickerDropdown> {
       } else {
         // Fallback for previews without active repository
         final fakeData = _mockResults(widget.source, query);
-        if (mounted) {
+        if (mounted && generation == _generation) {
           setState(() {
             results = fakeData;
             isLoading = false;
@@ -87,7 +105,7 @@ class _SmartLinkPickerDropdownState extends State<SmartLinkPickerDropdown> {
         }
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && generation == _generation) {
         setState(() {
           isLoading = false;
           errorMessage = 'خطا در برقراری ارتباط با سرور';

@@ -1,4 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
+import '../../../hr/presentation/widgets/hr_document_print.dart';
+import '../../../hr/data/personnel_file_repository.dart';
+import '../../../hr/presentation/pages/personnel_page.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/network/frappe_client.dart';
@@ -35,6 +41,7 @@ class GenericRequestsPage extends StatefulWidget {
     this.createOnOpen = false,
     this.initialStatusGroup = 'all',
     this.personalWorkspace = false,
+    this.documents = false,
     super.key,
   });
   final String company;
@@ -42,6 +49,7 @@ class GenericRequestsPage extends StatefulWidget {
   final bool createOnOpen;
   final String initialStatusGroup;
   final bool personalWorkspace;
+  final bool documents;
   @override
   State<GenericRequestsPage> createState() => _GenericRequestsPageState();
 }
@@ -50,7 +58,7 @@ class _GenericRequestsPageState extends State<GenericRequestsPage> {
   @override
   void initState() {
     super.initState();
-    if (widget.createOnOpen) {
+    if (widget.createOnOpen && !widget.documents) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _create();
       });
@@ -209,8 +217,59 @@ class _GenericRequestsPageState extends State<GenericRequestsPage> {
         },
       );
 
+  Future<void> _openDocument(RequestSummary row) async {
+    final files = PersonnelFileRepository(context.read<FrappeApiClient>());
+    Future<({String filename, String contentBase64})> download() async {
+      final document = await repository.personalDocument(row.name);
+      final source = document['source'];
+      final native = '${document['native_name'] ?? ''}';
+      if (source == 'contract' && native.isNotEmpty) {
+        return files.contractFile(native);
+      }
+      if (source == 'certificate' && row.name.startsWith('certificate:')) {
+        final file = await repository.certificate(row.name.substring('certificate:'.length));
+        return (filename: file.filename, contentBase64: base64Encode(file.bytes));
+      }
+      if (document['has_print'] == true &&
+          '${document['print_html'] ?? ''}'.trim().isNotEmpty) {
+        final bytes = await convertHrDocument('${document['print_html']}');
+        return (filename: 'document.pdf', contentBase64: base64Encode(bytes));
+      }
+      throw const FormatException('فایل سند در دسترس نیست.');
+    }
+    await Navigator.push<void>(context, MaterialPageRoute(
+      builder: (_) => PersonnelDocumentDetailsPage.workspace(
+        load: () => repository.personalDocument(row.name),
+        download: download,
+        preview: (context, filename) async {
+          try {
+            final file = await download();
+            final bytes = base64Decode(file.contentBase64);
+            if (bytes.length < 4 || ascii.decode(bytes.take(4).toList(), allowInvalid: true) != '%PDF') {
+              throw const FormatException('فایل PDF معتبر نیست.');
+            }
+            if (!context.mounted) return;
+            await Printing.layoutPdf(onLayout: (_) async => bytes, name: file.filename);
+          } catch (_) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('پیش‌نمایش فایل ممکن نشد.')));
+            }
+          }
+        },
+      ),
+    ));
+  }
+
   @override
-  Widget build(BuildContext context) => widget.personalWorkspace
+  Widget build(BuildContext context) => widget.documents
+      ? RequestListView(
+          key: listKey, repository: repository, title: 'اسناد من',
+          personalWorkspace: true, documents: true, onOpen: _openDocument,
+          searchHint: 'جستجو در اسناد ...', emptyText: 'سندی در دسترس نیست.',
+          cardBuilder: (_, item) => PersonalRequestCard(item, document: true),
+        )
+      : widget.personalWorkspace
       ? RequestListView(
             key: listKey, repository: repository, initialStatusGroup: widget.initialStatusGroup,
             title: 'درخواست‌های من', subtitle: widget.company,

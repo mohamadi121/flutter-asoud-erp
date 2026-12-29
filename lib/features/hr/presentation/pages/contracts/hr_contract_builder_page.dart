@@ -4,6 +4,7 @@ import 'package:asoud_erp/core/theme/asoud_colors.dart';
 import 'package:asoud_erp/core/utils/jalali_date.dart';
 import 'package:asoud_erp/core/utils/failure_message.dart';
 import 'package:asoud_erp/core/widgets/asoud_ui.dart';
+import 'package:asoud_erp/features/form_builder/form_editor/design/designer_header.dart';
 import 'package:asoud_erp/core/widgets/template_text.dart';
 import 'package:asoud_erp/features/hr/data/hr_contracts_repository.dart';
 import 'package:asoud_erp/features/hr/data/hr_contract_template_repository.dart';
@@ -270,7 +271,7 @@ class _HrContractBuilderPageState extends State<HrContractBuilderPage> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: AsoudHeader(
+        appBar: DesignerHeader(
           title: 'قالب قرارداد کار',
           subtitle: widget.company,
         ),
@@ -294,26 +295,14 @@ class _HrContractBuilderPageState extends State<HrContractBuilderPage> {
                         color: Colors.white,
                         padding: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 8),
-                        child: Row(
-                          children: [
-                            _TabButton(
-                              label: 'قالب قرارداد',
-                              isActive: currentTab == 0,
-                              onTap: () => setState(() => currentTab = 0),
-                            ),
-                            const SizedBox(width: 8),
-                            _TabButton(
-                              label: 'قرارداد جدید',
-                              isActive: currentTab == 1,
-                              onTap: () => setState(() => currentTab = 1),
-                            ),
-                            const SizedBox(width: 8),
-                            _TabButton(
-                              label: 'چاپ پیش‌نویس',
-                              isActive: currentTab == 2,
-                              onTap: () => setState(() => currentTab = 2),
-                            ),
+                        child: AsoudSegmentedControl<int>(
+                          value: currentTab,
+                          options: const [
+                            AsoudSegmentedOption(value: 0, label: 'قالب قرارداد'),
+                            AsoudSegmentedOption(value: 1, label: 'قرارداد جدید'),
+                            AsoudSegmentedOption(value: 2, label: 'چاپ پیش‌نویس'),
                           ],
+                          onChanged: (value) => setState(() => currentTab = value),
                         ),
                       ),
                       const Divider(height: 1, thickness: 1),
@@ -608,44 +597,6 @@ class _HrContractBuilderPageState extends State<HrContractBuilderPage> {
           _previewControls(),
           HrContractPrintLayout(contract: sampleRecord, template: template),
         ],
-      ),
-    );
-  }
-}
-
-class _TabButton extends StatelessWidget {
-  const _TabButton({
-    required this.label,
-    required this.isActive,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool isActive;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: isActive ? AsoudColors.primary : const Color(0xFFF1F5F9),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: isActive ? Colors.white : const Color(0xFF475569),
-            ),
-          ),
-        ),
       ),
     );
   }

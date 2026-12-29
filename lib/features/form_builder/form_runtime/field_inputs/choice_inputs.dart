@@ -131,15 +131,21 @@ Widget? buildChoiceInput({
     return compact ? TrafficFieldLabel(label, child: dropdown) : dropdown;
   }
   if (type == 'MultiSelect') {
-    final selected = (value as List? ?? [])
+    final selected = (value is List ? value : const [])
         .map((item) => choiceOptionId(f, item) ?? item)
         .toList();
     final options = choiceOptions(f);
     final knownIds = options.map((option) => option['id']).toSet();
     return FormField<List>(
       initialValue: selected,
-      validator: (_) =>
-          required && selected.isEmpty ? 'انتخاب الزامی است.' : null,
+      validator: (_) {
+        final minimum = (f['min_selected'] as num?)?.toInt() ?? 0;
+        final maximum = (f['max_selected'] as num?)?.toInt() ?? options.length;
+        if (required && selected.isEmpty) return 'انتخاب الزامی است.';
+        if (selected.length < minimum || selected.length > maximum) return 'تعداد انتخاب‌ها مجاز نیست.';
+        if (selected.toSet().length != selected.length || selected.any((id) => !knownIds.contains(id))) return 'انتخاب معتبر نیست.';
+        return null;
+      },
       builder: (state) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -152,8 +158,11 @@ Widget? buildChoiceInput({
                   label: Text('${option['label']}'),
                   selected: selected.contains(option['id']),
                   onSelected: (active) {
+                    final maximum = (f['max_selected'] as num?)?.toInt() ?? options.length;
+                    if (active && selected.length >= maximum) return;
                     active ? selected.add(option['id']) : selected.remove(option['id']);
-                    onChanged(selected);
+                    state.didChange(List.of(selected));
+                    onChanged(List.of(selected));
                   },
                 ),
               for (final id in selected.where((id) => !knownIds.contains(id)))
@@ -163,7 +172,8 @@ Widget? buildChoiceInput({
                   onSelected: (active) {
                     if (!active) {
                       selected.remove(id);
-                      onChanged(selected);
+                      state.didChange(List.of(selected));
+                      onChanged(List.of(selected));
                     }
                   },
                 ),

@@ -8,6 +8,7 @@ import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/utils/failure_message.dart';
 import '../../../../core/widgets/asoud_jalali_picker.dart';
 import '../../../../core/widgets/asoud_ui.dart';
+import '../../../form_builder/form_editor/design/designer_header.dart';
 import '../../../../core/widgets/states.dart';
 import '../../../../core/widgets/template_text.dart';
 import '../../data/hiring_order_repository.dart';
@@ -514,7 +515,9 @@ class _HiringOrdersViewState extends State<_HiringOrdersView> {
           builder: (context, state) {
             return Scaffold(
               backgroundColor: AsoudColors.background,
-              appBar: AsoudHeader(
+              appBar: widget.templateOnly
+                  ? const DesignerHeader(title: 'قالب حکم استخدام', subtitle: 'تنظیمات قالب مصوب')
+                  : AsoudHeader(
                 title: _mode == _HiringViewMode.list
                     ? 'احکام استخدام'
                     : _mode == _HiringViewMode.form

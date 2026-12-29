@@ -5,6 +5,7 @@ import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/utils/failure_message.dart';
 import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/widgets/asoud_ui.dart';
+import '../../../form_builder/form_editor/design/designer_header.dart';
 import '../../../../core/widgets/states.dart';
 import '../../../../core/widgets/template_text.dart';
 import '../../data/employment_certificate_repository.dart';
@@ -373,20 +374,20 @@ class _EmploymentCertificateTemplateBuilderPageState extends State<EmploymentCer
   Widget build(BuildContext context) {
     if (_loading) {
       return Scaffold(
-        appBar: const AsoudHeader(title: 'قالب گواهی اشتغال به کار', subtitle: 'کتابخانه اسناد پرسنلی'),
+        appBar: const DesignerHeader(title: 'قالب گواهی اشتغال به کار', subtitle: 'کتابخانه اسناد پرسنلی'),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
 
     if (_error != null) {
       return Scaffold(
-        appBar: const AsoudHeader(title: 'قالب گواهی اشتغال به کار', subtitle: 'کتابخانه اسناد پرسنلی'),
+        appBar: const DesignerHeader(title: 'قالب گواهی اشتغال به کار', subtitle: 'کتابخانه اسناد پرسنلی'),
         body: ErrorState(failure: _error!, onRetry: _loadTemplate),
       );
     }
 
     return Scaffold(
-      appBar: const AsoudHeader(title: 'قالب گواهی اشتغال به کار', subtitle: 'کتابخانه اسناد پرسنلی'),
+      appBar: const DesignerHeader(title: 'قالب گواهی اشتغال به کار', subtitle: 'کتابخانه اسناد پرسنلی'),
       body: Directionality(
         textDirection: TextDirection.rtl,
         child: Column(
@@ -394,24 +395,13 @@ class _EmploymentCertificateTemplateBuilderPageState extends State<EmploymentCer
             // Tabs
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _TabButton(
-                      label: 'ویرایش قالب',
-                      active: _tabIndex == 0,
-                      onTap: () => setState(() => _tabIndex = 0),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _TabButton(
-                      label: 'پیش‌نمایش سند',
-                      active: _tabIndex == 1,
-                      onTap: () => setState(() => _tabIndex = 1),
-                    ),
-                  ),
+              child: AsoudSegmentedControl<int>(
+                value: _tabIndex,
+                options: const [
+                  AsoudSegmentedOption(value: 0, label: 'ویرایش قالب'),
+                  AsoudSegmentedOption(value: 1, label: 'پیش‌نمایش سند'),
                 ],
+                onChanged: (value) => setState(() => _tabIndex = value),
               ),
             ),
             Expanded(
@@ -950,37 +940,6 @@ class _EmploymentCertificateTemplateBuilderPageState extends State<EmploymentCer
           child: const Text('بازگشت به ویرایش قالب'),
         ),
       ],
-    );
-  }
-}
-
-class _TabButton extends StatelessWidget {
-  const _TabButton({required this.label, required this.active, required this.onTap});
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: active ? AsoudColors.primary : const Color(0xFFEDF2F7),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: active ? Colors.white : AsoudColors.muted,
-          ),
-        ),
-      ),
     );
   }
 }

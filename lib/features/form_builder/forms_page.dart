@@ -98,8 +98,8 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
     final declared = <String>{};
     return (allowed: versioned.allowed || options.isNotEmpty, rows: [
       for (final row in versioned.rows)
-        if (row['builtin_key'] != null && isApprovedHrRequestType(row) &&
-            declared.add(approvedHrRequestKey(row)!)) row,
+        if (row['builtin_key'] == null || (isApprovedHrRequestType(row) &&
+            declared.add(approvedHrRequestKey(row)!))) row,
       for (final option in options)
         if (declared.add(approvedHrRequestKey(option)!))
           {

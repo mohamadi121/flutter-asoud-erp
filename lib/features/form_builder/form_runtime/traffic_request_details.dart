@@ -12,11 +12,12 @@ import '../../workflows/data/generic_request_repository.dart';
 import '../../workflows/data/repositories/frappe_workflow_task_repository.dart';
 import '../../workflows/domain/entities/request_models.dart';
 import '../../workflows/domain/entities/workflow_task.dart';
+import '../../workflows/presentation/pages/workflow_task_detail_page.dart';
 import '../../workflows/presentation/widgets/request_attachments.dart'
     show requestAttachmentOrigins, saveRequestFile;
 import '../../workflows/presentation/widgets/request_certificate_card.dart';
 import '../../workflows/presentation/widgets/request_detail_scaffold.dart'
-    show RequestPrintPage;
+    show RequestPrintPage, RequestCancelDialog;
 import '../../workflows/presentation/widgets/request_status.dart';
 import '../../workflows/presentation/widgets/workflow_activity_timeline.dart';
 import '../form_repository.dart';
@@ -63,6 +64,38 @@ class TrafficRequestDetailsPage extends StatefulWidget {
 class _TrafficRequestDetailsPageState extends State<TrafficRequestDetailsPage> {
   late Future<FormMap> _data = _load();
   int _tab = 0;
+  bool _acting = false;
+
+  Future<void> _correct(String task) async {
+    if (_acting) return;
+    setState(() => _acting = true);
+    try {
+      await Navigator.push<Object?>(context, MaterialPageRoute(
+        builder: (_) => WorkflowTaskDetailPage(task: task),
+      ));
+      if (mounted) _reload();
+    } finally {
+      if (mounted) setState(() => _acting = false);
+    }
+  }
+
+  Future<void> _cancel(String name) async {
+    if (_acting) return;
+    setState(() => _acting = true);
+    final repo = GenericRequestRepository(widget.repository.client, widget.repository.company);
+    try {
+      final reason = await showDialog<String>(context: context,
+          builder: (_) => const RequestCancelDialog());
+      if (reason == null || !mounted) return;
+      await repo.cancel(name, reason: reason);
+      if (mounted) _reload();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(offlineFailureMessage(e))));
+    } finally {
+      repo.dispose();
+      if (mounted) setState(() => _acting = false);
+    }
+  }
 
   Future<FormMap> _load() async => formMap(
       await widget.repository.call('get_entry', {'name': widget.entry}));
@@ -114,7 +147,13 @@ class _TrafficRequestDetailsPageState extends State<TrafficRequestDetailsPage> {
               if (data == null) {
                 return const Center(child: CircularProgressIndicator());
               }
-              return _TrafficTracking(
+              final correction = snapshot.connectionState == ConnectionState.done
+                  ? '${data['correction_task'] ?? ''}' : '';
+              final reference = '${data['reference_name'] ?? ''}';
+              final canCancel = snapshot.connectionState == ConnectionState.done &&
+                  data['can_cancel'] == true && reference.isNotEmpty;
+              return Column(children: [
+                Expanded(child: _TrafficTracking(
                 key: ObjectKey(data),
                 data: data,
                 client: widget.repository.client,
@@ -130,7 +169,25 @@ class _TrafficRequestDetailsPageState extends State<TrafficRequestDetailsPage> {
                 genericRepository: widget.genericTitle != null ? widget.repository : null,
                 tab: _tab,
                 onTab: (tab) => setState(() => _tab = tab),
-              );
+              )),
+              if (correction.isNotEmpty || canCancel)
+                SafeArea(top: false, child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(children: [
+                    if (correction.isNotEmpty)
+                      Expanded(child: FilledButton(
+                        onPressed: _acting ? null : () => _correct(correction),
+                        child: const Text('اصلاح و ارسال مجدد'),
+                      )),
+                    if (correction.isNotEmpty && canCancel) const SizedBox(width: 8),
+                    if (canCancel)
+                      Expanded(child: OutlinedButton(
+                        onPressed: _acting ? null : () => _cancel(reference),
+                        child: const Text('انصراف درخواست'),
+                      )),
+                  ]),
+                )),
+              ]);
             },
           ),
         ),
@@ -334,6 +391,10 @@ class _TrafficTrackingState extends State<_TrafficTracking> {
                   _TrafficRow('تاریخ ثبت', formatJalaliIso('${widget.data['creation'] ?? ''}'.split(' ').first)),
                   _TrafficRow('وضعیت', status),
                   _TrafficNote(trackingNotice),
+                  if ('${widget.data['return_reason'] ?? ''}'.trim().isNotEmpty)
+                    _TrafficRow('علت بازگشت', '${widget.data['return_reason']}'),
+                  if ('${widget.data['rejection_reason'] ?? ''}'.trim().isNotEmpty)
+                    _TrafficRow('علت رد', '${widget.data['rejection_reason']}'),
                 ]),
               if (widget.genericRepository != null)
                 _TrafficPanel(children: [

@@ -130,19 +130,23 @@ void main() {
   }
 
   testWidgets('basic field cards count and labels', (tester) async {
-    expect(basicFieldCards.length, 12);
+    expect(basicFieldCards.length, 14);
     expect(basicFieldCards[0].label, 'متن کوتاه');
     expect(basicFieldCards[1].label, 'متن بلند');
-    expect(basicFieldCards[2].label, 'عدد');
+    expect(basicFieldCards[2].label, 'عدد صحیح');
     expect(basicFieldCards[3].label, 'مبلغ');
     expect(basicFieldCards[4].label, 'تاریخ');
     expect(basicFieldCards[5].label, 'ساعت');
     expect(basicFieldCards[6].label, 'فهرست انتخابی');
     expect(basicFieldCards[7].label, 'چک‌لیست');
     expect(basicFieldCards[8].label, 'فیلد محاسباتی');
-    expect(basicFieldCards[9].label, 'جدول تکرارشونده');
-    expect(basicFieldCards[10].label, 'پیوست فایل');
-    expect(basicFieldCards[11].label, 'برنامه شیفت');
+    expect(basicFieldCards[7].typeKey, 'MultiSelect');
+    expect(basicFieldCards[9].label, 'چک‌باکس');
+    expect(basicFieldCards[9].typeKey, 'Checkbox');
+    expect(basicFieldCards[10].label, 'عدد اعشاری');
+    expect(basicFieldCards[11].label, 'جدول تکرارشونده');
+    expect(basicFieldCards[12].label, 'پیوست فایل');
+    expect(basicFieldCards[13].label, 'برنامه شیفت');
   });
 
   testWidgets('FieldTypeGrid renders in 360 and 320 px without overflow',
@@ -478,7 +482,7 @@ void main() {
     const settings = {
       'متن کوتاه': 'روش تأمین مقدار فیلد',
       'متن بلند': 'تعداد سطر اولیه',
-      'عدد': 'حداقل مقدار',
+      'عدد صحیح': 'حداقل مقدار',
       'مبلغ': 'حداقل مبلغ',
       'تاریخ': 'نوع تقویم',
       'ساعت': 'فاصله دقیقه',

@@ -48,8 +48,10 @@ class _FieldSheetPreviewState extends State<FieldSheetPreview> {
     } else if (type == 'Select') {
       final opts = choiceOptions(widget.field);
       currentValue = opts.isNotEmpty ? opts.first['id'] : null;
-    } else if (type == 'Checkbox') {
+    } else if (type == 'MultiSelect') {
       currentValue = <String>[];
+    } else if (type == 'Checkbox') {
+      currentValue = false;
     } else {
       currentValue = null;
     }
@@ -284,6 +286,14 @@ class _FieldSheetPreviewState extends State<FieldSheetPreview> {
         );
 
       case 'Checkbox':
+        return CheckboxListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: Text('${f['label'] ?? ''}'),
+          value: currentValue == true,
+          onChanged: (checked) => setState(() => currentValue = checked == true),
+        );
+      case 'MultiSelect':
         final opts = choiceOptions(f);
         if (opts.isEmpty) {
           return const Text('آیتمی در چک‌لیست تعریف نشده است', style: TextStyle(color: Color(0xFF5B6478), fontSize: 12));

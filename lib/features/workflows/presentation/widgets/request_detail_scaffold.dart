@@ -426,7 +426,7 @@ class _RequestDetailScaffoldState extends State<RequestDetailScaffold> {
 
   Future<void> cancel() async {
     final text = await showDialog<String>(
-        context: context, builder: (_) => const _CancelDialog());
+        context: context, builder: (_) => const RequestCancelDialog());
     if (text == null) return;
     try {
       await widget.repository.cancel(widget.name, reason: text);
@@ -1062,13 +1062,13 @@ String requestPriorityLabel(String priority) =>
     requestPriorityLabels[priority] ?? priority;
 
 /// Asks for an optional reason; pops with it, or null when dismissed.
-class _CancelDialog extends StatefulWidget {
-  const _CancelDialog();
+class RequestCancelDialog extends StatefulWidget {
+  const RequestCancelDialog({super.key});
   @override
-  State<_CancelDialog> createState() => _CancelDialogState();
+  State<RequestCancelDialog> createState() => _RequestCancelDialogState();
 }
 
-class _CancelDialogState extends State<_CancelDialog> {
+class _RequestCancelDialogState extends State<RequestCancelDialog> {
   final reason = TextEditingController();
 
   @override
