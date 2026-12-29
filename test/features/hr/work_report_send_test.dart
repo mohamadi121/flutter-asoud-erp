@@ -151,6 +151,7 @@ void main() {
     await tester.pumpWidget(_app(client, _Hr(fail: true)));
     await tester.pumpAndSettle();
     expect(find.text('هنوز گزارش کاری ثبت نشده است'), findsNothing);
-    expect(find.text('دریافت گزارش‌های کار ممکن نشد.'), findsOneWidget);
+    expect(find.text('پرسنل فعال به این حساب متصل نیست.'), findsOneWidget);
+    expect(find.text('تلاش دوباره'), findsOneWidget);
   });
 }
