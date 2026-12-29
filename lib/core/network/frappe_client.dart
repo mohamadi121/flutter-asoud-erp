@@ -18,6 +18,20 @@ import 'session_vault.dart';
 import '../offline/offline_failure.dart';
 import '../../features/calendar/calendar_device_notifications.dart';
 
+Uint8List decodeFileContent(Object? encoded, {int limit = 10 * 1024 * 1024}) {
+  if (encoded is! String || encoded.isEmpty ||
+      encoded.length > ((limit + 2) ~/ 3) * 4) {
+    throw const ApiException.protocol();
+  }
+  try {
+    final bytes = base64Decode(encoded);
+    if (bytes.isEmpty || bytes.length > limit) throw const ApiException.protocol();
+    return bytes;
+  } on FormatException {
+    throw const ApiException.protocol();
+  }
+}
+
 class FrappeSession {
   const FrappeSession({required this.userId, required this.fullName});
 
@@ -303,6 +317,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
   DateTime? _offlineUntil;
   int _sessionGeneration = 0;
   int _officeGeneration = 0;
+  Stream<void> get fileScopeChanges => accessChanges.map<void>((_) {});
   String? _queueOffice;
   // A remembered office is a navigation hint, not confirmation of the
   // server's current office after restarting or using another device.
@@ -629,8 +644,10 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
         ? _beginOfficeSelection(data)
         : null;
     final scope = queueContext;
-    final result =
-        await _requestJson('POST', '/api/method/$method', data: data);
+    final result = await _requestJson('POST', '/api/method/$method', data: data,
+        maxResponseBytes: method == 'asoud_erp.api.v1.secretariat_correspondence.download_attachment'
+            ? 14 * 1024 * 1024
+            : maxJsonResponseBytes);
     if (office != null) {
       if (scope != queueContext) throw queueContextChanged;
       final selected = _unwrapAsoudResponse(result);
@@ -723,6 +740,11 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     // shared persisted mutation queue.
     if (_isReadOnlyAsoudMethod(method) || isAccessOnlineOnly(method) ||
         method.startsWith('asoud_erp.api.v1.calendar.') ||
+        method == 'asoud_erp.api.v1.forms.upload_file' ||
+        method == 'asoud_erp.api.v1.workflow_runtime.upload_workflow_attachment' ||
+        method == 'asoud_erp.api.v1.directives.upload_attachment' ||
+        (method == 'asoud_erp.api.v1.workflow_request.update_request' &&
+            data?['attachments'] != null) ||
         method == 'asoud_erp.api.v1.workflow_runtime.complete_workflow_task' ||
         method == 'asoud_erp.api.v1.workflow_runtime.start_workflow_instance' ||
         method == 'asoud_erp.api.v1.workflow_templates.create_from_template' ||
@@ -741,8 +763,14 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
         method == 'asoud_erp.api.v1.hr_self_service.review_checkin' ||
         method == 'asoud_erp.api.v1.hr.create_communication' ||
         method == 'asoud_erp.api.v1.personnel_bank.save_bank_details') {
-      final body =
-          await _requestJson('POST', '/api/method/$method', data: data);
+      final attachment = method == 'asoud_erp.api.v1.workflow_request.get_attachment';
+      final body = await _requestJson('POST', '/api/method/$method', data: data,
+          maxResponseBytes: attachment && data?['thumbnail'] == 1
+              ? 768 * 1024
+              : attachment || method == 'asoud_erp.api.v1.directives.download_attachment' ||
+                    method == 'asoud_erp.api.v1.workflow_request.get_certificate'
+                  ? 14 * 1024 * 1024
+                  : maxJsonResponseBytes);
       if (scope != queueContext) throw queueContextChanged;
       return _unwrapAsoudResponse(body);
     }
@@ -774,7 +802,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     if (!RegExp(r'^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$').hasMatch(method)) {
       throw const ApiException.protocol();
     }
-    final session = _sessionGeneration;
+    final session = queueContext;
     try {
       final response = await _dio.get<List<int>>(
         '/api/method/$method',
@@ -785,7 +813,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
           extra: {_maxResponseBytesKey: maxFileDownloadBytes},
         ),
       );
-      if (session != _sessionGeneration) throw queueContextChanged;
+      if (session != queueContext) throw queueContextChanged;
       final bytes = response.data;
       if (response.statusCode != 200 || bytes == null || bytes.isEmpty) {
         throw const ApiException.protocol();
@@ -793,7 +821,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
       return Uint8List.fromList(bytes);
     } on DioException catch (error) {
       final exception = _safeException(error, isLoginRequest: false);
-      if (session != _sessionGeneration) throw queueContextChanged;
+      if (session != queueContext) throw queueContextChanged;
       if (exception.kind == ApiFailureKind.unauthenticated) {
         await _clearSession();
       }

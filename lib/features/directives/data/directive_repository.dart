@@ -238,6 +238,7 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
                 overdue: e['overdue'] == true))
             .toList(),
         attachments: directiveRows(r['attachments']).map(_file).toList(),
+        pendingAttachments: directiveRows(r['pending_attachments']).map(_file).toList(),
         allowTransfer: r['allow_transfer'] == true,
         allReportsApproved: r['all_reports_approved'] == true,
         transferChoices:
@@ -451,8 +452,8 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
       String company, String attachmentId) async {
     final r = await _call(
         'download_attachment', company, {'attachment': attachmentId});
-    return DirectiveDownloadedFile(
-        r['filename'] as String, base64Decode(r['content_base64'] as String));
+    final bytes = decodeFileContent(r['content_base64']);
+    return DirectiveDownloadedFile(r['filename'] as String, bytes);
   }
 }
 

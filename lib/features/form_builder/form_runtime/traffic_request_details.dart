@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 
 import '../../../core/network/frappe_client.dart';
@@ -249,7 +247,8 @@ class _TrafficTrackingState extends State<_TrafficTracking> {
         'asoud_erp.api.v1.workflow_request.get_attachment', data: {
           'name': name, if (entryName.isNotEmpty) 'entry_name': entryName,
         }));
-      await saveRequestFile('${file['filename']}', base64Decode(file['content_base64'] as String));
+      if (!mounted) return;
+      await saveRequestFile('${file['filename']}', decodeFileContent(file['content_base64']));
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(

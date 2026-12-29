@@ -27,6 +27,14 @@ class GenericRequestRepository {
   GenericRequestRepository(this.client, this.company, {LocalRecordStore? store})
       : store = store ?? localStoreFor(client);
   final FrappeApiClient client;
+
+  Stream<void> get fileScopeChanges {
+    final api = client;
+    return api is FrappeClient
+        ? api.fileScopeChanges
+        : api.authenticationChanges.map<void>((_) {});
+  }
+
   final String company;
   final LocalRecordStore store;
   String? _owner;
@@ -95,6 +103,9 @@ class GenericRequestRepository {
   Future<dynamic> read(String method, Map<String, dynamic> data,
       {String module = _module}) async {
     await identify();
+    if (method == 'get_attachment' || method == 'get_certificate') {
+      return remote(method, data, module: module);
+    }
     final epoch = _epoch,
         id = key(
             '${module == _module ? '' : '$module.'}$method:${jsonEncode(data)}');
@@ -341,13 +352,29 @@ class GenericRequestRepository {
   Future<Map<String, dynamic>?> create(
       Map<String, dynamic> data, String requestId) async {
     await identify();
+    final epoch = _epoch;
+    final api = client;
+    final scope = api is FrappeClient ? api.queueContext : null;
     final payload = {...data, 'company': company, 'request_id': requestId};
     final id = key(requestId);
     final existing = await store.get(id);
+    if (epoch != _epoch || (api is FrappeClient && api.queueContext != scope)) {
+      throw FrappeClient.queueContextChanged;
+    }
     if (existing != null &&
         jsonEncode(existing.payload['data']) != jsonEncode(payload)) {
       throw StateError(
           'این درخواست قبلاً ثبت شده؛ ابتدا وضعیت همگام‌سازی آن را بررسی کنید.');
+    }
+    final attachments = data['attachments'];
+    if (!isLocal && existing == null && attachments != null &&
+        (attachments is! List || attachments.isNotEmpty)) {
+      final result = await _sendCreate(payload);
+      if (epoch != _epoch || !client.isAuthenticated ||
+          (api is FrappeClient && api.queueContext != scope)) {
+        throw FrappeClient.queueContextChanged;
+      }
+      return result;
     }
     if (existing == null) {
       await store.save(
@@ -393,9 +420,8 @@ class GenericRequestRepository {
 
   /// Edits a request until it has been reviewed (server enforced). New files
   /// ([attachments], each `{filename, content_base64, ref}`) are uploaded and
-  /// File names in [removeAttachments] are deleted. While offline the write is
-  /// queued and a `QueuedOfflineException` («ذخیره شد؛ پس از اتصال ارسال
-  /// می‌شود») is thrown.
+  /// File names in [removeAttachments] are removed. Uploads require a connection.
+  /// Edits without file content can still use the offline queue.
   Future<Map<String, dynamic>> update(
       String name, String subject, Map<String, dynamic> values,
       {List<Map<String, String>>? attachments,
@@ -975,8 +1001,19 @@ class GenericRequestRepository {
 
   // Attachments --------------------------------------------------------------
 
+  Future<Map<String, dynamic>> attachmentInventory(
+      String module, String search, int offset) async {
+    final result = await remote('get_attachment_inventory', {
+      'company': company, 'module': module, 'search': search, 'offset': offset,
+    });
+    if (result is! Map || result['items'] is! List || result['total'] is! int) {
+      throw const ApiException.protocol();
+    }
+    return Map<String, dynamic>.from(result);
+  }
+
   /// The content of the File [name] (`attachments[].name`). With [thumbnail]
-  /// an image comes downscaled (at most 256 px) and is cached for offline use.
+  /// an image comes downscaled (at most 256 px) and requires an active session.
   Future<({String filename, String contentType, Uint8List bytes})> attachment(
       String name,
       {bool thumbnail = false}) => _attachment(name, thumbnail: thumbnail);
@@ -998,16 +1035,20 @@ class GenericRequestRepository {
       'name': name, if (thumbnail) 'thumbnail': 1,
       if (entryName != null && entryName.isNotEmpty) 'entry_name': entryName,
     };
-    final result = thumbnail
-        ? await read('get_attachment', params)
-        : await remote('get_attachment', params);
+    final epoch = _epoch;
+    final result = await remote('get_attachment', params);
+    if (epoch != _epoch || !client.isAuthenticated) {
+      throw FrappeClient.queueContextChanged;
+    }
     if (result is! Map || result['content_base64'] is! String) {
       throw const ApiException.protocol();
     }
+    final bytes = decodeFileContent(result['content_base64'],
+        limit: thumbnail ? 512 * 1024 : 10 * 1024 * 1024);
     return (
-      filename: '${result['filename'] ?? name}',
+      filename: '${result['filename'] ?? 'پیوست'}',
       contentType: '${result['content_type'] ?? ''}',
-      bytes: base64Decode(result['content_base64'] as String),
+      bytes: bytes,
     );
   }
 
@@ -1024,7 +1065,7 @@ class GenericRequestRepository {
     return (
       filename: '${result['filename'] ?? request}',
       contentType: '${result['content_type'] ?? 'application/pdf'}',
-      bytes: base64Decode(result['content_base64'] as String),
+      bytes: decodeFileContent(result['content_base64']),
     );
   }
 }

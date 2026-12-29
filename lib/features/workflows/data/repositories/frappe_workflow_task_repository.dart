@@ -425,6 +425,10 @@ class FrappeWorkflowTaskRepository
     required String filename,
     required List<int> bytes,
   }) async {
+    if (bytes.isEmpty || bytes.length > 10 * 1024 * 1024) {
+      throw const ApiException(kind: ApiFailureKind.validation,
+          message: 'فایل باید غیرخالی و حداکثر ۱۰ مگابایت باشد.');
+    }
     final data = await _client.callAsoudMethod(
       'asoud_erp.api.v1.workflow_runtime.upload_workflow_attachment',
       data: {
@@ -433,8 +437,11 @@ class FrappeWorkflowTaskRepository
         'content_base64': base64Encode(bytes),
       },
     );
-    if (data is! Map) throw StateError('Invalid attachment response');
-    return data['file_url']?.toString() ?? '';
+    final url = data is Map ? data['file_url'] : null;
+    if (url is! String || !url.startsWith('/private/files/')) {
+      throw const ApiException.protocol();
+    }
+    return url;
   }
 }
 

@@ -539,6 +539,22 @@ class RequestFormController extends ChangeNotifier {
   /// File names to send as `remove_attachments`.
   List<String> get removedAttachmentNames => _removedExisting.toList();
 
+  bool _picking = false;
+
+  Future<List<RequestPickedFile>> chooseAttachments(RequestFilePicker picker) async {
+    if (_picking) return const [];
+    _picking = true;
+    try {
+      return await picker(limits);
+    } on RequestAttachmentException {
+      rethrow;
+    } catch (_) {
+      throw const RequestAttachmentException('خواندن فایل ممکن نشد. دوباره تلاش کنید.');
+    } finally {
+      _picking = false;
+    }
+  }
+
   /// Why a file of [filename] and [size] bytes cannot be added now, or null.
   String? attachmentError(String filename, int size) {
     final dot = filename.lastIndexOf('.');
@@ -546,6 +562,7 @@ class RequestFormController extends ChangeNotifier {
     if (!limits.extensions.contains(extension)) {
       return 'فرمت فایل مجاز نیست؛ فرمت‌های مجاز: ${limits.extensionsLabel}.';
     }
+    if (size <= 0) return 'فایل خالی است.';
     if (size > limits.maxBytes) {
       return 'حجم هر فایل حداکثر ${toPersianDigits(limits.maxMb)} مگابایت است.';
     }

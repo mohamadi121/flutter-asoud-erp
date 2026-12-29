@@ -535,6 +535,10 @@ class PersonnelRepository {
       if (read && error is ApiException && (error.kind == ApiFailureKind.forbidden || error.isUnauthorized)) {
         if (current()) await local.delete(cacheKey);
       }
+      final payload = data['payload'];
+      if (payload is Map && payload['file'] is String && (payload['file'] as String).isNotEmpty) {
+        rethrow;
+      }
       if (!_offline(error) || !current()) {
         rethrow;
       }
