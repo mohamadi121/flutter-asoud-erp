@@ -1,3 +1,4 @@
+import '../../../../core/offline/offline_failure.dart';
 import 'dart:async';
 import '../../../hr/presentation/widgets/announcement_detail.dart';
 import 'package:flutter/material.dart';
@@ -86,6 +87,33 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
   late Future<Capabilities> capabilities =
       capabilitiesOf(context, offlinePreview: widget.demoPreview);
   int refreshVersion = 0;
+  StreamSubscription<bool>? _accessSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    final client = context.read<FrappeApiClient>();
+    void reset(bool _) {
+      if (!mounted) return;
+      files.clearDailyWork();
+      setState(() {
+        homeData = null;
+        refreshVersion++;
+        future = _loadHome();
+        pendingCheckins = _loadQueue();
+      });
+    }
+    if (client is FrappeClient) {
+      _accessSubscription = client.accessChanges.listen(reset);
+    }
+  }
+
+  @override
+  void dispose() {
+    _accessSubscription?.cancel();
+    super.dispose();
+  }
+
 
   @override
   void didUpdateWidget(covariant EmployeeHomePage oldWidget) {
@@ -94,6 +122,8 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
         (widget.company != oldWidget.company ||
             widget.dailyWork != oldWidget.dailyWork ||
             widget.demoPreview != oldWidget.demoPreview)) {
+      files.clearDailyWork();
+      refreshVersion++;
       future = _loadHome();
       pendingCheckins = _loadQueue();
       homeData = null;
@@ -125,11 +155,21 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
       widget.selfService ??
       SelfServiceRepository(context.read<FrappeApiClient>());
 
-  void _operations(EmployeeHome? home) {
+  Future<void> _operations(EmployeeHome? home) async {
     if (widget.onOperations != null) {
       widget.onOperations!();
       return;
     }
+    EmployeeHome? access;
+    if (!widget.demoPreview) {
+      try {
+        access = await files.myDailyWork(widget.company);
+      } catch (_) {
+        // Keep independent operations available, with personal controls disabled.
+      }
+      if (!mounted) return;
+    }
+    bool allowed(String key) => widget.demoPreview || access?.dailyLinks[key] == true;
     Navigator.of(context)
         .push(MaterialPageRoute<void>(
       builder: (_) => Scaffold(
@@ -151,9 +191,9 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
               }
             }),
             _Action('حضور و غیاب', Icons.schedule_rounded, AsoudColors.success,
-                onTap: () => _push(MyAttendancePage(repository: _selfService))),
+                onTap: allowed('attendance') ? () => _push(MyAttendancePage(repository: _selfService)) : null),
             _Action('گزارش کار', Icons.fact_check_outlined, AsoudColors.warning,
-                onTap: () => _push(WorkReportsPage(company: widget.company))),
+                onTap: allowed('report') ? () => _push(WorkReportsPage(company: widget.company)) : null),
             _Action('مکاتبات', Icons.mail_outline_rounded, AsoudColors.purple,
                 onTap: () {
               if (widget.onOpenTab != null) {
@@ -366,6 +406,7 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
         );
 
   Widget _dailyWork() => _DailyWorkView(
+        key: ValueKey((widget.company, refreshVersion)),
         company: widget.company,
         data: future,
         pendingCheckins: pendingCheckins,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -582,16 +583,46 @@ class WorkReportDetailsPage extends StatefulWidget {
 class _WorkReportDetailsPageState extends State<WorkReportDetailsPage> {
   late final _client = context.read<FrappeApiClient>();
   late Future<_Row> _future = _load();
-  bool _busy = false;
+  bool _busy = false, _invalidated = false;
+  int _scopeVersion = 0;
+  StreamSubscription<bool>? _subscription;
+  @override
+  void initState() {
+    super.initState();
+    final client = _client;
+    if (client is! FrappeClient) return;
+    _subscription = client.accessChanges.listen((_) {
+      if (!mounted) return;
+      setState(() {
+        _invalidated = true;
+        _scopeVersion++;
+        _future = _load();
+      });
+    });
+  }
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
+
   Future<_Row> _load() async {
+    if (_invalidated) throw FrappeClient.queueContextChanged;
+    final version = _scopeVersion;
+    final client = _client;
+    final scope = client is FrappeClient ? client.queueContext : null;
     final local = widget.localReport;
     if (local != null && (!_client.isAuthenticated || local.id.startsWith('local-') || local.id.isEmpty)) {
       return {...local.toJson(), 'total_minutes': local.totalMinutes, 'manager_comment': local.managerComment, 'own': true};
     }
-    return _object(await _call(_client, 'hr_operations.get_report_detail', widget.company, {'report': widget.reportId}));
+    final result = await _call(_client, 'hr_operations.get_report_detail', widget.company, {'report': widget.reportId});
+    if (_invalidated || version != _scopeVersion || (client is FrappeClient && client.queueContext != scope)) {
+      throw FrappeClient.queueContextChanged;
+    }
+    return _object(result);
   }
   Future<void> _action(String action, _Row data) async {
-    if (_busy) return;
+    if (_busy || _invalidated || (action == 'send' && data['can_write'] != true)) return;
     if (action == 'return') {
       final reason = await _reason(context, 'دلیل بازگشت گزارش');
       if (reason == null || !mounted) return;
@@ -618,7 +649,7 @@ class _WorkReportDetailsPageState extends State<WorkReportDetailsPage> {
   @override
   Widget build(BuildContext context) => Directionality(textDirection: TextDirection.rtl, child: Scaffold(
     appBar: const AsoudHeader(title: 'جزئیات گزارش کار'),
-    body: FutureBuilder<_Row>(future: _future, builder: (context, snapshot) {
+    body: FutureBuilder<_Row>(key: ValueKey(_scopeVersion), future: _future, builder: (context, snapshot) {
       if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
       if (snapshot.hasError) return ErrorState(failure: snapshot.error!, onRetry: () => setState(() => _future = _load()));
       final data = snapshot.data!;

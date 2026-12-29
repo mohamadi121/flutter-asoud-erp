@@ -209,17 +209,66 @@ class PersonnelFileRepository {
         Map<String, dynamic>.from(await _read('get_my_home', {}) as Map));
   }
 
+  Map<String, dynamic>? _dailyCache;
+  Object? _dailyScope;
+  String? _dailyCompany;
+  int _dailyRequest = 0;
+
+  void clearDailyWork() {
+    _dailyRequest++;
+    _dailyCache = null;
+    _dailyScope = null;
+  }
+
   Future<EmployeeHome> myDailyWork(String company) async {
-    var sessionChanged = false;
-    final server = _server;
-    final subscription =
-        client.authenticationChanges.listen((_) => sessionChanged = true);
+    final scope = sessionScope;
+    if (_dailyScope != scope || _dailyCompany != company) clearDailyWork();
+    _dailyScope = scope;
+    _dailyCompany = company;
+    final request = ++_dailyRequest;
+    var changed = false;
+    final subscription = client.authenticationChanges.listen((_) => changed = true);
+    void check() {
+      if (changed || !client.isAuthenticated || sessionScope != scope || request != _dailyRequest) {
+        throw FrappeClient.queueContextChanged;
+      }
+    }
     try {
       final result = await _remote('get_my_home', {'company': company});
-      if (sessionChanged || !client.isAuthenticated || server != _server) {
-        throw StateError('نشست کاربر تغییر کرده است.');
+      check();
+      final data = Map<String, dynamic>.from(result as Map);
+      if (data['company'] != company) throw const ApiException.protocol();
+      final errors = Set<String>.from(data['section_errors'] as List? ?? const []);
+      final denied = Set<String>.from(data['section_denied'] as List? ?? const []);
+      final links = data['daily_links'] as Map? ?? const {};
+      final stale = <String>[];
+      const sections = {'attendance': 'attendance_today', 'attendance_reviews': 'attendance_reviews',
+        'report': 'work_report_today', 'requests': 'pending_requests', 'notifications': 'notifications', 'photo': 'photo_record'};
+      for (final entry in sections.entries) {
+        final permission = switch (entry.key) {
+          'attendance_reviews' => 'attendance', 'photo' => 'profile',
+          'notifications' => null, _ => entry.key,
+        };
+        final allowed = !denied.contains(entry.key) && !errors.contains('permissions') &&
+            (permission == null || links[permission] == true);
+        if (!allowed) {
+          data[entry.value] = null;
+        } else if (errors.contains(entry.key) && _dailyCache?[entry.value] != null) {
+          data[entry.value] = _dailyCache![entry.value];
+          stale.add(entry.key);
+        }
       }
-      return EmployeeHome.fromJson(Map<String, dynamic>.from(result as Map));
+      data['stale_sections'] = stale;
+      _dailyCache = data;
+      return EmployeeHome.fromJson(data);
+    } catch (error) {
+      check();
+      final cached = _dailyCache;
+      if (cached != null && (error is TimeoutException || isRetryableOfflineFailure(error))) {
+        return EmployeeHome.fromJson({...cached, 'stale_sections': ['all'], 'daily_links': const {}});
+      }
+      _dailyCache = null;
+      rethrow;
     } finally {
       await subscription.cancel();
     }

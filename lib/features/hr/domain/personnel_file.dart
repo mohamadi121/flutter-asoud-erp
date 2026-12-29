@@ -1133,6 +1133,9 @@ class EmployeeHome {
         workReportToday = json['work_report_today']?.toString(),
         notificationSummary = _object(json['notifications']),
         dailyLinks = _object(json['daily_links']),
+        dayStart = DateTime.tryParse('${json['day_start'] ?? ''}'),
+        dayEnd = DateTime.tryParse('${json['day_end'] ?? ''}'),
+        staleSections = Set<String>.from(json['stale_sections'] as List? ?? const []),
         sectionErrors = (json['section_errors'] as List? ?? const [])
             .whereType<String>()
             .toSet(),
@@ -1150,7 +1153,8 @@ class EmployeeHome {
   final int? pendingRequests;
   final Map<String, dynamic> attendanceToday, notificationSummary, dailyLinks;
   final List<Map<String, dynamic>> attendanceReviews;
-  final Set<String> sectionErrors;
+  final Set<String> sectionErrors, staleSections;
+  final DateTime? dayStart, dayEnd;
   final HomeCounts counts;
   final CheckinSummary? lastCheckin;
   final List<Announcement> announcements;

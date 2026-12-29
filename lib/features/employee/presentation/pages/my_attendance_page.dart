@@ -1,3 +1,7 @@
+import 'dart:async';
+import '../../../../core/network/frappe_client.dart';
+import '../../../../core/offline/offline_failure.dart';
+import '../../../hr/data/personnel_file_repository.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/network/api_exception.dart';
@@ -22,10 +26,10 @@ String _iso(DateTime value) => value.toIso8601String().substring(0, 10);
 
 /// «حضور و غیاب»: check in/out now, this month's attendance and recent logs.
 class MyAttendancePage extends StatefulWidget {
-  const MyAttendancePage({required this.repository, this.today, this.canCheckin = true, super.key});
+  const MyAttendancePage({required this.repository, this.today, this.canCheckin, super.key});
   final SelfServiceRepository repository;
   final DateTime? today;
-  final bool canCheckin;
+  final bool? canCheckin;
 
   @override
   State<MyAttendancePage> createState() => _MyAttendancePageState();
@@ -36,6 +40,40 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
           ({List<Map<String, dynamic>> days, List<Map<String, dynamic>> logs})>
       future = _load();
   bool saving = false;
+  bool _canCheckin = false;
+  int _loadVersion = 0, _scopeVersion = 0;
+  StreamSubscription<bool>? _accessSubscription, _authSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    final client = widget.repository.client;
+    void reset(bool _) {
+      if (!mounted) return;
+      setState(() {
+        _scopeVersion++;
+        _canCheckin = false;
+        saving = false;
+        _pendingLogs.clear();
+        _days = []; _logs = []; _reviews = []; _errors.clear();
+        widget.repository.workSummary = null;
+        future = _load();
+      });
+    }
+    if (client is FrappeClient) {
+      _accessSubscription = client.accessChanges.listen(reset);
+    } else {
+      _authSubscription = client.authenticationChanges.listen(reset);
+    }
+  }
+
+  @override
+  void dispose() {
+    _accessSubscription?.cancel();
+    _authSubscription?.cancel();
+    super.dispose();
+  }
+
   final List<Map<String, dynamic>> _pendingLogs = [];
   final Map<String, Object> _errors = {};
   List<Map<String, dynamic>> _days = [], _logs = [], _reviews = [];
@@ -55,18 +93,57 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
   Future<({List<Map<String, dynamic>> days, List<Map<String, dynamic>> logs})>
       _load([String? section]) async {
     final repository = widget.repository;
+    final version = ++_loadVersion;
+    final client = repository.client;
+    final scope = client is FrappeClient ? client.queueContext : null;
+    bool active() => mounted && repository == widget.repository && version == _loadVersion &&
+        (client is! FrappeClient || client.queueContext == scope);
+    _canCheckin = false;
+    try {
+      if (repository.isLocal) {
+        _canCheckin = widget.canCheckin != false;
+      } else {
+        final company = (await client.getCurrentUser()).company;
+        final access = await PersonnelFileRepository(client).myDailyWork(company ?? '');
+        if (!active()) return (days: <Map<String, dynamic>>[], logs: <Map<String, dynamic>>[]);
+        if (access.dailyLinks['attendance'] != true) {
+          throw const ApiException(kind: ApiFailureKind.forbidden, message: 'مجوز مشاهده تردد در دسترس نیست.');
+        }
+        _canCheckin = widget.canCheckin != false && access.dailyLinks['attendance_create'] == true;
+      }
+      _errors.remove('مجوزها');
+    } catch (error) {
+      if (active()) {
+        _errors['مجوزها'] = error;
+        if (error is! TimeoutException && !isRetryableOfflineFailure(error)) {
+          _days = []; _logs = []; _reviews = []; _pendingLogs.clear();
+          repository.workSummary = null;
+        }
+      }
+      return (days: _days, logs: [..._reviews, ..._logs]);
+    }
     Future<void> read(String key, Future<void> Function() load) async {
-      if (section != null && section != key) return;
+      if (!active() || (section != null && section != 'مجوزها' && section != key)) return;
       try {
         await load();
-        if (mounted && repository == widget.repository) _errors.remove(key);
+        if (active()) _errors.remove(key);
       } catch (error) {
-        if (mounted && repository == widget.repository) _errors[key] = error;
+        if (active()) {
+          _errors[key] = error;
+          if (error is! TimeoutException && !isRetryableOfflineFailure(error)) {
+            switch (key) {
+              case 'صف ارسال': _pendingLogs.clear();
+              case 'کارکرد ماهانه': _days = []; repository.workSummary = null;
+              case 'سوابق تردد': _logs = [];
+              case 'بررسی منابع انسانی': _reviews = [];
+            }
+          }
+        }
       }
     }
     await read('صف ارسال', () async {
       final pending = await repository.pendingCheckins();
-      if (mounted && repository == widget.repository) _pendingLogs..clear()..addAll(pending);
+      if (active()) _pendingLogs..clear()..addAll(pending);
     });
     final today = _today;
     final jalali = JalaliDate.fromDateTime(today);
@@ -79,15 +156,15 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
         final start = parseJalaliDate('${month.year}/${month.month}/1')!;
         days = await repository.attendance(_iso(start), _iso(serverToday));
       }
-      if (mounted && repository == widget.repository) _days = days;
+      if (active()) _days = days;
     });
     await read('سوابق تردد', () async {
       final logs = await repository.checkins();
-      if (mounted && repository == widget.repository) _logs = logs;
+      if (active()) _logs = logs;
     });
     await read('بررسی منابع انسانی', () async {
       final reviews = await repository.checkinReviews();
-      if (mounted && repository == widget.repository) _reviews = reviews;
+      if (active()) _reviews = reviews;
     });
     final receipts = _logs.map((row) => row['request_id']).whereType<String>().toSet();
     final logs = [..._reviews.where((row) => !receipts.contains(row['request_id'])), ..._logs];
@@ -96,18 +173,19 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
   }
 
   Future<void> _checkin(String logType) async {
-    if (saving || !widget.canCheckin) return;
+    if (saving || !_canCheckin) return;
     setState(() => saving = true);
+    final version = _scopeVersion;
     final time = DateTime.now();
     final requestId = newIdentityRequestId();
     try {
       final result = await widget.repository.checkin(logType, occurredAt: time, requestId: requestId);
-      if (!mounted) return;
+      if (!mounted || version != _scopeVersion) return;
       if (result == CheckinResult.queued) {
         setState(() {
           _pendingLogs.insert(0, {
             'log_type': logType,
-            'time': time.toIso8601String(),
+            'time': time.toUtc().toIso8601String(),
             'request_id': requestId,
             'pending': true,
           });
@@ -125,13 +203,13 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
         });
       }
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || version != _scopeVersion) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(error is ApiException
               ? failureMessage(error)
               : 'ثبت انجام نشد؛ اتصال را بررسی کنید.')));
     } finally {
-      if (mounted) setState(() => saving = false);
+      if (mounted && version == _scopeVersion) setState(() => saving = false);
     }
   }
 
@@ -148,7 +226,7 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
         child: Scaffold(
           appBar: const AsoudHeader(title: 'حضور و غیاب'),
           body: FutureBuilder(
-            key: ObjectKey(widget.repository),
+            key: ValueKey((widget.repository, _scopeVersion)),
             future: future,
             builder: (context, snapshot) {
               final serverLogs = snapshot.data?.logs ?? const [];
@@ -181,7 +259,7 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
                           Row(children: [
                             Expanded(
                               child: FilledButton.icon(
-                                onPressed: saving || !widget.canCheckin ? null : () => _checkin('IN'),
+                                onPressed: saving || !_canCheckin ? null : () => _checkin('IN'),
                                 icon: const Icon(Icons.login_rounded),
                                 label: const Text('ثبت ورود'),
                               ),
@@ -190,7 +268,7 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
                             Expanded(
                               child: OutlinedButton.icon(
                                 onPressed:
-                                    saving || !widget.canCheckin ? null : () => _checkin('OUT'),
+                                    saving || !_canCheckin ? null : () => _checkin('OUT'),
                                 icon: const Icon(Icons.logout_rounded),
                                 label: const Text('ثبت خروج'),
                               ),
@@ -204,7 +282,7 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
                   TextButton.icon(
                     onPressed: () => setState(() { future = _load(entry.key); }),
                     icon: const Icon(Icons.refresh),
-                    label: Text('${entry.key}: ${failureMessage(entry.value)}؛ تلاش دوباره')),
+                    label: Text('${entry.key}: ${failureMessage(entry.value)}؛ اطلاعات قبلی ممکن است به‌روز نباشد؛ تلاش دوباره')),
                 if (!_errors.containsKey('کارکرد ماهانه') && !snapshot.hasError && snapshot.connectionState == ConnectionState.done && widget.repository.workSummary?.isNotEmpty == true)
                   AttendanceWorkSummary(widget.repository.workSummary!),
                 if (snapshot.hasError)

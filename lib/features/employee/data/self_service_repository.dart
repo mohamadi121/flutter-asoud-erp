@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/config/app_config.dart';
@@ -70,7 +71,7 @@ class SelfServiceRepository {
     if (owner == null || office == null) return const [];
     final queued = await OfflineMutationStore.instance.pending();
     if (scope != transport.queueContext) throw FrappeClient.queueContextChanged;
-    return [
+    final pending = <Map<String, dynamic>>[
       for (final row in queued)
         if (row['target'] == '$_module.create_checkin' && row['payload'] is Map)
           if (row['payload']['_asoud_owner'] == owner &&
@@ -84,6 +85,27 @@ class SelfServiceRepository {
               'queue_failed': row['status'] == 'syncFailed',
             },
     ].reversed.toList();
+    final ids = pending.map((row) => row['request_id']).whereType<String>().toSet().toList();
+    try {
+      for (var start = 0; start < ids.length; start += 50) {
+        final batch = ids.skip(start).take(50).toList();
+        final rows = _rows(await _read('list_my_checkin_reviews', data: {
+          'request_ids': batch, 'limit_page_length': 50,
+        }));
+        if (scope != transport.queueContext) throw FrappeClient.queueContextChanged;
+        final receipts = {for (final row in rows) row['request_id']: row};
+        for (final row in pending) {
+          final receipt = receipts[row['request_id']];
+          if (receipt != null) {
+            row.addAll({'status': receipt['status'], 'pending': false, 'queue_failed': false});
+          }
+        }
+      }
+    } catch (error) {
+      if (scope != transport.queueContext) throw FrappeClient.queueContextChanged;
+      if (error is! TimeoutException && !isRetryableOfflineFailure(error)) rethrow;
+    }
+    return pending;
   }
 
   Future<dynamic> _read(String method, {Map<String, dynamic>? data}) async {
@@ -123,9 +145,6 @@ class SelfServiceRepository {
 
   Future<List<Map<String, dynamic>>> attendance(
       String fromDate, String toDate) async {
-    workSummary = const {};
-    attendanceToday = null;
-    attendanceState = null;
     if (isLocal) return demoAttendance(fromDate, toDate);
     final transport = client;
     final scope = transport is FrappeClient ? transport.queueContext : null;
@@ -138,6 +157,9 @@ class SelfServiceRepository {
       workSummary = Map<String, dynamic>.from(result['work_summary'] as Map? ?? const {});
       return _rows(result['rows']).map((row) => {...row, 'attendance_date': row['date']}).toList();
     }
+    workSummary = const {};
+    attendanceToday = null;
+    attendanceState = null;
     return _rows(result);
   }
 

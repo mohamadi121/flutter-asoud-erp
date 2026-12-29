@@ -1,3 +1,5 @@
+import 'dart:async';
+import '../../../hr/domain/personnel_file.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -119,7 +121,7 @@ class _EmployeeShellState extends State<EmployeeShell> {
       );
 }
 
-class _MoreTab extends StatelessWidget {
+class _MoreTab extends StatefulWidget {
   const _MoreTab(
       {required this.company,
       required this.files,
@@ -129,12 +131,53 @@ class _MoreTab extends StatelessWidget {
   final PersonnelFileRepository files;
   final SelfServiceRepository selfService;
   final bool previewDemo;
+  @override
+  State<_MoreTab> createState() => _MoreTabState();
+}
+
+class _MoreTabState extends State<_MoreTab> {
+  String get company => widget.company;
+  PersonnelFileRepository get files => widget.files;
+  SelfServiceRepository get selfService => widget.selfService;
+  bool get previewDemo => widget.previewDemo;
+  late Future<EmployeeHome> _access = files.myDailyWork(company);
+  StreamSubscription<bool>? _subscription;
+  @override
+  void initState() {
+    super.initState();
+    void reload(bool _) {
+      if (!mounted) return;
+      files.clearDailyWork();
+      setState(() { _access = files.myDailyWork(company); });
+    }
+    final client = context.read<FrappeApiClient>();
+    if (client is FrappeClient) {
+      _subscription = client.accessChanges.listen(reload);
+    }
+  }
+  @override
+  void didUpdateWidget(_MoreTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.company != company) {
+      files.clearDailyWork();
+      _access = files.myDailyWork(company);
+    }
+  }
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => FutureBuilder<EmployeeHome>(
+    future: previewDemo ? null : _access,
+    builder: (context, snapshot) {
+    bool allowed(String key) => previewDemo || (snapshot.connectionState == ConnectionState.done &&
+        snapshot.data?.dailyLinks[key] == true);
     void push(Widget page) => Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => page));
-    final items = <(String, IconData, Color, VoidCallback)>[
+    final items = <(String, IconData, Color, VoidCallback?)>[
       (
         'پرونده من',
         Icons.badge_outlined,
@@ -151,13 +194,13 @@ class _MoreTab extends StatelessWidget {
         'حضور و غیاب',
         Icons.schedule_rounded,
         AsoudColors.success,
-        () => push(MyAttendancePage(repository: selfService))
+        allowed('attendance') ? () => push(MyAttendancePage(repository: selfService)) : null
       ),
       (
         'گزارش کار',
         Icons.fact_check_outlined,
         AsoudColors.warning,
-        () => push(WorkReportsPage(company: company))
+        allowed('report') ? () => push(WorkReportsPage(company: company)) : null
       ),
       (
         'اعلان‌های من',
@@ -186,6 +229,8 @@ class _MoreTab extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
         const SizedBox(height: 12),
+        if (snapshot.hasError) TextButton(onPressed: () => setState(() { _access = files.myDailyWork(company); }),
+          child: const Text('دریافت مجوزها ممکن نشد؛ تلاش دوباره')),
         for (final (label, icon, color, onTap) in items)
           Card(
             margin: const EdgeInsets.only(bottom: 8),
@@ -199,5 +244,5 @@ class _MoreTab extends StatelessWidget {
           ),
       ]),
     );
-  }
+  });
 }
