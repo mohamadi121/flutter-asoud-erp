@@ -2,6 +2,7 @@ import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/features/accounting/presentation/pages/accounting_home_page.dart';
 import 'package:asoud_erp/features/dashboard/presentation/pages/operations_page.dart';
+import 'package:asoud_erp/features/hr/presentation/pages/hr_home_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,9 @@ class _Client implements FrappeApiClient {
   List<String> roles = ['System Manager'];
   String currentOffice = 'دفتر الف';
   bool secretariatAllowed = true;
+  bool hrAllowed = true;
+  bool hrForbidden = false;
+  String? hrResponseOffice;
   bool online = true;
 
   @override
@@ -35,6 +39,13 @@ class _Client implements FrappeApiClient {
             {'company': currentOffice, 'office_type': 'Legal'},
           ],
         },
+      'asoud_erp.api.v1.hr.get_navigation_access' => hrForbidden
+          ? throw const ApiException(
+              kind: ApiFailureKind.forbidden, message: 'denied')
+          : {
+              'company': hrResponseOffice ?? currentOffice,
+              'allowed': hrAllowed,
+            },
       'asoud_erp.api.v1.secretariats.list_secretariats' => secretariatAllowed
           ? {
               'company': currentOffice,
@@ -109,6 +120,46 @@ void main() {
     expect(find.byType(AccountingHomePage), findsNothing);
     expect(find.text('منابع انسانی'), findsOneWidget);
     expect(find.text('مالی و حسابداری'), findsNothing);
+  });
+
+  testWidgets('HR entry uses the server decision without an Employee or manager role',
+      (tester) async {
+    final client = _Client()..roles = ['HR User'];
+    await tester.pumpWidget(_app(client));
+    await tester.pumpAndSettle();
+    expect(find.text('منابع انسانی'), findsOneWidget);
+    expect(find.text('۱ ماژول'), findsOneWidget);
+
+    // A grant can be revoked while the Operations page is open.
+    client.hrAllowed = false;
+    await tester.tap(find.text('منابع انسانی'));
+    await tester.pumpAndSettle();
+    expect(find.byType(HrHomePage), findsNothing);
+    expect(find.text('منابع انسانی'), findsNothing);
+    expect(find.text('دسترسی به این ماژول تغییر کرده است.'), findsOneWidget);
+  });
+
+  testWidgets('HR server denial overrides manager roles without hiding other modules',
+      (tester) async {
+    for (final forbidden in [false, true]) {
+      final client = _Client()
+        ..hrAllowed = false
+        ..hrForbidden = forbidden;
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(_app(client));
+      await tester.pumpAndSettle();
+      expect(find.text('منابع انسانی'), findsNothing);
+      expect(find.text('مالی و حسابداری'), findsOneWidget);
+      expect(find.text('دبیرخانه'), findsOneWidget);
+    }
+  });
+
+  testWidgets('rejects an HR decision for a different office', (tester) async {
+    final client = _Client()..hrResponseOffice = 'دفتر ب';
+    await tester.pumpWidget(_app(client));
+    await tester.pumpAndSettle();
+    expect(find.text('منابع انسانی'), findsNothing);
+    expect(find.text('دریافت اطلاعات ناموفق بود'), findsOneWidget);
   });
 
   testWidgets('respects secretariat server denial and rejects a stale office',
