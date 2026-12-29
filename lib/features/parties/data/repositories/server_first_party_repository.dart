@@ -13,7 +13,7 @@ import 'frappe_party_repository.dart';
 const bankOfflineCode = 'BANK_NEEDS_CONNECTION';
 
 class ServerFirstPartyRepository
-    implements PartyRepository, LocalPersonnelSuggestions, PartyIdentityReviewRepository {
+    implements PartyRepository, LocalPersonnelSuggestions, PartyIdentityReviewRepository, PartyDirectoryRepository {
   ServerFirstPartyRepository(this._remote,
       {LocalRecordStore? local, this.localPreview})
       : _local = local ?? LocalDatabaseStore.instance;
@@ -89,18 +89,110 @@ class ServerFirstPartyRepository
     }
   }
 
+  PartyDirectoryRepository get _onlineDirectory => _remote as PartyDirectoryRepository;
+
+  @override
+  Future<Map<String, dynamic>> related(String company, String id, String section, {int start = 0}) async {
+    final context = _transport?.queueContext;
+    final result = await _onlineDirectory.related(company, id, section, start: start);
+    _checkScope(context);
+    return result;
+  }
+
+  @override
+  Future<void> saveRelated(String company, String id, String section, Map<String, dynamic> values,
+      {String? record, String? revision}) async {
+    final context = _transport?.queueContext;
+    await _onlineDirectory.saveRelated(company, id, section, values, record: record, revision: revision);
+    _checkScope(context);
+  }
+
+  @override
+  Future<void> setStatus(PartyProfile profile, bool disabled, String reason) async {
+    final context = _transport?.queueContext;
+    await _onlineDirectory.setStatus(profile, disabled, reason);
+    _checkScope(context);
+  }
+
+  @override
+  Future<Map<String, dynamic>> importRows(String company, List<Map<String, dynamic>> rows, {required bool preview}) async {
+    final context = _transport?.queueContext;
+    final result = await _onlineDirectory.importRows(company, rows, preview: preview);
+    _checkScope(context);
+    return result;
+  }
+
+  @override
+  Future<Map<String, dynamic>> exportPage(String company, Map<String, dynamic> filters) async {
+    final context = _transport?.queueContext;
+    final result = await _onlineDirectory.exportPage(company, filters);
+    _checkScope(context);
+    return result;
+  }
+
+  Future<void> _redactStoredFinance(String? company) async {
+    if (_isPreview) return;
+    final scope = _scope(company);
+    if (scope == null) return;
+    const keys = ['bank_name', 'iban', 'account_number', 'card_number', 'account_holder',
+      'credit_limit', 'opening_balance', 'balance_type'];
+    for (final record in await _local.list(entityType: 'party_profile')) {
+      if (!_inScope(record, scope) || record.status == LocalSyncStatus.localOnly || !keys.any(record.payload.containsKey)) continue;
+      final payload = Map<String, dynamic>.from(record.payload);
+      keys.forEach(payload.remove);
+      payload['bank_unavailable'] = true;
+      await _local.save(id: record.id, entityType: record.entityType, payload: payload,
+          status: record.status, attempts: record.attempts, nextAttemptAt: record.nextAttemptAt);
+    }
+  }
+
+  @override
+  Future<PartyPage> page({String? company, PartyRole? role, String? search,
+      int start = 0, String status = 'all', PartyKind? kind, String? review}) async {
+    await _redactStoredFinance(company);
+    final Object remote = _remote;
+    if (_isPreview || remote is! PartyDirectoryRepository) {
+      final rows = (await list(company: company, role: role, search: search))
+          .where((row) => (kind == null || row.kind == kind) &&
+              (status == 'all' || row.disabled == (status == 'inactive'))).toList();
+      final items = rows.skip(start).take(30).toList();
+      return (items: items, total: rows.length,
+          nextStart: start + items.length < rows.length ? start + items.length : null,
+          allowedActions: {'create': _isPreview, 'read': true});
+    }
+    final context = _transport?.queueContext;
+    final result = await remote.page(company: company, role: role, search: search,
+        start: start, status: status, kind: kind, review: review);
+    _checkScope(context);
+    return result;
+  }
+
+  @override
+  Future<PartyProfile> getParty(String company, String id) async {
+    final Object remote = _remote;
+    if (!_isPreview && remote is PartyDirectoryRepository) {
+      final context = _transport?.queueContext;
+      final value = await remote.getParty(company, id);
+      _checkScope(context);
+      return value;
+    }
+    return (await list(company: company)).firstWhere((row) => row.id == id);
+  }
+
   @override
   Future<List<PartyProfile>> list({
     String? company,
     PartyRole? role,
     String? search,
   }) async {
+    await _redactStoredFinance(company);
     if (_isPreview) {
       final local = await _localProfiles();
       // Fresh preview: demo customers and suppliers so the party screens
       // can be tried. Never persisted; any saved party replaces them.
       final rows = local.isEmpty ? demoParties() : local;
-      return _filter(rows, company, role, search);
+      return _filter(rows, company, role, search).map((row) => _copyProfile(row,
+          allowedActions: const {'write': true, 'read_codes': true, 'manage_codes': true})).toList();
     }
     final context = _transport?.queueContext;
     final scope = _scope(company);
@@ -116,19 +208,15 @@ class ServerFirstPartyRepository
           continue;
         }
         await _cacheProfile(profile, scope);
-        final stored = await _local.get(_profileId(profile, scope));
-        shown.add(_isPending(stored) && _visibleRecord(stored!)
-            ? _profileFromMap(stored.payload)
-            : profile);
+        shown.add(profile);
       }
-      final local = await _localProfiles(scope: scope, company: company);
       _checkScope(context);
-      return _filter(_merge(shown, local), company, role, search);
+      return shown;
     } catch (error) {
-      if (!isRetryableOfflineFailure(error) || !(_transport?.offlineSessionUserId != null || _transport == null)) rethrow;
-      final local = await _localProfiles(scope: scope, company: company);
-      _checkScope(context);
-      return _filter(local, company, role, search);
+      // A cached record cannot prove that the current user still has access.
+      // Pending drafts remain stored separately and are never treated as rows
+      // authorized by a successful server page.
+      rethrow;
     }
   }
 
@@ -139,7 +227,7 @@ class ServerFirstPartyRepository
     Set<String> detailGroups = const {},
   }) async {
     final requestId = _remote is FrappePartyRepository && !_isPreview &&
-            profile.id == null && profile.kind == PartyKind.individual &&
+            profile.id == null &&
             (profile.company?.isNotEmpty ?? false)
         ? profile.identityRequestId ?? (_creationKeys[profile] ??= newIdentityRequestId())
         : profile.identityRequestId;
@@ -246,6 +334,16 @@ class ServerFirstPartyRepository
   }
 
   @override
+  Future<List<FloatingDetail>> availableDetails({String? group, String? search, int start = 0}) async {
+    if (_isPreview) return (await listDetails(detailGroup: group, search: search))
+        .where((row) => row.linkedDocument == null || row.linkedDocument!.isEmpty).skip(start).take(30).toList();
+    final context = _transport?.queueContext;
+    final result = await _onlineDirectory.availableDetails(group: group, search: search, start: start);
+    _checkScope(context);
+    return result;
+  }
+
+  @override
   Future<List<FloatingDetail>> listDetails({
     String? detailGroup,
     String? search,
@@ -253,23 +351,15 @@ class ServerFirstPartyRepository
     if (_isPreview) {
       return _filterDetails(await _localDetails(), detailGroup, search);
     }
-    try {
-      final remote = await _remote.listDetails(
-        detailGroup: detailGroup,
-        search: search,
-      );
-      for (final detail in remote) {
-        await _cacheDetail(detail);
-      }
-      return _filterDetails(
-        _mergeDetails(remote, await _localDetails()),
-        detailGroup,
-        search,
-      );
-    } catch (error) {
-      if (!isRetryableOfflineFailure(error)) rethrow;
-      return _filterDetails(await _localDetails(), detailGroup, search);
+    final context = _transport?.queueContext;
+    final remote = await _remote.listDetails(detailGroup: detailGroup, search: search);
+    _checkScope(context);
+    for (final detail in remote) {
+      _checkScope(context);
+      await _cacheDetail(detail);
     }
+    _checkScope(context);
+    return remote;
   }
 
   @override
@@ -326,6 +416,7 @@ class ServerFirstPartyRepository
         type: type,
         groupId: detailGroup,
         linkedDocument: profileId,
+        linkedDoctype: 'ASOUD Party Profile',
       );
       await _saveDetail(draft, LocalSyncStatus.pendingSync);
       rethrow;
@@ -343,6 +434,7 @@ class ServerFirstPartyRepository
       await _setPartyDisabled(id, LocalSyncStatus.synced);
     } catch (error) {
       if (!isRetryableOfflineFailure(error)) rethrow;
+      if (!isQueuedOffline(error)) rethrow;
       await _setPartyDisabled(id, LocalSyncStatus.pendingSync);
       rethrow;
     }
@@ -360,6 +452,7 @@ class ServerFirstPartyRepository
       await _setDetailLink(detailId, profileId, LocalSyncStatus.synced);
     } catch (error) {
       if (!isRetryableOfflineFailure(error)) rethrow;
+      if (!isQueuedOffline(error)) rethrow;
       await _setDetailLink(detailId, profileId, LocalSyncStatus.pendingSync);
       rethrow;
     }
@@ -367,7 +460,7 @@ class ServerFirstPartyRepository
 
   Future<void> _cacheProfile(PartyProfile value, String scope) async {
     final existing = await _local.get(_profileId(value, scope));
-    if (_isPending(existing) && !_outdated(existing!, value)) return;
+    if (_isPending(existing)) return;
     await _saveProfile(value, LocalSyncStatus.synced, scope: scope);
   }
 
@@ -379,19 +472,9 @@ class ServerFirstPartyRepository
     await _saveDetail(value, LocalSyncStatus.synced, scope: scope);
   }
 
-  /// A waiting edit made on an older revision will be refused by the server,
-  /// so it must not be shown in place of the newer server row.
-  bool _outdated(LocalRecord record, PartyProfile remote) {
-    final base = record.payload['profile_revision'];
-    return record.status == LocalSyncStatus.pendingSync &&
-        base != null &&
-        remote.revision != null &&
-        base != remote.revision;
-  }
-
   bool _isPending(LocalRecord? record) =>
       record != null &&
-      const {LocalSyncStatus.localOnly, LocalSyncStatus.pendingSync}
+      const {LocalSyncStatus.localOnly, LocalSyncStatus.pendingSync, LocalSyncStatus.syncFailed}
           .contains(record.status);
 
   Future<void> _saveProfile(PartyProfile value, LocalSyncStatus status, {String? scope}) async {
@@ -400,7 +483,8 @@ class ServerFirstPartyRepository
     final payload = _profileToMap(value);
     // Outside the device-only demo, bank numbers are never written to disk.
     if (status != LocalSyncStatus.localOnly) {
-      const ['iban', 'account_number', 'card_number'].forEach(payload.remove);
+      const ['bank_name', 'iban', 'account_number', 'card_number', 'account_holder',
+        'credit_limit', 'opening_balance', 'balance_type'].forEach(payload.remove);
       payload['bank_unavailable'] = true;
     }
     if (scope.isNotEmpty) {
@@ -479,36 +563,10 @@ class ServerFirstPartyRepository
         groupId: detail.groupId,
         groupTitle: detail.groupTitle,
         linkedDocument: profileId,
+        linkedDoctype: 'ASOUD Party Profile',
       ),
       status,
     );
-  }
-
-  List<PartyProfile> _merge(
-      List<PartyProfile> remote, List<PartyProfile> local) {
-    final result = <String, PartyProfile>{
-      for (final item in remote) _profileKey(item): item
-    };
-    for (final item in local) {
-      final server = result[_profileKey(item)];
-      // A cached copy never replaces a server row; a waiting edit does, unless
-      // the server has moved on since it was made.
-      if (server == null) {
-        result[_profileKey(item)] = item;
-      }
-    }
-    return result.values.toList(growable: false);
-  }
-
-  List<FloatingDetail> _mergeDetails(
-      List<FloatingDetail> remote, List<FloatingDetail> local) {
-    final result = <String, FloatingDetail>{
-      for (final item in remote) _detailKey(item): item
-    };
-    for (final item in local) {
-      result[_detailKey(item)] = item;
-    }
-    return result.values.toList(growable: false);
   }
 
   List<PartyProfile> _filter(List<PartyProfile> values, String? company,
@@ -551,6 +609,7 @@ class ServerFirstPartyRepository
         'group_id': value.groupId,
         'group_title': value.groupTitle,
         'linked_document': value.linkedDocument,
+        'linked_doctype': value.linkedDoctype,
       };
   FloatingDetail _detailFromMap(Map<String, dynamic> value) => FloatingDetail(
         id: value['id']?.toString() ?? '',
@@ -560,6 +619,7 @@ class ServerFirstPartyRepository
         groupId: value['group_id']?.toString() ?? '',
         groupTitle: value['group_title']?.toString(),
         linkedDocument: value['linked_document']?.toString(),
+        linkedDoctype: value['linked_doctype']?.toString(),
       );
 
   Map<String, dynamic> _profileToMap(PartyProfile value) => {
@@ -579,6 +639,9 @@ class ServerFirstPartyRepository
         'identity_verification_status': value.identityVerificationStatus,
         'roles': value.roles.map((e) => e.name).toList(),
         'national_id': value.nationalId,
+        'nationality': value.nationality,
+        'residence_country': value.residenceCountry,
+        'foreign_identifier': value.foreignIdentifier,
         'mobile': value.mobile,
         'phone': value.phone,
         'email': value.email,
@@ -646,6 +709,9 @@ class ServerFirstPartyRepository
             .map((e) => PartyRole.values.byName(e.toString()))
             .toSet(),
         nationalId: value['national_id']?.toString(),
+        nationality: value['nationality']?.toString(),
+        residenceCountry: value['residence_country']?.toString(),
+        foreignIdentifier: value['foreign_identifier']?.toString(),
         mobile: value['mobile']?.toString(),
         phone: value['phone']?.toString(),
         email: value['email']?.toString(),
@@ -711,6 +777,7 @@ class ServerFirstPartyRepository
           Set<String>? detailGroups,
           List<FloatingDetail>? floatingDetails,
           bool? disabled,
+          Map<String, bool>? allowedActions,
           bool? pendingSync}) =>
       PartyProfile(
         id: id ?? value.id,
@@ -728,12 +795,16 @@ class ServerFirstPartyRepository
         identityReviewRequired: value.identityReviewRequired,
         identityVerificationStatus: value.identityVerificationStatus,
         company: value.company,
-        kind: value.kind,
+        allowedActions: allowedActions ?? value.allowedActions,
+      kind: value.kind,
         displayName: value.displayName,
         firstName: value.firstName,
         lastName: value.lastName,
         roles: value.roles,
         nationalId: value.nationalId,
+        nationality: value.nationality,
+        residenceCountry: value.residenceCountry,
+        foreignIdentifier: value.foreignIdentifier,
         mobile: value.mobile,
         phone: value.phone,
         email: value.email,

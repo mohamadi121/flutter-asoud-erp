@@ -22,6 +22,7 @@ import '../../../../core/widgets/asoud_ui.dart';
 import '../../../../core/widgets/asoud_form.dart';
 import '../../../accounting/domain/entities/detail_group.dart';
 import '../../../accounting/domain/repositories/detail_group_repository.dart';
+import 'party_scope_guard.dart';
 import '../../domain/entities/party_profile.dart';
 import '../../domain/repositories/party_repository.dart';
 import '../../data/repositories/server_first_party_repository.dart'
@@ -78,7 +79,8 @@ class _PartyFormPageState extends State<PartyFormPage> {
   bool loadingOptions = false;
   String? optionsError, birthError;
   Map get _policy => options['coding_policy'] is Map ? options['coding_policy'] as Map : const {};
-  bool get _manual => current == null && kind == PartyKind.individual && _policy['allocation'] == 'manual';
+  bool get _manual => kind == PartyKind.individual && _policy['allocation'] == 'manual' &&
+      (current == null || (current!.sharedPersonCode == null && current!.identityVerificationStatus == 'Verified'));
   bool get canEditFinancial => options['can_edit_financial'] == true;
   bool get _newPersonnel =>
       current == null &&
@@ -88,7 +90,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
   /// Takes the values of [p] into the state and returns the text of each field.
   Map<String, String> _apply(PartyProfile? p) {
     kind = p?.kind ?? widget.initialKind ?? PartyKind.individual;
-    roles = {...?p?.roles, widget.initialRole};
+    roles = p == null ? {widget.initialRole} : {...p.roles};
     selectedGroups = {...?p?.detailGroups};
     employeeRoles = {...?p?.employeeRoles};
     if (p?.employee?.isNotEmpty == true) roles.add(PartyRole.employee);
@@ -113,6 +115,9 @@ class _PartyFormPageState extends State<PartyFormPage> {
       'economic': p?.economicCode,
       'founding': p?.foundingDate,
       'national': p?.nationalId,
+      'nationality': p?.nationality ?? 'Iran',
+      'residenceCountry': p?.residenceCountry ?? 'Iran',
+      'foreignIdentifier': p?.foreignIdentifier,
       'mobile': p?.mobile,
       'phone': p?.phone,
       'secondaryPhone': p?.secondaryPhone,
@@ -212,6 +217,10 @@ class _PartyFormPageState extends State<PartyFormPage> {
     if (id == null) return null;
     final repository = context.read<PartyRepository>();
     final company = current!.company ?? widget.company;
+    final Object directory = repository;
+    if (directory is PartyDirectoryRepository && company != null) {
+      return directory.getParty(company, id);
+    }
     for (final search in [current!.displayName, null]) {
       final rows = await repository.list(company: company, search: search);
       final found = rows.where((row) => row.id == id).firstOrNull;
@@ -516,8 +525,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
                 rolesChanged ? operationalRoles : current?.operationalRoles,
             operationalRolesChanged: rolesChanged,
             identityRequestId: current == null &&
-                    widget.company?.isNotEmpty == true &&
-                    kind == PartyKind.individual
+                    widget.company?.isNotEmpty == true
                 ? _identityRequestId
                 : null,
             company: widget.company,
@@ -527,7 +535,10 @@ class _PartyFormPageState extends State<PartyFormPage> {
             lastName: sendNameParts ? _value('lastName') : null,
             roles: roles,
             // A new row under identity review was stored without it.
-            nationalId: _createdHere && current!.identityReviewRequired
+            nationality: _value('nationality'),
+            residenceCountry: _value('residenceCountry'),
+            foreignIdentifier: _value('foreignIdentifier'),
+            nationalId: _value('nationality') != 'Iran' ? null : _createdHere && current!.identityReviewRequired
                 ? current!.nationalId
                 : _value('national'),
             mobile: _value('mobile'),
@@ -558,9 +569,9 @@ class _PartyFormPageState extends State<PartyFormPage> {
             economicCode: _value('economic'),
             foundingDate: _value('founding'),
             secondaryPhone: _value('secondaryPhone'),
-            creditLimit: _number('credit'),
-            openingBalance: _number('opening'),
-            balanceType: _value('balanceType'),
+            creditLimit: canEditFinancial ? _number('credit') : null,
+            openingBalance: canEditFinancial ? _number('opening') : null,
+            balanceType: canEditFinancial ? _value('balanceType') : null,
             cardNumber: bank('card', current?.cardNumber),
             accountHolder: bank('accountHolder', current?.accountHolder),
             region: _value('region'),
@@ -791,7 +802,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
   Widget build(BuildContext context) {
     final employee = roles.contains(PartyRole.employee);
     final personnelLayout = _newPersonnel;
-    return PopScope(
+    return PartyScopeGuard(child: PopScope(
         canPop: allowLeave || (!dirty && !saving),
         onPopInvokedWithResult: (didPop, result) {
           if (!didPop) _confirmLeave();
@@ -894,7 +905,10 @@ class _PartyFormPageState extends State<PartyFormPage> {
                 ],
                 _input('alias',
                     kind == PartyKind.individual ? 'نام مستعار' : 'نام تجاری'),
-                if (personnelLayout)
+                _choice('nationality', 'country', kind == PartyKind.individual ? 'کشور تابعیت' : 'کشور ثبت'),
+                if (fields['nationality']!.text != 'Iran')
+                  _pair(_input('foreignIdentifier', 'شناسه خارجی'), _input('mobile', 'شماره موبایل'))
+                else if (personnelLayout)
                   _pair(_input('national', 'کد ملی', hint: '۱۰ رقم'),
                       _input('mobile', 'شماره موبایل'))
                 else
@@ -949,6 +963,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
               title: 'آدرس و موقعیت',
               fieldGap: 14,
               children: [
+                _choice('residenceCountry', 'country', 'کشور نشانی'),
                 IranProvinceCityFields(
                   province: fields['province']!,
                   city: fields['city']!,
@@ -1042,7 +1057,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
                       ? 'در حال دریافت...'
                       : 'دریافت اطلاعات تازه (جایگزین مقادیر فرم)')),
           ],
-        ));
+        )));
   }
 
   List<Widget> _readOnlyEmployment() {
@@ -1146,7 +1161,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
       'economic',
       'plaque',
       'unit',
-    }.contains(key);
+    }.contains(key) && !(key == 'postal' && fields['residenceCountry']!.text != 'Iran');
     final phone = const {'mobile', 'phone', 'secondaryPhone'}.contains(key);
     final money = const {'credit', 'opening'}.contains(key);
     final latin = identifier ||
@@ -1155,7 +1170,8 @@ class _PartyFormPageState extends State<PartyFormPage> {
         const {'email', 'website'}.contains(key);
     final limit = switch (key) {
       'national' => kind == PartyKind.individual ? 10 : 11,
-      'postal' => 10,
+      'postal' => fields['residenceCountry']!.text == 'Iran' ? 10 : 140,
+      'registration' || 'economic' => 20,
       _ => null,
     };
     return AppTextField(
@@ -1206,8 +1222,16 @@ class _PartyFormPageState extends State<PartyFormPage> {
         if (money && !_validAmount(text)) {
           return 'مبلغ معتبر و غیرمنفی وارد کنید.';
         }
-        if (key == 'postal') return OfficeInputValidation.postalCode(text);
-        if (key == 'mobile') return IdentityValidators.mobile(text);
+        if (key == 'foreignIdentifier' && !RegExp(r'^[A-Za-z0-9][A-Za-z0-9./-]{1,49}$').hasMatch(toLatinDigits(text))) {
+          return 'شناسه خارجی معتبر بین ۲ تا ۵۰ نویسه وارد کنید.';
+        }
+        if (key == 'postal' && fields['residenceCountry']!.text == 'Iran' && text != current?.postalCode) {
+          return OfficeInputValidation.postalCode(text);
+        }
+        if (key == 'mobile' && text != current?.mobile) {
+          if (fields['residenceCountry']!.text != 'Iran' && RegExp(r'^\+[1-9][0-9]{6,14}$').hasMatch(toLatinDigits(text))) return null;
+          return IdentityValidators.mobile(text);
+        }
         if (key == 'email') return IdentityValidators.email(text);
         if (key == 'website' &&
             text != (current?.website ?? '') &&

@@ -1,5 +1,21 @@
 import '../entities/party_profile.dart';
 
+typedef PartyPage = ({List<PartyProfile> items, int total, int? nextStart,
+    Map<String, bool> allowedActions});
+
+abstract interface class PartyDirectoryRepository {
+  Future<PartyPage> page({String? company, PartyRole? role, String? search,
+      int start = 0, String status = 'all', PartyKind? kind, String? review});
+  Future<PartyProfile> getParty(String company, String id);
+  Future<List<FloatingDetail>> availableDetails({String? group, String? search, int start = 0});
+  Future<Map<String, dynamic>> related(String company, String id, String section, {int start = 0});
+  Future<void> saveRelated(String company, String id, String section, Map<String, dynamic> values,
+      {String? record, String? revision});
+  Future<void> setStatus(PartyProfile profile, bool disabled, String reason);
+  Future<Map<String, dynamic>> importRows(String company, List<Map<String, dynamic>> rows, {required bool preview});
+  Future<Map<String, dynamic>> exportPage(String company, Map<String, dynamic> filters);
+}
+
 abstract interface class LocalPersonnelSuggestions {
   bool get supportsLocalSuggestions;
   Future<void> suggestLocalPersonnel(String company);

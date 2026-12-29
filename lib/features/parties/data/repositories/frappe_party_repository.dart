@@ -7,17 +7,25 @@ import '../../../../core/utils/identity_request_id.dart';
 import '../../domain/entities/party_profile.dart';
 import '../../domain/repositories/party_repository.dart';
 
-class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepository {
+class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepository, PartyDirectoryRepository {
   const FrappePartyRepository(this._client);
   final FrappeApiClient _client;
   FrappeApiClient get client => _client;
   static final _creationKeys = Expando<String>();
+
+  void _checkCompany(String? company) {
+    final client = _client;
+    if (client is FrappeClient && client.isAuthenticated && client.queueOffice != company) {
+      throw FrappeClient.queueContextChanged;
+    }
+  }
 
   @override
   bool get supportsOnlineIdentityReview => _client.isAuthenticated;
 
   @override
   Future<IdentityReviewOptions> identityReviewOptions(String company, String profile) async {
+    _checkCompany(company);
     final data = await _client.callAsoudMethod(
       'asoud_erp.api.v1.party.get_identity_review_options',
       data: {'company': company, 'profile': profile},
@@ -49,8 +57,83 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
   }
 
   @override
+  Future<Map<String, dynamic>> related(String company, String id, String section, {int start = 0}) async {
+    _checkCompany(company);
+    final data = await _client.callAsoudMethod('asoud_erp.api.v1.party.get_party_related',
+        data: {'company': company, 'name': id, 'section': section, 'start': start});
+    if (data is! Map) throw const ApiException.protocol();
+    return Map<String, dynamic>.from(data);
+  }
+
+  @override
+  Future<void> saveRelated(String company, String id, String section, Map<String, dynamic> values,
+      {String? record, String? revision}) async {
+    _checkCompany(company);
+    await _saveOnline('asoud_erp.api.v1.party.save_party_related', {
+      'company': company, 'name': id, 'section': section, 'values': values,
+      if (record != null) 'record': record, if (revision != null) 'revision': revision,
+    });
+  }
+
+  @override
+  Future<void> setStatus(PartyProfile profile, bool disabled, String reason) async {
+    _checkCompany(profile.company);
+    await _saveOnline('asoud_erp.api.v1.party.set_party_status', {
+      'company': profile.company, 'name': profile.id, 'revision': profile.revision,
+      'disabled': disabled ? 1 : 0, 'reason': reason,
+    });
+  }
+
+  @override
+  Future<Map<String, dynamic>> importRows(String company, List<Map<String, dynamic>> rows, {required bool preview}) async {
+    _checkCompany(company);
+    final data = await _saveOnline('asoud_erp.api.v1.party.import_party_rows',
+        {'company': company, 'rows': rows, 'preview': preview ? 1 : 0});
+    if (data is! Map) throw const ApiException.protocol();
+    return Map<String, dynamic>.from(data);
+  }
+
+  @override
+  Future<Map<String, dynamic>> exportPage(String company, Map<String, dynamic> filters) async {
+    _checkCompany(company);
+    final data = await _client.callAsoudMethod('asoud_erp.api.v1.party.export_party_page',
+        data: {...filters, 'company': company});
+    if (data is! Map) throw const ApiException.protocol();
+    return Map<String, dynamic>.from(data);
+  }
+
+  @override
+  Future<PartyPage> page({String? company, PartyRole? role, String? search,
+      int start = 0, String status = 'all', PartyKind? kind, String? review}) async {
+    _checkCompany(company);
+    final data = await _client.callAsoudMethod(
+      'asoud_erp.api.v1.party.get_party_page', data: {
+        'company': company, 'start': start, 'page_length': 30, 'status': status,
+        if (role != null) 'role': _role(role),
+        if (search?.isNotEmpty == true) 'search': search,
+        if (kind != null) 'kind': kind == PartyKind.individual ? 'Individual' : 'Organization',
+        if (review != null) 'review': review,
+      });
+    if (data is! Map || data['items'] is! List || data['total'] is! num ||
+        data['allowed_actions'] is! Map) throw const ApiException.protocol();
+    return (items: (data['items'] as List).whereType<Map>().map(_profile).toList(),
+        total: (data['total'] as num).toInt(), nextStart: (data['next_start'] as num?)?.toInt(),
+        allowedActions: (data['allowed_actions'] as Map).map((key, value) => MapEntry('$key', value == true)));
+  }
+
+  @override
+  Future<PartyProfile> getParty(String company, String id) async {
+    _checkCompany(company);
+    final data = await _client.callAsoudMethod('asoud_erp.api.v1.party.get_party',
+        data: {'company': company, 'name': id});
+    if (data is! Map) throw const ApiException.protocol();
+    return _profile(data);
+  }
+
+  @override
   Future<List<PartyProfile>> list(
       {String? company, PartyRole? role, String? search}) async {
+    _checkCompany(company);
     final data = await _client.callAsoudMethod(
       'asoud_erp.api.v1.party.list_parties',
       data: {
@@ -66,14 +149,15 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
   @override
   Future<PartyProfile> save(PartyProfile value,
       {PartyRole? primaryRole, Set<String> detailGroups = const {}}) async {
+    _checkCompany(value.company);
     const method = 'asoud_erp.api.v1.party.save_party';
     final linked = value.employee?.isNotEmpty == true;
     final payload = <String, dynamic>{
       'name': value.id,
-      if (value.id == null && value.manualPersonCode != null)
+      if (value.manualPersonCode != null)
         'manual_person_code': value.manualPersonCode,
       'company': value.company,
-      if (value.id == null && value.kind == PartyKind.individual &&
+      if (value.id == null &&
           value.company?.trim().isNotEmpty == true)
         'identity_request_id': value.identityRequestId ??
             (_creationKeys[value] ??= newIdentityRequestId()),
@@ -84,6 +168,9 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
       'primary_role': primaryRole == null ? null : _role(primaryRole),
       'detail_groups': jsonEncode(detailGroups.toList()),
       'national_id': value.nationalId,
+      'nationality': value.nationality,
+      'residence_country': value.residenceCountry,
+      'foreign_identifier': value.foreignIdentifier,
       'mobile': value.mobile,
       'phone': value.phone,
       'email': value.email,
@@ -156,7 +243,10 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
       }
     }
     final containsBankValues = bankKeys.any((key) => payload[key] != null);
-    final data = containsBankValues || value.manualPersonCode != null
+    const financeKeys = ['credit_limit', 'opening_balance', 'balance_type'];
+    final containsFinanceValues = financeKeys.any((key) => payload[key] != null);
+    if (!containsFinanceValues) financeKeys.forEach(payload.remove);
+    final data = containsBankValues || containsFinanceValues || value.manualPersonCode != null
         ? await _saveOnline(method, payload)
         : await _client.callAsoudMethod(method, data: payload);
     if (data is! Map) throw const ApiException.protocol();
@@ -192,6 +282,19 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
   }
 
   @override
+  Future<List<FloatingDetail>> availableDetails({String? group, String? search, int start = 0}) async {
+    final data = await _client.callAsoudMethod('asoud_erp.api.v1.floating_detail.list_floating_details',
+      data: {'unlinked_only': 1, 'start': start, 'page_length': 30,
+        if (group != null) 'detail_group': group, if (search?.isNotEmpty == true) 'search': search});
+    if (data is! List) throw const ApiException.protocol();
+    return data.whereType<Map>().map((row) => FloatingDetail(
+      id: '${row['name']}', code: '${row['detail_code']}', title: '${row['title']}',
+      type: '${row['detail_type']}', groupId: '${row['detail_group']}',
+      groupTitle: row['group_title']?.toString(), linkedDoctype: row['linked_doctype']?.toString(),
+      linkedDocument: row['linked_document']?.toString())).toList();
+  }
+
+  @override
   Future<List<FloatingDetail>> listDetails(
       {String? detailGroup, String? search}) async {
     final data = await _client.callAsoudMethod(
@@ -212,6 +315,7 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
         groupId: item['detail_group']?.toString() ?? '',
         groupTitle: item['group_title']?.toString(),
         linkedDocument: item['linked_document']?.toString(),
+        linkedDoctype: item['linked_doctype']?.toString(),
       );
     }).toList(growable: false);
   }
@@ -238,9 +342,13 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
         groupId: detail['detail_group']?.toString() ?? '',
         groupTitle: detail['group_title']?.toString(),
         linkedDocument: detail['linked_document']?.toString(),
+        linkedDoctype: detail['linked_doctype']?.toString(),
       );
     }).toList(growable: false);
     return PartyProfile(
+      allowedActions: item['allowed_actions'] is Map
+          ? (item['allowed_actions'] as Map).map((key, value) => MapEntry('$key', value == true))
+          : const {},
       id: id('profile_id', 'name'),
       company: id('company_id', 'company'),
       personId: id('person_id'),
@@ -260,6 +368,9 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
       lastName: item['last_name']?.toString(),
       roles: roles,
       nationalId: item['national_id']?.toString(),
+      nationality: item['nationality']?.toString(),
+      residenceCountry: item['residence_country']?.toString(),
+      foreignIdentifier: item['foreign_identifier']?.toString(),
       mobile: item['mobile']?.toString(),
       phone: item['phone']?.toString(),
       email: item['email']?.toString(),
@@ -312,7 +423,8 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
         if (item['ignored_fields'] case final List keys)
           for (final key in keys) '$key',
       ],
-      detailGroups: details.map((value) => value.groupId).toSet(),
+      detailGroups: {...details.map((value) => value.groupId),
+        ..._strings(item['detail_groups'])},
       floatingDetails: details,
       disabled: item['disabled'] == 1 || item['disabled'] == true,
     );

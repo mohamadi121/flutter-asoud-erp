@@ -6,6 +6,9 @@ import '../../../../core/widgets/asoud_ui.dart';
 import '../../../../core/widgets/states.dart';
 import '../../domain/entities/party_profile.dart';
 import '../../domain/repositories/party_repository.dart';
+import 'party_scope_guard.dart';
+import 'party_available_codes.dart';
+import 'party_form_page.dart';
 
 class PartyLinksPage extends StatefulWidget {
   const PartyLinksPage(
@@ -47,10 +50,18 @@ class _PartyLinksPageState extends State<PartyLinksPage> {
     setState(() {
       loading = true;
       error = null;
+      details = [];
     });
     try {
-      final result = await widget.repository
-          .listDetails(search: widget.profile.displayName);
+      final Object repository = widget.repository;
+      final List<FloatingDetail> result;
+      if (repository is PartyDirectoryRepository && widget.profile.company != null && widget.profile.id != null) {
+        final current = await repository.getParty(widget.profile.company!, widget.profile.id!);
+        result = current.floatingDetails;
+      } else {
+        result = (await widget.repository.listDetails())
+            .where((row) => row.linkedDoctype == 'ASOUD Party Profile' && row.linkedDocument == widget.profile.id).toList();
+      }
       if (mounted) setState(() => details = result);
     } catch (e) {
       if (mounted) setState(() => error = e);
@@ -62,7 +73,7 @@ class _PartyLinksPageState extends State<PartyLinksPage> {
   @override
   Widget build(BuildContext context) {
     final group = details.firstOrNull;
-    return Scaffold(
+    return PartyScopeGuard(child: Scaffold(
       appBar: AsoudHeader(
         title: 'تفصیلی‌های $roleTitle',
         subtitle: widget.profile.displayName,
@@ -136,14 +147,14 @@ class _PartyLinksPageState extends State<PartyLinksPage> {
           child: Row(children: [
             Expanded(
               child: OutlinedButton(
-                onPressed: saving ? null : _connectExisting,
+                onPressed: saving || widget.profile.allowedActions['manage_codes'] != true ? null : _connectExisting,
                 child: const Text('اتصال کد موجود'),
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
               child: FilledButton.icon(
-                onPressed: saving ? null : _createNew,
+                onPressed: saving || widget.profile.allowedActions['manage_codes'] != true ? null : _createNew,
                 icon: const Icon(Icons.add_rounded),
                 label: const Text('افزودن کد جدید'),
               ),
@@ -151,10 +162,19 @@ class _PartyLinksPageState extends State<PartyLinksPage> {
           ]),
         ),
       ),
-    );
+    ));
   }
 
   Future<void> _createNew() async {
+    if (widget.profile.kind == PartyKind.individual || primaryGroup == null) {
+      await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => PartyFormPage(
+        company: widget.profile.company, profile: widget.profile,
+        initialRole: widget.profile.roles.firstOrNull ?? PartyRole.other,
+      )));
+      if (mounted) await _load();
+      return;
+    }
+
     final group = primaryGroup;
     final profileId = widget.profile.id;
     if (group == null || profileId == null) {
@@ -199,45 +219,15 @@ class _PartyLinksPageState extends State<PartyLinksPage> {
   Future<void> _connectExisting() async {
     final group = primaryGroup;
     final profileId = widget.profile.id;
-    if (group == null || profileId == null) {
+    if (profileId == null) {
       _message('گروه اصلی یا شناسه شخص مشخص نیست.');
       return;
     }
     setState(() => saving = true);
     try {
-      final all = await widget.repository.listDetails(detailGroup: group);
-      final linkedIds = details.map((item) => item.id).toSet();
-      final available = all
-          .where((item) =>
-              !linkedIds.contains(item.id) &&
-              (item.linkedDocument == null || item.linkedDocument!.isEmpty))
-          .toList(growable: false);
-      if (!mounted) return;
       final selected = await showModalBottomSheet<FloatingDetail>(
-        context: context,
-        showDragHandle: true,
-        builder: (sheetContext) => SafeArea(
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
-            children: [
-              const Text('انتخاب کد موجود',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 8),
-              if (available.isEmpty)
-                const _StateCard(
-                    text: 'کد آزاد و قابل اتصالی در این گروه وجود ندارد.'),
-              for (final item in available)
-                Card(
-                  child: ListTile(
-                    title: Text(item.title),
-                    subtitle: Text(item.code, textDirection: TextDirection.ltr),
-                    onTap: () => Navigator.pop(sheetContext, item),
-                  ),
-                ),
-            ],
-          ),
-        ),
+        context: context, showDragHandle: true, isScrollControlled: true,
+        builder: (_) => PartyAvailableCodes(repository: widget.repository, group: group),
       );
       if (selected == null) return;
       await widget.repository
@@ -385,21 +375,6 @@ class _LinksSkeleton extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
             ),
           ),
-        ),
-      );
-}
-
-class _StateCard extends StatelessWidget {
-  const _StateCard({required this.text});
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Card(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(children: [
-            Text(text, textAlign: TextAlign.center),
-          ]),
         ),
       );
 }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/utils/failure_message.dart';
@@ -11,6 +13,9 @@ import '../../../../core/widgets/states.dart';
 import '../../domain/entities/party_profile.dart';
 import '../../domain/repositories/party_repository.dart';
 import 'party_form_page.dart';
+import 'party_related_section.dart';
+import 'party_links_page.dart';
+import 'party_scope_guard.dart';
 
 /// Accounting's complete person record. HR must use its allowlisted API instead.
 class PartyDetailsPage extends StatefulWidget {
@@ -23,10 +28,52 @@ class PartyDetailsPage extends StatefulWidget {
 
 class _PartyDetailsPageState extends State<PartyDetailsPage> {
   late PartyProfile profile = widget.profile;
-  bool loading = false;
+  bool loading = true;
   bool reviewing = false;
   bool checkingIdentity = false;
   String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _reload(); });
+  }
+
+  Future<void> _changeStatus(PartyDirectoryRepository repository) async {
+    var enteredReason = '';
+    final reason = await showDialog<String>(context: context, builder: (dialog) => AlertDialog(
+      title: Text(profile.disabled ? 'فعال‌سازی پرونده' : 'غیرفعال‌سازی پرونده'),
+      content: TextFormField(onChanged: (value) => enteredReason = value, maxLength: 500, decoration: const InputDecoration(labelText: 'دلیل تغییر وضعیت')),
+      actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('انصراف')),
+        FilledButton(onPressed: () { if (enteredReason.trim().length >= 3) Navigator.pop(dialog, enteredReason.trim()); },
+          child: const Text('ثبت'))],
+    ));
+    if (reason == null || !mounted) return;
+    setState(() => loading = true);
+    try {
+      await repository.setStatus(profile, !profile.disabled, reason);
+      if (mounted) await _reload();
+    } catch (failure) {
+      if (mounted) setState(() { loading = false; error = failureMessage(failure); });
+    }
+  }
+
+  Future<void> _nativeAction(String method, Map<String, String> arguments) async {
+    try {
+      if (method == 'launchUri') {
+        if (!await launchUrl(Uri.parse(arguments['uri']!), mode: LaunchMode.externalApplication)) {
+          throw StateError('No application');
+        }
+        return;
+      }
+      await const MethodChannel('ir.asoud.asoud_erp/actions').invokeMethod<void>(method, arguments);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('این عملیات در این دستگاه در دسترس نیست.')));
+    }
+  }
+
+  String get _publicContact => [profile.displayName, profile.mobile, profile.phone, profile.email, profile.address]
+      .whereType<String>().where((value) => value.isNotEmpty).join('\n');
 
   Future<void> _edit() async {
     final changed = await Navigator.of(context).push<bool>(
@@ -49,9 +96,15 @@ class _PartyDetailsPageState extends State<PartyDetailsPage> {
       error = null;
     });
     try {
-      final items =
-          await context.read<PartyRepository>().list(company: profile.company);
-      final updated = items.where((p) => p.id == profile.id).firstOrNull;
+      final repository = context.read<PartyRepository>();
+      final Object directory = repository;
+      final PartyProfile? updated;
+      if (directory is PartyDirectoryRepository && profile.company != null && profile.id != null) {
+        updated = await directory.getParty(profile.company!, profile.id!);
+      } else {
+        updated = (await repository.list(company: profile.company))
+            .where((p) => p.id == profile.id).firstOrNull;
+      }
       if (!mounted) return;
       setState(() {
         if (updated != null) {
@@ -168,14 +221,16 @@ class _PartyDetailsPageState extends State<PartyDetailsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Directionality(
+  Widget build(BuildContext context) => PartyScopeGuard(child: Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
           appBar: AsoudHeader(
               title: 'پرونده شخص و شرکت', subtitle: 'اطلاعات ثبت‌شده',
               action: _identityAction(context)),
           body: SafeArea(
-              child: ListView(padding: const EdgeInsets.all(16), children: [
+              child: error != null ? ErrorState(failure: error!, onRetry: _reload)
+                : loading ? const Center(child: CircularProgressIndicator())
+                : ListView(padding: const EdgeInsets.all(16), children: [
             Card(
                 child: Padding(
                     padding: const EdgeInsets.all(20),
@@ -286,13 +341,41 @@ class _PartyDetailsPageState extends State<PartyDetailsPage> {
             _section('توضیحات', Icons.notes_outlined,
                 {'توضیحات': profile.description}),
             const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              if (profile.mobile?.isNotEmpty == true)
+                TextButton.icon(icon: const Icon(Icons.call_outlined), label: const Text('تماس'),
+                  onPressed: () => _nativeAction('launchUri', {'uri': Uri(scheme: 'tel', path: profile.mobile).toString()})),
+              if (profile.latitude != null && profile.longitude != null)
+                TextButton.icon(icon: const Icon(Icons.map_outlined), label: const Text('نقشه'),
+                  onPressed: () => _nativeAction('launchUri', {'uri': 'https://www.google.com/maps/search/?api=1&query=${profile.latitude},${profile.longitude}'})),
+              if (profile.allowedActions['export'] == true)
+                TextButton.icon(icon: const Icon(Icons.copy_outlined), label: const Text('کپی اطلاعات تماس'),
+                  onPressed: () => Clipboard.setData(ClipboardData(text: _publicContact))),
+              if (profile.allowedActions['share'] == true)
+                TextButton.icon(icon: const Icon(Icons.share_outlined), label: const Text('اشتراک اطلاعات تماس'),
+                  onPressed: () => _nativeAction('shareText', {'text': _publicContact})),
+              if (profile.allowedActions['read_codes'] == true)
+                TextButton.icon(icon: const Icon(Icons.account_tree_outlined), label: const Text('کدهای تفصیلی'),
+                onPressed: () async {
+                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PartyLinksPage(
+                    profile: profile, repository: context.read<PartyRepository>())));
+                  if (mounted) await _reload();
+                }),
+            ]),
+            if (context.read<PartyRepository>() case final PartyDirectoryRepository directory)
+              if (profile.allowedActions['read'] == true && profile.company != null && profile.id != null && !profile.id!.startsWith('LOCAL-')) ...[
+                PartyRelatedSection(profile: profile, repository: directory),
+                if (profile.allowedActions['change_status'] == true)
+                  TextButton.icon(onPressed: () => _changeStatus(directory), icon: const Icon(Icons.power_settings_new),
+                    label: Text(profile.disabled ? 'فعال‌سازی پرونده' : 'غیرفعال‌سازی پرونده')),
+              ],
             FilledButton.icon(
-                onPressed: loading || reviewing ? null : _edit,
+                onPressed: loading || reviewing || error != null || profile.allowedActions['write'] != true ? null : _edit,
                 icon: const Icon(Icons.edit_outlined),
                 label: const Text('ویرایش اطلاعات')),
           ])),
         ),
-      );
+      ));
 
   /// Not permitted and not loaded are not the same as not recorded.
   String? _bank(String? value) {

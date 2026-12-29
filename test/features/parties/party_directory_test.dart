@@ -43,12 +43,15 @@ void main() {
     final repository = _Repository();
     when(() => repository.list(company: 'office'))
         .thenAnswer((_) async => [person, supplier]);
+    when(() => repository.list(company: 'office', search: 'حسن'))
+        .thenAnswer((_) async => [person]);
     await tester.pumpWidget(
         app(repository, const PartyManagementPage(company: 'office')));
     await tester.pumpAndSettle();
     expect(find.text('حسن'), findsOneWidget);
     expect(find.text('شرکت دوم'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'حسن');
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.text('شرکت دوم'), findsNothing);
     await tester.tap(find.widgetWithText(ListTile, 'حسن'));
