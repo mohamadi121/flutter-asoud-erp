@@ -97,6 +97,14 @@ void main() {
   }
 
   testWidgets('an office-scoped refusal overrides a global accounting role', (tester) async {
+    when(() => client.callAsoudMethod(
+      'asoud_erp.api.v1.hr_operations.get_management_reports',
+      data: {'company': 'Office B', 'group_by': 'department', 'start': 0, 'length': 20},
+    )).thenAnswer((_) async => {
+      'reports': <Map<String, dynamic>>[],
+      'operations': {'attendance': false, 'leave': false, 'reviews': false},
+      'today': DateTime.now().toIso8601String().substring(0, 10),
+    });
     when(() => client.getCurrentUser()).thenAnswer((_) async => const FrappeUserContext(
       userId: 'accounts@example.com', fullName: 'حسابدار', roles: ['Accounts User'],
       permissions: ['reports.scope_checked'],
