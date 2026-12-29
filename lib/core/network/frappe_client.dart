@@ -16,6 +16,7 @@ import '../utils/failure_message.dart';
 import 'api_exception.dart';
 import 'session_vault.dart';
 import '../offline/offline_failure.dart';
+import '../../features/calendar/calendar_device_notifications.dart';
 
 class FrappeSession {
   const FrappeSession({required this.userId, required this.fullName});
@@ -439,6 +440,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     }
     final selected = office.trim();
     if (queueOffice != selected) {
+      unawaited(CalendarDeviceNotifications.instance.clear().catchError((Object _) {}));
       _officeGeneration++;
       _accessController.add(null);
       _queueOffice = selected;
@@ -641,6 +643,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
         final current =
             value is String && value.trim().isNotEmpty ? value.trim() : null;
         if (_queueOffice != current) {
+          unawaited(CalendarDeviceNotifications.instance.clear().catchError((Object _) {}));
           _officeGeneration++;
           _accessController.add(null);
           _queueOffice = current;
@@ -656,6 +659,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
   String? _beginOfficeSelection(Map<String, dynamic>? data) {
     final value = data?['company'];
     if (value is! String || value.trim().isEmpty) return null;
+    unawaited(CalendarDeviceNotifications.instance.clear().catchError((Object _) {}));
     _officeGeneration++;
     _accessController.add(null);
     return value.trim();
@@ -715,6 +719,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     // Workbooks, correspondence and bank numbers must stay out of the
     // shared persisted mutation queue.
     if (_isReadOnlyAsoudMethod(method) || isAccessOnlineOnly(method) ||
+        method.startsWith('asoud_erp.api.v1.calendar.') ||
         method == 'asoud_erp.api.v1.workflow_runtime.complete_workflow_task' ||
         method == 'asoud_erp.api.v1.workflow_runtime.start_workflow_instance' ||
         method == 'asoud_erp.api.v1.workflow_templates.create_from_template' ||
@@ -813,6 +818,10 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
 
   Future<dynamic> _replayMutation(String mutationId, String operation,
       String target, Map<String, dynamic> data) async {
+    if (operation == 'asoud_method' && target.startsWith('asoud_erp.api.v1.calendar.')) {
+      throw const ApiException(kind: ApiFailureKind.validation,
+        message: 'تغییر تقویم از صف عمومی ارسال نشد؛ آن را در تقویم بازبینی و ارسال کنید.');
+    }
     if (operation == 'asoud_method' && isAccessOnlineOnly(target)) {
       throw const ApiException(kind: ApiFailureKind.validation,
         message: 'عملیات قدیمی دسترسی ارسال نشد؛ تغییرات را در مدیریت کاربران یا کارتابل دسترسی بازبینی کنید.');

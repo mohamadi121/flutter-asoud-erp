@@ -1,7 +1,23 @@
 import 'dart:convert';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../../core/offline/local_database_store.dart';
 import '../../../core/offline/local_record.dart';
+import '../../calendar/calendar_device_notifications.dart';
+
+String _calendarPrefix(String actor, String server) =>
+    'asoud_calendar_v1:${Uri.encodeComponent(server)}:${Uri.encodeComponent(actor)}:';
+
+Future<int> pendingCalendarResetWrites({required String actor, required String server}) async {
+  final preferences = await SharedPreferences.getInstance();
+  var pending = 0;
+  for (final key in preferences.getKeys().where((key) => key.startsWith(_calendarPrefix(actor, server)))) {
+    final state = jsonDecode(preferences.getString(key) ?? '{}') as Map;
+    pending += (state['pending'] as List? ?? []).length;
+  }
+  return pending;
+}
 
 bool isPendingResetRecord(LocalRecord row, {required String actor, required String server}) {
   if (row.status == LocalSyncStatus.synced) return false;
@@ -72,9 +88,23 @@ bool belongsToReset(LocalRecord row, {required String actor, required String ser
 Future<void> clearResetCaches({required LocalRecordStore store, required String actor,
     required String server, required Set<String> companies}) async {
   if (actor.isEmpty || server.isEmpty) throw ArgumentError('A verified reset scope is required');
+  final preferences = await SharedPreferences.getInstance();
+  final prefix = _calendarPrefix(actor, server);
+  final keys = preferences.getKeys().where((key) => key.startsWith(prefix) &&
+      companies.contains(Uri.decodeComponent(key.substring(prefix.length)))).toList();
+  for (final key in keys) {
+    final state = jsonDecode(preferences.getString(key) ?? '{}') as Map;
+    if ((state['pending'] as List? ?? []).isNotEmpty) {
+      throw StateError('تغییرات ارسال‌نشده تقویم محفوظ است؛ ابتدا آن‌ها را تعیین تکلیف کنید.');
+    }
+  }
   for (final row in await store.list()) {
     if (belongsToReset(row, actor: actor, server: server, companies: companies)) {
       await store.delete(row.id);
     }
   }
+  for (final key in keys) {
+    await preferences.remove(key);
+  }
+  if (keys.isNotEmpty) await CalendarDeviceNotifications.instance.clearScopes(keys.toSet());
 }

@@ -99,6 +99,19 @@ class CalendarDeviceNotifications {
     await activate('');
   }
 
+  Future<void> clearScopes(Set<String> scopes) => _serial(() async {
+        if (!supported) return;
+        await initialize();
+        final prefs = await SharedPreferences.getInstance();
+        final state = jsonDecode(prefs.getString(_registry) ?? '{}') as Map;
+        if (!scopes.contains(state['scope'])) return;
+        opened.value = null;
+        for (final value in (state['ids'] as Map? ?? {}).values) {
+          await plugin.cancel((value as num).toInt());
+        }
+        await prefs.setString(_registry, jsonEncode({'scope': '', 'ids': {}}));
+      });
+
   Future<void> reconcile(String scope, List<Map<String, dynamic>> rows,
           {String? timezone}) =>
       _serial(() async {
@@ -145,10 +158,10 @@ class CalendarDeviceNotifications {
             due = tz.TZDateTime(zone, date.year, date.month, date.day,
                 int.parse(parts[0]), int.parse(parts[1]));
           } else {
-            due = tz.TZDateTime.from(
-                DateTime(date.year, date.month, date.day, int.parse(parts[0]),
-                    int.parse(parts[1])),
-                tz.UTC);
+            if (id != null) await plugin.cancel(id);
+            ids.remove(key);
+            await prefs.setString(_registry, jsonEncode({'scope': scope, 'ids': ids}));
+            throw StateError('منطقه زمانی دفتر هنوز دریافت نشده است؛ زمان‌بندی اعلان ممکن نیست.');
           }
           final fire = due.subtract(Duration(
               minutes: (row['reminder_minutes'] as num? ?? 0).toInt()));
@@ -174,8 +187,8 @@ class CalendarDeviceNotifications {
           }
           await plugin.zonedSchedule(
               id!,
-              '${row['title']}',
-              'یادآور شخصی',
+              'یادآور آسود',
+              'برای مشاهده جزئیات، تقویم دفتر را باز کنید.',
               fire,
               const NotificationDetails(
                   android: AndroidNotificationDetails(

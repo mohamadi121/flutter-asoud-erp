@@ -5,6 +5,18 @@ import 'jalali_date.dart';
 
 bool _timeZonesInitialized = false;
 
+/// A date-only value for an instant in a confirmed site zone, or unknown.
+DateTime? dateInTimeZone(String? timeZone, {DateTime? at}) {
+  if (timeZone == null || timeZone.isEmpty) return null;
+  _ensureTimeZonesInitialized();
+  try {
+    final value = tz.TZDateTime.from(at ?? DateTime.now(), tz.getLocation(timeZone));
+    return DateTime(value.year, value.month, value.day);
+  } catch (_) {
+    return null;
+  }
+}
+
 void _ensureTimeZonesInitialized() {
   if (!_timeZonesInitialized) {
     try {
