@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:asoud_erp/core/network/api_exception.dart';
@@ -19,6 +20,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'request_fixtures.dart';
 
 class _Repo extends Fake implements GenericRequestRepository {
+  @override
+  Object get attachmentContext => 0;
+  @override
+  Stream<bool> get attachmentChanges => const Stream<bool>.empty();
   _Repo(this.detailMap);
   Map<String, dynamic> detailMap;
   List<Map<String, dynamic>> thread =

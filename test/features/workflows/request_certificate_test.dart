@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:asoud_erp/core/network/api_exception.dart';
@@ -21,6 +22,10 @@ const _summary = {
 };
 
 class _Repo extends Fake implements GenericRequestRepository {
+  @override
+  Object get attachmentContext => 0;
+  @override
+  Stream<bool> get attachmentChanges => const Stream<bool>.empty();
   _Repo(this.detailMap, {this.failure});
   final Map<String, dynamic> detailMap;
   final Object? failure;

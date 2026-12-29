@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/core/widgets/app_fields.dart';
 import 'package:asoud_erp/core/widgets/asoud_form.dart';
@@ -7,7 +8,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
-class _Repository extends Mock implements GenericRequestRepository {}
+class _Repository extends Mock implements GenericRequestRepository {
+  @override
+  Object get attachmentContext => 0;
+  @override
+  Stream<bool> get attachmentChanges => const Stream<bool>.empty();}
 
 void main() {
   testWidgets(

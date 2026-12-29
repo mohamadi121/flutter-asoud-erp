@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'private_upload_policy.dart';
+
 import '../network/api_exception.dart';
 import '../network/frappe_client.dart';
 import 'local_database_store.dart';
@@ -520,6 +522,11 @@ class OfflineSyncService {
   }
 
   Future<_ReplayOutcome> _replayOwned(LocalRecord record) async {
+    if (privateUploadOperation(record.entityType, record.payload)) {
+      await _local.setStatus(record.id, LocalSyncStatus.syncFailed,
+          error: privateUploadReviewMessage);
+      return _ReplayOutcome.failed;
+    }
     if (!_canReplayPayload(record)) {
       await _reportIncompatible(record);
       return _ReplayOutcome.failed;

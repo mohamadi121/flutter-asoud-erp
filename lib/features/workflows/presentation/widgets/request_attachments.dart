@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/asoud_colors.dart';
+import '../../../../core/utils/failure_message.dart';
 import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/widgets/asoud_ui.dart';
 import '../../data/generic_request_repository.dart';
@@ -19,14 +21,32 @@ Future<List<RequestPickedFile>> pickRequestFiles(
     RequestAttachmentLimits limits) async {
   final result = await FilePicker.platform.pickFiles(
       allowMultiple: true,
-      withData: true,
+      withData: false,
+      withReadStream: true,
       type: FileType.custom,
       allowedExtensions: limits.pickerExtensions);
   if (result == null) return const [];
-  return [
-    for (final file in result.files)
-      if (file.bytes != null) (filename: file.name, bytes: file.bytes!)
-  ];
+  if (result.files.length > limits.maxFiles ||
+      result.files.fold<int>(0, (total, file) => total + file.size) > limits.maxTotalBytes) {
+    throw RequestAttachmentException(limits.limitsMessage());
+  }
+  final picked = <RequestPickedFile>[];
+  var total = 0;
+  for (final file in result.files) {
+    if (file.size > limits.maxBytes || file.readStream == null) {
+      throw RequestAttachmentException(limits.limitsMessage());
+    }
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in file.readStream!) {
+      total += chunk.length;
+      if (bytes.length + chunk.length > limits.maxBytes || total > limits.maxTotalBytes) {
+        throw RequestAttachmentException(limits.limitsMessage());
+      }
+      bytes.add(chunk);
+    }
+    picked.add((filename: file.name, bytes: bytes.takeBytes()));
+  }
+  return picked;
 }
 
 Future<void> saveRequestFile(String filename, Uint8List bytes) async {
@@ -70,10 +90,12 @@ class RequestAttachmentThumbnail extends StatefulWidget {
       {required this.attachment,
       required this.repository,
       this.size = 44,
+      this.entryName,
       super.key});
   final RequestAttachment attachment;
   final GenericRequestRepository repository;
   final double size;
+  final String? entryName;
 
   @override
   State<RequestAttachmentThumbnail> createState() =>
@@ -83,21 +105,69 @@ class RequestAttachmentThumbnail extends StatefulWidget {
 class _RequestAttachmentThumbnailState
     extends State<RequestAttachmentThumbnail> {
   Future<Uint8List?>? bytes;
+  Uint8List? _loaded;
+  StreamSubscription<bool>? _access;
+  int _generation = 0;
 
-  bool get _fetchable =>
-      widget.attachment.isImage &&
-      !widget.attachment.isSample &&
-      widget.attachment.name.isNotEmpty;
+  bool get _fetchable => widget.attachment.isImage &&
+      !widget.attachment.isSample && widget.attachment.name.isNotEmpty;
+
+  void _evict() {
+    final old = _loaded;
+    _loaded = null;
+    if (old != null) unawaited(MemoryImage(old).evict());
+  }
+
+  void _load() {
+    _evict();
+    final generation = ++_generation;
+    bytes = null;
+    if (!_fetchable) return;
+    final future = widget.entryName == null
+        ? widget.repository.attachment(widget.attachment.name, thumbnail: true)
+        : widget.repository.entryAttachment(widget.attachment.name, widget.entryName!, thumbnail: true);
+    bytes = future.then<Uint8List?>((file) {
+      if (!mounted || generation != _generation) return null;
+      _loaded = file.bytes;
+      return file.bytes;
+    }).catchError((Object _) => null);
+  }
+
+  void _subscribe() {
+    _access = widget.repository.attachmentChanges.listen((_) {
+      if (!mounted) return;
+      setState(() {
+        _generation++;
+        bytes = null;
+        _evict();
+      });
+    });
+  }
 
   @override
   void initState() {
     super.initState();
-    if (_fetchable) {
-      bytes = widget.repository
-          .attachment(widget.attachment.name, thumbnail: true)
-          .then<Uint8List?>((file) => file.bytes)
-          .catchError((Object _) => null);
+    _subscribe();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant RequestAttachmentThumbnail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repository != widget.repository) {
+      _access?.cancel();
+      _subscribe();
     }
+    if (oldWidget.repository != widget.repository || oldWidget.attachment.name != widget.attachment.name ||
+        oldWidget.entryName != widget.entryName) _load();
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    _access?.cancel();
+    _evict();
+    super.dispose();
   }
 
   @override
@@ -111,11 +181,11 @@ class _RequestAttachmentThumbnailState
       future: bytes,
       builder: (context, snapshot) {
         final data = snapshot.data;
-        if (data == null) return fallback();
+        if (snapshot.connectionState != ConnectionState.done || data == null) return fallback();
         return ClipRRect(
           borderRadius: BorderRadius.circular(8),
           child: Image.memory(data,
-              key: ValueKey('thumb:${widget.attachment.name}'),
+              key: ValueKey('thumb:${widget.repository.attachmentContext}:${widget.entryName}:${widget.attachment.name}'),
               width: widget.size,
               height: widget.size,
               fit: BoxFit.cover,
@@ -124,6 +194,17 @@ class _RequestAttachmentThumbnailState
       },
     );
   }
+}
+
+String requestFileTypeLabel(String filename) {
+  final suffix = filename.split('.').last.toLowerCase();
+  return switch (suffix) {
+    'pdf' => 'سند پی‌دی‌اف',
+    'png' || 'jpg' || 'jpeg' => 'تصویر',
+    'doc' || 'docx' => 'سند متنی',
+    'xls' || 'xlsx' || 'csv' => 'صفحه گسترده',
+    _ => 'فایل پیوست',
+  };
 }
 
 String requestAttachmentOrigins(Object? sources) {
@@ -136,7 +217,7 @@ String requestAttachmentOrigins(Object? sources) {
 
 /// A file of a request: icon or thumbnail, name, size and a download button
 /// (`attachment(name)` then the platform save dialog).
-class RequestAttachmentTile extends StatelessWidget {
+class RequestAttachmentTile extends StatefulWidget {
   const RequestAttachmentTile({
     required this.attachment,
     required this.repository,
@@ -156,7 +237,21 @@ class RequestAttachmentTile extends StatelessWidget {
   /// a snack bar.
   final ValueChanged<String>? onMessage;
 
+  @override
+  State<RequestAttachmentTile> createState() => _RequestAttachmentTileState();
+}
+
+class _RequestAttachmentTileState extends State<RequestAttachmentTile> {
+  bool _busy = false;
+  RequestAttachment get attachment => widget.attachment;
+  GenericRequestRepository get repository => widget.repository;
+  String? get entryName => widget.entryName;
+  String get origins => widget.origins;
+  RequestFileSaver get saver => widget.saver;
+  ValueChanged<String>? get onMessage => widget.onMessage;
+
   Future<void> _download(BuildContext context) async {
+    if (_busy) return;
     void say(String text) {
       if (onMessage != null) return onMessage!(text);
       if (context.mounted) {
@@ -171,13 +266,18 @@ class RequestAttachmentTile extends StatelessWidget {
     if (attachment.name.isEmpty) {
       return say('این فایل هنوز روی گوشی است و پس از ارسال قابل دریافت است.');
     }
+    setState(() => _busy = true);
+    final scope = repository.attachmentContext;
     try {
       final file = entryName == null
           ? await repository.attachment(attachment.name)
           : await repository.entryAttachment(attachment.name, entryName!);
+      if (!mounted || scope != repository.attachmentContext) return;
       await saver(file.filename, file.bytes);
-    } catch (_) {
-      say('دریافت فایل ممکن نشد.');
+    } catch (error) {
+      say(failureMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -190,7 +290,7 @@ class RequestAttachmentTile extends StatelessWidget {
             borderRadius: BorderRadius.circular(12)),
         child: Row(children: [
           RequestAttachmentThumbnail(
-              attachment: attachment, repository: repository),
+              attachment: attachment, repository: repository, entryName: entryName),
           const SizedBox(width: 10),
           Expanded(
               child: Column(
@@ -202,7 +302,7 @@ class RequestAttachmentTile extends StatelessWidget {
                     style: const TextStyle(
                         fontSize: 12, fontWeight: FontWeight.w700)),
                 if (attachment.contentType.isNotEmpty)
-                  Text(attachment.contentType,
+                  Text(requestFileTypeLabel(attachment.filename),
                       style: const TextStyle(fontSize: 10, color: AsoudColors.muted)),
                 if (origins.isNotEmpty)
                   Text(origins, style: const TextStyle(fontSize: 10, color: AsoudColors.muted)),
@@ -213,7 +313,7 @@ class RequestAttachmentTile extends StatelessWidget {
               ])),
           IconButton(
               tooltip: 'دریافت فایل',
-              onPressed: () => _download(context),
+              onPressed: _busy ? null : () => _download(context),
               icon: const Icon(Icons.file_download_outlined,
                   color: AsoudColors.primary)),
         ]),
@@ -223,7 +323,7 @@ class RequestAttachmentTile extends StatelessWidget {
 /// «پیوست‌ها» of a form: the drop zone with the type's limits, the files
 /// added now (general ones) and, when editing, the files already on the
 /// request. Files are added to and removed from the [controller].
-class RequestAttachmentsPicker extends StatelessWidget {
+class RequestAttachmentsPicker extends StatefulWidget {
   const RequestAttachmentsPicker(
       {required this.controller,
       this.enabled = true,
@@ -239,22 +339,33 @@ class RequestAttachmentsPicker extends StatelessWidget {
   /// Receives limit errors; defaults to a snack bar.
   final ValueChanged<String>? onMessage;
 
+  @override
+  State<RequestAttachmentsPicker> createState() => _RequestAttachmentsPickerState();
+}
+
+class _RequestAttachmentsPickerState extends State<RequestAttachmentsPicker> {
+  bool _picking = false;
+  RequestFormController get controller => widget.controller;
+  bool get enabled => widget.enabled && !_picking;
+
   Future<void> _pick(BuildContext context) async {
-    final files = await (picker ??
-        controller.filePicker ??
-        pickRequestFiles)(controller.limits);
-    for (final file in files) {
-      try {
+    if (!enabled) return;
+    setState(() => _picking = true);
+    try {
+      final files = await (widget.picker ?? controller.filePicker ?? pickRequestFiles)(controller.limits);
+      if (!mounted || !widget.enabled) return;
+      for (final file in files) {
         controller.addAttachment(filename: file.filename, bytes: file.bytes);
-      } on RequestAttachmentException catch (error) {
-        if (onMessage != null) {
-          onMessage!(error.message);
-        } else if (context.mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(error.message)));
-        }
-        break;
       }
+    } catch (error) {
+      final message = error is RequestAttachmentException ? error.message : failureMessage(error);
+      if (widget.onMessage != null) {
+        widget.onMessage!(message);
+      } else if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } finally {
+      if (mounted) setState(() => _picking = false);
     }
   }
 
@@ -297,7 +408,8 @@ class RequestAttachmentsPicker extends StatelessWidget {
                                 fontSize: 11, color: AsoudColors.muted)),
                       ),
                       Text(
-                          'حداکثر حجم هر فایل: ${toPersianDigits(limits.maxMb)} مگابایت',
+                          limits.limitsMessage(),
+                          textAlign: TextAlign.center,
                           style: const TextStyle(
                               fontSize: 11, color: AsoudColors.muted)),
                     ]),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:asoud_erp/core/offline/queued_offline_exception.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/core/widgets/asoud_form.dart';
@@ -12,7 +13,11 @@ import 'package:mocktail/mocktail.dart';
 
 import 'request_fixtures.dart';
 
-class _Repo extends Mock implements GenericRequestRepository {}
+class _Repo extends Mock implements GenericRequestRepository {
+  @override
+  Object get attachmentContext => 0;
+  @override
+  Stream<bool> get attachmentChanges => const Stream<bool>.empty();}
 
 Map<String, dynamic> _type(String template) => requestOptionFixtures()
     .firstWhere((row) => row['template_key'] == template);

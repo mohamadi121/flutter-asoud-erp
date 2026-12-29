@@ -4,6 +4,7 @@ import '../network/api_exception.dart';
 import 'local_database_store.dart';
 import 'local_record.dart';
 import 'offline_failure.dart';
+import 'private_upload_policy.dart';
 
 export 'local_record.dart' show queuedOfficeKey;
 
@@ -40,6 +41,10 @@ class OfflineMutationStore {
     String? server,
     String? office,
   }) async {
+    if (privateUploadOperation(target, payload)) {
+      throw const ApiException(kind: ApiFailureKind.validation,
+          message: privateUploadOnlineMessage);
+    }
     if (hasQueueCredentials(payload) ||
         payload.keys.any(const {
           'operation',

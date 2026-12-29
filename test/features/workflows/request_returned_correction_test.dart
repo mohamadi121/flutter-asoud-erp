@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -20,6 +21,10 @@ Map<String, dynamic> _returned() => Map<String, dynamic>.from(
     requestData('get_request_returned') as Map);
 
 class _Repo extends Fake implements GenericRequestRepository {
+  @override
+  Object get attachmentContext => 0;
+  @override
+  Stream<bool> get attachmentChanges => const Stream<bool>.empty();
   _Repo(this.detailMap, [this.types = const []]);
   final Map<String, dynamic> detailMap;
   final List<Map<String, dynamic>> types;

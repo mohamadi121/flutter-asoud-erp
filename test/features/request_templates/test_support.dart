@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:asoud_erp/core/network/frappe_client.dart';
@@ -51,6 +52,10 @@ Widget wrapPage(Widget page, {FrappeApiClient? client}) =>
 /// A repository double with canned masters and answers. Everything the
 /// template pages call is overridden; the calls are recorded.
 class FakeRequestRepository extends Fake implements GenericRequestRepository {
+  @override
+  Object get attachmentContext => 0;
+  @override
+  Stream<bool> get attachmentChanges => const Stream<bool>.empty();
   FakeRequestRepository({
     DateTime? now,
     this.costCenterRequired = true,
@@ -114,13 +119,14 @@ class FakeRequestRepository extends Fake implements GenericRequestRepository {
   Future<Map<String, dynamic>> update(
       String name, String subject, Map<String, dynamic> values,
       {List<Map<String, String>>? attachments,
-      List<String>? removeAttachments}) async {
+      List<String>? removeAttachments, List<String>? restoreAttachments}) async {
     updated.add({
       'name': name,
       'subject': subject,
       'values': values,
       'attachments': attachments,
       'remove': removeAttachments,
+      'restore': restoreAttachments,
     });
     return {'name': name};
   }

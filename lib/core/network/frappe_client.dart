@@ -9,6 +9,7 @@ import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 
 import '../config/app_config.dart';
 import '../offline/offline_mutation_store.dart';
+import '../offline/private_upload_policy.dart';
 import '../offline/local_database_store.dart';
 import '../offline/session_record_store.dart';
 import '../offline/queued_offline_exception.dart';
@@ -653,7 +654,8 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
         }
       }
     }
-    if (method.startsWith('asoud_erp.api.v1.dashboard.') && scope != queueContext) {
+    if (office == null && method != 'asoud_erp.api.v1.session.login_state' &&
+        scope != queueContext) {
       throw queueContextChanged;
     }
     return result;
@@ -1093,7 +1095,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     final scope = queueContext;
     final payload =
         Map<String, dynamic>.from(jsonDecode(jsonEncode(data)) as Map);
-    if (isRepresentingPersonnel) {
+    if (isRepresentingPersonnel || privateUploadOperation(target, payload)) {
       final random = Random.secure();
       final response = await request(
           List.generate(24,

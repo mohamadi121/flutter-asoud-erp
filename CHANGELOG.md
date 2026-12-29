@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Keep private uploads out of the general offline queue, preserve legacy unsent files for review, fetch request thumbnails without disk cache and with form-entry scope, and support server-authorized restoration of removed request attachments. See `docs/attachments-review-20261229.md`; tests/build/analyzer intentionally not run.
+
 
 - Parties: keep an unchanged balance type out of general profile saves so ordinary edits and creation do not become financial writes. Repair CI analyzer findings and update tests for exact record reloads and the expanded directory filters.
 

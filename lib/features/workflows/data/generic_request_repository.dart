@@ -9,6 +9,7 @@ import '../../../core/network/asoud_api_response.dart';
 import '../../../core/network/frappe_client.dart';
 import '../../../core/offline/local_database_store.dart';
 import '../../../core/offline/local_record.dart';
+import '../../../core/offline/private_upload_policy.dart';
 import '../../../core/offline/offline_failure.dart';
 import '../../request_templates/data/system_templates.dart';
 import '../domain/entities/request_models.dart';
@@ -31,7 +32,20 @@ class GenericRequestRepository {
   final LocalRecordStore store;
   String? _owner;
   int _epoch = 0;
+  final _cleanedAttachmentScopes = <String>{};
   StreamSubscription<bool>? _session;
+  StreamSubscription<bool>? _access;
+  Stream<bool> get attachmentChanges => client is FrappeClient
+      ? (client as FrappeClient).accessChanges : client.authenticationChanges;
+  Object get attachmentContext => client is FrappeClient
+      ? (client as FrappeClient).queueContext : _epoch;
+  void _checkAttachmentContext(Object scope) {
+    if (!client.isAuthenticated || scope != attachmentContext ||
+        (client is FrappeClient && (client as FrappeClient).queueOffice != company)) {
+      throw const ApiException(kind: ApiFailureKind.forbidden,
+          message: 'نشست یا دفتر کار تغییر کرده است.');
+    }
+  }
   Future<void>? _sync;
   String get _server => client is FrappeClient
       ? (client as FrappeClient).serverIdentity
@@ -43,6 +57,7 @@ class GenericRequestRepository {
       'request-${List.generate(20, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
   void dispose() {
     _session?.cancel();
+    _access?.cancel();
     _epoch++;
     _owner = null;
   }
@@ -56,6 +71,11 @@ class GenericRequestRepository {
       isRetryableOfflineFailure(error) ||
       isQueuedOffline(error);
   Future<void> identify() async {
+    if (client is FrappeClient) {
+      _access ??= (client as FrappeClient).accessChanges.listen((_) {
+        _epoch++;
+      });
+    }
     _session ??= client.authenticationChanges.listen((_) {
       _owner = null;
       _epoch++;
@@ -70,6 +90,17 @@ class GenericRequestRepository {
       throw StateError('نشست کاربر تغییر کرده است.');
     }
     _owner = user.userId;
+    // Remove only this identity's legacy byte caches; unsent work is retained.
+    final cleanupScope = _scope, prefix = key('get_attachment:');
+    if (!_cleanedAttachmentScopes.contains(cleanupScope)) {
+      for (final row in await store.list(entityType: _cacheEntity)) {
+        if (row.id.startsWith(prefix)) await store.delete(row.id);
+      }
+      _cleanedAttachmentScopes.add(cleanupScope);
+    }
+    if (!client.isAuthenticated || epoch != _epoch) {
+      throw StateError('نشست کاربر تغییر کرده است.');
+    }
   }
 
   /// Calls `asoud_erp.api.v1.<module>.<method>`. Mutation names go through the
@@ -342,6 +373,15 @@ class GenericRequestRepository {
       Map<String, dynamic> data, String requestId) async {
     await identify();
     final payload = {...data, 'company': company, 'request_id': requestId};
+    if (containsPrivateUpload(payload)) {
+      if (isLocal) {
+        throw const ApiException(kind: ApiFailureKind.validation, message: privateUploadOnlineMessage);
+      }
+      final scope = attachmentContext;
+      final result = await _sendCreate(payload);
+      _checkAttachmentContext(scope);
+      return result;
+    }
     final id = key(requestId);
     final existing = await store.get(id);
     if (existing != null &&
@@ -391,15 +431,13 @@ class GenericRequestRepository {
   static const _localMessage =
       'این درخواست فقط روی گوشی (پیش‌نمایش آفلاین) ذخیره شده و قابل تغییر نیست.';
 
-  /// Edits a request until it has been reviewed (server enforced). New files
-  /// ([attachments], each `{filename, content_base64, ref}`) are uploaded and
-  /// File names in [removeAttachments] are deleted. While offline the write is
-  /// queued and a `QueuedOfflineException` («ذخیره شد؛ پس از اتصال ارسال
-  /// می‌شود») is thrown.
+  /// Edits a request until it has been reviewed (server enforced).
+  /// Private uploads are online-only. Removal retains the original File and
+  /// confidentiality policy; restoration is authorized by the same edit endpoint.
   Future<Map<String, dynamic>> update(
       String name, String subject, Map<String, dynamic> values,
       {List<Map<String, String>>? attachments,
-      List<String>? removeAttachments}) async {
+      List<String>? removeAttachments, List<String>? restoreAttachments}) async {
     if (isSampleRequest(name)) throw StateError(_sampleEditMessage);
     if (isLocal) throw StateError(_localMessage);
     await identify();
@@ -411,6 +449,8 @@ class GenericRequestRepository {
         'attachments': attachments,
       if (removeAttachments != null && removeAttachments.isNotEmpty)
         'remove_attachments': removeAttachments,
+      if (restoreAttachments != null && restoreAttachments.isNotEmpty)
+        'restore_attachments': restoreAttachments,
     });
     return Map<String, dynamic>.from(result as Map);
   }
@@ -454,6 +494,10 @@ class GenericRequestRepository {
       if (epoch != _epoch || !client.isAuthenticated) return;
       if (row.status == LocalSyncStatus.syncFailed && !retry) continue;
       if (row.status == LocalSyncStatus.localOnly) continue;
+      if (containsPrivateUpload(row.payload)) {
+        await store.setStatus(row.id, LocalSyncStatus.syncFailed, error: privateUploadReviewMessage);
+        continue;
+      }
       try {
         final result = await _sendCreate(
             Map<String, dynamic>.from(row.payload['data'] as Map));
@@ -976,13 +1020,14 @@ class GenericRequestRepository {
   // Attachments --------------------------------------------------------------
 
   /// The content of the File [name] (`attachments[].name`). With [thumbnail]
-  /// an image comes downscaled (at most 256 px) and is cached for offline use.
+  /// an image comes downscaled (at most 256 px), without persistent caching.
   Future<({String filename, String contentType, Uint8List bytes})> attachment(
       String name,
       {bool thumbnail = false}) => _attachment(name, thumbnail: thumbnail);
 
   Future<({String filename, String contentType, Uint8List bytes})> entryAttachment(
-      String name, String entryName) => _attachment(name, entryName: entryName);
+      String name, String entryName, {bool thumbnail = false}) =>
+          _attachment(name, entryName: entryName, thumbnail: thumbnail);
 
   Future<({String filename, String contentType, Uint8List bytes})> _attachment(
       String name, {bool thumbnail = false, String? entryName}) async {
@@ -998,9 +1043,9 @@ class GenericRequestRepository {
       'name': name, if (thumbnail) 'thumbnail': 1,
       if (entryName != null && entryName.isNotEmpty) 'entry_name': entryName,
     };
-    final result = thumbnail
-        ? await read('get_attachment', params)
-        : await remote('get_attachment', params);
+    final scope = attachmentContext;
+    final result = await remote('get_attachment', params);
+    _checkAttachmentContext(scope);
     if (result is! Map || result['content_base64'] is! String) {
       throw const ApiException.protocol();
     }
@@ -1017,7 +1062,9 @@ class GenericRequestRepository {
       String request) async {
     await identify();
     if (isLocal) throw const ApiException.protocol();
+    final scope = attachmentContext;
     final result = await remote('get_certificate', {'name': request});
+    _checkAttachmentContext(scope);
     if (result is! Map || result['content_base64'] is! String) {
       throw const ApiException.protocol();
     }

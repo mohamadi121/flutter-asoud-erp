@@ -549,6 +549,10 @@ void main() {
       final full = await repo.attachment('1a2b3c');
       expect(client.asoudCalls.last.data, {'name': '1a2b3c'});
       expect(full.bytes, thumb.bytes);
+      await repo.entryAttachment('1a2b3c', 'ENTRY-1', thumbnail: true);
+      expect(client.asoudCalls.last.data, {'name': '1a2b3c', 'entry_name': 'ENTRY-1', 'thumbnail': 1});
+      expect((await store.list(entityType: 'generic_request_cache'))
+          .where((row) => row.id.contains('get_attachment:')), isEmpty);
       // A file that is not an image answer is a protocol error.
       client.asoud = (method, data) async => {'filename': 'x'};
       await expectLater(repo.attachment('x'), throwsA(isA<ApiException>()));

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -15,6 +16,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'request_fixtures.dart';
 
 class _Requests extends Fake implements GenericRequestRepository {
+  @override
+  Object get attachmentContext => 0;
+  @override
+  Stream<bool> get attachmentChanges => const Stream<bool>.empty();
   @override
   Future<Map<String, dynamic>> detail(String name) async => {
         ...Map<String, dynamic>.from(requestData('get_request_purchase') as Map),
