@@ -411,7 +411,11 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
   }
 
   Color _itemColor(CalendarRow row) =>
-      row['overdue'] == true && row['done'] != true
+      row['kind'] == 'WorkHoliday'
+          ? AsoudColors.danger
+          : row['kind'] == 'HourlyLeave' || row['kind'] == 'WorkShift'
+              ? AsoudColors.primary
+              : row['overdue'] == true && row['done'] != true
           ? AsoudColors.danger
           : row['done'] == true || row['deadline'] == true
               ? const Color(0xFF22966B)
@@ -448,7 +452,8 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                       const SizedBox(height: 12),
                       Text('${row['detail']}')
                     ],
-                    if (repository.client is FrappeClient && repository.client!.isAuthenticated &&
+                    if (!['Work Schedule', 'Hourly Leave'].contains(row['source_type']) &&
+                        repository.client is FrappeClient && repository.client!.isAuthenticated &&
                         !isPersonnelRepresentation(repository.client))
                       TextButton.icon(icon: const Icon(Icons.open_in_new),
                         label: const Text('باز کردن سند اصلی در سامانه'),
@@ -743,7 +748,8 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
             for (final filter in const {'همه': 'همه', 'Reminder': 'یادآور',
               'Deadline': 'وظیفه', 'Meeting': 'جلسه', 'Event': 'رویداد',
               'Mission': 'مأموریت', 'Leave': 'مرخصی', 'PersonalDay': 'روز شخصی',
-              'Organization': 'تعطیلی سازمانی', 'Official': 'تعطیلی رسمی'}.entries)
+              'Organization': 'تعطیلی سازمانی (نمایشی)', 'Official': 'تعطیلی رسمی (نمایشی)',
+              'WorkShift': 'برنامه کاری', 'WorkHoliday': 'تعطیلی کاری', 'HourlyLeave': 'مرخصی ساعتی'}.entries)
               ChoiceChip(label: Text(filter.value), selected: category == filter.key,
                 onSelected: (_) => setState(() => category = filter.key)),
           ]),
@@ -805,12 +811,16 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                 ),
               ),
               subtitle: Text(
-                row['kind'] == 'Reminder'
+                row['kind'] == 'WorkHoliday'
+                    ? 'تعطیل طبق تقویم واقعی پرسنل'
+                    : row['kind'] == 'WorkShift' || row['kind'] == 'HourlyLeave'
+                        ? '${row['record_status'] ?? ''}${row['time'] == null || row['time'] == '' ? '' : ' · ${toPersianDigits(row['time'])} — ${toPersianDigits(row['end_time'] ?? '')}'}${row['scheduled_minutes'] is num ? ' · ${toPersianDigits(row['scheduled_minutes'])} دقیقه برنامه' : ''}'
+                    : row['kind'] == 'Reminder'
                     ? '${toPersianDigits(row['time'] ?? '')}${row['pending'] == true ? ' · منتظر ارسال' : ''}'
                     : row['kind'] == 'PersonalDay'
                         ? 'روز غیرکاری شخصی · بدون ثبت مرخصی'
                         : row['kind'] == 'Official'
-                            ? 'تعطیلی رسمی'
+                            ? 'تعطیلی رسمی · نمایشی'
                             : row['kind'] == 'Leave'
                                 ? 'مرخصی تأییدشده${row['half_day'] == true ? ' · نیم‌روز' : ''}'
                             : ['Event', 'Meeting', 'Mission']
@@ -818,7 +828,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                                 ? '${row['kind'] == 'Meeting' ? 'جلسه' : row['kind'] == 'Mission' ? 'مأموریت' : 'رویداد'} · ${row['all_day'] == true ? 'تمام روز' : toPersianDigits('${row['time'] ?? ''} — ${row['end_time'] ?? ''}')} · ${row['stale'] == true ? 'اطلاعات قدیمی' : row['record_status'] ?? (row['done'] == true ? 'تکمیل‌شده' : 'ثبت‌شده')}'
                                 : row['deadline'] == true
                                     ? '${row['overdue'] == true ? 'معوق' : 'مهلت اقدام'} · ${toPersianDigits(row['time'] ?? '')}'
-                                    : 'تعطیلی سازمانی',
+                                    : 'تعطیلی سازمانی · نمایشی',
                 style: const TextStyle(
                   color: _calendarBlue,
                   fontSize: 14,

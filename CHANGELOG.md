@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- HR: show effective native working days and approved hourly leave, provide scoped future holiday maintenance and authorized management reports alongside existing financial reports. Reuse existing HR screens; no analyzer, tests or build run.
+
 - Secretariat: connect existing operation cards to formal incoming/outgoing letters,
   authorized draft editing, official registration, native workflow detail, delivery
   evidence, void/archive, paged filters, live counts, print and current-page CSV.
