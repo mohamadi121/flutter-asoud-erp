@@ -41,7 +41,7 @@ void main() {
     expect(tester.getSize(retry).height, greaterThanOrEqualTo(48));
     await tester.tap(retry);
     await tester.pumpAndSettle();
-    verify(() => repository.listDetails(search: 'علی رضایی')).called(2);
+    verify(() => repository.listDetails()).called(2);
   });
 
   testWidgets('empty party links offer the create-code action', (tester) async {

@@ -116,7 +116,9 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
         if (review != null) 'review': review,
       });
     if (data is! Map || data['items'] is! List || data['total'] is! num ||
-        data['allowed_actions'] is! Map) throw const ApiException.protocol();
+        data['allowed_actions'] is! Map) {
+      throw const ApiException.protocol();
+    }
     return (items: (data['items'] as List).whereType<Map>().map(_profile).toList(),
         total: (data['total'] as num).toInt(), nextStart: (data['next_start'] as num?)?.toInt(),
         allowedActions: (data['allowed_actions'] as Map).map((key, value) => MapEntry('$key', value == true)));

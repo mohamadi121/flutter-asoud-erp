@@ -335,8 +335,10 @@ class ServerFirstPartyRepository
 
   @override
   Future<List<FloatingDetail>> availableDetails({String? group, String? search, int start = 0}) async {
-    if (_isPreview) return (await listDetails(detailGroup: group, search: search))
+    if (_isPreview) {
+      return (await listDetails(detailGroup: group, search: search))
         .where((row) => row.linkedDocument == null || row.linkedDocument!.isEmpty).skip(start).take(30).toList();
+    }
     final context = _transport?.queueContext;
     final result = await _onlineDirectory.availableDetails(group: group, search: search, start: start);
     _checkScope(context);

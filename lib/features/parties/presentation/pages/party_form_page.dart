@@ -571,7 +571,9 @@ class _PartyFormPageState extends State<PartyFormPage> {
             secondaryPhone: _value('secondaryPhone'),
             creditLimit: canEditFinancial ? _number('credit') : null,
             openingBalance: canEditFinancial ? _number('opening') : null,
-            balanceType: canEditFinancial ? _value('balanceType') : null,
+            balanceType: canEditFinancial &&
+                    _value('balanceType') != (current?.balanceType ?? 'None')
+                ? _value('balanceType') : null,
             cardNumber: bank('card', current?.cardNumber),
             accountHolder: bank('accountHolder', current?.accountHolder),
             region: _value('region'),

@@ -79,8 +79,9 @@ class _PartyWorkbookPageState extends State<PartyWorkbookPage> {
           withData: true);
       if (file == null) return;
       final bytes = file.files.single.bytes;
-      if (bytes == null || bytes.length > 2 * 1024 * 1024)
+      if (bytes == null || bytes.length > 2 * 1024 * 1024) {
         throw StateError('فایل خالی یا بزرگ‌تر از ۲ مگابایت است.');
+      }
       final workbook = Excel.decodeBytes(bytes);
       final table = workbook.tables.values.firstOrNull;
       if (table == null || table.rows.length < 2 || table.rows.length > 101) {
@@ -98,8 +99,9 @@ class _PartyWorkbookPageState extends State<PartyWorkbookPage> {
       final parsed = <Map<String, dynamic>>[];
       for (final row in table.rows.skip(1)) {
         if (row.every((cell) => cell?.value == null)) continue;
-        if (row.any((cell) => cell?.value is FormulaCellValue))
+        if (row.any((cell) => cell?.value is FormulaCellValue)) {
           throw StateError('فایل ورودی نباید فرمول داشته باشد.');
+        }
         parsed.add({
           for (var index = 0; index < headers.length; index++)
             headers[index]: index < row.length
@@ -108,12 +110,13 @@ class _PartyWorkbookPageState extends State<PartyWorkbookPage> {
           'identity_request_id': newIdentityRequestId()
         });
       }
-      if (mounted)
+      if (mounted) {
         setState(() {
           rows = parsed;
           results = [];
           previewed = false;
         });
+      }
     } catch (failure) {
       if (mounted) setState(() => message = failureMessage(failure));
     } finally {

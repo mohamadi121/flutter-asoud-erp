@@ -50,8 +50,9 @@ class _PartyAvailableCodesState extends State<PartyAvailableCodes> {
               .toList();
       if (mounted && request == version) setState(() => rows = result);
     } catch (failure) {
-      if (mounted && request == version)
+      if (mounted && request == version) {
         setState(() => error = failureMessage(failure));
+      }
     } finally {
       if (mounted && request == version) setState(() => loading = false);
     }

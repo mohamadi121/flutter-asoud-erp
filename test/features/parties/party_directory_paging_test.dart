@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mocktail/mocktail.dart';
 import 'package:asoud_erp/features/parties/domain/entities/party_profile.dart';
 import 'package:asoud_erp/features/parties/domain/repositories/party_repository.dart';
 import 'package:asoud_erp/features/parties/presentation/cubit/parties_cubit.dart';
@@ -120,14 +119,14 @@ void main() {
     expect(repository.requests.last.status, 'inactive');
     expect(repository.requests.last.start, 30);
     repository.requests.last.result.complete((
-      items: [],
+      items: <PartyProfile>[],
       total: 70,
       nextStart: 60,
       allowedActions: {'create': false}
     ));
     await current;
     repository.requests.first.result.complete((
-      items: [],
+      items: <PartyProfile>[],
       total: 99,
       nextStart: null,
       allowedActions: {'create': true}

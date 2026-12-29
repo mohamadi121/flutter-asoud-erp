@@ -61,7 +61,7 @@ void main() {
     });
   }
 
-  testWidgets('کدهای تفصیلی از منوی صفحه مشخصات باز می‌شوند', (tester) async {
+  testWidgets('کدهای تفصیلی از پرونده مجاز باز می‌شوند', (tester) async {
     await tester.pumpWidget(_app(const PartyDetailPage(
       profile: PartyProfile(
         id: 'ASOUD-PARTY-1',
@@ -69,11 +69,12 @@ void main() {
         displayName: 'مشتری نمونه',
         roles: {PartyRole.customer},
         detailGroups: {'10000'},
+        allowedActions: {'read_codes': true},
       ),
     )));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.more_vert_rounded));
-    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('کدهای تفصیلی'), 250,
+        scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('کدهای تفصیلی'));
     await tester.pumpAndSettle();
     expect(find.text('تفصیلی‌های مشتری'), findsOneWidget);
@@ -132,11 +133,15 @@ void main() {
         ),
       )));
       await tester.pumpAndSettle();
-      expect(find.text('مشخصات مشتری'), findsOneWidget);
+      expect(find.text('پرونده شخص و شرکت'), findsOneWidget);
       expect(find.textContaining('10001'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('تماس'), 250,
+          scrollable: find.byType(Scrollable).first);
       expect(find.text('تماس'), findsOneWidget);
-      expect(find.text('پیامک'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('ویرایش اطلاعات'), 150,
+          scrollable: find.byType(Scrollable).first);
       expect(find.text('ویرایش اطلاعات'), findsOneWidget);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'ویرایش اطلاعات')).onPressed, isNull);
       expect(tester.takeException(), isNull);
     });
   }
@@ -205,7 +210,7 @@ void main() {
 Widget _app(Widget home) => MultiRepositoryProvider(
       providers: [
         RepositoryProvider<PartyRepository>.value(
-            value: _FakePartyRepository()),
+            value: _FakePartyRepository(home is PartyDetailPage ? [home.profile] : [])),
         RepositoryProvider<DetailGroupRepository>.value(
             value: _FakeDetailGroupRepository()),
       ],
@@ -216,7 +221,14 @@ Widget _app(Widget home) => MultiRepositoryProvider(
       ),
     );
 
-class _FakePartyRepository implements PartyRepository {
+class _FakePartyRepository extends Fake implements PartyRepository, PartyDirectoryRepository {
+  _FakePartyRepository([this.rows = const []]);
+  final List<PartyProfile> rows;
+
+  @override
+  Future<PartyPage> page({String? company, PartyRole? role, String? search,
+      int start = 0, String status = 'all', PartyKind? kind, String? review}) async =>
+      (items: rows, total: rows.length, nextStart: null, allowedActions: {'create': true});
   @override
   Future<FloatingDetail> createDetail({
     required String title,
@@ -241,7 +253,7 @@ class _FakePartyRepository implements PartyRepository {
   @override
   Future<List<PartyProfile>> list(
           {String? company, PartyRole? role, String? search}) async =>
-      const [];
+      rows;
   @override
   Future<List<FloatingDetail>> listDetails(
           {String? detailGroup, String? search}) async =>

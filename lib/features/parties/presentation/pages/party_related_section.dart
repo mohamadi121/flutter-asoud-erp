@@ -119,8 +119,9 @@ class _PartyRelatedSectionState extends State<PartyRelatedSection> {
         next = (result['next_start'] as num?)?.toInt();
       });
     } catch (failure) {
-      if (mounted && request == version)
+      if (mounted && request == version) {
         setState(() => error = failureMessage(failure));
+      }
     } finally {
       if (mounted && request == version) setState(() => loading = false);
     }
@@ -253,14 +254,16 @@ class _PartyRelatedSectionState extends State<PartyRelatedSection> {
                                         record: row?['name']?.toString(),
                                         revision: row?['modified']?.toString(),
                                         requestId: requestId);
-                                    if (dialog.mounted)
+                                    if (dialog.mounted) {
                                       Navigator.pop(dialog, true);
+                                    }
                                   } catch (failure) {
-                                    if (dialog.mounted)
+                                    if (dialog.mounted) {
                                       update(() {
                                         busy = false;
                                         saveError = failureMessage(failure);
                                       });
+                                    }
                                   }
                                 },
                           child: Text(busy ? 'در حال ذخیره…' : 'ذخیره')),

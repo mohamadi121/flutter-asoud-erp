@@ -1,5 +1,7 @@
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/features/parties/domain/entities/party_profile.dart';
+import 'package:asoud_erp/features/parties/domain/repositories/party_repository.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:asoud_erp/features/parties/presentation/pages/party_details_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,7 +25,9 @@ void main() {
 
       await tester.pumpWidget(MaterialApp(
         theme: AsoudTheme.light,
-        home: PartyDetailsPage(profile: profile),
+        home: RepositoryProvider<PartyRepository>.value(
+          value: _PersonnelPartyRepository(profile),
+          child: PartyDetailsPage(profile: profile)),
       ));
       await tester.pumpAndSettle();
 
@@ -44,4 +48,12 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+}
+
+class _PersonnelPartyRepository extends Fake implements PartyRepository {
+  _PersonnelPartyRepository(this.profile);
+  final PartyProfile profile;
+
+  @override
+  Future<List<PartyProfile>> list({String? company, PartyRole? role, String? search}) async => [profile];
 }

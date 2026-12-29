@@ -37,8 +37,9 @@ class _PartyScopeGuardState extends State<PartyScopeGuard> {
 
   void _check() {
     if (!mounted || invalid || client == null) return;
-    if (!client!.isAuthenticated || client!.queueContext != scope)
+    if (!client!.isAuthenticated || client!.queueContext != scope) {
       setState(() => invalid = true);
+    }
   }
 
   @override
