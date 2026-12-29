@@ -272,14 +272,12 @@ class _LetterEditorState extends State<LetterEditor> {
                                   firstDate: DateTime(1900),
                                   lastDate: DateTime.now(),
                                   onChanged: (v) {
-                                    if (v != null) {
-                                      setState(() => received = DateTime(
-                                          v.year,
-                                          v.month,
-                                          v.day,
-                                          received.hour,
-                                          received.minute));
-                                    }
+                                    setState(() => received = DateTime(
+                                        v.year,
+                                        v.month,
+                                        v.day,
+                                        received.hour,
+                                        received.minute));
                                   }),
                               TextButton(
                                   onPressed: () async {

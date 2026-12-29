@@ -1111,7 +1111,7 @@ class _DirectiveActionPageState extends State<_DirectiveActionPage> {
                                       final repository = widget.repository;
                                       final p = repository is DirectivePeopleRepository
                                           ? (await pickPagedDirectivePeople(context,
-                                              repository, widget.company,
+                                              repository as DirectivePeopleRepository, widget.company,
                                               directive: d.id))?.firstOrNull
                                           : await pickDirectivePerson(context, d.transferChoices);
                                       if (p != null && mounted) {

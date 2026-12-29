@@ -412,8 +412,7 @@ class WorkReportsPage extends StatelessWidget {
                                                             _send(context, report),
                                                         child: const Text(
                                                             'ارسال به مافوق'))
-                                                    : null)))
-                                        .toList(),
+                                                    : null))),
                                   if (state.status == HrStatus.failure && state.reports.isNotEmpty) ...[
                                     Text(state.message ?? 'دریافت گزارش‌ها ممکن نشد.'),
                                     if (!state.reportsHasMore)
