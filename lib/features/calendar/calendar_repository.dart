@@ -104,6 +104,29 @@ class CalendarRepository {
     return calendarMap(result['action_counts']);
   }
 
+  Future<CalendarRow> workHolidays(DateTime from, DateTime to,
+      {String? holidayList}) async {
+    if (!onlineSession) throw StateError('برای مدیریت تقویم کاری به سرور متصل شوید.');
+    return _call('get_work_holidays', {
+      'start': calendarDate(from), 'end': calendarDate(to),
+      if (holidayList != null) 'holiday_list': holidayList,
+    });
+  }
+
+  Future<void> saveWorkHoliday({
+    required String holidayList, required String date, required String version,
+    String? description, bool remove = false,
+  }) => _serial(() async {
+    if (!onlineSession) throw StateError('برای تغییر تقویم کاری به سرور متصل شوید.');
+    final state = await _read();
+    // Invalidate before the online-only write; never serve stale working days.
+    await _write({...state, 'ranges': <String, dynamic>{}});
+    await _call('save_work_holiday', {
+      'holiday_list': holidayList, 'date': date, 'expected_version': version,
+      if (description != null) 'description': description, 'remove': remove ? 1 : 0,
+    });
+  });
+
   Future<String> notificationScope() => _scope();
 
   Future<CalendarRow> _read() async {

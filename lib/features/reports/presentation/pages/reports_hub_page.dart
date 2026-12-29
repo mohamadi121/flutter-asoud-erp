@@ -10,72 +10,106 @@ import '../../../../core/widgets/states.dart';
 import 'ledger_page.dart';
 import 'trial_balance_page.dart';
 
-/// Lists the financial reports the signed-in role may open.
-///
-/// Only reports that have a real page are listed; a report the backend exposes
-/// but the app cannot render yet stays out of the hub instead of being a dead
-/// card (bug #11).
-class ReportsHubPage extends StatelessWidget {
+import '../../../hr/data/hr_management_reports_repository.dart';
+import '../../../hr/presentation/pages/hr_management_reports_page.dart';
+
+/// Only real, authorized pages are shown; HR and finance are independent.
+class ReportsHubPage extends StatefulWidget {
   const ReportsHubPage({this.company, super.key});
   final String? company;
 
   @override
+  State<ReportsHubPage> createState() => _ReportsHubPageState();
+}
+
+class _ReportsHubPageState extends State<ReportsHubPage> {
+  late Future<Capabilities> _financial = capabilitiesOf(context);
+  late final FrappeApiClient? _client = context.read<FrappeApiClient?>();
+  String? get _company => widget.company ??
+      (_client is FrappeClient ? (_client as FrappeClient).queueOffice : null);
+  HrManagementReportsRepository? _repository;
+  late Future<ManagementRow> _hr = _loadHr();
+
+  Future<ManagementRow> _loadHr() async {
+    final client = _client;
+    final company = _company;
+    if (client == null || company == null || company.isEmpty || !client.isAuthenticated) {
+      _repository = null;
+      return {};
+    }
+    final repository = HrManagementReportsRepository(client, company);
+    _repository = repository;
+    return repository.load();
+  }
+
+  @override
+  void didUpdateWidget(covariant ReportsHubPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.company != widget.company) {
+      _financial = capabilitiesOf(context);
+      _hr = _loadHr();
+    }
+  }
+
+  void _open(Widget page) => Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => page));
+
+  @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: const AsoudHeader(
-            title: 'گزارش‌ها', subtitle: 'گزارش‌های مالی دفتر'),
-        body: SafeArea(
-          child: context.read<FrappeApiClient?>()?.isAuthenticated == false
-              ? const ComingSoonState(
-                  description: 'گزارش‌های مالی در پیش‌نمایش آفلاین در دسترس نیستند.')
-              : FutureBuilder<Capabilities>(
-            future: capabilitiesOf(context),
-            builder: (context, snapshot) {
-              if (!snapshot.hasData) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (!snapshot.data!.canSeeReports) {
-                return const EmptyState(
-                  icon: Icons.lock_outline_rounded,
-                  title: 'دسترسی به گزارش‌ها',
-                  description:
-                      'برای این حساب دسترسی به گزارش‌های مالی تعریف نشده است.',
-                );
-              }
-              final reports = <(String, String, IconData, Color, Widget)>[
-                (
-                  'دفتر کل',
-                  'گردش یک حساب با مانده افتتاحیه و اختتامیه',
-                  Icons.menu_book_rounded,
-                  AsoudTileColors.base,
-                  LedgerPage(title: 'دفتر کل', company: company),
-                ),
-                (
-                  'تراز آزمایشی',
-                  'مانده بدهکار و بستانکار همه حساب‌ها در یک دوره',
-                  Icons.balance_rounded,
-                  AsoudTileColors.base,
-                  TrialBalancePage(company: company),
-                ),
-              ];
-              return ListView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                children: [
-                  for (final report in reports)
-                    _ReportCard(
-                      title: report.$1,
-                      description: report.$2,
-                      icon: report.$3,
-                      color: report.$4,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(builder: (_) => report.$5),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
+    appBar: const AsoudHeader(title: 'گزارش‌ها', subtitle: 'گزارش‌های دفتر'),
+    body: SafeArea(
+      child: _client?.isAuthenticated == false
+          ? const ComingSoonState(description: 'گزارش‌ها در پیش‌نمایش آفلاین در دسترس نیستند.')
+          : FutureBuilder<Capabilities>(
+        future: _financial,
+        builder: (context, financial) => FutureBuilder<ManagementRow>(
+          future: _hr,
+          builder: (context, hr) {
+            if (financial.connectionState != ConnectionState.done ||
+                hr.connectionState != ConnectionState.done) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final finance = financial.data?.canSeeReports == true;
+            final repository = _repository;
+            final human = repository != null && hr.hasData && hasHrReports(hr.data!);
+            if (!finance && !human && !financial.hasError && !hr.hasError) {
+              return const EmptyState(icon: Icons.lock_outline_rounded,
+                title: 'دسترسی به گزارش‌ها',
+                description: 'برای این حساب دسترسی به گزارش‌های دفتر تعریف نشده است.');
+            }
+            if (!finance && !human) {
+              return ErrorState(failure: financial.error ?? hr.error!,
+                onRetry: () => setState(() {
+                  _financial = capabilitiesOf(context); _hr = _loadHr();
+                }));
+            }
+            return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
+              if (human) _ReportCard(
+                title: 'گزارش‌های منابع انسانی',
+                description: 'آمار پرسنل، سررسیدها و گزارش‌های عملیاتی مجاز',
+                icon: Icons.people_outline_rounded, color: AsoudTileColors.base,
+                onTap: () => _open(HrManagementReportsPage(repository: repository!)),
+              ),
+              if (finance) ...[
+                _ReportCard(title: 'دفتر کل',
+                  description: 'گردش یک حساب با مانده افتتاحیه و اختتامیه',
+                  icon: Icons.menu_book_rounded, color: AsoudTileColors.base,
+                  onTap: () => _open(LedgerPage(title: 'دفتر کل', company: _company))),
+                _ReportCard(title: 'تراز آزمایشی',
+                  description: 'مانده بدهکار و بستانکار همه حساب‌ها در یک دوره',
+                  icon: Icons.balance_rounded, color: AsoudTileColors.base,
+                  onTap: () => _open(TrialBalancePage(company: _company))),
+              ],
+              if (financial.hasError || hr.hasError) TextButton(
+                onPressed: () => setState(() {
+                  _financial = capabilitiesOf(context); _hr = _loadHr();
+                }), child: const Text('دریافت دوباره گزارش‌های در دسترس نیست')),
+            ]);
+          },
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class _ReportCard extends StatelessWidget {
