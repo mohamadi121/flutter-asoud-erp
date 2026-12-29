@@ -480,7 +480,8 @@ void main() {
           width: width);
       await tester.pumpAndSettle();
       await _expand(tester, 'اطلاعات اصلی و هویتی');
-      final field = find.byType(AppSelectField).first;
+      final field = find.byWidgetPredicate(
+          (widget) => widget is AppSelectField && widget.label == 'جنسیت');
       await tester.ensureVisible(field);
       await tester.tap(field);
       await tester.pumpAndSettle();

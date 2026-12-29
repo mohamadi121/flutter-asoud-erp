@@ -33,7 +33,7 @@ void main() {
     expect(local.records.values.single.status, LocalSyncStatus.synced);
   });
 
-  test('شخص آفلاین pending می‌شود و در فهرست محلی باقی می‌ماند', () async {
+  test('پیش‌نویس آفلاین حفظ می‌شود اما جای مجوز تازه فهرست را نمی‌گیرد', () async {
     final local = FakeLocalRecordStore();
     final repository = ServerFirstPartyRepository(
       _PartyRepository(profile, error: _networkError),
@@ -44,9 +44,9 @@ void main() {
 
     expect(saved.displayName, profile.displayName);
     expect(local.records.values.single.status, LocalSyncStatus.pendingSync);
-    final values = await repository.list(company: 'دفتر');
-    expect(values.single.displayName, profile.displayName);
-    expect(values.single.mobile, profile.mobile);
+    await expectLater(repository.list(company: 'دفتر'), throwsA(isA<ApiException>()));
+    expect(local.records.values.single.payload['display_name'], profile.displayName);
+    expect(local.records.values.single.payload['mobile'], profile.mobile);
   });
 
   test('pending and synced save results differ even with an existing server id', () async {

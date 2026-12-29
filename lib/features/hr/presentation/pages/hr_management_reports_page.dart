@@ -151,11 +151,15 @@ class _HrManagementReportsPageState extends State<HrManagementReportsPage> {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
           }
-          if (snapshot.hasError) return ErrorState(failure: snapshot.error!,
-            onRetry: () => setState(() => _catalog = widget.repository.load()));
+          if (snapshot.hasError) {
+            return ErrorState(failure: snapshot.error!,
+              onRetry: () => setState(() => _catalog = widget.repository.load()));
+          }
           final data = snapshot.data ?? {};
-          if (!hasHrReports(data)) return const EmptyState(icon: Icons.lock_outline,
+          if (!hasHrReports(data)) {
+            return const EmptyState(icon: Icons.lock_outline,
               title: 'گزارش قابل دسترسی نیست', description: 'برای این دفتر مجوز گزارش منابع انسانی تعریف نشده است.');
+          }
           final operations = _map(data['operations']);
           return ListView(padding: const EdgeInsets.all(16), children: [
             for (final row in _rows(data['reports'])) Card(child: ListTile(
@@ -171,10 +175,12 @@ class _HrManagementReportsPageState extends State<HrManagementReportsPage> {
                 if (result.connectionState != ConnectionState.done) {
                   return const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()));
                 }
-                if (result.hasError) return Column(children: [
-                  Text(failureMessage(result.error!)),
-                  TextButton(onPressed: () => _load(start: _start), child: const Text('دریافت دوباره')),
-                ]);
+                if (result.hasError) {
+                  return Column(children: [
+                    Text(failureMessage(result.error!)),
+                    TextButton(onPressed: () => _load(start: _start), child: const Text('دریافت دوباره')),
+                  ]);
+                }
                 return _details(result.data ?? {});
               },
             ),

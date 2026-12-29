@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "lib/core/network/frappe_client.dart": {
-    "mtime": 1798494688.8720312,
-    "seen": 1798495038.2606747,
-    "ast_hash": "aa3ef0e97d4c24ca5e178a44379edc5e",
+    "mtime": 1798567360.8379667,
+    "seen": 1798567441.4359722,
+    "ast_hash": "4451ba26b58a9017140d986bb5b280fa",
     "semantic_hash": ""
   },
   "lib/core/network/session_vault.dart": {
@@ -534,63 +534,63 @@
     "semantic_hash": ""
   },
   "lib/features/parties/data/repositories/frappe_party_repository.dart": {
-    "mtime": 1798494008.4504561,
-    "seen": 1798495038.2616944,
-    "ast_hash": "e3a01108f637283b06093ceff6146480",
+    "mtime": 1798567655.6850119,
+    "seen": 1798567772.345676,
+    "ast_hash": "13620196ad745a414d6d1f22cc841f7d",
     "semantic_hash": ""
   },
   "lib/features/parties/data/repositories/server_first_party_repository.dart": {
-    "mtime": 1798494008.4524703,
-    "seen": 1798495038.2616944,
-    "ast_hash": "0a2ea21087cd35322b918f7947affbf4",
+    "mtime": 1798567655.6893697,
+    "seen": 1798567772.345676,
+    "ast_hash": "53e1052ec0fac48aa15d3e9a739a1726",
     "semantic_hash": ""
   },
   "lib/features/parties/domain/entities/party_profile.dart": {
-    "mtime": 1798494008.454478,
-    "seen": 1798495038.2616944,
-    "ast_hash": "6d799e6327735248967b8391cd3c9b3a",
+    "mtime": 1798566149.0715587,
+    "seen": 1798567441.4359722,
+    "ast_hash": "e97e336493c8df80431023f29b2e770b",
     "semantic_hash": ""
   },
   "lib/features/parties/domain/repositories/party_repository.dart": {
-    "mtime": 1798494008.4549892,
-    "seen": 1798495038.2616944,
-    "ast_hash": "7dc57a6562c609522961e9f91651dbaa",
+    "mtime": 1798567655.6850119,
+    "seen": 1798567772.345676,
+    "ast_hash": "a7c8b22821a150f896c58d4f655500a2",
     "semantic_hash": ""
   },
   "lib/features/parties/presentation/cubit/parties_cubit.dart": {
-    "mtime": 1798494008.4549892,
-    "seen": 1798495038.2616944,
-    "ast_hash": "517dcd8e3eae6378ff54bd4381234c74",
+    "mtime": 1798494704.1515884,
+    "seen": 1798567441.4359722,
+    "ast_hash": "2ef5a9c7847eb7797023f3a11b4d27a6",
     "semantic_hash": ""
   },
   "lib/features/parties/presentation/pages/party_detail_page.dart": {
-    "mtime": 1798494008.4549892,
-    "seen": 1798495038.2616944,
-    "ast_hash": "32c73b24368595f820d91b0f290bebee",
+    "mtime": 1798495072.7765489,
+    "seen": 1798567441.4359722,
+    "ast_hash": "d0e3bce2d34e5e43426b164bf755e038",
     "semantic_hash": ""
   },
   "lib/features/parties/presentation/pages/party_details_page.dart": {
-    "mtime": 1798494008.4570098,
-    "seen": 1798495038.2616944,
-    "ast_hash": "e4ca13252915533c748b31507d6a143e",
+    "mtime": 1798567406.8578012,
+    "seen": 1798567441.4359722,
+    "ast_hash": "1241f24c69c43906099f56ca38e6b14e",
     "semantic_hash": ""
   },
   "lib/features/parties/presentation/pages/party_form_page.dart": {
-    "mtime": 1798494008.4570098,
-    "seen": 1798495038.2616944,
-    "ast_hash": "8ca7ffbecbb04345df2e5d11b7fc5a04",
+    "mtime": 1798567488.2695446,
+    "seen": 1798567772.345676,
+    "ast_hash": "00c4cee79fa8a2dbd7be6f54b9a8442d",
     "semantic_hash": ""
   },
   "lib/features/parties/presentation/pages/party_links_page.dart": {
-    "mtime": 1798494008.459027,
-    "seen": 1798495038.2616944,
-    "ast_hash": "afd290b1200a7c8770a61b7c6796cf1a",
+    "mtime": 1798566478.3656,
+    "seen": 1798567441.4359722,
+    "ast_hash": "8367b5e19e895477c96edd23d961fc8c",
     "semantic_hash": ""
   },
   "lib/features/parties/presentation/pages/party_management_page.dart": {
-    "mtime": 1798494008.459027,
-    "seen": 1798495038.2616944,
-    "ast_hash": "8ba37378c42eb86dbeb6315fa560da76",
+    "mtime": 1798566333.7994156,
+    "seen": 1798567441.4359722,
+    "ast_hash": "461da55ca9a339de3cbea5aa96cca976",
     "semantic_hash": ""
   },
   "lib/features/purchase/data/frappe_purchase_request_repository.dart": {
@@ -1050,15 +1050,15 @@
     "semantic_hash": ""
   },
   "test/features/parties/party_directory_test.dart": {
-    "mtime": 1798494008.6934752,
-    "seen": 1798495038.262716,
-    "ast_hash": "e4ca943d92afba2d53e952b72b4287ba",
+    "mtime": 1798565834.743349,
+    "seen": 1798567441.4359722,
+    "ast_hash": "44fb8cfc3adfa1aea690ab65ff289dc8",
     "semantic_hash": ""
   },
   "test/features/parties/server_first_party_repository_test.dart": {
-    "mtime": 1798494008.69461,
-    "seen": 1798495038.262716,
-    "ast_hash": "f470565fcbe9eaebfd4ff211eb189ff0",
+    "mtime": 1798565834.7453458,
+    "seen": 1798567441.4359722,
+    "ast_hash": "243d104a6e2d6d81c28f4134e234c640",
     "semantic_hash": ""
   },
   "test/features/purchase/purchase_request_cubit_test.dart": {
@@ -6687,6 +6687,36 @@
     "mtime": 1798494988.8311875,
     "seen": 1798495038.2637124,
     "ast_hash": "0f510b4c58abd345456572dfa70dcf98",
+    "semantic_hash": ""
+  },
+  "lib/features/parties/presentation/pages/party_available_codes.dart": {
+    "mtime": 1798566352.3714,
+    "seen": 1798567441.4359722,
+    "ast_hash": "98d116901ae915e749047cbd2e98b054",
+    "semantic_hash": ""
+  },
+  "lib/features/parties/presentation/pages/party_related_section.dart": {
+    "mtime": 1798567739.118784,
+    "seen": 1798567772.345676,
+    "ast_hash": "432ca11ee60fae00f77e748ffdbb0222",
+    "semantic_hash": ""
+  },
+  "lib/features/parties/presentation/pages/party_scope_guard.dart": {
+    "mtime": 1798566352.3963997,
+    "seen": 1798567441.4359722,
+    "ast_hash": "b905508309b65dcb4f5bf6250a6d8770",
+    "semantic_hash": ""
+  },
+  "lib/features/parties/presentation/pages/party_workbook_page.dart": {
+    "mtime": 1798566352.4021893,
+    "seen": 1798567441.4359722,
+    "ast_hash": "2c157e8da6cbca6ee805126bb951243e",
+    "semantic_hash": ""
+  },
+  "test/features/parties/party_directory_paging_test.dart": {
+    "mtime": 1798567739.1345675,
+    "seen": 1798567772.345676,
+    "ast_hash": "197bb52f213c020bd16391bec52f5f87",
     "semantic_hash": ""
   }
 }

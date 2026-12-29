@@ -17,6 +17,7 @@ enum PersonIdentityStatus {
 class PartyProfile extends Equatable {
   const PartyProfile({
     this.id,
+    this.allowedActions = const {},
     this.company,
     required this.kind,
     required this.displayName,
@@ -24,6 +25,9 @@ class PartyProfile extends Equatable {
     this.lastName,
     required this.roles,
     this.nationalId,
+    this.nationality,
+    this.residenceCountry,
+    this.foreignIdentifier,
     this.mobile,
     this.phone,
     this.email,
@@ -90,6 +94,8 @@ class PartyProfile extends Equatable {
     this.ignoredFields = const [],
   });
 
+  final Map<String, bool> allowedActions;
+
   /// The linked Employee; its HR data is edited in the personnel file only.
   final String? employee;
   final String? personId, userId, branchId, personnelNumber;
@@ -139,6 +145,7 @@ class PartyProfile extends Equatable {
   final String? firstName, lastName;
   final Set<PartyRole> roles;
   final String? nationalId, mobile, phone, email, website;
+  final String? nationality, residenceCountry, foreignIdentifier;
   final String? province, city, address, postalCode;
   final String? bankName, iban, accountNumber;
   final String? birthDate, employeeGender, dateOfJoining;
@@ -156,10 +163,12 @@ class PartyProfile extends Equatable {
   final bool disabled;
 
   @override
-  List<Object?> get props => [...data, revision];
+  List<Object?> get props => [
+        allowedActions,...data, revision];
 
   /// Everything shown to the user, without the save stamp.
   List<Object?> get data => [
+        nationality, residenceCountry, foreignIdentifier,
         employee,
         personId,
         userId,
@@ -245,11 +254,12 @@ class FloatingDetail extends Equatable {
     required this.groupId,
     this.groupTitle,
     this.linkedDocument,
+    this.linkedDoctype,
   });
   final String id, code, title, type, groupId;
   final String? groupTitle;
-  final String? linkedDocument;
+  final String? linkedDocument, linkedDoctype;
   @override
   List<Object?> get props =>
-      [id, code, title, type, groupId, groupTitle, linkedDocument];
+      [id, code, title, type, groupId, groupTitle, linkedDocument, linkedDoctype];
 }

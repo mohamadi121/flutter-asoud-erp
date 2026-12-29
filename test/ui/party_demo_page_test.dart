@@ -59,7 +59,11 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(find.text('فروشگاه نمونه تهران'), 150,
+        scrollable: find.byType(Scrollable).first);
     expect(find.text('فروشگاه نمونه تهران'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('شرکت پخش نمونه'), 150,
+        scrollable: find.byType(Scrollable).first);
     expect(find.text('شرکت پخش نمونه'), findsOneWidget);
     expect(find.text('هنوز شخصی در این بخش ثبت نشده است.'), findsNothing);
     expect(tester.takeException(), isNull);

@@ -1033,6 +1033,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
       );
 
   static bool isReadOnlyMethod(String method) {
+    if (method == 'asoud_erp.api.v1.party.export_party_page') return true;
     if (method == 'asoud_erp.api.v1.first_office_setup.status') return true;
     if (method == 'asoud_erp.api.v1.hr_onboarding.search_verified_personnel') return true;
     if (method == 'asoud_erp.api.v1.employment_contracts.prepare_contract') {
