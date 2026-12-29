@@ -9,6 +9,7 @@ import 'package:asoud_erp/features/auth/presentation/pages/setup_reset_page.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 // Payloads follow docs/api/setup-reset.md and services/setup_reset.py.
 Map<String, dynamic> preview() => {
@@ -139,6 +140,7 @@ Future<void> confirm(WidgetTester tester) async {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   for (final width in [320.0, 390.0, 430.0]) {
     for (final lostResponse in [false, true]) {
       testWidgets(

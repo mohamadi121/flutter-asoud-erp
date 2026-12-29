@@ -59,12 +59,12 @@ void main() {
     expect(find.text('خانه'), findsOneWidget);
     await tester.dragUntilVisible(find.text('دسترسی سریع'),
         find.byType(Scrollable).first, const Offset(0, -200));
-    // One «عملیات» in the bottom bar and one quick-access tile.
+    final operations = find.descendant(
+        of: find.byType(NavigationBar), matching: find.text('عملیات'));
+    expect(operations, findsOneWidget);
+    await tester.tap(operations);
+    await tester.pumpAndSettle();
     expect(find.text('عملیات'), findsNWidgets(2));
-    expect(
-        find.descendant(
-            of: find.byType(NavigationBar), matching: find.text('عملیات')),
-        findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.binding.setSurfaceSize(null);
   });

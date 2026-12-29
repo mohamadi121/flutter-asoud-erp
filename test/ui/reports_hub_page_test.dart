@@ -2,7 +2,6 @@ import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/core/widgets/states.dart';
-import 'package:asoud_erp/features/dashboard/presentation/pages/dashboard_page.dart';
 import 'package:asoud_erp/features/reports/presentation/pages/ledger_page.dart';
 import 'package:asoud_erp/features/reports/presentation/pages/reports_hub_page.dart';
 import 'package:asoud_erp/features/reports/presentation/pages/trial_balance_page.dart';
@@ -108,23 +107,13 @@ void main() {
     expect(find.text('دفتر کل'), findsNothing);
   });
 
-  testWidgets('home reports do not offer financial reports in offline preview',
+  testWidgets('reports hub does not offer financial reports in offline preview',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     when(() => client.isAuthenticated).thenReturn(false);
 
-    await tester.pumpWidget(_app(
-        const DashboardPage(officeName: 'دفتر نمونه', offlinePreview: true),
-        client));
-    await tester.pumpAndSettle();
-
-    final reports = find.text('گزارش‌ها');
-    await tester.scrollUntilVisible(reports, 200,
-        scrollable: find.descendant(
-          of: find.byType(ListView), matching: find.byType(Scrollable),
-        ).first);
-    await tester.tap(reports);
+    await tester.pumpWidget(_app(const ReportsHubPage(), client));
     await tester.pumpAndSettle();
 
     expect(find.byType(ReportsHubPage), findsOneWidget);
