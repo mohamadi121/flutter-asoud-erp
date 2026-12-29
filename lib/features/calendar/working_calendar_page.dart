@@ -52,6 +52,15 @@ class _WorkingCalendarPageState extends State<WorkingCalendarPage> {
 
   Future<void> _change(CalendarRow data, {CalendarRow? row, bool remove = false}) async {
     if (_busy || data['can_write'] != true) return;
+    setState(() => _busy = true);
+    try {
+      await _changeDetails(data, row: row, remove: remove);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _changeDetails(CalendarRow data, {CalendarRow? row, bool remove = false}) async {
     final date = row == null
         ? await showAsoudJalaliPicker(context,
             initialDate: DateTime.tryParse('${data['today']}')?.add(const Duration(days: 1)),
@@ -77,6 +86,7 @@ class _WorkingCalendarPageState extends State<WorkingCalendarPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
+        scrollable: true,
         title: Text(remove ? 'حذف تعطیلی کاری' : 'ثبت تعطیلی کاری'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           Text('این تغییر بر برنامه کاری واقعی آینده اثر دارد: ${formatJalaliIso(value)}'),
@@ -99,9 +109,38 @@ class _WorkingCalendarPageState extends State<WorkingCalendarPage> {
     }
     setState(() => _busy = true);
     try {
-      await widget.repository.saveWorkHoliday(
+      final preview = await widget.repository.previewWorkHoliday(
         holidayList: '${data['selected']}', date: value, version: '${data['version']}',
         description: description.trim(), remove: remove,
+      );
+      if (!mounted) return;
+      final approved = await showDialog<bool>(context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('اثر تغییر تقویم کاری'),
+          content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('${preview['holiday_list']} · ${formatJalaliIso(value)}'),
+              Text('دفتر: ${preview['company']}'),
+              Text('قبل: ${preview['was_holiday'] == true ? preview['before'] : 'روز کاری'}'),
+              Text('بعد: ${preview['is_holiday'] == true ? preview['after'] : 'روز کاری'}'),
+              Text('پرسنل تحت تأثیر: ${toPersianDigits(preview['employee_count'])}'),
+              for (final employee in calendarRows(preview['employees']))
+                Text('${employee['employee_name'] ?? 'پرسنل منتسب'}'),
+              Text('شیفت‌های مرتبط: ${toPersianDigits(preview['shift_count'])}'),
+              for (final shift in calendarRows(preview['shifts'])) Text('${shift['name']}'),
+              const Text('حضور و مرخصی قطعی بررسی شد. محاسبات تاریخی بازنویسی نمی‌شود.'),
+            ],
+          ))),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('انصراف')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('تأیید و ثبت')),
+          ],
+        ));
+      if (!mounted || approved != true) return;
+      await widget.repository.saveWorkHoliday(
+        holidayList: '${data['selected']}', date: value, version: '${data['version']}',
+        description: description.trim(), remove: remove, revision: '${preview['revision']}',
       );
       if (mounted) {
         _refresh();

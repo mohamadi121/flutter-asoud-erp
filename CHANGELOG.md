@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Calendar: add source-aware cache coverage, secure storage migration with
+  seven-day remote-data expiry, explicit conflict comparison, reviewed official
+  holiday import, working-holiday effect confirmation, server reminder settings,
+  undated task listing and calendar outbox visibility. Preserve pending mutations
+  across logout/expiry and keep replay in CalendarRepository. Requires the paired
+  backend migration before this frontend. Regression cases are authored only;
+  tests, build, analyzer and device delivery were not run. See
+  `docs/calendar-implementation.md` for remaining requirements.
+
 - HR navigation: remove the duplicate HR card from More and use the live backend HR dashboard entry decision in Operations, including at the existing pre-navigation recheck. Keep the existing Asoud card style and offline preview. Requires the paired backend endpoint. Local tests and CI were not run.
 
 - HR: show effective native working days and approved hourly leave, provide scoped future holiday maintenance and authorized management reports alongside existing financial reports. Reuse existing HR screens; no analyzer, tests or build run.

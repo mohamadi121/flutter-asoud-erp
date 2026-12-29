@@ -17,6 +17,7 @@ import 'api_exception.dart';
 import 'session_vault.dart';
 import '../offline/offline_failure.dart';
 import '../../features/calendar/calendar_device_notifications.dart';
+import '../../features/calendar/calendar_repository.dart';
 
 class FrappeSession {
   const FrappeSession({required this.userId, required this.fullName});
@@ -1414,6 +1415,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
   }
 
   Future<void> _clearSession({bool notify = true}) async {
+    final previousUser = localStorageUserId;
     _sessionGeneration++;
     _accessController.add(false);
     _knownUser = null;
@@ -1428,6 +1430,9 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     if (!notify) _isAuthenticated = false;
     await _cookies.deleteAll();
     await _writeVault(() async => _vault?.delete(_baseUri.toString()));
+    if (!isRepresentingPersonnel && previousUser != null) {
+      await CalendarRepository.clearRemoteCache(serverIdentity, previousUser);
+    }
   }
 
   Future<void> close() async {
