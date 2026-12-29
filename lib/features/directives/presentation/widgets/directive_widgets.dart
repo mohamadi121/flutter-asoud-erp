@@ -60,7 +60,11 @@ class DirectiveSection extends StatelessWidget {
             BoxShadow(
                 color: Color(0x05000000), blurRadius: 10, offset: Offset(0, 3))
           ]),
-      child: collapsible
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: collapsible
           ? ExpansionTile(
               title: Text(title,
                   style: TextStyle(color: color, fontWeight: FontWeight.bold)),
@@ -76,7 +80,8 @@ class DirectiveSection extends StatelessWidget {
                             color: color, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 12),
                     child
-                  ])));
+                  ])),
+      ));
 }
 
 class DirectiveError extends StatelessWidget {
