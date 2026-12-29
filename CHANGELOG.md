@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- HR navigation: remove the duplicate HR card from More and use the live backend HR dashboard entry decision in Operations, including at the existing pre-navigation recheck. Keep the existing Asoud card style and offline preview. Requires the paired backend endpoint. Local tests and CI were not run.
+
 - HR: show effective native working days and approved hourly leave, provide scoped future holiday maintenance and authorized management reports alongside existing financial reports. Reuse existing HR screens; no analyzer, tests or build run.
 
 - Secretariat: connect existing operation cards to formal incoming/outgoing letters,
