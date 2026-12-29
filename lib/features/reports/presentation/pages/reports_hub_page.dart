@@ -26,7 +26,7 @@ class _ReportsHubPageState extends State<ReportsHubPage> {
   late Future<Capabilities> _financial = capabilitiesOf(context);
   late final FrappeApiClient? _client = context.read<FrappeApiClient?>();
   String? get _company => widget.company ??
-      (_client is FrappeClient ? (_client as FrappeClient).queueOffice : null);
+      (_client is FrappeClient ? _client.queueOffice : null);
   HrManagementReportsRepository? _repository;
   late Future<ManagementRow> _hr = _loadHr();
 
@@ -90,7 +90,7 @@ class _ReportsHubPageState extends State<ReportsHubPage> {
                 }));
             }
             return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
-              if (human && repository != null) _ReportCard(
+              if (human) _ReportCard(
                 title: 'گزارش‌های منابع انسانی',
                 description: 'آمار پرسنل، سررسیدها و گزارش‌های عملیاتی مجاز',
                 icon: Icons.people_outline_rounded, color: AsoudTileColors.base,
