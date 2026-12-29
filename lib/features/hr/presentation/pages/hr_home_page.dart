@@ -16,6 +16,8 @@ import '../../data/work_report_submission_repository.dart';
 import '../../domain/hr_models.dart';
 import 'organization_page.dart';
 import 'hr_essential_operations_page.dart';
+import 'correspondence_page.dart';
+import '../../data/correspondence_repository.dart';
 import '../../domain/hr_repository.dart';
 import '../cubit/hr_cubit.dart';
 import 'personnel_page.dart';
@@ -514,7 +516,12 @@ class HrCommunicationsPage extends StatelessWidget {
   const HrCommunicationsPage({required this.company, super.key});
   final String company;
   @override
-  Widget build(BuildContext context) => BlocProvider(
+  Widget build(BuildContext context) {
+    final client = context.read<FrappeApiClient>();
+    if (client.isAuthenticated) {
+      return CorrespondencePage(repository: CorrespondenceRepository(client, company));
+    }
+    return BlocProvider(
         create: (_) => HrCubit(context.read<HrRepository>(), company)
           ..loadCommunications(),
         child: Builder(
@@ -555,6 +562,7 @@ class HrCommunicationsPage extends StatelessWidget {
                               )),
                     ))),
       );
+  }
   Future<void> _compose(BuildContext context) async {
     final recipient = TextEditingController(),
         subject = TextEditingController(),

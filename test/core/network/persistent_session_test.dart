@@ -63,6 +63,18 @@ Dio _offlineDio({bool unauthorized = false}) {
 }
 
 void main() {
+  test('private views are invalidated when the remembered office changes', () async {
+    final vault = _Vault()..values[server] = _session();
+    final client = FrappeClient(baseUrl: server, dio: _offlineDio(), sessionVault: vault);
+    addTearDown(client.close);
+    expect(await client.restoreSession(), isTrue);
+    final changed = client.accessChanges.first;
+    final previous = client.queueContext;
+    await client.rememberEnteredOffice('B');
+    expect(await changed, isTrue);
+    expect(client.queueContext, isNot(previous));
+  });
+
   test(
       'office switch hides queued request subjects and prevents foreign discard',
       () async {

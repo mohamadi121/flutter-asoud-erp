@@ -38,6 +38,21 @@ void main() {
   setUp(() {
     client = _Client();
     when(() => client.isAuthenticated).thenReturn(true);
+    when(() => client.authenticationChanges).thenAnswer((_) => const Stream.empty());
+    when(() => client.callMethod(
+      'asoud_erp.api.v1.correspondence.list_correspondence',
+      data: any(named: 'data'),
+    )).thenAnswer((_) async => {
+      'message': {
+        'ok': true, 'data': {
+          'company': 'شرکت نمونه آسود',
+          'items': <Map<String, dynamic>>[],
+          'total': 0,
+          'can_create': (await client.getCurrentUser()).roles.contains('Employee'),
+        },
+        'meta': {'api_version': 'v1'},
+      },
+    });
     when(() => client.getCurrentUser()).thenAnswer((_) async =>
         FrappeUserContext(
             userId: 'u', fullName: 'کاربر', roles: const ['Employee']));

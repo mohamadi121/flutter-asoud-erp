@@ -1,11 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/offline/offline_sync_service.dart';
 import '../../../core/theme/asoud_colors.dart';
 import '../../../core/utils/failure_message.dart';
+import '../../../core/utils/jalali_date.dart';
 import '../../../core/widgets/asoud_ui.dart';
+import '../../hr/data/correspondence_repository.dart';
+import '../../hr/presentation/pages/correspondence_page.dart';
 import '../data/secretariat_registers.dart';
 import '../data/secretariat_repository.dart';
+import '../data/letter_repository.dart';
+import 'letter_editor.dart';
+import 'letter_pages.dart';
 import 'secretariat_coverage_page.dart';
 import 'secretariat_members_page.dart';
 import 'secretariat_registers_page.dart';
@@ -25,8 +33,15 @@ enum _Action {
   members,
   coverage,
   registers,
+  correspondence,
+  correspondenceDrafts,
+  correspondenceArchive,
   incoming,
-  outgoing
+  outgoing,
+  newIncoming, incomingLetters, pendingReferral, pendingRegistration,
+  outgoingLetters, pendingSend, receive, send, deliveryHistory,
+  pendingAction, awaitingResponse, deliveryFollowup, incomingArchive,
+  outgoingArchive, report, performance
 }
 
 typedef _Sub = (String, IconData, _Action?);
@@ -38,9 +53,9 @@ const _groups = <_Group>[
     Icons.mark_email_unread_outlined,
     _green,
     [
-      ('ثبت نامه وارده', Icons.edit_note, null),
-      ('فهرست نامه‌های وارده', Icons.list_alt_outlined, null),
-      ('در انتظار ارجاع', Icons.forward_to_inbox_outlined, null),
+      ('ثبت نامه وارده', Icons.edit_note, _Action.newIncoming),
+      ('فهرست نامه‌های وارده', Icons.list_alt_outlined, _Action.incomingLetters),
+      ('در انتظار ارجاع', Icons.forward_to_inbox_outlined, _Action.pendingReferral),
     ]
   ),
   (
@@ -48,9 +63,9 @@ const _groups = <_Group>[
     Icons.send_outlined,
     _blue,
     [
-      ('در انتظار ثبت رسمی', Icons.assignment_outlined, null),
-      ('فهرست نامه‌های صادره', Icons.list_alt_outlined, null),
-      ('در انتظار ارسال', Icons.outbox_outlined, null),
+      ('در انتظار ثبت رسمی', Icons.assignment_outlined, _Action.pendingRegistration),
+      ('فهرست نامه‌های صادره', Icons.list_alt_outlined, _Action.outgoingLetters),
+      ('در انتظار ارسال', Icons.outbox_outlined, _Action.pendingSend),
     ]
   ),
   (
@@ -58,8 +73,8 @@ const _groups = <_Group>[
     Icons.swap_horiz_rounded,
     _purple,
     [
-      ('در انتظار ثبت رسمی', Icons.assignment_outlined, null),
-      ('مکاتبات داخلی ثبت‌شده', Icons.forum_outlined, null),
+      ('پیش‌نویس مکاتبات داخلی', Icons.assignment_outlined, _Action.correspondenceDrafts),
+      ('مکاتبات داخلی', Icons.forum_outlined, _Action.correspondence),
     ]
   ),
   (
@@ -67,9 +82,9 @@ const _groups = <_Group>[
     Icons.approval_outlined,
     _teal,
     [
-      ('ثبت دریافت', Icons.move_to_inbox_outlined, null),
-      ('ثبت ارسال', Icons.outbox_outlined, null),
-      ('سوابق دریافت و ارسال', Icons.history, null),
+      ('ثبت دریافت', Icons.move_to_inbox_outlined, _Action.receive),
+      ('ثبت ارسال', Icons.outbox_outlined, _Action.send),
+      ('سوابق دریافت و ارسال', Icons.history, _Action.deliveryHistory),
     ]
   ),
   (
@@ -77,9 +92,9 @@ const _groups = <_Group>[
     Icons.checklist_rounded,
     _amber,
     [
-      ('در انتظار اقدام', Icons.pending_actions_outlined, null),
-      ('در انتظار پاسخ', Icons.reply_rounded, null),
-      ('پیگیری تحویل نامه', Icons.local_shipping_outlined, null),
+      ('در انتظار اقدام', Icons.pending_actions_outlined, _Action.pendingAction),
+      ('در انتظار پاسخ', Icons.reply_rounded, _Action.awaitingResponse),
+      ('پیگیری تحویل نامه', Icons.local_shipping_outlined, _Action.deliveryFollowup),
     ]
   ),
   (
@@ -87,9 +102,9 @@ const _groups = <_Group>[
     Icons.inventory_2_outlined,
     _brick,
     [
-      ('بایگانی وارده', Icons.archive_outlined, null),
-      ('بایگانی صادره', Icons.inventory_2_outlined, null),
-      ('بایگانی داخلی', Icons.folder_outlined, null),
+      ('بایگانی وارده', Icons.archive_outlined, _Action.incomingArchive),
+      ('بایگانی صادره', Icons.inventory_2_outlined, _Action.outgoingArchive),
+      ('بایگانی داخلی', Icons.folder_outlined, _Action.correspondenceArchive),
     ]
   ),
   (
@@ -107,8 +122,8 @@ const _groups = <_Group>[
     Icons.bar_chart_rounded,
     _green,
     [
-      ('گزارش مکاتبات', Icons.insert_chart_outlined, null),
-      ('گزارش عملکرد دبیرخانه', Icons.analytics_outlined, null),
+      ('گزارش مکاتبات', Icons.insert_chart_outlined, _Action.report),
+      ('گزارش عملکرد دبیرخانه', Icons.analytics_outlined, _Action.performance),
     ]
   ),
   (
@@ -155,10 +170,27 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
   Object? _error;
   bool _loading = true;
   int _loadVersion = 0;
+  Map<String, dynamic>? _metrics;
+  Object? _metricsError;
+  StreamSubscription<bool>? _session;
 
   @override
   void initState() {
     super.initState();
+    final repository = widget.repository;
+    if (repository is ServerSecretariatRepository) {
+      _session = LetterRepository(repository.client, widget.company).accessChanges.listen((_) {
+        if (mounted) {
+          setState(() {
+            _loadVersion++;
+            _entries = [];
+            _selected = null;
+            _details = null;
+            _metrics = null;
+          });
+        }
+      });
+    }
     _load();
   }
 
@@ -176,6 +208,7 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
 
   @override
   void dispose() {
+    _session?.cancel();
     _office.dispose();
     super.dispose();
   }
@@ -191,6 +224,8 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
       _entries = const [];
       _selected = null;
       _details = null;
+      _metrics = null;
+      _metricsError = null;
     });
     try {
       final entries = await loadActiveSecretariats(repository, company,
@@ -218,11 +253,42 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
         ? (repository as SecretariatDetailsRepository)
             .details(widget.company, entry.id)
         : null;
+    _metrics = null;
+    _metricsError = null;
+    if (entry != null && repository is ServerSecretariatRepository) {
+      _loadMetrics(LetterRepository(repository.client, widget.company), entry.id, _loadVersion);
+    }
+  }
+
+  Future<void> _loadMetrics(LetterRepository repository, String id, int version) async {
+    try {
+      final result = await repository.call('get_metrics', {'secretariat': id});
+      if (mounted && version == _loadVersion && _selected?.id == id) {
+        setState(() => _metrics = result);
+      }
+    } catch (error) {
+      if (mounted && version == _loadVersion && _selected?.id == id) {
+        setState(() => _metricsError = error);
+      }
+    }
+  }
+
+  String? _statValue(String title) {
+    const keys = ['pending_registration', 'pending_referral', 'pending_send', 'received_today'];
+    final value = _metrics?[keys[_stats.indexWhere((s) => s.$1 == title)]];
+    return value == null ? null : toPersianDigits('$value');
   }
 
   Widget? _destination(_Action action, SecretariatDetails? details) {
     final repository = widget.repository;
     final company = widget.company;
+    if (repository is ServerSecretariatRepository &&
+        (action == _Action.correspondence || action == _Action.correspondenceDrafts ||
+         action == _Action.correspondenceArchive)) {
+      return CorrespondencePage(repository: CorrespondenceRepository(repository.client, company),
+        initialBox: action == _Action.correspondenceDrafts ? 'drafts'
+            : action == _Action.correspondenceArchive ? 'archive' : 'inbox');
+    }
     if (action == _Action.directory && !_loading && _error == null) {
       return SecretariatsPage(
           company: company,
@@ -235,6 +301,38 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
       return null;
     }
     final entry = details.entry;
+    if (repository is ServerSecretariatRepository && action.index >= _Action.newIncoming.index) {
+      final capabilities = _metrics?['capabilities'] as Map? ?? {};
+      final required = switch (action) {
+        _Action.newIncoming => 'registration.incoming',
+        _Action.receive => 'delivery.receive',
+        _Action.send => 'delivery.send',
+        _Action.report || _Action.performance => 'correspondence.report',
+        _ => 'correspondence.read',
+      };
+      if (capabilities[required] != true) return null;
+      final letters = LetterRepository(repository.client, company);
+      if (action == _Action.newIncoming) {
+        return LetterEditor(repository: letters, direction: 'Incoming', secretariat: entry.id);
+      }
+      final filters = <String, dynamic>{'secretariat': entry.id};
+      switch (action) {
+        case _Action.incomingLetters: filters['direction'] = 'Incoming';
+        case _Action.outgoingLetters: filters['direction'] = 'Outgoing';
+        case _Action.pendingRegistration: filters.addAll({'direction': 'Outgoing', 'view': 'pending_registration'});
+        case _Action.pendingReferral: filters['view'] = 'pending_referral';
+        case _Action.pendingSend || _Action.deliveryFollowup: filters['view'] = 'pending_send';
+        case _Action.pendingAction: filters['view'] = 'pending_action';
+        case _Action.awaitingResponse: filters['view'] = 'awaiting_response';
+        case _Action.receive || _Action.send: filters['state'] = 'Registered';
+        case _Action.deliveryHistory: filters['view'] = 'delivery';
+        case _Action.incomingArchive: filters.addAll({'direction': 'Incoming', 'state': 'Archived'});
+        case _Action.outgoingArchive: filters.addAll({'direction': 'Outgoing', 'state': 'Archived'});
+        default: break;
+      }
+      return LetterListPage(repository: letters, title: action == _Action.performance ? 'عملکرد و وضعیت مکاتبات' : 'مکاتبات دبیرخانه',
+        filters: filters, report: action == _Action.report || action == _Action.performance);
+    }
     return switch (action) {
       _Action.members
           when details.canEdit &&
@@ -315,7 +413,7 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
                             icon: icon,
                             color: group.$3,
                             note: action == null
-                                ? 'به‌زودی'
+                                ? 'نیازمند تعیین سیاست ثبت داخلی'
                                 : (page == null ? 'در دسترس نیست' : null),
                             onTap: page == null
                                 ? null
@@ -449,9 +547,14 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
                           title: title,
                           icon: icon,
                           color: color,
-                          note: 'به‌زودی',
+                          value: _statValue(title),
+                          note: _metrics == null ? (_metricsError != null ? 'دریافت ناموفق' : 'آمار در دسترس نیست') : null,
                           statistic: true),
                   ]),
+                  if (_metricsError != null) ...[
+                    Text(failureMessage(_metricsError!)),
+                    TextButton(onPressed: () => setState(() => _choose(_selected)), child: const Text('بازخوانی آمار')),
+                  ],
                   const SizedBox(height: 18),
                   const Row(children: [
                     Icon(Icons.grid_view_rounded, color: _blue),
@@ -498,6 +601,7 @@ class _Tile extends StatelessWidget {
       required this.icon,
       required this.color,
       this.note,
+      this.value,
       this.onTap,
       this.statistic = false});
 
@@ -505,6 +609,7 @@ class _Tile extends StatelessWidget {
   final IconData icon;
   final Color color;
   final String? note;
+  final String? value;
   final VoidCallback? onTap;
   final bool statistic;
 
@@ -529,8 +634,8 @@ class _Tile extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     child: Row(children: [
                       const Spacer(),
-                      Text('—',
-                          semanticsLabel: 'آمار در دسترس نیست',
+                      Text(value ?? '—',
+                          semanticsLabel: value == null ? 'آمار در دسترس نیست' : null,
                           style: TextStyle(
                               color: color,
                               fontSize: 22,
