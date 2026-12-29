@@ -3,6 +3,7 @@ import 'dart:developer' as developer;
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:dio/dio.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/network/frappe_client.dart';
@@ -101,6 +102,23 @@ class FormRepository {
 
   Future<dynamic> call(String method, [FormMap data = const {}]) async =>
       (await callEnvelope(method, data))['data'];
+
+  /// Custom form adapters may handle uploads locally or atomically with a
+  /// parent operation. Keep their existing call contract instead of bypassing it.
+  Future<dynamic> uploadAttachment(FormMap data, {
+    required CancelToken cancelToken, required ProgressCallback onSendProgress,
+  }) async {
+    final api = client;
+    if (api is! FrappeClient || runtimeType != FormRepository) {
+      return call('upload_file', data);
+    }
+    await scope();
+    final response = await api.uploadFormAttachment(data, cancelToken: cancelToken, onSendProgress: onSendProgress);
+    await scope();
+    final envelope = formMap(response['message']);
+    if (envelope['ok'] != true) throw const ApiException.protocol();
+    return envelope['data'];
+  }
 
   /// The whole `success(data, meta)` envelope, for callers that need `meta`.
   Future<FormMap> callEnvelope(String method, [FormMap data = const {}]) async {

@@ -1,3 +1,4 @@
+import 'dart:async';
 
 import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
@@ -22,6 +23,10 @@ class _Query {
 
 /// A repository that serves [rows] with the server's filtering rules.
 class _Repo extends Fake implements GenericRequestRepository {
+  @override
+  Object get attachmentContext => 0;
+  @override
+  Stream<bool> get attachmentChanges => const Stream<bool>.empty();
   _Repo(this.rows);
   List<Map<String, dynamic>> rows;
   final queries = <_Query>[];

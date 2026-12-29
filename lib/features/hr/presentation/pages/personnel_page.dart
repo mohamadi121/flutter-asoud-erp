@@ -300,6 +300,7 @@ class PersonnelDetailPage extends StatefulWidget {
       this.readOnly = false,
       this.onRefreshSelf,
       this.showDocuments = false,
+      this.showEmployment = false,
       this.scopeIsCurrent,
       super.key});
   final String id;
@@ -311,13 +312,14 @@ class PersonnelDetailPage extends StatefulWidget {
   final bool readOnly;
   final VoidCallback? onRefreshSelf;
   final bool showDocuments;
+  final bool showEmployment;
   final bool Function()? scopeIsCurrent;
   @override
   State<PersonnelDetailPage> createState() => _PersonnelDetailState();
 }
 
 class _PersonnelDetailState extends State<PersonnelDetailPage> {
-  late int _selectedTab = widget.showDocuments ? 3 : 0;
+  late int _selectedTab = widget.showDocuments ? 3 : widget.showEmployment ? 1 : 0;
   void _selectTab(int value) => setState(() => _selectedTab = value);
   bool _importing = false;
   PersonnelFileRepository? _fileRepository;
@@ -479,14 +481,14 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
     if (widget.id != oldWidget.id ||
         widget.repository != oldWidget.repository ||
         widget.fileRepository != oldWidget.fileRepository) {
-      _selectedTab = widget.showDocuments ? 3 : 0;
+      _selectedTab = widget.showDocuments ? 3 : widget.showEmployment ? 1 : 0;
       _fileRepository = widget.fileRepository ?? _contextFileRepository();
       _capabilities = capabilitiesOf(context);
       future = _load();
     } else if (widget.selfFile != oldWidget.selfFile) {
       future = _load();
     } else if (widget.showDocuments != oldWidget.showDocuments) {
-      _selectedTab = widget.showDocuments ? 3 : 0;
+      _selectedTab = widget.showDocuments ? 3 : widget.showEmployment ? 1 : 0;
     }
   }
 

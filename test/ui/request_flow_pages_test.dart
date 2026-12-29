@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
@@ -17,7 +18,11 @@ import 'package:mocktail/mocktail.dart';
 
 import '../helpers/request_review_file_picker.dart';
 
-class _Repo extends Mock implements GenericRequestRepository {}
+class _Repo extends Mock implements GenericRequestRepository {
+  @override
+  Object get attachmentContext => 0;
+  @override
+  Stream<bool> get attachmentChanges => const Stream<bool>.empty();}
 
 class _Tasks extends Fake implements WorkflowTaskRepository {
   @override

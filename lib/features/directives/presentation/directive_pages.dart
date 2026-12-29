@@ -45,6 +45,7 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
   ]);
   bool get dirty => savedState != null && _snapshot() != savedState;
   List<DirectiveAttachment> attachments = [];
+  List<DirectiveAttachment> staged = [];
   Future<void> Function()? pending;
   bool get locked => busy || uploading || pending != null;
   @override
@@ -88,6 +89,7 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
           allowTransfer = detail.allowTransfer;
           confidential = detail.confidential;
           attachments = detail.attachments;
+          staged = detail.pendingAttachments;
         }
         savedState = _snapshot();
       });
@@ -376,6 +378,7 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
                                   repository: repo,
                                   company: widget.company,
                                   directiveId: id,
+                                  staged: staged,
                                   policy: options!.filePolicy,
                                   attachments: attachments,
                                   enabled: !busy && pending == null,
@@ -1179,6 +1182,7 @@ class _DirectiveActionPageState extends State<_DirectiveActionPage> {
                         repository: widget.repository,
                         company: widget.company,
                         directiveId: d.id,
+                        staged: d.pendingAttachments,
                         policy: d.filePolicy,
                         attachments: attachments,
                         enabled: !locked,

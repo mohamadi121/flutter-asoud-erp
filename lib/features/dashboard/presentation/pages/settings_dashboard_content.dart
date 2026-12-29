@@ -27,6 +27,7 @@ import '../../../workflows/presentation/pages/generic_request_page.dart';
 import '../../../workflows/presentation/pages/workflow_list_page.dart';
 import '../../../workflows/presentation/pages/workflow_notifications_page.dart';
 import '../../../workflows/presentation/pages/cartable_page.dart';
+import 'attachment_inventory_page.dart';
 import 'sync_queue_page.dart';
 import 'sync_status_indicator.dart';
 import '../widgets/dashboard_summary_sections.dart';
@@ -414,6 +415,14 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> wit
                             AccessProfilesPage(company: company!, repository:
                               AccessManagementRepository(context.read<FrappeApiClient>())),
                           ),
+                        ),
+                      if (!demo && hasOffice &&
+                          (snapshot.data?.permissions.contains('attachments.inventory.read') ?? false))
+                        _ActionCard(
+                          'پیوست‌های دفتر',
+                          Icons.folder_outlined,
+                          AsoudColors.primary,
+                          onTap: () => _open(AttachmentInventoryPage(company: company!)),
                         ),
                       if (capabilities.canManageWorkflows)
                         _ActionCard(

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Extend the existing attachment inventory with authorized module navigation, Jalali date filters, request trash, temporary-review states and measured storage totals. Reuse existing record pages and private previews; disable unsafe legacy private-queue retries and show recoverable queue errors. See `docs/attachments-review-20261229.md`. No tests/build/analyzer/lint executed.
+
+- Attachment follow-up: reconcile the existing branch and 19-file patches; preserve original confidentiality on restore, centralize office inventory authorization, include owned form files, and retain bounded form-upload retries in memory. No tests/build/analyzer/CI execution. See docs/attachments-review-20261229.md for remaining axes.
+- Keep private uploads out of the general offline queue, preserve legacy unsent files for review, fetch request thumbnails without disk cache and with form-entry scope, and support server-authorized restoration of removed request attachments. See `docs/attachments-review-20261229.md`; tests/build/analyzer intentionally not run.
+
+
 - Parties: keep an unchanged balance type out of general profile saves so ordinary edits and creation do not become financial writes. Repair CI analyzer findings and update tests for exact record reloads and the expanded directory filters.
 
 - Parties: server-filtered paging, exact record reloads and action grants replace stale directory cache merging; pending drafts remain stored. Existing dossier screens now expose native contacts, addresses, bank accounts, categories, history, status reasons and bounded XLSX import/export. Both detail routes use the existing accordion page. Banking/credit values are excluded from persisted party cache; office/session changes hide retained dossier state. Person and organization forms keep one creation request ID across retries. Android contact sharing uses the system chooser; calls/maps use the existing URL launcher. Requires paired party backend and migration. No local tests, analysis, lint or build were run; see `docs/parties-delivery-2026-12-29.md`.

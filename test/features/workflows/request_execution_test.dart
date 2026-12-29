@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:asoud_erp/core/network/frappe_client.dart';
@@ -47,6 +48,10 @@ const _done = 'اجرا انجام شد';
 class _MockClient extends Mock implements FrappeClient {}
 
 class _Repo extends Fake implements GenericRequestRepository {
+  @override
+  Object get attachmentContext => 0;
+  @override
+  Stream<bool> get attachmentChanges => const Stream<bool>.empty();
   _Repo(this.detailMap);
   final Map<String, dynamic> detailMap;
   @override
@@ -56,6 +61,9 @@ class _Repo extends Fake implements GenericRequestRepository {
   Future<List<Map<String, dynamic>>> options() async => requestOptionFixtures();
   @override
   Future<List<RequestComment>> comments(String name) async => const [];
+  @override
+  Stream<void> get fileScopeChanges => const Stream.empty();
+
   @override
   Future<({String filename, String contentType, Uint8List bytes})> attachment(
       String name,

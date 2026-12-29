@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/network/api_exception.dart';
@@ -60,14 +61,12 @@ void main() {
   tearDown(() => repo.dispose());
   const offline =
       ApiException(kind: ApiFailureKind.network, message: 'offline');
-  test('durable queue replays the same ID and attachment after restart',
+  test('durable queue replays the same ID without private bytes after restart',
       () async {
     failure = offline;
     await repo.create({
       'subject': 'Request',
-      'attachments': [
-        {'filename': 'a.pdf', 'content_base64': 'YWJj'}
-      ]
+      'attachments': const []
     }, 'stable-request-id');
     expect(
         (await store.list(entityType: 'generic_request_outbox')).single.status,
@@ -83,6 +82,43 @@ void main() {
     expect((await repo.list()).single['name'], 'REQ-1');
     expect((await repo.detail('REQ-1'))['subject'], 'Request');
   });
+  test('private bytes are sent online without persisting or automatic replay', () async {
+    final payload = {
+      'subject': 'Request',
+      'attachments': [{'filename': 'a.pdf', 'content_base64': 'YWJj'}],
+    };
+    failure = offline;
+    await expectLater(repo.create(payload, 'private-request-id'), throwsA(isA<ApiException>()));
+    expect(await store.list(entityType: 'generic_request_outbox'), isEmpty);
+    repo.dispose();
+    repo = GenericRequestRepository(client, 'office', store: store);
+    failure = null;
+    await repo.sync(retry: true);
+    expect(writes, hasLength(1));
+    final result = await repo.create(payload, 'private-request-id');
+    expect(result?['name'], 'REQ-1');
+    expect(writes, hasLength(2));
+    expect(writes.first, writes.last);
+    expect(await store.list(entityType: 'generic_request_outbox'), isEmpty);
+  });
+
+  test('legacy queued private bytes remain intact but cannot replay', () async {
+    await repo.identify();
+    final id = repo.key('legacy-private');
+    await store.save(id: id, entityType: 'generic_request_outbox',
+        status: LocalSyncStatus.pendingSync, payload: {
+          'scope': jsonEncode(['test-client', user, 'office']),
+          'data': {'subject': 'Request', 'attachments': [
+            {'filename': 'a.pdf', 'content_base64': 'YWJj'},
+          ]},
+        });
+    await repo.sync(retry: true);
+    expect(writes, isEmpty);
+    final row = await store.get(id);
+    expect(row?.status, LocalSyncStatus.syncFailed);
+    expect(row?.payload['data']['attachments'][0]['content_base64'], 'YWJj');
+  });
+
   test('permission failures cannot use cache and failed mutation is retained',
       () async {
     await repo.options();

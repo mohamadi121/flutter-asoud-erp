@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/core/utils/failure_message.dart';
@@ -7,7 +8,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
-class _Repo extends Mock implements GenericRequestRepository {}
+class _Repo extends Mock implements GenericRequestRepository {
+  @override
+  Object get attachmentContext => 0;
+  @override
+  Stream<bool> get attachmentChanges => const Stream<bool>.empty();}
 
 Future<void> _pump(WidgetTester tester, _Repo repo, double width) async {
   await tester.binding.setSurfaceSize(Size(width, 800));

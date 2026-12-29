@@ -7,6 +7,9 @@ import 'package:asoud_erp/core/offline/queued_offline_exception.dart';
 import 'package:asoud_erp/features/workflows/data/generic_request_repository.dart';
 import 'package:asoud_erp/features/workflows/data/request_demo_source.dart';
 import 'package:asoud_erp/features/workflows/domain/entities/request_models.dart';
+import 'package:asoud_erp/features/dashboard/presentation/pages/attachment_inventory_page.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -539,6 +542,45 @@ void main() {
       expect((await repo.leaveBalance()).employee, 'HR-EMP-00001');
     });
 
+    for (final width in [320.0, 390.0, 430.0]) {
+      testWidgets('office attachment inventory is RTL at $width', (tester) async {
+        await tester.binding.setSurfaceSize(Size(width, 720));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        client.asoud = (method, data) async {
+          expect(method, 'get_attachment_inventory');
+          expect(data, {'company': 'دفتر', 'module': 'request', 'search': '', 'offset': 0});
+          return {
+            'total': 1, 'logical_bytes': 1200, 'next_offset': null,
+            'items': [{
+              'filename': 'نام بسیار بلند پیوست مربوط به درخواست ثبت شده در دفتر.pdf',
+              'author': 'کاربر', 'parent': 'درخواست', 'size': 1200,
+              'created': '2026-01-02 10:00:00', 'pending': 0, 'duplicate': 0,
+            }],
+          };
+        };
+        await tester.pumpWidget(RepositoryProvider<FrappeApiClient>.value(
+          value: client,
+          child: MaterialApp(
+            builder: (_, child) => Directionality(textDirection: TextDirection.rtl, child: child!),
+            home: const AttachmentInventoryPage(company: 'دفتر'),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('نام بسیار بلند'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    test('failed signed-in upload does not persist bytes in the request outbox', () async {
+      client.raw = (_, __) async => throw _offline;
+      await expectLater(repo.create({
+        'attachments': [
+          {'filename': 'a.pdf', 'content_base64': 'YWJj', 'ref': 'att-1'}
+        ],
+      }, 'request-with-file-1'), throwsA(isA<ApiException>()));
+      expect(await store.list(entityType: 'generic_request_outbox'), isEmpty);
+    });
+
     test('attachment asks for a thumbnail only when told to', () async {
       client.asoud = (method, data) async => requestData('get_attachment');
       final thumb = await repo.attachment('1a2b3c', thumbnail: true);
@@ -546,9 +588,17 @@ void main() {
       expect(thumb.filename, 'm.png');
       expect(thumb.contentType, 'image/png');
       expect(thumb.bytes, isNotEmpty);
+      client.asoud = (method, data) async => {'filename': 'x'};
+      await expectLater(repo.attachment('1a2b3c', thumbnail: true),
+          throwsA(isA<ApiException>()));
+      client.asoud = (method, data) async => requestData('get_attachment');
       final full = await repo.attachment('1a2b3c');
       expect(client.asoudCalls.last.data, {'name': '1a2b3c'});
       expect(full.bytes, thumb.bytes);
+      await repo.entryAttachment('1a2b3c', 'ENTRY-1', thumbnail: true);
+      expect(client.asoudCalls.last.data, {'name': '1a2b3c', 'entry_name': 'ENTRY-1', 'thumbnail': 1});
+      expect((await store.list(entityType: 'generic_request_cache'))
+          .where((row) => row.id.contains('get_attachment:')), isEmpty);
       // A file that is not an image answer is a protocol error.
       client.asoud = (method, data) async => {'filename': 'x'};
       await expectLater(repo.attachment('x'), throwsA(isA<ApiException>()));

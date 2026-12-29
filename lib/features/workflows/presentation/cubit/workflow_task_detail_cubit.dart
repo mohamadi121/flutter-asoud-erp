@@ -299,6 +299,7 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
 
   Future<void> setAttachment(
       String key, String filename, List<int> bytes) async {
+    if (state.status == WorkflowTaskDetailStatus.saving) return;
     final generation = _generation;
     emit(state.copyWith(clearFeedback: true,
         status: WorkflowTaskDetailStatus.saving,
@@ -314,6 +315,7 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
 
   Future<String?> uploadTableAttachment(
       String filename, List<int> bytes) async {
+    if (state.status == WorkflowTaskDetailStatus.saving) return null;
     final generation = _generation;
     emit(state.copyWith(clearFeedback: true,
         status: WorkflowTaskDetailStatus.saving,

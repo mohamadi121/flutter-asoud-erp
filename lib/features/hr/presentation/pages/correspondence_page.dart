@@ -8,6 +8,21 @@ import '../../../../core/utils/identity_request_id.dart';
 import '../../../../core/widgets/asoud_ui.dart';
 import '../../data/correspondence_repository.dart';
 
+/// Reuse the same authorized detail sheet from the file inventory.
+Future<void> openCorrespondenceDetail(BuildContext context,
+    CorrespondenceRepository repository, String name) async {
+  var current = true;
+  final subscription = repository.accessChanges.listen((_) => current = false);
+  try {
+    final detail = await repository.call('get_correspondence', {'name': name});
+    if (!context.mounted || !current) return;
+    await showModalBottomSheet<void>(context: context, isScrollControlled: true,
+        builder: (_) => _CorrespondenceDetail(repository: repository, detail: detail));
+  } finally {
+    await subscription.cancel();
+  }
+}
+
 class CorrespondencePage extends StatefulWidget {
   const CorrespondencePage(
       {required this.repository, this.initialBox = 'inbox', super.key});

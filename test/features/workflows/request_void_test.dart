@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -59,6 +60,10 @@ class _FakeClient extends Fake implements FrappeApiClient {
 }
 
 class _Repo extends Fake implements GenericRequestRepository {
+  @override
+  Object get attachmentContext => 0;
+  @override
+  Stream<bool> get attachmentChanges => const Stream<bool>.empty();
   _Repo(this.current, {this.roles = const []});
   Map<String, dynamic> current;
   final List<String> roles;
@@ -71,6 +76,9 @@ class _Repo extends Fake implements GenericRequestRepository {
   Future<List<Map<String, dynamic>>> options() async => requestOptionFixtures();
   @override
   Future<List<RequestComment>> comments(String name) async => const [];
+  @override
+  Stream<void> get fileScopeChanges => const Stream.empty();
+
   @override
   Future<({String filename, String contentType, Uint8List bytes})> attachment(
       String name,

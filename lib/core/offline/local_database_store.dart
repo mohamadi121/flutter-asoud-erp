@@ -68,7 +68,10 @@ class LocalDatabaseStore implements LocalRecordStore {
     final database = await openDatabase(
       databasePath,
       version: _schemaVersion,
-      onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+        await db.execute('PRAGMA secure_delete = ON');
+      },
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE local_records (
@@ -238,6 +241,30 @@ class LocalDatabaseStore implements LocalRecordStore {
     await db.insert('local_records', record.toRow(),
         conflictAlgorithm: ConflictAlgorithm.replace);
     return record;
+  }
+
+  /// Replace only the exact unsent row whose encrypted backup was verified.
+  Future<bool> redactPrivateQueueRow(
+      LocalRecord original, Map<String, dynamic> marker, String message) async {
+    final db = await database;
+    return db.transaction((transaction) async {
+      final rows = await transaction.query('local_records',
+          where: 'id = ?', whereArgs: [original.id], limit: 1);
+      if (rows.isEmpty) return false;
+      final current = LocalRecord.fromRow(rows.single);
+      if (current.updatedAt != original.updatedAt ||
+          current.status != original.status ||
+          jsonEncode(current.payload) != jsonEncode(original.payload)) {
+        return false;
+      }
+      return await transaction.update('local_records', {
+        'payload_json': jsonEncode(marker),
+        'sync_status': LocalSyncStatus.syncFailed.name,
+        'last_error': message,
+        'next_attempt_at': null,
+        'updated_at': DateTime.now().toIso8601String(),
+      }, where: 'id = ?', whereArgs: [original.id]) == 1;
+    });
   }
 
   @override

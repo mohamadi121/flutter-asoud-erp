@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/network/frappe_client.dart' show decodeFileContent;
 import '../../../core/theme/asoud_colors.dart';
 import '../../../core/utils/failure_message.dart';
 import '../../../core/utils/jalali_date.dart';
@@ -420,7 +421,7 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
       if (!mounted || revoked) return;
       await FilePicker.platform.saveFile(
           fileName: value['filename'] as String,
-          bytes: base64Decode(value['content_base64'] as String));
+          bytes: decodeFileContent(value['content_base64']));
     } catch (e) {
       if (mounted) setState(() => error = e);
     }

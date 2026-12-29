@@ -359,6 +359,22 @@ class _RequestDetailScaffoldState extends State<RequestDetailScaffold> {
     }
   }
 
+  Future<void> _restoreAttachment(String name) async {
+    if (_busy || !canEdit || data == null) return;
+    setState(() => _busy = true);
+    try {
+      await widget.repository.update(widget.name, '${data!['subject'] ?? ''}',
+          Map<String, dynamic>.from(data!['values'] as Map? ?? const {}),
+          restoreAttachments: [name]);
+      await load();
+      _message('پیوست با سطح محرمانگی قبلی بازیابی شد.');
+    } catch (error) {
+      _message(failureMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> retryNativeDocument() async {
     if (_busy) return;
     final ok = await showDialog<bool>(
@@ -996,6 +1012,20 @@ class _RequestDetailScaffoldState extends State<RequestDetailScaffold> {
               _section('پیوست‌ها', icon: Icons.attach_file_rounded),
               const Text('بدون پیوست',
                   style: TextStyle(fontSize: 12, color: AsoudColors.muted)),
+            ]),
+          if (canEdit && value['deleted_attachments'] is List &&
+              (value['deleted_attachments'] as List).isNotEmpty)
+            _card([
+              _section('پیوست‌های حذف‌شده', icon: Icons.restore_outlined),
+              for (final file in (value['deleted_attachments'] as List).whereType<Map>())
+                ListTile(contentPadding: EdgeInsets.zero,
+                  title: Text('${file['filename'] ?? 'پیوست'}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: const Text('بازیابی با حفظ محرمانگی و محل اتصال اصلی'),
+                  trailing: IconButton(tooltip: 'بازیابی پیوست',
+                    onPressed: _busy || !(file['allowed_actions'] is List &&
+                        (file['allowed_actions'] as List).contains('restore'))
+                        ? null : () => _restoreAttachment('${file['name']}'),
+                    icon: const Icon(Icons.restore_outlined))),
             ]),
           _card([
             _section('نظرات', icon: Icons.chat_bubble_outline_rounded),
