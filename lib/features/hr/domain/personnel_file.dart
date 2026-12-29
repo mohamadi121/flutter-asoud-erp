@@ -1128,6 +1128,8 @@ class EmployeeHome {
         employmentLink = json['employment_link']?.toString(),
         pendingRequests = (json['pending_requests'] as num?)?.toInt(),
         attendanceToday = _object(json['attendance_today']),
+        attendanceReviews = (json['attendance_reviews'] as List? ?? const [])
+            .whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList(),
         workReportToday = json['work_report_today']?.toString(),
         notificationSummary = _object(json['notifications']),
         dailyLinks = _object(json['daily_links']),
@@ -1147,6 +1149,7 @@ class EmployeeHome {
   final String? employmentLink, workReportToday;
   final int? pendingRequests;
   final Map<String, dynamic> attendanceToday, notificationSummary, dailyLinks;
+  final List<Map<String, dynamic>> attendanceReviews;
   final Set<String> sectionErrors;
   final HomeCounts counts;
   final CheckinSummary? lastCheckin;

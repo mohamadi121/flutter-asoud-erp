@@ -641,7 +641,7 @@ class _WorkReportDetailsPageState extends State<WorkReportDetailsPage> {
           OutlinedButton(onPressed: _busy ? null : () => _action('return', data), child: const Text('بازگشت')),
           FilledButton(onPressed: _busy ? null : () => _action('approve', data), child: const Text('تأیید گزارش')),
         ]),
-        if (data['own'] == true && _client.isAuthenticated && report.activities.isNotEmpty &&
+        if (data['own'] == true && data['can_write'] == true && _client.isAuthenticated && report.activities.isNotEmpty &&
             report.id.isNotEmpty && !report.id.startsWith('local-') &&
             (report.status == 'Draft' || report.status == 'Returned'))
           FilledButton(onPressed: _busy ? null : () => _action('send', data), child: const Text('ارسال به مافوق')),

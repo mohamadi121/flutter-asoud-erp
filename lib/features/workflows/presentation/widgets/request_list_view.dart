@@ -103,6 +103,7 @@ class RequestListViewState extends State<RequestListView> {
       ? switch (widget.initialStatusGroup) {
           'pending' => 'processing',
           'approved' || 'rejected' => 'resolved',
+          'processing' || 'correction' || 'resolved' => widget.initialStatusGroup,
           _ => 'all',
         }
       : widget.initialStatusGroup;

@@ -359,8 +359,10 @@ class HrTeamPage extends StatelessWidget {
 }
 
 class WorkReportsPage extends StatelessWidget {
-  const WorkReportsPage({required this.company, super.key});
+  const WorkReportsPage({required this.company, this.canCreate, this.canWrite = true, super.key});
   final String company;
+  final bool? canCreate;
+  final bool canWrite;
   @override
   Widget build(BuildContext context) => BlocProvider(
         create: (_) =>
@@ -373,7 +375,7 @@ class WorkReportsPage extends StatelessWidget {
                           title: 'گزارش کار روزانه',
                           subtitle: 'ثبت فعالیت و بازخورد مدیر'),
                       floatingActionButton:
-                          snapshot.data?.canWriteOwnHrRecords == true
+                          (canCreate ?? (snapshot.data?.canWriteOwnHrRecords == true))
                               ? FloatingActionButton.extended(
                                   onPressed: () => _add(context),
                                   icon: const Icon(Icons.add),
@@ -409,7 +411,7 @@ class WorkReportsPage extends StatelessWidget {
                                                     WorkReportDetailsPage(company: company, reportId: report.id, localReport: report)));
                                                   if (context.mounted) await context.read<HrCubit>().loadReports();
                                                 },
-                                                trailing: report.id.isNotEmpty &&
+                                                trailing: canWrite && report.id.isNotEmpty &&
                                                         report.activities
                                                             .isNotEmpty &&
                                                         !report.id

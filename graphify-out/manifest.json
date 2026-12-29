@@ -420,9 +420,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/hr_home_page.dart": {
-    "mtime": 1798495403.1238952,
-    "seen": 1798495408.6332088,
-    "ast_hash": "47f4137be7776daf73c52ac5cb46baa3",
+    "mtime": 1798576637.8199883,
+    "seen": 1798576651.2911592,
+    "ast_hash": "394da992aa90901eee301b9229c0e782",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/organization_page.dart": {
@@ -894,9 +894,9 @@
     "semantic_hash": ""
   },
   "lib/features/workflows/presentation/pages/workflow_notifications_page.dart": {
-    "mtime": 1798494233.2078867,
-    "seen": 1798495038.2616944,
-    "ast_hash": "e478b71082a17b26777a4d869bd7989a",
+    "mtime": 1798576442.9522214,
+    "seen": 1798576651.2911592,
+    "ast_hash": "38971755554eabf5ea4f11d8546517b2",
     "semantic_hash": ""
   },
   "lib/features/workflows/presentation/pages/workflow_stage_settings_page.dart": {
@@ -1398,9 +1398,9 @@
     "semantic_hash": ""
   },
   "lib/features/employee/presentation/pages/employee_home_page.dart": {
-    "mtime": 1798494008.3423314,
-    "seen": 1798495038.2616944,
-    "ast_hash": "465038a5c8bdf87c35b57fd13fd9530d",
+    "mtime": 1798576700.3688395,
+    "seen": 1798576715.8507211,
+    "ast_hash": "d4392eda63a54370cf2af3ef206580bd",
     "semantic_hash": ""
   },
   "lib/features/employee/presentation/pages/employee_shell.dart": {
@@ -1410,9 +1410,9 @@
     "semantic_hash": ""
   },
   "lib/features/employee/presentation/pages/my_attendance_page.dart": {
-    "mtime": 1798494008.3423314,
-    "seen": 1798495038.2616944,
-    "ast_hash": "2e88e78892b133e5052435243fab034b",
+    "mtime": 1798576498.4886405,
+    "seen": 1798576651.2911592,
+    "ast_hash": "d0c6fe074db66cd174b538a90d08d785",
     "semantic_hash": ""
   },
   "lib/features/hr/data/personnel_file_repository.dart": {
@@ -1428,9 +1428,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/domain/personnel_file.dart": {
-    "mtime": 1798494008.3948143,
-    "seen": 1798495038.2616944,
-    "ast_hash": "2de02cb778c57f71a3f1ac2cccf0b050",
+    "mtime": 1798576700.3717465,
+    "seen": 1798576715.8507211,
+    "ast_hash": "9d157520fda2395479cd7f72b0ebe0bc",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/organization_chart_view.dart": {
@@ -2994,9 +2994,9 @@
     "semantic_hash": ""
   },
   "lib/features/workflows/presentation/widgets/request_list_view.dart": {
-    "mtime": 1798494008.5646734,
-    "seen": 1798495038.2616944,
-    "ast_hash": "4e49c2cba701995756d2695faf05cf44",
+    "mtime": 1798576560.6627233,
+    "seen": 1798576651.2911592,
+    "ast_hash": "911f2b302faa2482df39163426c83c67",
     "semantic_hash": ""
   },
   "lib/features/workflows/presentation/widgets/request_returned_banner.dart": {
@@ -5430,9 +5430,9 @@
     "semantic_hash": ""
   },
   "lib/features/employee/presentation/pages/daily_work_view.dart": {
-    "mtime": 1798494008.3403063,
-    "seen": 1798495038.2616944,
-    "ast_hash": "646eed7e2a03aadd9cc4c7bbc99a0233",
+    "mtime": 1798576712.0378358,
+    "seen": 1798576715.8507211,
+    "ast_hash": "00fa1bc60afdc3f7a81a489b6caf0fd8",
     "semantic_hash": ""
   },
   "lib/features/form_builder/form_editor/request_review_editor.dart": {
@@ -6624,9 +6624,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/hr_essential_operations_page.dart": {
-    "mtime": 1798494008.4087384,
-    "seen": 1798495038.2616944,
-    "ast_hash": "17a9e2a73b8f8fc5e8bb2db8e9094677",
+    "mtime": 1798576601.0167298,
+    "seen": 1798576651.2911592,
+    "ast_hash": "1c626c024d57376700f4c89bb960c688",
     "semantic_hash": ""
   },
   "test/features/hr/hr_operations_categories_test.dart": {
@@ -6717,6 +6717,12 @@
     "mtime": 1798567739.1345675,
     "seen": 1798567772.345676,
     "ast_hash": "197bb52f213c020bd16391bec52f5f87",
+    "semantic_hash": ""
+  },
+  "lib/features/hr/presentation/pages/correspondence_page.dart": {
+    "mtime": 1798576442.9501996,
+    "seen": 1798576651.2911592,
+    "ast_hash": "1022d3770aae0bdfaf744bdfe729c531",
     "semantic_hash": ""
   }
 }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- My work: align shortcuts and write controls with backend grants, open the exact processing request list, distinguish unknown counts and device/HR attendance states, retain healthy attendance sections on partial failure with individual retries, and open correspondence notifications in the existing in-app detail. Shared organization labels and the read-only personnel page are retained. Requires paired backend change. Tests, builds and analyze were not run.
+
 - Parties: keep an unchanged balance type out of general profile saves so ordinary edits and creation do not become financial writes. Repair CI analyzer findings and update tests for exact record reloads and the expanded directory filters.
 
 - Parties: server-filtered paging, exact record reloads and action grants replace stale directory cache merging; pending drafts remain stored. Existing dossier screens now expose native contacts, addresses, bank accounts, categories, history, status reasons and bounded XLSX import/export. Both detail routes use the existing accordion page. Banking/credit values are excluded from persisted party cache; office/session changes hide retained dossier state. Person and organization forms keep one creation request ID across retries. Android contact sharing uses the system chooser; calls/maps use the existing URL launcher. Requires paired party backend and migration. No local tests, analysis, lint or build were run; see `docs/parties-delivery-2026-12-29.md`.

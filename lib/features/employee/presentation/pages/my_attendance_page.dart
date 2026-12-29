@@ -22,9 +22,10 @@ String _iso(DateTime value) => value.toIso8601String().substring(0, 10);
 
 /// «حضور و غیاب»: check in/out now, this month's attendance and recent logs.
 class MyAttendancePage extends StatefulWidget {
-  const MyAttendancePage({required this.repository, this.today, super.key});
+  const MyAttendancePage({required this.repository, this.today, this.canCheckin = true, super.key});
   final SelfServiceRepository repository;
   final DateTime? today;
+  final bool canCheckin;
 
   @override
   State<MyAttendancePage> createState() => _MyAttendancePageState();
@@ -36,6 +37,8 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
       future = _load();
   bool saving = false;
   final List<Map<String, dynamic>> _pendingLogs = [];
+  final Map<String, Object> _errors = {};
+  List<Map<String, dynamic>> _days = [], _logs = [], _reviews = [];
 
   DateTime get _today => widget.today ?? widget.repository.attendanceToday ?? DateTime.now();
 
@@ -44,40 +47,56 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
     super.didUpdateWidget(oldWidget);
     if (widget.repository != oldWidget.repository) {
       _pendingLogs.clear();
+      _days = []; _logs = []; _reviews = []; _errors.clear();
       future = _load();
     }
   }
 
   Future<({List<Map<String, dynamic>> days, List<Map<String, dynamic>> logs})>
-      _load() async {
+      _load([String? section]) async {
     final repository = widget.repository;
-    final pending = await repository.pendingCheckins();
-    if (!mounted || repository != widget.repository) {
-      return (days: const <Map<String, dynamic>>[], logs: const <Map<String, dynamic>>[]);
+    Future<void> read(String key, Future<void> Function() load) async {
+      if (section != null && section != key) return;
+      try {
+        await load();
+        if (mounted && repository == widget.repository) _errors.remove(key);
+      } catch (error) {
+        if (mounted && repository == widget.repository) _errors[key] = error;
+      }
     }
-    setState(() { _pendingLogs..clear()..addAll(pending); });
+    await read('صف ارسال', () async {
+      final pending = await repository.pendingCheckins();
+      if (mounted && repository == widget.repository) _pendingLogs..clear()..addAll(pending);
+    });
     final today = _today;
     final jalali = JalaliDate.fromDateTime(today);
     final first = parseJalaliDate('${jalali.year}/${jalali.month}/1')!;
-    var days = const <Map<String, dynamic>>[];
-    var logs = const <Map<String, dynamic>>[];
-    days = await repository.attendance(_iso(first), _iso(today));
-    final serverToday = repository.attendanceToday;
-    if (widget.today == null && serverToday != null && _iso(serverToday) != _iso(today)) {
-      final month = JalaliDate.fromDateTime(serverToday);
-      final start = parseJalaliDate('${month.year}/${month.month}/1')!;
-      days = await repository.attendance(_iso(start), _iso(serverToday));
-    }
-    logs = await repository.checkins();
-    final reviews = await repository.checkinReviews();
-    final receipts = logs.map((row) => row['request_id']).whereType<String>().toSet();
-    logs = [...reviews.where((row) => !receipts.contains(row['request_id'])), ...logs];
+    await read('کارکرد ماهانه', () async {
+      var days = await repository.attendance(_iso(first), _iso(today));
+      final serverToday = repository.attendanceToday;
+      if (widget.today == null && serverToday != null && _iso(serverToday) != _iso(today)) {
+        final month = JalaliDate.fromDateTime(serverToday);
+        final start = parseJalaliDate('${month.year}/${month.month}/1')!;
+        days = await repository.attendance(_iso(start), _iso(serverToday));
+      }
+      if (mounted && repository == widget.repository) _days = days;
+    });
+    await read('سوابق تردد', () async {
+      final logs = await repository.checkins();
+      if (mounted && repository == widget.repository) _logs = logs;
+    });
+    await read('بررسی منابع انسانی', () async {
+      final reviews = await repository.checkinReviews();
+      if (mounted && repository == widget.repository) _reviews = reviews;
+    });
+    final receipts = _logs.map((row) => row['request_id']).whereType<String>().toSet();
+    final logs = [..._reviews.where((row) => !receipts.contains(row['request_id'])), ..._logs];
     logs.sort((a, b) => '${b['time']}'.compareTo('${a['time']}'));
-    return (days: days, logs: logs);
+    return (days: _days, logs: logs);
   }
 
   Future<void> _checkin(String logType) async {
-    if (saving) return;
+    if (saving || !widget.canCheckin) return;
     setState(() => saving = true);
     final time = DateTime.now();
     final requestId = newIdentityRequestId();
@@ -152,7 +171,7 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
                                   fontSize: 15, fontWeight: FontWeight.w900)),
                           const SizedBox(height: 4),
                           Text(
-                              snapshot.hasError ? 'دریافت آخرین تردد انجام نشد.' : last == null
+                              snapshot.hasError || _errors.containsKey('سوابق تردد') ? 'دریافت آخرین تردد انجام نشد.' : last == null
                                   ? 'امروز ورودی ثبت نشده است.'
                                   : 'آخرین ثبت: ${last['log_type'] == 'OUT' ? 'خروج' : 'ورود'} · '
                                       '${formatJalaliDateTimeIso('${last['time']}')}',
@@ -162,7 +181,7 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
                           Row(children: [
                             Expanded(
                               child: FilledButton.icon(
-                                onPressed: saving ? null : () => _checkin('IN'),
+                                onPressed: saving || !widget.canCheckin ? null : () => _checkin('IN'),
                                 icon: const Icon(Icons.login_rounded),
                                 label: const Text('ثبت ورود'),
                               ),
@@ -171,7 +190,7 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
                             Expanded(
                               child: OutlinedButton.icon(
                                 onPressed:
-                                    saving ? null : () => _checkin('OUT'),
+                                    saving || !widget.canCheckin ? null : () => _checkin('OUT'),
                                 icon: const Icon(Icons.logout_rounded),
                                 label: const Text('ثبت خروج'),
                               ),
@@ -181,7 +200,12 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                if (!snapshot.hasError && snapshot.connectionState == ConnectionState.done && widget.repository.workSummary?.isNotEmpty == true)
+                for (final entry in _errors.entries)
+                  TextButton.icon(
+                    onPressed: () => setState(() { future = _load(entry.key); }),
+                    icon: const Icon(Icons.refresh),
+                    label: Text('${entry.key}: ${failureMessage(entry.value)}؛ تلاش دوباره')),
+                if (!_errors.containsKey('کارکرد ماهانه') && !snapshot.hasError && snapshot.connectionState == ConnectionState.done && widget.repository.workSummary?.isNotEmpty == true)
                   AttendanceWorkSummary(widget.repository.workSummary!),
                 if (snapshot.hasError)
                   for (final log in _pendingLogs)
@@ -202,7 +226,7 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
                   if (widget.repository.attendanceState == 'not_configured')
                     const Text('حضور و غیاب هنوز راه‌اندازی نشده است.'),
                   const AsoudSectionTitle(title: 'حضور این ماه'),
-                  if (snapshot.data!.days.isEmpty &&
+                  if (!_errors.containsKey('کارکرد ماهانه') && snapshot.data!.days.isEmpty &&
                       !const ['not_permitted', 'not_configured'].contains(widget.repository.attendanceState))
                     const EmptyState(
                         icon: Icons.event_busy_outlined,
@@ -230,7 +254,7 @@ class _MyAttendancePageState extends State<MyAttendancePage> {
                       ),
                   const SizedBox(height: 12),
                   const AsoudSectionTitle(title: 'ثبت‌های اخیر'),
-                  if (logs.isEmpty)
+                  if (logs.isEmpty && !_errors.containsKey('سوابق تردد') && !_errors.containsKey('بررسی منابع انسانی'))
                     const Text('ثبتی برای نمایش وجود ندارد.',
                         style: TextStyle(color: AsoudColors.muted)),
                   for (final log in logs.take(20))
