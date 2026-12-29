@@ -1,10 +1,33 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:asoud_erp/features/parties/domain/entities/party_profile.dart';
 import 'package:asoud_erp/features/parties/domain/repositories/party_repository.dart';
 import 'package:asoud_erp/features/parties/presentation/cubit/parties_cubit.dart';
+import 'package:asoud_erp/features/parties/presentation/pages/party_related_section.dart';
+
+class _RelatedDirectory extends Fake implements PartyDirectoryRepository {
+  @override
+  Future<Map<String, dynamic>> related(
+          String company, String id, String section,
+          {int start = 0}) async =>
+      {
+        'items': [
+          {
+            'name': 'contact-private-id',
+            'first_name': 'نماینده شرکت',
+            'phone': '02112345678',
+            'modified': 'revision'
+          }
+        ],
+        'next_start': null,
+        'options': {},
+        'warnings': [],
+        'allowed_actions': {'read': true, 'create': false, 'write': false},
+      };
+}
 
 class _Directory extends Fake
     implements PartyRepository, PartyDirectoryRepository {
@@ -32,6 +55,35 @@ class _Directory extends Fake
 }
 
 void main() {
+  for (final width in [320.0, 390.0, 430.0]) {
+    testWidgets('native related records stay read-only and fit RTL at $width',
+        (tester) async {
+      await tester.binding.setSurfaceSize(Size(width, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(
+          home: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(
+                  body: ListView(children: [
+                PartyRelatedSection(
+                  profile: const PartyProfile(
+                      id: 'party',
+                      company: 'office',
+                      kind: PartyKind.organization,
+                      displayName: 'شرکت',
+                      roles: {},
+                      bankHidden: true),
+                  repository: _RelatedDirectory(),
+                )
+              ])))));
+      await tester.pumpAndSettle();
+      expect(find.text('نماینده شرکت'), findsOneWidget);
+      expect(find.text('contact-private-id'), findsNothing);
+      expect(find.byIcon(Icons.edit_outlined), findsNothing);
+      expect(find.text('حساب‌های بانکی'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
   test('a denied reload clears previously visible party rows', () async {
     final repository = _Directory();
     final cubit = PartiesCubit(repository, company: 'office');

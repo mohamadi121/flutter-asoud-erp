@@ -41,11 +41,14 @@ class _PartyDetailsPageState extends State<PartyDetailsPage> {
 
   Future<void> _changeStatus(PartyDirectoryRepository repository) async {
     var enteredReason = '';
+    final reasonForm = GlobalKey<FormState>();
     final reason = await showDialog<String>(context: context, builder: (dialog) => AlertDialog(
       title: Text(profile.disabled ? 'فعال‌سازی پرونده' : 'غیرفعال‌سازی پرونده'),
-      content: TextFormField(onChanged: (value) => enteredReason = value, maxLength: 500, decoration: const InputDecoration(labelText: 'دلیل تغییر وضعیت')),
+      content: Form(key: reasonForm, child: TextFormField(onChanged: (value) => enteredReason = value,
+        maxLength: 500, validator: (value) => (value ?? '').trim().length < 3 ? 'دلیل را با حداقل ۳ نویسه وارد کنید.' : null,
+        decoration: const InputDecoration(labelText: 'دلیل تغییر وضعیت'))),
       actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('انصراف')),
-        FilledButton(onPressed: () { if (enteredReason.trim().length >= 3) Navigator.pop(dialog, enteredReason.trim()); },
+        FilledButton(onPressed: () { if (reasonForm.currentState!.validate()) Navigator.pop(dialog, enteredReason.trim()); },
           child: const Text('ثبت'))],
     ));
     if (reason == null || !mounted) return;

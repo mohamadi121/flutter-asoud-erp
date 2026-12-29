@@ -967,7 +967,7 @@ class _PartyFormPageState extends State<PartyFormPage> {
                 IranProvinceCityFields(
                   province: fields['province']!,
                   city: fields['city']!,
-                  iran: true,
+                  iran: fields['residenceCountry']!.text == 'Iran',
                   enabled: !saving,
                   load: () =>
                       GeoRepository(context.read<FrappeApiClient>()).provinces(),

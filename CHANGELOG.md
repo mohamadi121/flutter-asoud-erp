@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Parties: server-filtered paging, exact record reloads and action grants replace stale directory cache merging; pending drafts remain stored. Existing dossier screens now expose native contacts, addresses, bank accounts, categories, history, status reasons and bounded XLSX import/export. Both detail routes use the existing accordion page. Banking/credit values are excluded from persisted party cache; office/session changes hide retained dossier state. Person and organization forms keep one creation request ID across retries. Android contact sharing uses the system chooser; calls/maps use the existing URL launcher. Requires paired party backend and migration. No local tests, analysis, lint or build were run; see `docs/parties-delivery-2026-12-29.md`.
+
 - HR navigation: remove the duplicate HR card from More and use the live backend HR dashboard entry decision in Operations, including at the existing pre-navigation recheck. Keep the existing Asoud card style and offline preview. Requires the paired backend endpoint. Local tests and CI were not run.
 
 - HR: show effective native working days and approved hourly leave, provide scoped future holiday maintenance and authorized management reports alongside existing financial reports. Reuse existing HR screens; no analyzer, tests or build run.

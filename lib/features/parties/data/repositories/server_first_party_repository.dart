@@ -101,9 +101,9 @@ class ServerFirstPartyRepository
 
   @override
   Future<void> saveRelated(String company, String id, String section, Map<String, dynamic> values,
-      {String? record, String? revision}) async {
+      {String? record, String? revision, String? requestId}) async {
     final context = _transport?.queueContext;
-    await _onlineDirectory.saveRelated(company, id, section, values, record: record, revision: revision);
+    await _onlineDirectory.saveRelated(company, id, section, values, record: record, revision: revision, requestId: requestId);
     _checkScope(context);
   }
 

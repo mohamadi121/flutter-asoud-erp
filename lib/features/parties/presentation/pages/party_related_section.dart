@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/utils/failure_message.dart';
 import '../../../../core/utils/jalali_date.dart';
+import '../../../../core/utils/identity_request_id.dart';
 import '../../domain/entities/party_profile.dart';
 import '../../domain/repositories/party_repository.dart';
+import 'party_scope_guard.dart';
 
 /// Native contacts, addresses, accounts and history inside the existing file.
 /// Sensitive results live only in this widget's memory.
@@ -127,6 +129,10 @@ class _PartyRelatedSectionState extends State<PartyRelatedSection> {
   Future<void> _edit([Map? row]) async {
     if (loading) return;
     final selected = section;
+    final requestId =
+        row == null && const {'contacts', 'addresses'}.contains(selected)
+            ? newIdentityRequestId()
+            : null;
     final choices = selected == 'categories'
         ? <String, dynamic>{
             'party_type': [row?['party_type']],
@@ -148,7 +154,8 @@ class _PartyRelatedSectionState extends State<PartyRelatedSection> {
         builder: (dialog) => StatefulBuilder(
             builder: (dialog, update) => PopScope(
                   canPop: !busy,
-                  child: AlertDialog(
+                  child: PartyScopeGuard(
+                      child: AlertDialog(
                     title: Text(row == null
                         ? 'افزودن ${titles[selected]}'
                         : 'ویرایش ${titles[selected]}'),
@@ -244,7 +251,8 @@ class _PartyRelatedSectionState extends State<PartyRelatedSection> {
                                             entry.key: entry.value ? 1 : 0
                                         },
                                         record: row?['name']?.toString(),
-                                        revision: row?['modified']?.toString());
+                                        revision: row?['modified']?.toString(),
+                                        requestId: requestId);
                                     if (dialog.mounted)
                                       Navigator.pop(dialog, true);
                                   } catch (failure) {
@@ -257,7 +265,7 @@ class _PartyRelatedSectionState extends State<PartyRelatedSection> {
                                 },
                           child: Text(busy ? 'در حال ذخیره…' : 'ذخیره')),
                     ],
-                  ),
+                  )),
                 )));
     if (mounted && changed == true) await _load();
   }

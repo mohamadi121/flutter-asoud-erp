@@ -67,11 +67,12 @@ class FrappePartyRepository implements PartyRepository, PartyIdentityReviewRepos
 
   @override
   Future<void> saveRelated(String company, String id, String section, Map<String, dynamic> values,
-      {String? record, String? revision}) async {
+      {String? record, String? revision, String? requestId}) async {
     _checkCompany(company);
     await _saveOnline('asoud_erp.api.v1.party.save_party_related', {
       'company': company, 'name': id, 'section': section, 'values': values,
       if (record != null) 'record': record, if (revision != null) 'revision': revision,
+      if (requestId != null) 'request_id': requestId,
     });
   }
 
