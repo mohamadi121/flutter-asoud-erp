@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Directives: route all sensitive actions online, recover and retire private staging files, show executor start/report dates and return reasons, and filter actual directive states without changing Asoud layout. Requires matching backend; no local tests, analyzer or build.
+
 - Parties: keep an unchanged balance type out of general profile saves so ordinary edits and creation do not become financial writes. Repair CI analyzer findings and update tests for exact record reloads and the expanded directory filters.
 
 - Parties: server-filtered paging, exact record reloads and action grants replace stale directory cache merging; pending drafts remain stored. Existing dossier screens now expose native contacts, addresses, bank accounts, categories, history, status reasons and bounded XLSX import/export. Both detail routes use the existing accordion page. Banking/credit values are excluded from persisted party cache; office/session changes hide retained dossier state. Person and organization forms keep one creation request ID across retries. Android contact sharing uses the system chooser; calls/maps use the existing URL launcher. Requires paired party backend and migration. No local tests, analysis, lint or build were run; see `docs/parties-delivery-2026-12-29.md`.

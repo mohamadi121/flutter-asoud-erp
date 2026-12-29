@@ -48,6 +48,11 @@ abstract interface class DirectiveRepository {
       String company, String attachmentId);
 }
 
+abstract interface class DirectiveStagedAttachmentRepository {
+  Future<void> discardStagedAttachment(String company, String directiveId,
+      String attachmentId, {required String requestKey});
+}
+
 abstract interface class DirectiveLifecycleRepository {
   Future<void> lifecycle(String company, String id, String action,
       {required String requestKey});
@@ -82,6 +87,7 @@ class DirectiveApiTransport {
     'mark_directive_read',
     'archive_directive',
     'discard_directive_draft',
+    'discard_staged_attachment',
     'download_attachment'
   };
   Future<dynamic> call(String action, Map<String, dynamic> payload) async {
@@ -102,7 +108,7 @@ Map<String, dynamic> directiveMap(dynamic value) =>
 List<Map<String, dynamic>> directiveRows(dynamic value) =>
     (value as List? ?? []).map(directiveMap).toList();
 
-class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleRepository, DirectivePeopleRepository {
+class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleRepository, DirectiveStagedAttachmentRepository, DirectivePeopleRepository {
   ApiDirectiveRepository(this.client)
       : _context = client is FrappeClient ? client.queueContext : null;
   final FrappeApiClient client;
@@ -150,7 +156,8 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
         id: r['id'] as String,
         filename: r['filename'] as String,
         size: (r['size'] as num? ?? 0).toInt(),
-        contentType: r['content_type'] as String? ?? '');
+        contentType: r['content_type'] as String? ?? '',
+        staged: r['staged'] == true);
   }
 
   DirectiveFilePolicy? _policy(dynamic raw) {
@@ -179,7 +186,7 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
 
   Future<Map<String, dynamic>> listPage(String? company,
       {bool allOffices = false, String? cursor, String query = '', String? view,
-        String? box, String sortOrder = 'newest', Map<String, String> filters = const {}}) async {
+        String? box, String? directiveState, String sortOrder = 'newest', Map<String, String> filters = const {}}) async {
     if (!client.isAuthenticated) throw StateError('برای دریافت کارتابل وارد شوید.');
     return directiveMap(await DirectiveApiTransport(client).call('list_directives', {
       if (!allOffices) 'company': await resolveCompany(company ?? ''),
@@ -188,6 +195,7 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
       if (cursor?.startsWith('after:') == true) 'cursor': cursor
       else 'start': cursor ?? '0',
       'query': query, 'view': view, 'box': box, 'sort_order': sortOrder, 'filters': filters,
+      if (directiveState != null && directiveState.isNotEmpty) 'directive_state': directiveState,
     }));
   }
 
@@ -219,6 +227,7 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
         isDraft: r['is_draft'] == true,
         confidential: r['confidential'] == true,
         discarded: r['discarded'] == true,
+        issuerAvailable: r['issuer_available'] != false,
         progress: (r['progress'] as num?)?.toDouble(),
         lastActionAt: DateTime.tryParse(r['last_action_at'] as String? ?? '')?.toLocal(),
         issuer: _person(r['issuer']),
@@ -235,9 +244,13 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
                 isPrimary: e['is_primary'] == true,
                 progress: (e['progress'] as num?)?.toInt(),
                 readAt: DateTime.tryParse(e['read_at'] as String? ?? '')?.toLocal(),
+                startedAt: DateTime.tryParse(e['started_at'] as String? ?? '')?.toLocal(),
+                lastReportAt: DateTime.tryParse(e['last_report_at'] as String? ?? '')?.toLocal(),
+                reviewNote: e['review_note'] as String? ?? '',
                 overdue: e['overdue'] == true))
             .toList(),
         attachments: directiveRows(r['attachments']).map(_file).toList(),
+        stagedAttachments: directiveRows(r['staged_attachments']).map(_file).toList(),
         allowTransfer: r['allow_transfer'] == true,
         allReportsApproved: r['all_reports_approved'] == true,
         transferChoices:
@@ -444,6 +457,16 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
       'content_base64': base64Encode(bytes),
       'request_key': requestKey
     }));
+  }
+
+  @override
+  Future<void> discardStagedAttachment(String company, String directiveId,
+      String attachmentId, {required String requestKey}) async {
+    await _call('discard_staged_attachment', company, {
+      'directive': directiveId,
+      'attachment': attachmentId,
+      'request_key': requestKey,
+    });
   }
 
   @override

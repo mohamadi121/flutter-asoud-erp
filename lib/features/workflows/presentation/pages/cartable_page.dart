@@ -125,7 +125,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   _Box _box = _Box.incoming;
   _Metric? _metric;
   _Sort _sort = _Sort.newest;
-  String? _type;
+  String? _type, _directiveState;
   final _documentTypes = <String>{};
   final _documentTypeLabels = <String, String>{};
   final _modules = <String>{};
@@ -358,7 +358,8 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
         if (!more || _directiveCursor != null || retryPages.contains('directives')) {
           final page = await api.listPage(scope.company, allOffices: scope.allOffices,
               cursor: more ? _directiveCursor : null, query: query, view: _queryView,
-              box: _box.name, sortOrder: _sort.name, filters: _queryFilters);
+              box: _box.name, sortOrder: _sort.name, filters: _queryFilters,
+              directiveState: _type == _directiveType ? _directiveState : null);
           if (!mounted || generation != _loadGeneration) return;
           _directives = {for (final row in [..._directives, ...directiveRows(page['items'])])
             row['id'] as String: row}.values.toList();
@@ -584,6 +585,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
     setState(() {
         _search.clear();
         _type = null;
+        _directiveState = null;
         _metric = null;
         _sort = _Sort.newest;
         _view = 'all';
@@ -611,6 +613,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
       _canIssue = false;
       _partial = false;
       _type = null;
+      _directiveState = null;
       _loading = true;
     });
     _load();
@@ -1047,7 +1050,12 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                   DropdownMenuItem(value: type, child: Text(_documentTypeLabels[type] ?? _typeLabel(type))),
               ],
               onChanged: (value) {
-                setState(() => _type = value == '' ? null : value); _load();
+                setState(() {
+                  _type = value == '' ? null : value;
+                  _directiveState = null;
+                  _queryFilters.remove('status');
+                });
+                _load();
               },
             ),
             const SizedBox(height: 12),
@@ -1063,7 +1071,20 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
               }); _load(); },
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
+            if (_type == _directiveType)
+              DropdownButtonFormField<String>(
+                initialValue: _directiveState ?? '', key: ValueKey('directive-state:$_directiveState'),
+                isExpanded: true, decoration: const InputDecoration(labelText: 'وضعیت دستور'),
+                items: [const DropdownMenuItem(value: '', child: Text('همهٔ وضعیت‌ها')),
+                  for (final state in ['Draft', 'Pending', 'In Progress', 'Awaiting Review',
+                    'Returned', 'Approved', 'Closed', 'Archived'])
+                    DropdownMenuItem(value: state, child: Text(directiveLabel(state)))],
+                onChanged: (value) {
+                  setState(() => _directiveState = value == '' ? null : value);
+                  _load();
+                },
+              )
+            else DropdownButtonFormField<String>(
               initialValue: _queryFilters['status'] ?? '', key: ValueKey('status:${_queryFilters['status']}'),
               isExpanded: true, decoration: const InputDecoration(labelText: 'وضعیت گردش'),
               items: [const DropdownMenuItem(value: '', child: Text('همهٔ وضعیت‌ها')),

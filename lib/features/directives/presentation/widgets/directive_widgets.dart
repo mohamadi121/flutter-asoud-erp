@@ -243,6 +243,33 @@ class _DirectiveAttachmentPickerState extends State<DirectiveAttachmentPicker> {
   String? error;
   XFile? pending;
   String? requestKey;
+  final _discardKeys = <String, String>{};
+
+  Future<void> _remove(DirectiveAttachment file) async {
+    if (busy) return;
+    final repo = widget.repository;
+    if (!file.staged || repo is! DirectiveStagedAttachmentRepository || widget.directiveId == null) {
+      widget.onChanged(widget.attachments.where((f) => f.id != file.id).toList());
+      return;
+    }
+    setState(() { busy = true; error = null; });
+    widget.onBusyChanged(true);
+    try {
+      final key = _discardKeys.putIfAbsent(file.id, directiveRequestKey);
+      await (repo as DirectiveStagedAttachmentRepository).discardStagedAttachment(
+          widget.company, widget.directiveId!, file.id, requestKey: key);
+      if (!mounted) return;
+      _discardKeys.remove(file.id);
+      widget.onChanged(widget.attachments.where((f) => f.id != file.id).toList());
+    } catch (e) {
+      if (mounted) setState(() => error = directiveError(e));
+    } finally {
+      if (mounted) {
+        setState(() => busy = false);
+        widget.onBusyChanged(pending != null);
+      }
+    }
+  }
   Future<void> upload() async {
     if (busy || widget.policy == null) return;
     setState(() {
@@ -291,20 +318,20 @@ class _DirectiveAttachmentPickerState extends State<DirectiveAttachmentPicker> {
         if (widget.policy != null)
           Text(
               '${widget.policy!.maxCount == null ? 'تعداد طبق سیاست سرور' : 'حداکثر ${toPersianDigits(widget.policy!.maxCount!)} فایل'}، هر فایل ${toPersianDigits(widget.policy!.maxBytes)} بایت\n${widget.policy!.extensions.join('، ')}'),
+        if (widget.attachments.any((file) => file.staged))
+          const Text('پیوست‌های موقت هنوز ثبت نهایی نشده‌اند؛ موارد موردنیاز را نگه دارید.'),
         for (final file in widget.attachments)
           ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(file.filename),
               subtitle: Text(
-                  '${file.contentType} · ${toPersianDigits(file.size)} بایت'),
+                  '${file.contentType} · ${toPersianDigits(file.size)} بایت${file.staged ? ' · موقت؛ در انتظار ثبت' : ''}'),
               trailing: IconButton(
-                  tooltip: 'حذف پیوست از فرم',
+                  tooltip: file.staged ? 'کنارگذاری پیوست موقت' : 'حذف پیوست از فرم',
                   icon: const Icon(Icons.close),
                   onPressed: !widget.enabled || busy
                       ? null
-                      : () => widget.onChanged(widget.attachments
-                          .where((f) => f.id != file.id)
-                          .toList()))),
+                      : () => _remove(file))),
         if (busy) const LinearProgressIndicator(),
         if (error != null) DirectiveError(error!),
         if (pending != null && !busy)

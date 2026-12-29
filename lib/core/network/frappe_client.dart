@@ -722,6 +722,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     // Workbooks, correspondence and bank numbers must stay out of the
     // shared persisted mutation queue.
     if (_isReadOnlyAsoudMethod(method) || isAccessOnlineOnly(method) ||
+        isDirectiveOnlineOnly(method) ||
         method.startsWith('asoud_erp.api.v1.calendar.') ||
         method == 'asoud_erp.api.v1.workflow_runtime.complete_workflow_task' ||
         method == 'asoud_erp.api.v1.workflow_runtime.start_workflow_instance' ||
@@ -865,6 +866,12 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
 
   static const _selectDefaultOffice =
       'asoud_erp.api.v1.setup.set_default_office';
+
+  /// Directive mutations carry their own request key and must not enter the
+  /// shared persisted outbox (which could replay a decision in another session).
+  static bool isDirectiveOnlineOnly(String method) =>
+      method.startsWith('asoud_erp.api.v1.directives.') &&
+      !isReadOnlyMethod(method);
 
   static bool isAccessOnlineOnly(String method) => const {
     'asoud_erp.api.v1.directives.mark_directive_read',

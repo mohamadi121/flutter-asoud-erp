@@ -87,9 +87,10 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
               detail.executors.where((e) => e.isPrimary).firstOrNull?.person.id;
           allowTransfer = detail.allowTransfer;
           confidential = detail.confidential;
-          attachments = detail.attachments;
+          attachments = List.of(detail.attachments);
         }
         savedState = _snapshot();
+        if (detail != null) attachments.addAll(detail.stagedAttachments);
       });
     } catch (e) {
       if (mounted) {
@@ -113,6 +114,12 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
       allowTransfer: allowTransfer,
       confidential: confidential,
       attachments: List.of(attachments));
+  void _markAttachmentsBound() {
+    attachments = attachments.map((file) => DirectiveAttachment(
+        id: file.id, filename: file.filename, size: file.size,
+        contentType: file.contentType)).toList();
+  }
+
   Future<void> _save(bool issue) async {
     if (busy || uploading) return;
     if (pending == null) {
@@ -131,12 +138,16 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
         final saved = issue
             ? await repo.issue(widget.company, draft, requestKey: key,
                 onDraftSaved: (savedId) {
-                if (mounted) setState(() => id = savedId);
+                if (mounted) setState(() {
+                  id = savedId;
+                  _markAttachmentsBound();
+                });
               })
             : await repo.saveDraft(widget.company, draft, requestKey: key);
         if (!mounted) return;
         setState(() {
           id = saved;
+          _markAttachmentsBound();
           pending = null;
           savedState = _snapshot();
         });
@@ -203,12 +214,11 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
                     if (pending != null && !busy)
                       const Text(
                           'نتیجه درخواست هنوز قطعی نیست؛ با «تلاش دوباره» همان درخواست پیگیری می‌شود.'),
-                    if (options != null &&
+                    if (options != null && id == null &&
                         !options!.allowedActions.contains('save_draft'))
                       const DirectiveError(
-                          'برای صدور دستور باید زیرمجموعه فعال و مجاز داشته باشید.'),
-                    if (options?.allowedActions.contains('save_draft') ==
-                        true) ...[
+                          'مجوز ایجاد و صدور دستور در این دفتر را ندارید.'),
+                    if (options != null && (id != null || options!.allowedActions.contains('save_draft'))) ...[
                       DirectiveSection(
                           title: 'مشخصات دستور',
                           child: Column(children: [
@@ -675,6 +685,8 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
                                         if (d.lastActionAt != null)
                                           _line('آخرین اقدام', formatJalaliDateTime(d.lastActionAt!)),
                                         _line('صادرکننده', d.issuer.name),
+                                        if (!d.isDraft && !d.issuerAvailable)
+                                          const DirectiveError('صادرکننده اکنون صلاحیت اقدام ندارد؛ تصمیم مدیر تا تعیین تکلیف مجاز متوقف است.'),
                                         _line('تاریخ صدور',
                                             directiveDate(d.issueDate)),
                                         _line('مهلت انجام',
@@ -727,7 +739,10 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
                                           subtitle: Text(
                                               '${e.isPrimary ? 'مسئول اصلی' : 'مجری'} · ${e.status}${e.overdue ? ' · معوق' : ''}\n'
                                               'پیشرفت: ${e.progress == null ? 'نامشخص' : '${toPersianDigits(e.progress.toString())}٪'}\n'
-                                              '${e.readAt == null ? 'مشاهده ثبت نشده' : 'مشاهده: ${formatJalaliDateTime(e.readAt!)}'}'),
+                                              '${e.readAt == null ? 'مشاهده ثبت نشده' : 'مشاهده: ${formatJalaliDateTime(e.readAt!)}'}'
+                                              '${e.startedAt == null ? '' : '\nشروع: ${formatJalaliDateTime(e.startedAt!)}'}'
+                                              '${e.lastReportAt == null ? '' : '\nآخرین گزارش: ${formatJalaliDateTime(e.lastReportAt!)}'}'
+                                              '${e.reviewNote.isEmpty ? '' : '\nدلیل اصلاح: ${e.reviewNote.length > 160 ? '${e.reviewNote.substring(0, 160)}…' : e.reviewNote}'}'),
                                           trailing: const Icon(
                                               Icons.chevron_left,
                                               color: AsoudColors.cyan)),
@@ -952,6 +967,14 @@ class _DirectiveActionPageState extends State<_DirectiveActionPage> {
       target != null || source != null || attachments.isNotEmpty || pending != null);
   Future<void> Function()? pending;
   @override
+  void initState() {
+    super.initState();
+    if (['report', 'progress'].contains(widget.action)) {
+      attachments = List.of(widget.detail.stagedAttachments);
+    }
+  }
+
+  @override
   void dispose() {
     text.dispose();
     percentage.dispose();
@@ -1069,6 +1092,8 @@ class _DirectiveActionPageState extends State<_DirectiveActionPage> {
                 company: widget.company, enabled: !busy && !uploading),
             body: ListView(padding: const EdgeInsets.all(16), children: [
               if (error != null) DirectiveError(error!),
+              if (pending != null && !busy)
+                const Text('نتیجه ارسال هنوز قطعی نیست؛ تلاش دوباره همان درخواست را پیگیری می‌کند.'),
               DirectiveSection(
                   title: d.subject,
                   child: Column(
