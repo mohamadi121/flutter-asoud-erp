@@ -164,6 +164,7 @@ class DirectiveDetail {
       required this.status,
       required this.isDraft,
       required this.issuer,
+      this.originalIssuer,
       required this.currentUserId,
       required this.today,
       required this.allowedActions,
@@ -196,6 +197,7 @@ class DirectiveDetail {
       currentUserId;
   final bool isDraft, allowTransfer, allReportsApproved;
   final DirectivePerson issuer;
+  final DirectivePerson? originalIssuer;
   final DateTime today;
   final DateTime? issueDate, dueDate, reminderAt;
   final Set<String> allowedActions;

@@ -684,7 +684,9 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
                                             : '${toPersianDigits(d.progress.toString())}٪ (میانگین مجریان فعال)'),
                                         if (d.lastActionAt != null)
                                           _line('آخرین اقدام', formatJalaliDateTime(d.lastActionAt!)),
-                                        _line('صادرکننده', d.issuer.name),
+                                        _line('صادرکننده', d.originalIssuer?.name ?? d.issuer.name),
+                                        if (d.originalIssuer != null)
+                                          _line('مدیر مسئول فعلی', d.issuer.name),
                                         if (!d.isDraft && !d.issuerAvailable)
                                           const DirectiveError('صادرکننده اکنون صلاحیت اقدام ندارد؛ تصمیم مدیر تا تعیین تکلیف مجاز متوقف است.'),
                                         _line('تاریخ صدور',
@@ -808,6 +810,12 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
                                                   _action('transfer'),
                                               child:
                                                   const Text('انتقال مسئولیت')),
+                                        if (repo is ApiDirectiveRepository && d.can('extend'))
+                                          OutlinedButton(onPressed: busy ? null : () => _action('extend'),
+                                            child: const Text('تمدید مهلت')),
+                                        if (repo is ApiDirectiveRepository && d.can('cancel'))
+                                          OutlinedButton(onPressed: busy ? null : () => _action('cancel'),
+                                            child: const Text('لغو دستور')),
                                         if (d.can('close'))
                                           FilledButton(
                                               onPressed: () => _action('close'),
@@ -993,6 +1001,8 @@ class _DirectiveActionPageState extends State<_DirectiveActionPage> {
         'mark_read' => 'ثبت مشاهده دستور',
         'archive' => 'بایگانی دستور',
         'discard_draft' => 'کنارگذاری پیش‌نویس',
+        'cancel' => 'لغو دستور',
+        'extend' => 'تمدید مهلت',
         _ => 'مختومه کردن دستور'
       };
   Future<void> _submit() async {
@@ -1010,9 +1020,9 @@ class _DirectiveActionPageState extends State<_DirectiveActionPage> {
       final chosenObstacles = obstacles.text.trim();
       final chosenNextSteps = nextSteps.text.trim();
       final d = widget.detail;
-      if ((['report', 'progress', 'return', 'transfer'].contains(action) &&
+      if ((['report', 'progress', 'return', 'transfer', 'cancel', 'extend'].contains(action) &&
               reason.isEmpty) ||
-          (['report', 'progress'].contains(action) && date == null) ||
+          (['report', 'progress', 'extend'].contains(action) && date == null) ||
           (action == 'transfer' &&
               (target == null ||
                   (d.currentUserId == d.issuer.id && source == null)))) {
@@ -1028,6 +1038,8 @@ class _DirectiveActionPageState extends State<_DirectiveActionPage> {
           files = List<DirectiveAttachment>.of(attachments);
       pending = () => switch (action) {
             'start' => repo.start(company, d.id, requestKey: key),
+            'cancel' || 'extend' => (repo as ApiDirectiveRepository).manage(
+                company, d.id, action, reason, dueDate: chosenDate, requestKey: key),
             'mark_read' || 'archive' || 'discard_draft' =>
               (repo as DirectiveLifecycleRepository).lifecycle(
                   company, d.id, action, requestKey: key),
@@ -1108,6 +1120,14 @@ class _DirectiveActionPageState extends State<_DirectiveActionPage> {
                               onChanged: locked
                                   ? null
                                   : (v) => setState(() => date = v)),
+                        if (widget.action == 'extend')
+                          DirectiveDateField(label: 'مهلت جدید *', value: date,
+                            firstDate: d.dueDate != null && !d.dueDate!.isBefore(d.today)
+                                ? d.dueDate!.add(const Duration(days: 1)) : d.today,
+                            lastDate: DateTime(d.today.year + 10, 12, 31),
+                            onChanged: locked ? null : (v) => setState(() => date = v)),
+                        if (widget.action == 'cancel')
+                          const Text('با لغو دستور همه وظایف باز متوقف می‌شوند. گزارش‌ها و سوابق حفظ می‌شوند و لغو قابل بازگشت نیست.'),
                         if (widget.action == 'transfer') ...[
                           if (d.currentUserId == d.issuer.id)
                             DropdownButtonFormField<String>(
