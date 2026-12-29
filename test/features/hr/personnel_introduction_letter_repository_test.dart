@@ -24,14 +24,15 @@ void main() {
     expect(loaded.workflowOptions.single.title, 'بررسی معرفی‌نامه');
     expect(loaded.canManageTemplate, isTrue);
     expect(PersonnelIntroductionTemplate.fromMap(template).canManageTemplate, isFalse);
-    when(() => client.callAsoudMethod('$module.save_template_draft', data: {
-      'company': 'شرکت', 'revision': 2, 'clauses': template['clauses'],
-      'required_recipient': true, 'required_purpose': true, 'has_expiry': false, 'workflow': 'WF-INTRO',
+    when(() => client.callAsoudMethod('asoud_erp.api.v1.forms.save_form', data: {
+      'company': 'شرکت', 'expected_version': 2, 'specialist_family': 'introduction',
+      'schema': {'clauses': template['clauses'],
+        'required_recipient': true, 'required_purpose': true, 'has_expiry': false, 'workflow': 'WF-INTRO'},
     })).thenAnswer((_) async => {...template, 'revision': 3});
     final saved = await repository.saveTemplateDraft(company: 'شرکت', revision: 2,
       clauses: loaded.clauses, workflow: loaded.workflow);
     expect(saved.workflow, 'WF-INTRO');
-    when(() => client.callAsoudMethod('$module.publish_template', data: {'company': 'شرکت', 'revision': 3}))
+    when(() => client.callAsoudMethod('asoud_erp.api.v1.forms.transition', data: {'company': 'شرکت', 'expected_version': 3, 'specialist_family': 'introduction', 'action': 'publish'}))
         .thenAnswer((_) async => {...template, 'status': 'Published', 'revision': 1});
     final published = await repository.publishTemplate(company: 'شرکت', revision: 3);
     expect(published.workflow, 'WF-INTRO');

@@ -293,12 +293,15 @@ class EmploymentCertificateRepository {
     required List<SalaryRowDefinition> salaryRows,
   }) async {
     final raw = Map<String, dynamic>.from(
-      await _client.callAsoudMethod('$_module.save_template_draft', data: {
+      await _client.callAsoudMethod('asoud_erp.api.v1.forms.save_form', data: {
         'company': company,
-        'revision': revision,
-        'clauses': clauses.map((c) => c.toMap()).toList(),
-        'salary_enabled': salaryEnabled,
-        'salary_rows': salaryRows.map((r) => r.toMap()).toList(),
+        'specialist_family': 'certificate',
+        'expected_version': revision,
+        'schema': {
+          'clauses': clauses.map((c) => c.toMap()).toList(),
+          'salary_enabled': salaryEnabled,
+          'salary_rows': salaryRows.map((r) => r.toMap()).toList(),
+        },
       }) as Map,
     );
     return EmploymentCertificateTemplate.fromMap(raw);
@@ -309,9 +312,11 @@ class EmploymentCertificateRepository {
     required int revision,
   }) async {
     final raw = Map<String, dynamic>.from(
-      await _client.callAsoudMethod('$_module.publish_template', data: {
+      await _client.callAsoudMethod('asoud_erp.api.v1.forms.transition', data: {
         'company': company,
-        'revision': revision,
+        'expected_version': revision,
+        'specialist_family': 'certificate',
+        'action': 'publish',
       }) as Map,
     );
     return EmploymentCertificateTemplate.fromMap(raw);

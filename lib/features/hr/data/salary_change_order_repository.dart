@@ -357,11 +357,12 @@ class SalaryChangeOrderRepository {
     required Map<String, dynamic> template,
   }) async {
     final result = await _client.callAsoudMethod(
-      '${_prefix}save_salary_change_order_template',
+      'asoud_erp.api.v1.forms.save_form',
       data: {
         'company': company,
-        'revision': revision,
-        'template': template,
+        'expected_version': revision,
+        'specialist_family': 'salary',
+        'schema': template,
       },
     ) as Map;
     return Map<String, dynamic>.from(result);
@@ -372,10 +373,12 @@ class SalaryChangeOrderRepository {
     int revision = 0,
   }) async {
     final result = await _client.callAsoudMethod(
-      '${_prefix}publish_salary_change_order_template',
+      'asoud_erp.api.v1.forms.transition',
       data: {
         'company': company,
-        'revision': revision,
+        'expected_version': revision,
+        'specialist_family': 'salary',
+        'action': 'publish',
       },
     ) as Map;
     return Map<String, dynamic>.from(result);

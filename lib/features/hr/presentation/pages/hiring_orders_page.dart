@@ -66,18 +66,7 @@ class _HiringOrdersViewState extends State<_HiringOrdersView> {
   _HiringViewMode _mode = _HiringViewMode.list;
   late Future<void> _designReady = _loadDesign();
 
-  Future<void> _loadDesign() async {
-    final repo = context.read<HiringOrdersCubit>().repository;
-    final published = await repo.getTemplate(company: widget.company);
-    if (!mounted) return;
-    if (published != null) {
-      _builderArticles = (published['articles'] as List? ?? [])
-          .map((row) => Map<String, String>.from(row as Map)).toList();
-      _builderPayrollRows = (published['payroll_rows'] as List? ?? [])
-          .map((row) => Map<String, String>.from(row as Map)).toList();
-    }
-    await _openTemplateBuilder();
-  }
+  Future<void> _loadDesign() => Future<void>.microtask(_openTemplateBuilder);
 
   // Form state
   String? _orderId;
@@ -94,6 +83,8 @@ class _HiringOrdersViewState extends State<_HiringOrdersView> {
   String? _validationMessage;
 
   // Template builder state
+  int _builderRevision = 0;
+  String _builderWorkflow = '';
   List<Map<String, String>> _builderArticles = [];
   List<Map<String, String>> _builderPayrollRows = [];
   List<Map<String, dynamic>> _payrollCatalog = [];
@@ -361,22 +352,28 @@ class _HiringOrdersViewState extends State<_HiringOrdersView> {
 
   Future<void> _openTemplateBuilder() async {
     final cubit = context.read<HiringOrdersCubit>();
-    final published = cubit.state.publishedTemplate;
     setState(() {
       _mode = _HiringViewMode.templateBuilder;
       _catalogLoading = true;
       _catalogError = null;
-      if (published != null) {
-        _builderArticles = (published['articles'] as List? ?? [])
-            .map((row) => Map<String, String>.from(row as Map)).toList();
-        _builderPayrollRows = (published['payroll_rows'] as List? ?? [])
-            .map((row) => Map<String, String>.from(row as Map)).toList();
-      }
     });
     try {
+      final draft = await cubit.repository.getTemplate(company: widget.company, draft: true);
       final catalog = await cubit.repository.payrollCatalog(company: widget.company);
       if (!mounted) return;
-      setState(() => _payrollCatalog = catalog);
+      setState(() {
+        _builderRevision = (draft?['revision'] as num?)?.toInt() ?? 0;
+        _builderWorkflow = '${draft?['workflow'] ?? ''}';
+        if (draft != null) {
+          _builderArticles = (draft['articles'] as List? ?? [])
+              .map((row) => Map<String, String>.from(row as Map)).toList();
+          _builderPayrollRows = (draft['payroll_rows'] as List? ?? [])
+              .map((row) => Map<String, String>.from(row as Map)).toList();
+        } else {
+          _initDefaultTemplate();
+        }
+        _payrollCatalog = catalog;
+      });
     } catch (error) {
       if (!mounted) return;
       setState(() => _catalogError = failureMessage(error));
@@ -2069,12 +2066,13 @@ class _HiringOrdersViewState extends State<_HiringOrdersView> {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
-                onPressed: state.isSubmitting ? null : () async {
+                onPressed: state.isSubmitting || _catalogLoading || _catalogError != null ? null : () async {
                   final cubit = context.read<HiringOrdersCubit>();
                   final ok = await cubit.publishTemplate({
                     'articles': _builderArticles,
                     'payroll_rows': _builderPayrollRows,
-                  });
+                    'workflow': _builderWorkflow,
+                  }, revision: _builderRevision);
                   if (ok && context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(

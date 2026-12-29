@@ -578,7 +578,7 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
   Widget build(BuildContext context) {
     return BlocConsumer<SalaryChangeOrdersCubit, SalaryChangeOrdersState>(
       listener: (context, state) {
-        if (state.publishedTemplate != null) {
+        if (_mode != _SalaryChangeViewMode.templateBuilder && state.publishedTemplate != null) {
           _syncTemplateFromState(state.publishedTemplate);
         }
       },

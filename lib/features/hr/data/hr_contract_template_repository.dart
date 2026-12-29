@@ -143,12 +143,15 @@ class ServerHrContractTemplateRepository implements HrContractTemplateRepository
     required HrContractTemplate template,
   }) async {
     final res = await client.callAsoudMethod(
-      'asoud_erp.api.v1.employment_contracts.save_contract_template',
+      'asoud_erp.api.v1.forms.save_form',
       data: {
         'company': company,
-        'clauses': [for (var i = 0; i < template.clauses.length; i++) {...template.clauses[i].toJson(), 'id': '${template.clauses[i].id}', 'order': i + 1}],
-        'salary_rows': template.payrollRows.map((r) => {...r.toJson(), 'id': '${r.id}', 'period': r.period == 'annual' ? 'yearly' : r.period}).toList(),
-        'title': template.title,
+        'specialist_family': 'contract',
+        'schema': {
+          'clauses': [for (var i = 0; i < template.clauses.length; i++) {...template.clauses[i].toJson(), 'id': '${template.clauses[i].id}', 'order': i + 1}],
+          'salary_rows': template.payrollRows.map((r) => {...r.toJson(), 'id': '${r.id}', 'period': r.period == 'annual' ? 'yearly' : r.period}).toList(),
+          'title': template.title,
+        },
         'expected_version': _draftVersions[company] ?? 0,
       },
     );
@@ -168,10 +171,12 @@ class ServerHrContractTemplateRepository implements HrContractTemplateRepository
     required HrContractTemplate template,
   }) async {
     final res = await client.callAsoudMethod(
-      'asoud_erp.api.v1.employment_contracts.publish_contract_template',
+      'asoud_erp.api.v1.forms.transition',
       data: {
         'company': company,
-        'template_id': template.id,
+        'name': template.id,
+        'specialist_family': 'contract',
+        'action': 'publish',
         'expected_version': _draftVersions[company] ?? 0,
       },
     );

@@ -332,14 +332,17 @@ class FrappePersonnelIntroductionLetterRepository implements PersonnelIntroducti
     String? workflow,
   }) async {
     final raw = Map<String, dynamic>.from(
-      await _client.callAsoudMethod('$_module.save_template_draft', data: {
+      await _client.callAsoudMethod('asoud_erp.api.v1.forms.save_form', data: {
         'company': company,
-        'revision': revision,
-        'clauses': clauses.map((c) => c.toMap()).toList(),
-        'required_recipient': requiredRecipient,
-        'required_purpose': requiredPurpose,
-        'has_expiry': hasExpiry,
-        if (workflow != null) 'workflow': workflow,
+        'specialist_family': 'introduction',
+        'expected_version': revision,
+        'schema': {
+          'clauses': clauses.map((c) => c.toMap()).toList(),
+          'required_recipient': requiredRecipient,
+          'required_purpose': requiredPurpose,
+          'has_expiry': hasExpiry,
+          if (workflow != null) 'workflow': workflow,
+        },
       }) as Map,
     );
     return PersonnelIntroductionTemplate.fromMap(raw);
@@ -351,9 +354,11 @@ class FrappePersonnelIntroductionLetterRepository implements PersonnelIntroducti
     required int revision,
   }) async {
     final raw = Map<String, dynamic>.from(
-      await _client.callAsoudMethod('$_module.publish_template', data: {
+      await _client.callAsoudMethod('asoud_erp.api.v1.forms.transition', data: {
         'company': company,
-        'revision': revision,
+        'expected_version': revision,
+        'specialist_family': 'introduction',
+        'action': 'publish',
       }) as Map,
     );
     return PersonnelIntroductionTemplate.fromMap(raw);

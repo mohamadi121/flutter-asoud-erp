@@ -55,6 +55,8 @@ import 'hr_essential_operations_page.dart';
 import 'salary_change_orders_page.dart';
 import 'contracts/hr_contract_issue_page.dart';
 import 'contracts/hr_contracts_page.dart';
+import '../../../workflows/presentation/pages/workflow_instance_detail_page.dart';
+
 part 'personnel_design.dart';
 part 'personnel_header.dart';
 part 'personnel_contact_actions.dart';

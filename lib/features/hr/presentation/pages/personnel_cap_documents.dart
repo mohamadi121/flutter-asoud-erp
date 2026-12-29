@@ -738,10 +738,20 @@ class _PersonalDocumentBodyState extends State<_PersonalDocumentBody> {
             }),
         ] else ...[
           CapRows(values: {
+            if (value('template_version').isNotEmpty) 'نسخه قالب سند': toPersianDigits(value('template_version')),
+            if (value('document_revision').isNotEmpty) 'نسخه ثبت سند': toPersianDigits(value('document_revision')),
             if (value('creation').isNotEmpty) 'ثبت سند': date('creation'),
             if (value('issued_on').isNotEmpty) 'صدور سند': date('issued_on'),
             if (value('signed_on').isNotEmpty) 'ثبت امضا': date('signed_on'),
+            if (value('last_modified').isNotEmpty) 'آخرین تغییر ثبت‌شده': date('last_modified'),
           }),
+          if (value('workflow_instance').isNotEmpty)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.history),
+              label: const Text('مشاهدهٔ سوابق کامل گردش‌کار'),
+              onPressed: () => Navigator.push<void>(context, MaterialPageRoute(
+                builder: (_) => WorkflowInstanceDetailPage(instance: value('workflow_instance')))),
+            ),
           for (final stage in stages.where((stage) => '${stage['completed_on'] ?? ''}'.isNotEmpty))
             CapRows(values: {
               'مرحله': '${stage['title'] ?? ''}',

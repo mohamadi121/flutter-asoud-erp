@@ -13,6 +13,8 @@ import '../../workflows/data/repositories/frappe_workflow_task_repository.dart';
 import '../../workflows/domain/entities/request_models.dart';
 import '../../workflows/domain/entities/workflow_task.dart';
 import '../../workflows/presentation/pages/workflow_task_detail_page.dart';
+import '../../workflows/presentation/pages/workflow_instance_detail_page.dart';
+import '../../workflows/presentation/request_screen_registry.dart';
 import '../../workflows/presentation/widgets/request_attachments.dart'
     show requestAttachmentOrigins, saveRequestFile;
 import '../../workflows/presentation/widgets/request_certificate_card.dart';
@@ -74,6 +76,28 @@ class _TrafficRequestDetailsPageState extends State<TrafficRequestDetailsPage> {
         builder: (_) => WorkflowTaskDetailPage(task: task),
       ));
       if (mounted) _reload();
+    } finally {
+      if (mounted) setState(() => _acting = false);
+    }
+  }
+
+  Future<void> _edit(String name) async {
+    if (_acting) return;
+    setState(() => _acting = true);
+    try {
+      final repo = GenericRequestRepository(widget.repository.client, widget.repository.company);
+      final current = await repo.detail(name);
+      final types = await repo.options();
+      final type = types.where((row) => row['name'] == current['workflow_definition']).firstOrNull;
+      if (!mounted) return;
+      if (current['can_edit'] != true || type == null) {
+        throw StateError('ویرایش این درخواست در وضعیت فعلی ممکن نیست.');
+      }
+      final saved = await RequestScreenRegistry.openForm(context, repo, type, existing: current);
+      if (saved == true && mounted) _reload();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(offlineFailureMessage(error))));
     } finally {
       if (mounted) setState(() => _acting = false);
     }
@@ -152,6 +176,8 @@ class _TrafficRequestDetailsPageState extends State<TrafficRequestDetailsPage> {
               final reference = '${data['reference_name'] ?? ''}';
               final canCancel = snapshot.connectionState == ConnectionState.done &&
                   data['can_cancel'] == true && reference.isNotEmpty;
+              final canEdit = snapshot.connectionState == ConnectionState.done &&
+                  data['can_edit'] == true && reference.isNotEmpty && correction.isEmpty;
               return Column(children: [
                 Expanded(child: _TrafficTracking(
                 key: ObjectKey(data),
@@ -170,7 +196,7 @@ class _TrafficRequestDetailsPageState extends State<TrafficRequestDetailsPage> {
                 tab: _tab,
                 onTab: (tab) => setState(() => _tab = tab),
               )),
-              if (correction.isNotEmpty || canCancel)
+              if (correction.isNotEmpty || canCancel || canEdit)
                 SafeArea(top: false, child: Padding(
                   padding: const EdgeInsets.all(12),
                   child: Row(children: [
@@ -179,7 +205,12 @@ class _TrafficRequestDetailsPageState extends State<TrafficRequestDetailsPage> {
                         onPressed: _acting ? null : () => _correct(correction),
                         child: const Text('اصلاح و ارسال مجدد'),
                       )),
-                    if (correction.isNotEmpty && canCancel) const SizedBox(width: 8),
+                    if (canEdit)
+                      Expanded(child: FilledButton(
+                        onPressed: _acting ? null : () => _edit(reference),
+                        child: const Text('ویرایش درخواست'),
+                      )),
+                    if ((correction.isNotEmpty || canEdit) && canCancel) const SizedBox(width: 8),
                     if (canCancel)
                       Expanded(child: OutlinedButton(
                         onPressed: _acting ? null : () => _cancel(reference),
@@ -485,6 +516,13 @@ class _TrafficTrackingState extends State<_TrafficTracking> {
                       : 'سابقه‌ای برای نمایش ثبت نشده است.')
                 else
                   WorkflowActivityTimeline(activities: tracking.activities),
+                if (widget.tab == 2 && tracking != null && _instance.isNotEmpty)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.history),
+                    label: const Text('مشاهدهٔ سوابق کامل گردش‌کار'),
+                    onPressed: () => Navigator.push<void>(context, MaterialPageRoute(
+                      builder: (_) => WorkflowInstanceDetailPage(instance: _instance))),
+                  ),
               ]),
               if (widget.tab == 0 && widget.data.containsKey('request_attachments')) ...[
                 const SizedBox(height: 8),

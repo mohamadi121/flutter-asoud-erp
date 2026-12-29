@@ -735,6 +735,9 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
         (method == 'asoud_erp.api.v1.party.save_party' &&
             const {'manual_person_code', 'iban', 'account_number', 'card_number'}
                 .any((field) => data?[field] != null)) ||
+        ((method == 'asoud_erp.api.v1.forms.save_form' ||
+            method == 'asoud_erp.api.v1.forms.transition') &&
+            data?['specialist_family'] != null) ||
         method.startsWith('asoud_erp.api.v1.form_excel.') ||
         method.startsWith('asoud_erp.api.v1.hr_operations.') ||
         method == 'asoud_erp.api.v1.hr.review_report' ||

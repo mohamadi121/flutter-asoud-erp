@@ -190,13 +190,13 @@ void main() {
           }
         };
       }
-      if (method.endsWith('save_hiring_order_template')) {
+      if (method.endsWith('forms.save_form')) {
         return {
           'revision': 2,
           'template': {'articles': []}
         };
       }
-      if (method.endsWith('publish_hiring_order_template')) {
+      if (method.endsWith('forms.transition')) {
         return {
           'revision': 2,
           'template': {'articles': []}

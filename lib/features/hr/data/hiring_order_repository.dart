@@ -237,10 +237,10 @@ class HiringOrderRepository {
   final FrappeApiClient _client;
   static const _prefix = 'asoud_erp.api.v1.hiring_orders.';
 
-  Future<Map<String, dynamic>?> getTemplate({required String company}) async {
+  Future<Map<String, dynamic>?> getTemplate({required String company, bool draft = false}) async {
     final result = await _client.callAsoudMethod(
       '${_prefix}get_hiring_order_template',
-      data: {'company': company},
+      data: {'company': company, if (draft) 'draft': 1},
     ) as Map;
     final tpl = result['template'];
     return tpl != null ? Map<String, dynamic>.from(tpl as Map) : null;
@@ -252,11 +252,12 @@ class HiringOrderRepository {
     required Map<String, dynamic> template,
   }) async {
     final result = await _client.callAsoudMethod(
-      '${_prefix}save_hiring_order_template',
+      'asoud_erp.api.v1.forms.save_form',
       data: {
         'company': company,
-        'revision': revision,
-        'template': template,
+        'expected_version': revision,
+        'specialist_family': 'hiring',
+        'schema': template,
       },
     ) as Map;
     return Map<String, dynamic>.from(result);
@@ -267,10 +268,12 @@ class HiringOrderRepository {
     int revision = 0,
   }) async {
     final result = await _client.callAsoudMethod(
-      '${_prefix}publish_hiring_order_template',
+      'asoud_erp.api.v1.forms.transition',
       data: {
         'company': company,
-        'revision': revision,
+        'expected_version': revision,
+        'specialist_family': 'hiring',
+        'action': 'publish',
       },
     ) as Map;
     return Map<String, dynamic>.from(result);
