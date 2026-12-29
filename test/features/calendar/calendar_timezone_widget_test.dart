@@ -33,7 +33,7 @@ void main() {
     );
   });
 
-  for (final width in [320.0, 390.0]) {
+  for (final width in [320.0, 390.0, 430.0]) {
     testWidgets('Calendar displays time zone in Persian at width $width', (tester) async {
       tester.view.physicalSize = Size(width, 900);
       tester.view.devicePixelRatio = 1;
@@ -63,6 +63,17 @@ void main() {
       expect(find.textContaining('America/New_York'), findsNothing);
       // Persian formatted name with Persian digits and dynamic DST offset must be shown: «نیویورک (UTC-۴:۰۰)»
       expect(find.text('منطقه زمانی: نیویورک (UTC-۴:۰۰)'), findsOneWidget);
+      await tester.tap(find.text('هفتگی'));
+      await tester.pumpAndSettle();
+      verify(() => repository.load(DateTime(2026, 3, 21), DateTime(2026, 3, 27),
+          refreshRemote: any(named: 'refreshRemote'))).called(1);
+      await tester.tap(find.text('روزانه'));
+      await tester.pumpAndSettle();
+      expect(find.byType(GridView), findsNothing);
+      await tester.tap(find.text('فهرست'));
+      await tester.pumpAndSettle();
+      expect(find.text('برنامه‌های این ماه'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   }
 }

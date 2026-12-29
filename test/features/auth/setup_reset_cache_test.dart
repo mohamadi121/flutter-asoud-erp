@@ -4,6 +4,7 @@ import 'package:asoud_erp/core/offline/local_database_store.dart';
 import 'package:asoud_erp/core/offline/local_record.dart';
 import 'package:asoud_erp/features/auth/data/setup_reset_cache.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 LocalRecord record(String prefix, List<dynamic> scope, {String suffix = '', String type = 'organization_chart',
     LocalSyncStatus status = LocalSyncStatus.synced}) => LocalRecord(
@@ -21,6 +22,21 @@ class _Store extends Fake implements LocalRecordStore {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('pending calendar writes block reset without removing any cache', () async {
+    const key = 'asoud_calendar_v1:server:admin:office';
+    SharedPreferences.setMockInitialValues({key: jsonEncode({'pending': [{'id': 'pending'}]})});
+    final store = _Store([record('org-v2:', ['server', 'admin', 'office'])]);
+    expect(await pendingCalendarResetWrites(actor: 'admin', server: 'server'), 1);
+    expect(await pendingCalendarResetWrites(actor: 'other', server: 'server'), 0);
+    await expectLater(clearResetCaches(store: store, actor: 'admin', server: 'server',
+        companies: {'office'}), throwsStateError);
+    expect(store.removed, isEmpty);
+    expect((await SharedPreferences.getInstance()).containsKey(key), isTrue);
+  });
+
   test('pending personnel outbox blocks reset only for its owner and server', () {
     final row = LocalRecord(id: 'outbox-id', entityType: 'personnel_outbox',
       payload: const {'owner': 'admin', 'server': 'server', 'company': 'office'},
