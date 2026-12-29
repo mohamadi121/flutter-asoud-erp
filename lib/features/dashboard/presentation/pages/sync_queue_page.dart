@@ -8,7 +8,9 @@ import '../../../../core/offline/local_record.dart';
 import '../../../../core/offline/offline_failure.dart';
 import '../../../../core/offline/offline_sync_service.dart';
 import '../../../../core/offline/queued_request_adapter.dart';
+import '../../../../core/offline/private_upload_policy.dart';
 import '../../../../core/theme/asoud_colors.dart';
+import '../../../../core/utils/failure_message.dart';
 import '../../../../core/utils/jalali_date.dart';
 
 /// «صف ارسال به سرور» — every write this phone still holds for the server, so
@@ -25,24 +27,50 @@ class SyncQueuePage extends StatefulWidget {
 class _SyncQueuePageState extends State<SyncQueuePage> {
   List<LocalRecord>? _rows;
   bool _busy = false;
+  String? _error;
+  StreamSubscription<void>? _scope;
+  bool _current = true;
 
   @override
   void initState() {
     super.initState();
+    final client = _provided<FrappeApiClient>(context);
+    _scope = (client is FrappeClient ? client.fileScopeChanges
+        : client?.authenticationChanges.map<void>((_) {}))?.listen((_) {
+      _current = false;
+      if (!mounted) return;
+      setState(() => _rows = null);
+      final route = ModalRoute.of(context);
+      if (route != null && route.isActive) Navigator.of(context).removeRoute(route);
+    });
     unawaited(_load());
   }
 
+  @override
+  void dispose() {
+    _current = false;
+    _scope?.cancel();
+    super.dispose();
+  }
+
   Future<void> _load() async {
-    final rows = await widget.service.unsent();
-    if (!mounted) return;
-    setState(() => _rows = rows);
+    try {
+      final rows = await widget.service.unsent();
+      if (!mounted || !_current) return;
+      setState(() { _rows = rows; _error = null; });
+    } catch (error) {
+      if (mounted && _current) setState(() => _error = failureMessage(error));
+    }
   }
 
   Future<void> _act(Future<void> Function() action) async {
+    if (_busy || !_current) return;
     setState(() => _busy = true);
     try {
       await action();
       await _load();
+    } catch (error) {
+      if (mounted && _current) setState(() => _error = failureMessage(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -69,7 +97,7 @@ class _SyncQueuePageState extends State<SyncQueuePage> {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted || !_current) return;
     final removed = await widget.service.discardReturning(row.id);
     if (!mounted) return;
     await _load();
@@ -82,12 +110,13 @@ class _SyncQueuePageState extends State<SyncQueuePage> {
           '«${name.isEmpty ? persianMutationLabel(row) : name}» از صف حذف شد'),
       action: SnackBarAction(
         label: 'بازگردانی',
-        onPressed: () => unawaited(_restore(removed)),
+        onPressed: () => unawaited(_act(() => _restore(removed))),
       ),
     ));
   }
 
   Future<void> _restore(List<LocalRecord> removed) async {
+    if (!_current) return;
     await widget.service.restore(removed);
     if (!mounted) return;
     await _load();
@@ -102,7 +131,12 @@ class _SyncQueuePageState extends State<SyncQueuePage> {
         appBar: AppBar(
           title: const Text('صف ارسال به سرور'),
         ),
-        body: rows == null
+        body: _error != null
+            ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(_error!),
+                TextButton(onPressed: _busy ? null : () => _act(_load), child: const Text('تلاش دوباره')),
+              ]))
+            : rows == null
             ? const Center(child: CircularProgressIndicator())
             : rows.isEmpty
                 ? const _QueueIsClear()
@@ -121,7 +155,7 @@ class _SyncQueuePageState extends State<SyncQueuePage> {
                             enabled: !_busy,
                             onRetry: () =>
                                 _act(() => widget.service.retry(row.id)),
-                            onDiscard: () => _confirmDiscard(row),
+                            onDiscard: () => _act(() => _confirmDiscard(row)),
                           );
                         },
                       ),
@@ -199,6 +233,7 @@ class SyncQueueItemCard extends StatelessWidget {
     final operation = persianMutationLabel(row);
     final name = outboxRecordName(row);
     final title = name.isEmpty ? operation : name;
+    final private = privateUploadOperation('${row.payload['target'] ?? row.entityType}', row.payload);
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -263,6 +298,7 @@ class SyncQueueItemCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
+            if (private) const Text(privateUploadReviewMessage),
             if (FrappeClient.isAccessOnlineOnly('${row.payload['target'] ?? ''}'))
               const Text('این تغییر دسترسی خودکار ارسال نمی‌شود؛ آن را در کارتابل دسترسی یا مدیریت کاربران بازبینی کنید. اطلاعات صف حفظ شده است.'),
             Text(
@@ -279,7 +315,7 @@ class SyncQueueItemCard extends StatelessWidget {
                 runSpacing: 4,
                 children: [
                   OutlinedButton(
-                    onPressed: enabled && !FrappeClient.isAccessOnlineOnly('${row.payload['target'] ?? ''}') ? onRetry : null,
+                    onPressed: enabled && !private && !FrappeClient.isAccessOnlineOnly('${row.payload['target'] ?? ''}') ? onRetry : null,
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(0, 48),
                       padding: const EdgeInsets.symmetric(horizontal: 12),

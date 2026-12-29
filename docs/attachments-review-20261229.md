@@ -1,88 +1,47 @@
-# Private attachments — 2026-12-29
+# بازبینی نهایی پیوست‌ها — ۲۰۲۶/۱۲/۳۰
 
-Private upload payloads now bypass the general SQLite mutation queue. Generic requests
-with private uploads use the existing stable request_id over the online transport;
-failed sends leave the form's selected files in memory. Legacy queued private bytes
-are retained with a Persian review-required failure and never replayed automatically,
-even through explicit queue retry. No unsent rows are deleted.
+مبنای این مرحله آخرین commit شاخه `fix/erp-attachments-20261229` بود: فرانت `e5b3f04d`، بک‌اند `e607c3ea`. تغییرات قبلی حفظ شده‌اند. وضعیت‌های زیر نتیجه بررسی ایستای کد هستند، نه تأیید اجرایی. تکمیل صددرصدی ادعا نمی‌شود.
 
-Request thumbnails always use the authenticated online endpoint and pass entry_name
-for RecordOnly form attachments. Legacy thumbnail caches are removed only inside the
-current server/user/company key prefix. The shared thumbnail evicts its MemoryImage
-on disposal or scope change and ignores stale responses. Download buttons and file
-selection are guarded against repeated taps; file selection reads bounded streams.
+## تطبیق ۲۲ محور
 
-The existing request detail shows restorable files only when the server permits editing,
-and enables each restore button only for allowed_actions containing restore. The same
-update_request endpoint receives restore_attachments; the WorkflowRepository and FrappeApiClient interfaces are unchanged.
-Concrete repository test fakes are updated for the new scope getters and optional argument.
+مسیرهای `services/` و `api/v1/` زیر `asoud_erp/` در بک‌اند هستند؛ مسیرهای `lib/` متعلق به فرانت‌اند هستند.
 
-Deploy with the paired backend branch fix/erp-attachments-20261229 and its migration.
-The 22-axis status and unresolved scope are documented in the backend's
-[review report](https://github.com/mohamadi121/frappe-erp-next-2/blob/fix/erp-attachments-20261229/docs/attachments-review-20261229.md).
-This is not final completion of all axes. The existing branch 53033b9 was explicitly fetched and merged after discovering the
-main-only local fetch refspec. Its PDF/image previews and organization inventory are
-preserved. Inventory now uses the central attachments.inventory.read action and adds
-owner/type/date/status filters. Request rows reuse the attachment preview/download
-component and open the existing request detail. Previews close on scope changes.
-Both supplementary patches (19 files total) were found in Downloads and reviewed.
-Form uploads now show per-file status and completed count, preserve successes, stop
-remaining files, and retry failed transfers using memory only. Access changes clear
-pending bytes. The edit form uses the preserved-scope restore contract; the patch
-that restored files as general attachments was not applied. Atomic request uploads
-still have no independent per-file transport percentage; all-module cache/viewer
-coverage remains open. No claim is made that all 22 axes are complete.
+| محور | وضعیت | شاهد کد و محدودیت واقعی |
+|---|---|---|
+| F01 اعتبارسنجی محتوا | ناقص | `services/workflow_attachment_content.py` و `private_file.before_insert`؛ بررسی مشترک ساختاری برای بارگذاری خصوصی ماژول‌های هدف و مدارک پرسنلی افزوده شد. ممیزی تمام uploaderهای عمومی Frappe انجام نشده است. |
+| F02 حدود حجم و تعداد | ناقص | `forms.upload_file`، `request_attachments` و `attachment_retention.restore`؛ ۱۰MiB فایل عمومی، ۵MiB پرونده پرسنلی و بودجه‌های موجود حفظ شدند. بودجه تجمیعی تمام مسیرهای REST قدیمی هنوز همسان نیست. |
+| F03 مالکیت، دفتر و alias | ناقص | `attachment_retention.aliases_denied` فقط اثر حذف alias دیگر را کنار می‌گذارد؛ والد، حساسیت و دفتر آن همچنان کنترل می‌شوند. موجودی پس از مجوز واقعی شمارش می‌شود. پوشش کامل همه مسیرهای بومی اثبات نشده است. |
+| F04 منشأ اتصال | کامل | `forms.upload_file/_submit_form` و `attachment_retention.capture/guard` منشأ شرکت، مالک، فرم و نسخه را حفظ می‌کنند؛ تغییر parent/visibility و جعل policy ممنوع است. مسیر قدیمی همان رکورد حفظ شد. |
+| F05 REST، Desk و دانلود | ناقص | `private_file.has_permission/is_downloadable/on_trash` و `request_access.file_document_permission/file_query` حفظ و تقویت شدند؛ thumbnailهای بومی خارج از مسیر آسود ممیزی کامل نشده‌اند. |
+| F06 صف عمومی آفلاین | کامل | `lib/core/offline/private_upload_policy.dart` و `offline_sync_service.dart` مانع ذخیره/بازپخش خصوصی‌اند. `sync_queue_page.dart` retry خصوصی را غیرفعال می‌کند، خطا/تلاش مجدد دارد و در تغییر scope بسته می‌شود؛ حذف فقط با تأیید کاربر است. |
+| F07 ارسال تکراری | کامل | قفل و مقایسه بایت پیش از ظرفیت در درخواست/فرم حفظ شد؛ بازیابی شناسه‌ها را یکتا می‌کند و File را قفل می‌کند. معیار صرفاً hash نیست. |
+| F08 حذف و بازیابی | ناقص | `attachment_retention.restore/has_references` منشأ، فیلد، URL، حجم، محتوا و alias را بررسی می‌کند. `private_file.on_trash` ارجاع‌های فرم/درخواست/وظیفه/تاریخچه پرسنلی را حفظ می‌کند. بازیابی سراسری همه ماژول‌ها وجود ندارد. |
+| F09 فایل موقت | ناقص | `attachment_retention.expire_temporary` در scheduler روزانه موجود، با قفل Form سپس File و بررسی ارجاع/alias، بارگذاری اثبات‌شده را قرنطینه می‌کند. keyset از متوقف ماندن بررسی روی اولین ۱۰۰ مورد جلوگیری می‌کند. بایت‌ها حذف نمی‌شوند؛ بازیابی موقت و تعیین تکلیف فایل قدیمی بی‌منشأ خودکار نیست. |
+| F10 نمایش مشترک | ناقص | `attachment_inventory_page.dart` و `request_attachments.dart` برای هشت گروه موجود استفاده می‌شوند؛ تمام viewerهای قدیمی ماژول‌ها بازنویسی نشده‌اند. |
+| F11 پیش‌نمایش و دانلود | ناقص | دریافت مجاز مکاتبه عادی/رسمی، دستور، وظیفه، Employee و Contract در `workflow_request.get_attachment` و ویجت PDF/تصویر موجود؛ ادغام همه viewerهای اختصاصی باقی است. |
+| F12 پیشرفت و retry | ناقص | `form_runtime/field_inputs/file_inputs.dart` موفق‌ها را نگه می‌دارد، خطا، retry حافظه‌ای و توقف فایل‌های بعدی دارد. درصد واقعی بایت هر فایل و لغو درخواست در حال انتقال هنوز در قرارداد transport/فرم مشترک وجود ندارد؛ شمارش موفق‌ها درصد انتقال نامیده نمی‌شود. |
+| F13 بندانگشتی | کامل | مسیر قبلی `get_attachment(thumbnail,entry_name)` و `RequestAttachmentThumbnail` محدود و وابسته به scope حفظ شد؛ فایل/entry/repository جدید نتیجه قبلی را جایگزین می‌کند. |
+| F14 حافظه و Cache | ناقص | eviction و عدم ذخیره خصوصی در مسیر مشترک حفظ شد؛ دریافت پرونده و نسخه‌های پرسنلی به `read_content` محدود شد. تمام cacheهای اختصاصی برنامه ممیزی نشده‌اند. |
+| F15 نسخه‌بندی | کامل | `services/personnel_documents.py` و `versions_json` حفظ شده‌اند؛ فایل نسخه قبلی بازنویسی یا پاک نمی‌شود و حذف فیزیکی ارجاع تاریخچه مسدود است. |
+| F16 ممیزی | ناقص | رخدادهای موجود upload/download/preview/remove/restore حفظ شدند؛ `attachment.expire` با audit سخت‌گیرانه و بدون محتوا اضافه شد. تمام عملیات بومی و تغییر مجوزها پوشش یکپارچه ندارند. |
+| F17 عملکرد | ناقص | موجودی ۲۵تایی، خواندن دسته‌های ۱۰۰تایی و حذف N+1 تشخیص مکاتبه در `private_file._correspondence_url`؛ شمارش دقیق هنوز باید همه نامزدها را بررسی کند و hookهای مجوز می‌توانند query اضافی داشته باشند. |
+| F18 UI/RTL | ناقص | انتخابگر شمسی موجود با ISO برای API، حالت خطا/خالی/بارگذاری و منوی ماژول مناسب عرض کم؛ رنگ‌ها و صفحات اصلی حفظ شدند. نمایش واقعی دستگاه و دسترس‌پذیری اجرایی بررسی نشده‌اند. |
+| F19 مرکز مدیریت | ناقص | `workflow_request.get_attachment_inventory` و صفحه فعلی: درخواست، فرم، مکاتبه، دستور، پرسنلی، قرارداد، وظیفه و موقت؛ رکوردهای مرتبط در صفحات موجود باز می‌شوند. سطل درخواست به بازیابی در فرم اصلی وصل است. احکام مستقل، حذف/بازیابی همه ماژول‌ها و مقصد جزئیات قرارداد از مرکز هنوز کامل نیست. |
+| F20 نگهداری | ناقص | اصل خصوصی و تاریخچه محفوظ‌اند؛ قرنطینه روزانه اختیاری است. سیاست نگهداری جامع و purge فیزیکی پیاده نشده‌اند؛ حذف خطرناک برای اعلام تکمیل اضافه نشده است. |
+| F21 آمار مصرف | ناقص | تعداد و حجم فقط پس از ACL نهایی؛ حجم فیزیکی محلی بر مبنای inode یکتا، subtotal قابل‌اندازه‌گیری و مقدار null برای نامعلوم. آمار برای شرکت/ماژول/فیلتر انتخابی است؛ تجمیع کل شرکت و سهمیه عملیاتی وجود ندارد. |
+| F22 زیرساخت | وابسته به زیرساخت | Backup/restore آزمایش‌شده، اسکن بدافزار و رمزگذاری دیسک نیازمند عملیات جداگانه است؛ اعتبارسنجی فرمت جایگزین Antivirus نیست. هیچ عملیات سرور انجام نشد. |
 
-Tests were edited but not run. No build, analyzer, CI, screenshot/layout execution or
-server deployment was performed. Colors, typography, navigation and headers are unchanged.
+## فایل‌های تغییرکرده این مرحله
 
+- بک‌اند: `api/v1/forms.py`، `api/v1/workflow_request.py`، `hooks.py` و سرویس‌های `attachment_retention.py`، `request_access.py`، `private_file.py`، `personnel_contract.py`، `personnel_native.py` و `personnel_documents.py`.
+- فرانت: `lib/features/dashboard/presentation/pages/attachment_inventory_page.dart`، `sync_queue_page.dart` و `lib/features/hr/presentation/pages/correspondence_page.dart`.
+- مستندات: همین گزارش، CHANGELOG هر دو مخزن، `docs/api/request_templates.md` بک‌اند و متادیتای گراف وابستگی مرتبط.
 
-Graph refresh exited 0 (21,223 nodes / 32,542 edges). It repaired 153 malformed graph fields,
-without dropping nodes or edges; semantic documentation labels were not regenerated.
-`git diff --check` found no whitespace errors. These are not runtime test results.
+## استقرار و کنترل نهایی
 
-## Changed files
-
-- `CHANGELOG.md`
-- `docs/attachments-review-20261229.md`
-- `graphify-out/GRAPH_REPORT.md`
-- `graphify-out/graph.html`
-- `graphify-out/graph.json`
-- `graphify-out/manifest.json`
-- `lib/core/network/frappe_client.dart`
-- `lib/core/offline/offline_mutation_store.dart`
-- `lib/core/offline/offline_sync_service.dart`
-- `lib/core/offline/private_upload_policy.dart`
-- `lib/features/dashboard/presentation/pages/attachment_inventory_page.dart`
-- `lib/features/dashboard/presentation/pages/settings_dashboard_content.dart`
-- `lib/features/directives/data/directive_repository.dart`
-- `lib/features/directives/domain/directive_models.dart`
-- `lib/features/directives/presentation/directive_pages.dart`
-- `lib/features/directives/presentation/widgets/directive_widgets.dart`
-- `lib/features/form_builder/form_runtime/field_inputs/file_inputs.dart`
-- `lib/features/form_builder/form_runtime/traffic_request_details.dart`
-- `lib/features/hr/data/personnel_repository.dart`
-- `lib/features/secretariats/presentation/letter_pages.dart`
-- `lib/features/workflows/data/generic_request_repository.dart`
-- `lib/features/workflows/data/repositories/frappe_workflow_task_repository.dart`
-- `lib/features/workflows/presentation/cubit/workflow_task_detail_cubit.dart`
-- `lib/features/workflows/presentation/pages/generic_request_page.dart`
-- `lib/features/workflows/presentation/widgets/request_attachments.dart`
-- `lib/features/workflows/presentation/widgets/request_detail_scaffold.dart`
-- `lib/features/workflows/presentation/widgets/request_field_widgets.dart`
-- `lib/features/workflows/presentation/widgets/request_form_controller.dart`
-- `test/features/request_templates/test_support.dart`
-- `test/features/workflows/generic_request_form_test.dart`
-- `test/features/workflows/generic_request_page_templates_test.dart`
-- `test/features/workflows/generic_request_repository_templates_test.dart`
-- `test/features/workflows/generic_request_repository_test.dart`
-- `test/features/workflows/request_certificate_test.dart`
-- `test/features/workflows/request_comment_refusal_test.dart`
-- `test/features/workflows/request_detail_scaffold_test.dart`
-- `test/features/workflows/request_execution_test.dart`
-- `test/features/workflows/request_link_fields_test.dart`
-- `test/features/workflows/request_list_view_test.dart`
-- `test/features/workflows/request_returned_correction_test.dart`
-- `test/features/workflows/request_void_test.dart`
-- `test/features/workflows/task_to_request_view_test.dart`
-- `test/ui/request_flow_pages_test.dart`
+- migration تازه یا وابستگی جدیدی در این مرحله اضافه نشد. استقرار کل شاخه همچنان به وابستگی `olefile` و patch موجود `v0_22/attachment_retention.py` برای دو Custom Field روی File نیاز دارد. مدیر استقرار باید dependencyها و migration موجود را اعمال کند؛ در این جلسه اجرا نشدند.
+- scheduler موجود پس از استقرار hook به‌روز شود. قرنطینه به‌صورت پیش‌فرض خاموش است؛ تنظیم صریح `asoud_attachment_temporary_days` بین ۷ تا ۳۶۵ روز آن را فعال می‌کند. این تنظیم آزادسازی فضای دیسک نیست. فایل دارای ارجاع، alias یا منشأ نامعلوم خودکار حذف نمی‌شود.
+- مجوز `attachments.inventory.read` از کاتالوگ مرکزی دفتر می‌آید؛ مجوز ردیف و عملیات جایگزین نمی‌شود. ماژول فاقد قابلیت حذف/بازیابی چنین عملیاتی اعلام نمی‌کند.
+- قابلیت‌های سالم قبلی، مسیرهای API، قفل‌های درخواست، مجوز محرمانگی، نسخه‌های پرسنلی، preview و عدم بازپخش فایل خصوصی حفظ شدند. هسته، CI، تست‌ها و main تغییر نکردند.
+- فقط بازبینی Diff، `git diff --check`، parse ایستای Python و به‌روزرسانی AST گراف فایل‌های مرتبط انجام شد. تست، Build، Analyze، Lint، migration، deployment و اجرای سرور انجام نشد؛ نتیجه موفق CI ادعا نمی‌شود.
+- دو PR اصلاحی موجود به‌صورت Draft باقی می‌مانند: فرانت #142، بک‌اند #126. ادغام در main انجام نمی‌شود.

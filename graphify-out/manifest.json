@@ -1980,9 +1980,9 @@
     "semantic_hash": ""
   },
   "lib/features/dashboard/presentation/pages/sync_queue_page.dart": {
-    "mtime": 1798574652.0022926,
-    "seen": 1798575566.7243054,
-    "ast_hash": "8f3f1120d3d27e2a14ecee171ecd8094",
+    "mtime": 1798578449.842245,
+    "seen": 1798578480.1785414,
+    "ast_hash": "4c29a381aa5aec961d72def15e38e637",
     "semantic_hash": ""
   },
   "lib/features/dashboard/presentation/pages/sync_status_indicator.dart": {
@@ -6756,9 +6756,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/correspondence_page.dart": {
-    "mtime": 1798574652.3639076,
-    "seen": 1798575566.7253048,
-    "ast_hash": "4c2e884941342523830586a9eb5e0ef5",
+    "mtime": 1798578211.3103619,
+    "seen": 1798578480.1785414,
+    "ast_hash": "4d33a066263c8a5d76166fccb7b94866",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/hr_management_reports_page.dart": {
@@ -6828,9 +6828,9 @@
     "semantic_hash": ""
   },
   "lib/features/dashboard/presentation/pages/attachment_inventory_page.dart": {
-    "mtime": 1798576491.8312252,
-    "seen": 1798576651.2387538,
-    "ast_hash": "2c917ea05eccd4dd6885ca81b19ab1dd",
+    "mtime": 1798578280.5920513,
+    "seen": 1798578480.1785414,
+    "ast_hash": "e47af0ed37ea456610cad0d4721e20f0",
     "semantic_hash": ""
   }
 }

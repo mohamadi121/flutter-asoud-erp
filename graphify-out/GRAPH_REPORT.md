@@ -3279,3 +3279,9 @@ _Questions this graph is uniquely positioned to answer:_
   _High betweenness centrality (0.005) - this node is a cross-community bridge._
 - **Should `workflow_check_phase10_test.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.07142857142857142 - nodes in this community are weakly interconnected._
+## Attachments: targeted static update
+
+Updated AST only for the changed attachment, inventory and queue paths. Unrelated graph sources are preserved. No application tests, build or analyzer were run.
+Changed source files: 3. Current graph: 21240 nodes, 32571 edges.
+
+- Existing central permission, native File, personnel history and private upload contracts are reused. Token cost: 0 input / 0 output; local AST extraction only.
