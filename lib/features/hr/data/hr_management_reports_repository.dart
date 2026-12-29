@@ -4,21 +4,27 @@ import '../../../core/network/frappe_client.dart';
 typedef ManagementRow = Map<String, dynamic>;
 
 class HrManagementReportsRepository {
-  HrManagementReportsRepository(this.client, this.company);
+  HrManagementReportsRepository(this.client, this.company)
+      : _scope = _capture(client);
   final FrappeApiClient client;
   final String company;
+  final ({int session, int office})? _scope;
+
+  static ({int session, int office})? _capture(FrappeApiClient client) =>
+      client is FrappeClient ? client.queueContext : null;
+
+  bool get isCurrent {
+    final api = client;
+    return api.isAuthenticated && (api is! FrappeClient ||
+        (api.queueContext == _scope && !api.isRepresentingPersonnel &&
+            api.queueOffice == company));
+  }
 
   Future<ManagementRow> load({String? report, String? from, String? to,
       String groupBy = 'department', int start = 0}) async {
     final api = client;
-    final scope = api is FrappeClient ? api.queueContext : null;
     void verify() {
-      if (!api.isAuthenticated ||
-          (api is FrappeClient && (api.queueContext != scope ||
-              (api.queueOffice != null && api.queueOffice != company)))) {
-        throw const ApiException(kind: ApiFailureKind.forbidden,
-            message: 'نشست یا دفتر انتخاب‌شده تغییر کرده است.');
-      }
+      if (!isCurrent) throw FrappeClient.queueContextChanged;
     }
     verify();
     final data = await api.callAsoudMethod(

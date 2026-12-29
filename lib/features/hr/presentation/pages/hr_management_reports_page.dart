@@ -65,8 +65,13 @@ class _HrManagementReportsPageState extends State<HrManagementReportsPage> {
     _from = from; _to = to; _load();
   }
 
-  void _open(Widget page) => Navigator.push(context,
-      MaterialPageRoute<void>(builder: (_) => page));
+  void _open(Widget page) {
+    if (!widget.repository.isCurrent) {
+      setState(() {});
+      return;
+    }
+    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
+  }
 
   Widget _details(ManagementRow data) {
     final rows = _rows(data['rows']);
@@ -140,6 +145,9 @@ class _HrManagementReportsPageState extends State<HrManagementReportsPage> {
       body: SafeArea(child: FutureBuilder<ManagementRow>(
         future: _catalog,
         builder: (context, snapshot) {
+          if (!widget.repository.isCurrent) {
+            return const ErrorState(failure: FrappeClient.queueContextChanged);
+          }
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
           }

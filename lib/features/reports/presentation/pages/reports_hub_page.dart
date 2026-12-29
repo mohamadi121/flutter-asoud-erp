@@ -38,6 +38,10 @@ class _ReportsHubPageState extends State<ReportsHubPage> {
       return {};
     }
     final repository = HrManagementReportsRepository(client, company);
+    if (!repository.isCurrent) {
+      _repository = null;
+      return {};
+    }
     _repository = repository;
     return repository.load();
   }
@@ -65,13 +69,15 @@ class _ReportsHubPageState extends State<ReportsHubPage> {
         builder: (context, financial) => FutureBuilder<ManagementRow>(
           future: _hr,
           builder: (context, hr) {
-            if (financial.connectionState != ConnectionState.done ||
-                hr.connectionState != ConnectionState.done) {
+            final financeLoading = financial.connectionState != ConnectionState.done;
+            final hrLoading = hr.connectionState != ConnectionState.done;
+            final finance = !financeLoading && financial.data?.canSeeReports == true;
+            final repository = _repository;
+            final human = !hrLoading && repository != null && repository.isCurrent &&
+                hr.hasData && hasHrReports(hr.data!);
+            if (!finance && !human && (financeLoading || hrLoading)) {
               return const Center(child: CircularProgressIndicator());
             }
-            final finance = financial.data?.canSeeReports == true;
-            final repository = _repository;
-            final human = repository != null && hr.hasData && hasHrReports(hr.data!);
             if (!finance && !human && !financial.hasError && !hr.hasError) {
               return const EmptyState(icon: Icons.lock_outline_rounded,
                 title: 'دسترسی به گزارش‌ها',
@@ -84,11 +90,17 @@ class _ReportsHubPageState extends State<ReportsHubPage> {
                 }));
             }
             return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
-              if (human) _ReportCard(
+              if (human && repository != null) _ReportCard(
                 title: 'گزارش‌های منابع انسانی',
                 description: 'آمار پرسنل، سررسیدها و گزارش‌های عملیاتی مجاز',
                 icon: Icons.people_outline_rounded, color: AsoudTileColors.base,
-                onTap: () => _open(HrManagementReportsPage(repository: repository!)),
+                onTap: () {
+                  if (repository.isCurrent) {
+                    _open(HrManagementReportsPage(repository: repository));
+                  } else {
+                    setState(() => _hr = _loadHr());
+                  }
+                },
               ),
               if (finance) ...[
                 _ReportCard(title: 'دفتر کل',
@@ -100,7 +112,9 @@ class _ReportsHubPageState extends State<ReportsHubPage> {
                   icon: Icons.balance_rounded, color: AsoudTileColors.base,
                   onTap: () => _open(TrialBalancePage(company: _company))),
               ],
-              if (financial.hasError || hr.hasError) TextButton(
+              if (financeLoading || hrLoading)
+                const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator())),
+              if ((!financeLoading && financial.hasError) || (!hrLoading && hr.hasError)) TextButton(
                 onPressed: () => setState(() {
                   _financial = capabilitiesOf(context); _hr = _loadHr();
                 }), child: const Text('دریافت دوباره گزارش‌های در دسترس نیست')),
