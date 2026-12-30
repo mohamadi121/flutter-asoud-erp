@@ -470,9 +470,13 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
               as String? ??
           '');
   late final grants =
-      accessGrants(protectedProfile(widget.profile) ? widget.profile?['effective_grants'] : widget.profile?['grants'] ?? widget.example?['grants']);
+      accessGrants(protectedProfile(widget.profile)
+          ? (widget.profile?['effective_grants'])
+          : (widget.profile?['grants'] ?? widget.example?['grants']));
   late final initialActions =
-      actionPermissionKeys(protectedProfile(widget.profile) ? widget.profile?['effective_actions'] : widget.profile?['action_permissions']);
+      actionPermissionKeys(protectedProfile(widget.profile)
+          ? (widget.profile?['effective_actions'])
+          : (widget.profile?['action_permissions']));
   late final selectedActions = {
     ...initialActions, if (!protectedProfile(widget.example)) ...actionPermissionKeys(widget.example?['action_permissions']),
   };
@@ -1302,9 +1306,11 @@ class _AccessScopeGuardState extends State<AccessScopeGuard> {
   bool invalid = false;
   void bind() {
     final client = widget.repository.client;
-    if (client is FrappeClient) subscription = client.accessChanges.listen((_) {
-      if (mounted) setState(() => invalid = true);
-    });
+    if (client is FrappeClient) {
+      subscription = client.accessChanges.listen((_) {
+        if (mounted) setState(() => invalid = true);
+      });
+    }
   }
   @override
   void initState() { super.initState(); bind(); }
@@ -1383,12 +1389,16 @@ class _SystemAdministrationPanelState extends State<SystemAdministrationPanel> {
         if (transfer) 'expected_owner': data!['primary_user'] else 'enabled': enabled == true ? 1 : 0,
       });
       if (mounted) await load();
-    } catch (e) { if (mounted) setState(() {
-      error = failureMessage(e);
-      if (failureIsForbidden(e) || (e is ApiException && e.isUnauthorized)) {
-        data = null; selected = null; nextCursor = null;
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          error = failureMessage(e);
+          if (failureIsForbidden(e) || (e is ApiException && e.isUnauthorized)) {
+            data = null; selected = null; nextCursor = null;
+          }
+        });
       }
-    }); }
+    }
     finally { if (mounted) setState(() => busy = false); }
   }
   Future<void> synchronize(String user) async {
@@ -1401,12 +1411,16 @@ class _SystemAdministrationPanelState extends State<SystemAdministrationPanel> {
     try {
       await widget.repository.call('sync_system_admin_permissions', {'user': user});
       if (mounted) await load();
-    } catch (e) { if (mounted) setState(() {
-      error = failureMessage(e);
-      if (failureIsForbidden(e) || (e is ApiException && e.isUnauthorized)) {
-        data = null; selected = null; nextCursor = null;
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          error = failureMessage(e);
+          if (failureIsForbidden(e) || (e is ApiException && e.isUnauthorized)) {
+            data = null; selected = null; nextCursor = null;
+          }
+        });
       }
-    }); }
+    }
     finally { if (mounted) setState(() => busy = false); }
   }
   @override

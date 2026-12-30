@@ -112,16 +112,6 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
     refresh();
   }
 
-  @override
-  void didUpdateWidget(OfficeUsersPage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.company != widget.company) {
-      people = []; directory = null; directoryError = null;
-      selectedDepartment = ''; selectedProfile = ''; page = 0;
-      refresh();
-    }
-  }
-
   Future<void> refresh() async {
     await Future.wait([load(), loadDirectory()]);
   }
