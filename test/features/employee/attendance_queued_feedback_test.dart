@@ -101,7 +101,7 @@ void main() {
     verify(() => repository.attendance('2026-09-23', '2026-09-25')).called(1);
     final retry = find.ancestor(
       of: find.textContaining(RegExp('کارکرد ماهانه:.*تلاش دوباره')),
-      matching: find.byType(TextButton),
+      matching: find.byWidgetPredicate((widget) => widget is TextButton),
     );
     expect(retry, findsOneWidget);
     expect(find.text('حضوری ثبت نشده'), findsNothing);
