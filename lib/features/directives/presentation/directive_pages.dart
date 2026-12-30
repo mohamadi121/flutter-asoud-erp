@@ -810,7 +810,7 @@ class _DirectiveDetailPageState extends State<DirectiveDetailPage> {
                                         if (d.can('save_draft'))
                                           FilledButton(
                                               onPressed: () async {
-                                                if (!await _activeOffice() || !mounted) return;
+                                                if (!await _activeOffice() || !context.mounted) return;
                                                 await Navigator.of(context).push<
                                                         void>(
                                                     MaterialPageRoute(
