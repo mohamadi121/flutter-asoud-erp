@@ -413,7 +413,7 @@ class _WorkReportsPageState extends State<WorkReportsPage> {
       });
     }
     if (_client is FrappeClient) {
-      _accessSubscription = (_client as FrappeClient).accessChanges.listen(reset);
+      _accessSubscription = _client.accessChanges.listen(reset);
     }
   }
 
