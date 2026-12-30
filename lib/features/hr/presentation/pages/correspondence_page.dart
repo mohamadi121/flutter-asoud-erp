@@ -17,8 +17,10 @@ Future<void> showCorrespondenceDetail(BuildContext context,
     await showModalBottomSheet<void>(context: context, isScrollControlled: true,
       builder: (_) => _CorrespondenceDetail(repository: repository, detail: detail));
   } catch (error) {
-    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(failureMessage(error))));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failureMessage(error))));
+    }
   }
 }
 
