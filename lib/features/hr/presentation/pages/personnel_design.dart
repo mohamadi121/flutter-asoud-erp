@@ -166,12 +166,12 @@ class _PersonnelList extends StatelessWidget {
               // Keep the create entry point available during a failed list
               // refresh. The repository/server still authorizes persistence;
               // offline saves remain drafts in the existing local outbox.
-              final canWritePersonnel = caps.canWritePersonnel;
+              final canCreatePersonnel = caps.canCreatePersonnel;
               final visible = state.visible;
               return Scaffold(
           backgroundColor: _canvas,
           appBar: _personnelHeader(context, 'پرسنل',
-              action: canWritePersonnel
+              action: canCreatePersonnel
                   ? Padding(
                       padding: const EdgeInsets.all(9),
                       child: IconButton.filled(

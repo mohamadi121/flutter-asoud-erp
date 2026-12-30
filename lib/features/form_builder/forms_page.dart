@@ -69,7 +69,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
   late String kind = widget.initialKind;
   String query = '', module = '', status = '';
   bool expandedModules = false;
-  bool _systemManager = false;
+  bool _canChangeFormStatus = false;
   bool _acting = false;
   late final TextEditingController _searchController = TextEditingController();
   late Future<List<FormMap>> rows = repository.list(kind, manage: true);
@@ -310,7 +310,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
       }
       final builtin = row['builtin_key'];
       if (action == 'remove_builtin') {
-        if (!_systemManager || builtin == null) return;
+        if (!_canChangeFormStatus || builtin == null) return;
         if (!await formConfirm(context,
             'این قالب از فهرست شرکت حذف شود؟ اطلاعات ثبت‌شده و نسخه‌های قبلی حفظ می‌شوند.')) {
           return;
@@ -660,7 +660,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
         if (!snapshot.data!.canManageForms) {
           return const AccessDeniedScaffold();
         }
-        _systemManager = snapshot.data!.canManageRoles;
+        _canChangeFormStatus = snapshot.data!.canChangeFormStatus;
         return _buildContent(context, caps: snapshot.data);
       },
     );
@@ -713,7 +713,11 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
               context,
               MaterialPageRoute(builder: (_) => FormExcelPage(
                 repository: FormExcelRepository(client, effectiveCompany),
-                canDesignHr: caps.canManageContractTemplates && caps.canManageSalaryTemplates,
+                // Hiring orders have a dedicated editor, outside this workbook format.
+                canDesignHr: caps.canManageContractTemplates ||
+                    caps.canManageCertificateTemplates ||
+                    caps.canManageIntroductionTemplates ||
+                    caps.canManageSalaryTemplates,
               )),
             );
             if (mounted) reload();
@@ -968,6 +972,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
                           _searchKey(query).split(RegExp(r'\s+')).every(text.contains);
                     }
                     final design = designsByFamily[r['template_family']];
+                    if (r['template_family'] != null && design == null) return false;
                     final rowModule = r['template_family'] is String ? 'HR' : (s['module'] ?? r['module_key']);
                     return (title.contains(query) || (design?.title.contains(query) ?? false)) &&
                         (module.isEmpty ||
@@ -1281,7 +1286,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
                 constraints: const BoxConstraints(),
                 onSelected: (v) => action(v, row),
                 itemBuilder: (_) => [
-                  if (row['builtin_key'] != null && _systemManager)
+                  if (row['builtin_key'] != null && _canChangeFormStatus)
                     const PopupMenuItem(value: 'remove_builtin', child: Text('حذف از فهرست شرکت')),
                   const PopupMenuItem(
                     value: 'edit',
@@ -1300,7 +1305,7 @@ class _VersionedFormsPageState extends State<VersionedFormsPage> with WidgetsBin
                       value: 'preview',
                       child: Text('پیش‌نمایش'),
                     ),
-                    if (_systemManager && row['builtin_key'] == null) PopupMenuItem(
+                    if (_canChangeFormStatus && row['builtin_key'] == null) PopupMenuItem(
                       value: row['disabled'] == 1 ? 'enable' : 'disable',
                       child: Text(
                         row['disabled'] == 1 ? 'فعال‌سازی' : 'غیرفعال‌سازی',

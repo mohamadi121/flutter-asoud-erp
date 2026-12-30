@@ -774,25 +774,27 @@ class _HrDocumentActionsState extends State<HrDocumentActions> {
 
 List<_Action> _hrDocumentActions(BuildContext context, String company, Capabilities caps,
     void Function(Widget) open) => [
-    if (caps.canIssueHrDocuments) ...[
+    if (caps.canIssueContracts)
       _Action('قراردادهای پرسنلی', 'صدور، پیگیری و چاپ قراردادهای کار',
         Icons.badge_outlined, AsoudTileColors.base,
         () => open(HrContractsPage(company: company,
           canManageTemplate: caps.canManageContractTemplates,
           repository: ServerHrContractsRepository(context.read<FrappeApiClient>()),
           templateRepository: ServerHrContractTemplateRepository(context.read<FrappeApiClient>())))),
+    if (caps.canIssueCertificates)
       _Action('گواهی‌های اشتغال به کار', 'صدور، مشاهده و چاپ اسناد پرسنلی',
         Icons.description_outlined, AsoudColors.cyan,
         () => open(EmploymentCertificatesPage(company: company,
           canManageTemplate: caps.canManageCertificateTemplates))),
+    if (caps.canIssueHiringOrders)
       _Action('احکام استخدام', 'صدور، پیگیری و چاپ احکام کارگزینی',
         Icons.assignment_outlined, AsoudColors.purple,
         () => open(HiringOrdersPage(company: company, capabilities: caps))),
+    if (caps.canIssueIntroductions)
       _Action('معرفی‌نامه‌های پرسنلی', 'صدور، مشاهده و چاپ معرفی‌نامه‌ها',
         Icons.assignment_ind_outlined, AsoudColors.warning,
         () => open(PersonnelIntroductionLettersPage(company: company,
           canManageTemplate: caps.canManageIntroductionTemplates))),
-    ],
 ];
 
 List<_Action> _hrSalaryActions(BuildContext context, String company, Capabilities caps,

@@ -40,19 +40,27 @@ class OperationsRepository {
     } on Object {
       throw const ApiException.protocol();
     }
-    final roles = user.roles;
-    final isAdmin =
-        user.userId == 'Administrator' || roles.contains('System Manager');
+    if (user.permissions.contains('business.scope_checked') &&
+        user.permissionCompany != company) {
+      throw const ApiException(
+        kind: ApiFailureKind.validation,
+        message: 'دفتر مجوزها تغییر کرده است. دوباره دفتر را انتخاب کنید.',
+      );
+    }
+    final capabilities = Capabilities.fromRoles(
+      user.roles,
+      permissions: user.permissions,
+    );
     // The HR dashboard owns this office-scoped policy. Do not infer access
     // from account roles or an Employee link, which may be stale or unscoped.
     final hasHr = await _hrAccess(company);
-    final hasFinance =
-        isAdmin || Capabilities.fromRoles(roles).canSeeAccounting;
+    final hasFinance = capabilities.canSeeAccounting;
     final modules = {
       if (hasHr) OperationsModule.hr,
       if (hasFinance) OperationsModule.finance,
     };
-    if (isAdmin) {
+    if (capabilities.canOpenSecretariat ||
+        (!user.permissions.contains('business.scope_checked') && user.userId == 'Administrator')) {
       // Check the existing endpoint and its office-scoped ACL, not merely
       // the role: a valid, empty secretariat list still permits entry.
       try {

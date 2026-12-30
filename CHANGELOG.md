@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Access: Use office-scoped access across navigation, profiles, personnel, forms and secretariats. Show the authoritative administrator as locked and preserve editable delegated grants. Requires matching backend.
+
 - Directives: authorized cross-office viewing with confirmed office switching before actions; server draft/file grants; private recovery acknowledgement; cancelled executor history labels and bounded recovery navigation. Requires matching directive API changes. No tests, build, analyze or CI were executed.
 
 - Directives: use the existing cartable and action forms for scoped pending-receipt lookup, manager replacement, cancellation and extension; retain Asoud visuals and secure metadata only. Requires paired backend; tests and CI were not run.

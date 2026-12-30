@@ -69,6 +69,7 @@ class FrappeUserContext {
     required this.fullName,
     required this.roles,
     this.permissions = const [],
+    this.permissionCompany,
     this.employeeId,
     this.employeeName,
     this.company,
@@ -86,6 +87,7 @@ class FrappeUserContext {
         (json['roles'] as List).map((role) => role.toString()),
       ),
       permissions: (json['permissions'] as List? ?? []).map((p) => '$p').toList(),
+      permissionCompany: json['permission_company'] as String?,
       employeeId: employeeMap['name'] as String?,
       employeeName: employeeMap['employee_name'] as String?,
       company: employeeMap['company'] as String?,
@@ -96,6 +98,7 @@ class FrappeUserContext {
   final String fullName;
   final List<String> roles;
   final List<String> permissions;
+  final String? permissionCompany;
   final String? employeeId;
   final String? employeeName;
   final String? company;
@@ -107,6 +110,7 @@ class FrappeUserContext {
         'full_name': fullName,
         'roles': roles,
         'permissions': permissions,
+        if (permissionCompany != null) 'permission_company': permissionCompany,
         'employee': {
           'name': employeeId,
           'employee_name': employeeName,
@@ -299,7 +303,9 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
   bool canResumeSecretariatOffline(String office) =>
       !isRepresentingPersonnel && offlineSessionUserId != null &&
       office.isNotEmpty && _lastEnteredOffice == office &&
-      (_knownUser?.roles.any((role) => role == 'Administrator' || role == 'System Manager') ?? false);
+      (_knownUser?.permissions.contains('access.scope_checked') == true
+          ? _knownUser!.userId == 'Administrator' || _knownUser!.permissions.contains('site.admin')
+          : (_knownUser?.roles.any((role) => role == 'Administrator' || role == 'System Manager') ?? false));
   DateTime? _offlineUntil;
   int _sessionGeneration = 0;
   int _officeGeneration = 0;

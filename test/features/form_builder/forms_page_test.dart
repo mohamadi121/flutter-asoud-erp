@@ -43,6 +43,21 @@ class _FakeEmployeeClient extends Fake implements FrappeApiClient {
       );
 }
 
+class _ScopedDesigner extends _FakeManagerClient {
+  _ScopedDesigner(this.permission) : super(bulkExcelAvailable: true, forms: [
+    for (final family in ['contract', 'certificate', 'hiring'])
+      {'name': family, 'kind': 'Document', 'title': 'قالب ذخیره شده $family',
+        'module_key': 'HR', 'template_family': family, 'status': 'Draft'},
+  ]);
+  final String permission;
+
+  @override
+  Future<FrappeUserContext> getCurrentUser() async => FrappeUserContext(
+      userId: 'designer@asoud.local', fullName: 'طراح', roles: const ['Employee'],
+      permissions: ['business.scope_checked', 'forms.design', permission],
+      company: 'شرکت داده‌پردازی آسود');
+}
+
 class _FakeManagerClient extends Fake implements FrappeApiClient {
   _FakeManagerClient({
     this.forms,
@@ -363,6 +378,25 @@ Widget _wrap(Widget child, FrappeApiClient client) =>
     );
 
 void main() {
+  for (final family in ['certificate', 'hiring']) {
+    testWidgets('only authorized HR templates are shown in management and Excel for $family', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.binding.setSurfaceSize(const Size(430, 1150));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(_wrap(const VersionedFormsPage(
+        company: 'شرکت داده‌پردازی آسود', initialKind: 'Document'),
+        _ScopedDesigner('hr.$family.design')));
+      await tester.pumpAndSettle();
+      expect(find.text('قالب ذخیره شده $family'), findsOneWidget);
+      expect(find.text('قالب ذخیره شده contract'), findsNothing);
+      expect(find.text('قالب قرارداد، تمدید و الحاقیه'), findsNothing);
+      await tester.tap(find.text('مدیریت گروهی فرم‌ها'));
+      await tester.pumpAndSettle();
+      expect(find.text('اکسل قالب‌های مجاز منابع انسانی'),
+          family == 'certificate' ? findsOneWidget : findsNothing);
+    });
+  }
+
   testWidgets('bulk Excel entry is only shown when the manage catalog enables it', (tester) async {
     SharedPreferences.setMockInitialValues({});
     const company = 'شرکت داده‌پردازی آسود';

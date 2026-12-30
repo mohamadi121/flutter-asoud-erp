@@ -378,8 +378,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                                         child: CircularProgressIndicator()),
                                   );
                                 }
-                                final canSeeAccounting =
-                                    snapshot.data?.canSeeAccounting ?? false;
+                                final canReadParties =
+                                    snapshot.data?.canReadParties ?? false;
                                 return _QuickActions(
                                   onPayments: () => Navigator.of(context).push(
                                     MaterialPageRoute<void>(
@@ -418,7 +418,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                                           company: officeName ?? ''),
                                     ),
                                   ),
-                                  onParties: canSeeAccounting
+                                  onParties: canReadParties
                                       ? () => Navigator.of(context).push(
                                             MaterialPageRoute<void>(
                                               builder: (_) =>

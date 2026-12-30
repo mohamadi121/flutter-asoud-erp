@@ -365,7 +365,7 @@ class _PersonnelDetailState extends State<PersonnelDetailPage> {
         : await widget.repository.detail(widget.id);
     final capabilities = await _capabilities;
     final canManage = !widget.readOnly && widget.selfFile == null;
-    final livePortrait = canManage && capabilities.canManageOrganization &&
+    final livePortrait = canManage && capabilities.canWritePersonnel &&
         data['offline'] != true && !isLocalPersonnelId(widget.id) && photoSession;
     return _PersonnelBundle(
       data: data,

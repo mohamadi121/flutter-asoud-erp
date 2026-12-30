@@ -328,7 +328,7 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> wit
                                       AccessManagementRepository(context.read<FrappeApiClient>())),
                                   ),
                         ),
-                      if (capabilities.canManageOrganization)
+                      if (capabilities.canReadOrganization)
                         _ActionCard(
                           'ساختار سازمانی',
                           Icons.account_tree_outlined,
@@ -337,9 +337,7 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> wit
                               ? () => _open(OrganizationPage(company: company!))
                               : null,
                         ),
-                      if (!widget.offlinePreview &&
-                          (snapshot.data?.roles.any((role) =>
-                                  role == 'Administrator' || role == 'System Manager') ?? false))
+                      if (!widget.offlinePreview && capabilities.canConfigureSecretariat)
                         _ActionCard(
                           'دبیرخانه',
                           Icons.domain_outlined,
@@ -406,7 +404,7 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> wit
                       ),
                       if (capabilities.canManageRoles)
                         _ActionCard(
-                          'پروفایل‌های دسترسی',
+                          'کارتابل دسترسی',
                           Icons.shield_outlined,
                           AsoudColors.primary,
                           note: 'الگوهای مجوز دفتر',

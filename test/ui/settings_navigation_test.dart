@@ -76,12 +76,12 @@ void main() {
       expect(find.text('Admin'), findsNothing);
       expect(tester.takeException(), isNull);
       for (var i = 0;
-          i < 12 && find.text('پروفایل‌های دسترسی').hitTestable().evaluate().isEmpty;
+          i < 12 && find.text('کارتابل دسترسی').hitTestable().evaluate().isEmpty;
           i++) {
         await tester.drag(find.byType(ListView).first, const Offset(0, -180));
         await tester.pumpAndSettle();
       }
-      await tester.tap(find.text('پروفایل‌های دسترسی'));
+      await tester.tap(find.text('کارتابل دسترسی'));
       await tester.pumpAndSettle();
       // The destination remains navigable offline; the repository explains
       // that permission changes require an authenticated session.
@@ -172,7 +172,7 @@ void main() {
       'مدیریت کاربران',
       'ماژول‌ها',
       'انواع درخواست',
-      'پروفایل‌های دسترسی',
+      'کارتابل دسترسی',
       'گردش کار',
       'دبیرخانه',
       'منابع انسانی',
@@ -207,7 +207,7 @@ void main() {
       'ساختار سازمانی',
       'ماژول‌ها',
       'انواع درخواست',
-      'پروفایل‌های دسترسی',
+      'کارتابل دسترسی',
       'گردش کار',
       'دبیرخانه',
     ]) {

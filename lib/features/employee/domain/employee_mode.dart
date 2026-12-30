@@ -15,4 +15,12 @@ const managerRoles = {
 
 /// A user linked to an Employee without any management role sees their own panel.
 bool isEmployeeOnly(FrappeUserContext user) =>
-    user.employeeId != null && !user.roles.any(managerRoles.contains);
+    user.employeeId != null &&
+    !user.roles.any(managerRoles.contains) &&
+    !user.permissions.any((key) => const {
+      'site.admin', 'access.manage', 'accounting.chart.read', 'secretariat.open', 'forms.design',
+      'workflow.design', 'documents.design', 'calendar.holidays', 'party.read', 'organization.read', 'reports.read',
+      'hr.personnel.view', 'hr.contract.issue', 'hr.hiring.issue',
+      'hr.introduction.issue', 'hr.certificate.issue', 'salary.settings.read',
+      'salary.orders.issue', 'salary.orders.view', 'hr.office.open',
+    }.contains(key));
