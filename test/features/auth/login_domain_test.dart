@@ -41,11 +41,11 @@ void main() {
       expect(decideLoginRoute(_state(admin: true, canCreate: true, profileDone: true)).step,
           LoginStep.createFirstOffice);
     });
-    test('admin with office but incomplete profile completes it', () {
+    test('admin with office needs no personal profile to enter', () {
       expect(
           decideLoginRoute(_state(admin: true, canCreate: true, offices: ['A']))
               .step,
-          LoginStep.completeAdminProfile);
+          LoginStep.home);
     });
     test('complete admin goes home', () {
       expect(

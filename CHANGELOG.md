@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Access: consume official site identity and real action keys; show measured,
+  locked grants for the selected administrator, per-office catalog/forms and
+  explicit gaps. Reuse the access page for primary-owner lifecycle and native
+  grant sync, reachable before office setup. Reject stale authority responses.
+  Requires paired backend ownership migration; no live owner was selected.
+  Static review only; tests, build, analyze and CI were not executed.
+
 - Access: Use office-scoped access across navigation, profiles, personnel, forms and secretariats. Show the authoritative administrator as locked and preserve editable delegated grants. Requires matching backend.
 
 - Directives: authorized cross-office viewing with confirmed office switching before actions; server draft/file grants; private recovery acknowledgement; cancelled executor history labels and bounded recovery navigation. Requires matching directive API changes. No tests, build, analyze or CI were executed.

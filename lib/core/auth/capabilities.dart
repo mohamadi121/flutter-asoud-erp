@@ -67,23 +67,23 @@ class Capabilities {
     if (offlinePreview) return full;
     final names = roles.map((role) => role.trim()).toSet();
     final checked = permissions.contains('business.scope_checked');
-    final system = permissions.contains('site.admin') ||
-        (!checked && (names.contains('System Manager') || names.contains('Administrator')));
+    final system = permissions.contains('site.admin');
+    final legacyManager = !checked && names.contains('System Manager');
     bool permits(String key, bool legacy) => checked ? permissions.contains(key) : legacy;
     final accountsManager = names.contains('Accounts Manager');
     final accountsUser = names.contains('Accounts User');
     final purchaseManager = names.contains('Purchase Manager');
     final hrManager = names.contains('HR Manager');
     final hrUser = names.contains('HR User');
-    final configurationWriter = system || accountsManager;
+    final configurationWriter = system || accountsManager || legacyManager;
     final legacyAccounts = configurationWriter || accountsUser;
     final hasOfficeAssignment = permissions.contains('business.assigned');
-    final sharedMasters = !hasOfficeAssignment;
+    final sharedMasters = system || !hasOfficeAssignment;
     final workflowDesign = permits('workflow.design', configurationWriter);
     final chartRead = permits('accounting.chart.read', legacyAccounts);
     final accessManagement = permissions.contains('access.scope_checked')
         ? permissions.contains('access.manage')
-        : names.contains('Administrator') || names.contains('ASOUD Role Assigner');
+        : system || names.contains('ASOUD Role Assigner');
 
     final issuer = system || hrManager || hrUser;
     final contracts = permits('hr.contract.issue', issuer);
@@ -116,7 +116,7 @@ class Capabilities {
       canIssueSalaryOrders: permissions.contains('salary.orders.issue'),
       canApplySalaryOrders: permissions.contains('salary.orders.apply_financial'),
       canReadSalaryOrders: permissions.contains('salary.orders.view'),
-      canManageOfficeStructure: system,
+      canManageOfficeStructure: permits('setup.structure', system || permissions.contains('setup.structure')),
       canWritePersonnel: permits('hr.personnel.edit', system),
       canManageUserAccess: accessManagement,
       canWriteHrRecords: permits('hr.personnel.edit', system),

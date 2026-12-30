@@ -19,6 +19,8 @@ class OperationsRepository {
       );
     }
 
+    final transport = client;
+    final scope = transport is FrappeClient ? transport.queueContext : null;
     // Unlike the session profile cache, these reads must be live. A failed
     // refresh must not retain cards from the previous office or permissions.
     final results = await Future.wait([
@@ -59,8 +61,7 @@ class OperationsRepository {
       if (hasHr) OperationsModule.hr,
       if (hasFinance) OperationsModule.finance,
     };
-    if (capabilities.canOpenSecretariat ||
-        (!user.permissions.contains('business.scope_checked') && user.userId == 'Administrator')) {
+    if (capabilities.canOpenSecretariat) {
       // Check the existing endpoint and its office-scoped ACL, not merely
       // the role: a valid, empty secretariat list still permits entry.
       try {
@@ -82,6 +83,9 @@ class OperationsRepository {
       } on ApiException catch (error) {
         if (error.kind != ApiFailureKind.forbidden) rethrow;
       }
+    }
+    if (!client.isAuthenticated || (transport is FrappeClient && transport.queueContext != scope)) {
+      throw FrappeClient.queueContextChanged;
     }
     return modules;
   }

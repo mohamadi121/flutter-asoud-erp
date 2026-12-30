@@ -25,3 +25,34 @@
 ## قرارداد اجرا
 
 همه درخواست‌ها از مسیر برخط `asoud_erp.api.v1.access_profiles` و همان مخزن داده مدیریت دسترسی ارسال می‌شوند. اعطای مجوز در صف آفلاین ذخیره یا بازپخش نمی‌شود. برای بررسی انتشار، یک دفتر دوم، حساب فاقد پرونده، پروفایل شامل فرم و سند، لغو کپی با مجوز مشترک، تداخل نسخه و لغو مجوز فرم غیرفعال را نیز کنترل کنید.
+
+
+## Designated site administrator contract (2026-12-30)
+
+Administrator identity is the server `site.admin` permission, never a displayed
+System Manager role label. Existing checked action keys decide operational menus;
+`setup.structure` and `office.create` are real server grants. Personal profile
+completion is no longer a prerequisite for administrator setup/login routing.
+
+The protected catalog and selected-account view consume `effective_grants`,
+`effective_actions`, `permission_gaps`, `action_gaps` and `access_consistent` from
+the matching backend. The checked controls remain read-only. Opening an account
+calls `get_account(company, user=...)` for that exact administrator, including one
+without Employee; it does not substitute the currently signed-in administrator.
+The directory's `all_offices` selector fetches each office's catalog/forms afresh.
+
+The existing access page contains the system-owner/administrators panel, including
+explicit designation, reasoned owner transfer/revocation and native-grant sync.
+It is reachable during first-office setup and from existing office/settings menus.
+A company-less entry loads only site administration until an office is selected.
+The backend keeps the primary/last-active-admin constraints authoritative.
+
+Repository calls reject responses whose server/user/office generation changed.
+Administrative route content is removed on authority changes, including profile,
+account, catalog and Excel views. Unauthorized data is cleared; temporary failures
+are displayed without re-enabling editing on stale account data.
+
+Deploy the paired backend and its site_admin_ownership migration first. Existing
+installs must explicitly establish primary ownership; no actual account was
+selected or changed as part of this source-only work. No tests, builds, analyzer,
+lint, migration or CI run was performed. Static review is not runtime validation.

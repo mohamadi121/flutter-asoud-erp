@@ -78,7 +78,7 @@ class Repo extends AccessManagementRepository {
   bool legacy = false;
   List<AccessMap> departments = [];
   final reads = <Map<String, dynamic>>[];
-  AccessMap? layout;
+  AccessMap? layout, protectedTarget;
   static const activation = {
     'method': 'manual_code',
     'code': 'H2K5D6F8G9',
@@ -87,6 +87,9 @@ class Repo extends AccessManagementRepository {
   };
   @override
   Future<dynamic> call(String method, Map<String, dynamic> args) async {
+    if (method == 'get_system_administration') {
+      throw const ApiException(kind: ApiFailureKind.forbidden, message: 'denied');
+    }
     if (method == 'list_accounts') {
       reads.add({'endpoint': method, ...args});
       final rows = people.where((p) =>
@@ -109,6 +112,14 @@ class Repo extends AccessManagementRepository {
             'Account': ['read'],
           },
           'action_permissions': [actionGrant],
+          'effective_grants': {
+            'Journal Entry': ['read', 'create', 'write', 'delete'],
+            'Account': ['read'],
+          },
+          'effective_actions': [actionGrant],
+          'access_consistent': true,
+          'catalog': catalog,
+          'secretariat_permissions': actionGroups,
         },
         'catalog': catalog,
         if (specialized) 'secretariat_permissions': actionGroups,
@@ -136,6 +147,8 @@ class Repo extends AccessManagementRepository {
       };
     }
     if (method == 'get_account') {
+      reads.add({'endpoint': method, ...args});
+      if (protectedTarget != null) return protectedTarget;
       if (accountAccessRevoked) {
         throw const ApiException(kind: ApiFailureKind.forbidden, message: 'denied');
       }
@@ -250,6 +263,37 @@ void main() {
     expect(action.value, isTrue);
     expect(action.onChanged, isNull);
     expect(find.text('ذخیره پروفایل'), findsNothing);
+    expect(repo.writes, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('target administrator shows measured gaps without actor grant fallback', (tester) async {
+    final repo = Repo()
+      ..administrator = true
+      ..protectedTarget = {
+      'title': 'مدیر دوم', 'user': 'second@example.com', 'company': 'دفتر الف',
+      'site_admin': true, 'protected': true, 'readonly': true,
+      'catalog': catalog, 'access_consistent': false,
+      // A stale descriptive grants field must never imply real authority.
+      'grants': {'Journal Entry': ['read', 'create', 'write', 'delete']},
+      'effective_grants': {'Journal Entry': ['read']},
+      'effective_actions': <String>[],
+      'permission_gaps': [{'doctype': 'Journal Entry', 'level': 0, 'actions': ['create']}],
+    };
+    await tester.pumpWidget(app(OfficeAccountDetails(company: 'دفتر الف',
+        employee: '', user: 'second@example.com', repository: repo, reviewAccess: true)));
+    await tester.pumpAndSettle();
+    expect(repo.reads.singleWhere((row) => row['endpoint'] == 'get_account')['user'], 'second@example.com');
+    expect(repo.reads.singleWhere((row) => row['endpoint'] == 'get_account').containsKey('employee'), isFalse);
+    expect(find.textContaining('فقط مجوزهای مؤثر تیک دارند'), findsOneWidget);
+    await expandMatrix(tester);
+    final create = tester.widget<Checkbox>(find.byKey(const ValueKey('grant:Journal Entry:create')));
+    expect(create.value, isFalse);
+    expect(create.onChanged, isNull);
+    final read = tester.widget<Checkbox>(find.byKey(const ValueKey('grant:Journal Entry:read')));
+    expect(read.value, isTrue);
+    expect(read.onChanged, isNull);
+    expect(find.text('ذخیره دسترسی‌ها'), findsNothing);
     expect(repo.writes, isEmpty);
     expect(tester.takeException(), isNull);
   });

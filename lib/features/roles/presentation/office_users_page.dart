@@ -112,6 +112,16 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
     refresh();
   }
 
+  @override
+  void didUpdateWidget(OfficeUsersPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.company != widget.company) {
+      people = []; directory = null; directoryError = null;
+      selectedDepartment = ''; selectedProfile = ''; page = 0;
+      refresh();
+    }
+  }
+
   Future<void> refresh() async {
     await Future.wait([load(), loadDirectory()]);
   }
@@ -318,14 +328,9 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
   }
 
   Future<void> _protectedAccount(AccessMap person, String name) async {
-    final admin = accessRows([directory?['admin_profile']]).where(protectedProfile).firstOrNull;
-    if (person['site_admin'] == true && admin != null) {
-      await open(AccessProfileEditor(
-        company: widget.company, repository: repo, profile: admin,
-        catalog: accessRows(directory?['catalog']),
-        secretariatPermissions: accessRows(directory?['secretariat_permissions']),
-        inactive: inactiveModules(directory?['native_inactive']),
-      ));
+    if (person['site_admin'] == true && person['user_id'] is String) {
+      await open(OfficeAccountDetails(company: widget.company, employee: '',
+        user: person['user_id'] as String, repository: repo, reviewAccess: true));
       return;
     }
     await showDialog<void>(context: context,
@@ -425,7 +430,7 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Directionality(
+  Widget build(BuildContext context) => AccessScopeGuard(repository: repo, child: Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
           backgroundColor: AsoudColors.background,
@@ -501,7 +506,7 @@ class _OfficeUsersState extends State<OfficeUsersPage> {
                   ),
                 ),
         ),
-      );
+      ));
 }
 
 class OfficeAccountCreate extends StatefulWidget {
@@ -623,8 +628,10 @@ class OfficeAccountDetails extends StatefulWidget {
       required this.employee,
       required this.repository,
       this.reviewAccess = false,
+      this.user,
       super.key});
   final String company, employee;
+  final String? user;
   final bool reviewAccess;
   final AccessManagementRepository repository;
   @override
@@ -643,9 +650,9 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
   bool get editable => !protectedAccount && account?['legacy'] != true &&
       account?['token'] != null && account?['action_permissions_invalid'] != true;
   bool get mismatch => account?['profile_mismatch'] == true;
-  bool get canSave => editable && !staleAccount && !busy && (profileOperation != null ||
+  bool get canSave => editable && error == null && !staleAccount && !busy && (profileOperation != null ||
       (!mismatch && selected == account?['profile']));
-  bool get canEditMatrix => editable && !busy && !staleAccount && !mismatch && profileOperation == null;
+  bool get canEditMatrix => editable && error == null && !busy && !staleAccount && !mismatch && profileOperation == null;
   String? get copiedProfile {
     final source = account?['permission_sources'];
     return source is Map ? source['profile'] as String? : null;
@@ -659,7 +666,7 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
   String? selected, error;
   bool busy = true;
   Map<String, dynamic> get args =>
-      {'company': widget.company, 'employee': widget.employee};
+      {'company': widget.company, if (widget.user != null) 'user': widget.user else 'employee': widget.employee};
   @override
   void initState() {
     super.initState();
@@ -670,7 +677,7 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
   void didUpdateWidget(covariant OfficeAccountDetails oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.company != widget.company ||
-        oldWidget.employee != widget.employee) {
+        oldWidget.employee != widget.employee || oldWidget.user != widget.user) {
       account = null;
       profiles = [];
       actionGroups = [];
@@ -730,11 +737,11 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
           staleAccount = false;
           catalog = accessRows(a['catalog']);
           catalogLayout = accessRows([a['catalog_layout']]).firstOrNull;
-          grants = accessGrants(a['grants']);
+          grants = accessGrants(protectedProfile(a) ? a['effective_grants'] : a['grants']);
           actionGroups = visibleActionGroups(a['secretariat_permissions'],
               siteAdmin: a['site_admin'] == true);
           actionLabels = actionPermissionLabels(actionGroups);
-          assignedActions = actionPermissionKeys(a['action_permissions']);
+          assignedActions = actionPermissionKeys(protectedProfile(a) ? a['effective_actions'] : a['action_permissions']);
           proposedActions = {...assignedActions};
           selectorRevision++;
           profileOperation = profileRevision = null;
@@ -755,6 +762,9 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
           error = failureMessage(e);
           if (failureIsForbidden(e) || (e is ApiException && e.isUnauthorized)) {
             account = null;
+            catalog = []; grants = {}; actionGroups = [];
+            assignedActions = {}; proposedActions = {}; profiles = [];
+            catalogLayout = null;
           }
         });
       }
@@ -986,7 +996,7 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
   }
 
   Future<void> invite({bool manual = false}) async {
-    if (busy) return;
+    if (busy || protectedAccount) return;
     final selected = manual ? ['manual'] : await _chooseInvitationChannels();
     if (!mounted || selected == null || busy) return;
     setState(() {
@@ -1054,7 +1064,7 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
   }
 
   Future<void> changeState(String action, String label) async {
-    if (busy) return;
+    if (busy || protectedAccount) return;
     final sequence = loadSequence;
     final requestArgs = args;
     final reason = await showDialog<String>(
@@ -1103,7 +1113,7 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
       );
 
   @override
-  Widget build(BuildContext context) => Directionality(
+  Widget build(BuildContext context) => AccessScopeGuard(repository: widget.repository, child: Directionality(
       textDirection: TextDirection.rtl,
       child: DefaultTabController(
           initialIndex: widget.reviewAccess ? 1 : 0,
@@ -1254,11 +1264,7 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
                         ]),
                         ListView(padding: const EdgeInsets.all(12), children: [
                           if (protectedAccount)
-                            const ListTile(
-                              leading: Icon(Icons.lock_outline),
-                              title: Text('مدیر کل سیستم'),
-                              subtitle: Text('دسترسی‌های عملیاتی مدیر کل محافظت‌شده‌اند.'),
-                            )
+                            ProtectedAccessStatus(profile: account!, catalog: catalog, groups: actionGroups)
                           else if (account!['legacy'] == true) ...[
                             Text('${account!['adoption_notice'] ?? 'تخصیص قبلی این حساب نیازمند بازبینی مدیر است.'}'),
                             if (account!['can_adopt'] == true && account!['adoption_token'] is String)
@@ -1395,5 +1401,5 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
                                   busy ? 'در حال ذخیره…' : 'ذخیره دسترسی‌ها')),
                         ]),
                       ])),
-                    ]))));
+                    ])))));
 }

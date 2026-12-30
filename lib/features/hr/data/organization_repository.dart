@@ -226,9 +226,9 @@ class OrganizationRepository {
       'Administrator',
       if (!write) 'HR User'
     };
-    final isAllowed = user.userId == 'Administrator' ||
-        user.hasRole('Administrator') ||
-        user.roles.any(allowed.contains);
+    final isAllowed = user.permissions.contains('business.scope_checked')
+        ? user.permissionCompany == company && user.permissions.contains(write ? 'organization.manage' : 'organization.read')
+        : user.isSystemAdmin || user.roles.any(allowed.contains);
     if (user.userId.isEmpty || !isAllowed) {
       throw const ApiException(
           kind: ApiFailureKind.forbidden,

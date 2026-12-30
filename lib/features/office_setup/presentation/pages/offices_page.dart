@@ -14,6 +14,7 @@ import 'office_type_page.dart';
 import 'office_form_page.dart';
 import 'office_details_page.dart';
 import '../../../dashboard/presentation/pages/dashboard_page.dart';
+import '../../../roles/presentation/access_profiles_page.dart';
 
 class OfficesPage extends StatelessWidget {
   const OfficesPage(
@@ -56,13 +57,13 @@ class _OfficesView extends StatefulWidget {
 
 class _OfficesViewState extends State<_OfficesView> {
   /// «ایجاد دفتر کار» is its own permission; hidden unless the server grants it.
-  bool _canCreate = false;
+  bool _canCreate = false, _canManageAccess = false;
 
   @override
   void initState() {
     super.initState();
     capabilitiesOf(context).then((caps) {
-      if (mounted) setState(() => _canCreate = caps.canCreateOffice);
+      if (mounted) setState(() { _canCreate = caps.canCreateOffice; _canManageAccess = caps.canManageRoles; });
     });
   }
 
@@ -86,6 +87,8 @@ class _OfficesViewState extends State<_OfficesView> {
               onSelected: (action) {
                 if (action == 'create') {
                   _create(context);
+                } else if (action == 'administration') {
+                  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AccessProfilesPage(company: '')));
                 } else if (action == 'refresh') {
                   context.read<OfficesCubit>().retry();
                 } else if (action == 'sign-out') {
@@ -93,6 +96,8 @@ class _OfficesViewState extends State<_OfficesView> {
                 }
               },
               itemBuilder: (_) => [
+                if (_canManageAccess)
+                  const PopupMenuItem(value: 'administration', child: Text('مالک سیستم و مدیران کل')),
                 if (_canCreate)
                   const PopupMenuItem(
                     value: 'create',

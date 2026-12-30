@@ -122,21 +122,24 @@ void main() {
   });
 
   test('office structure is independent of HR and office creation', () {
-    expect(Capabilities.fromRoles(['System Manager']).canManageOfficeStructure, isTrue);
+    expect(Capabilities.fromRoles(['System Manager']).canManageOfficeStructure, isFalse);
+    expect(Capabilities.fromRoles([], permissions: ['site.admin']).canManageOfficeStructure, isTrue);
+    expect(Capabilities.fromRoles([], permissions: ['site.admin', 'business.scope_checked']).canManageOfficeStructure, isFalse);
+    expect(Capabilities.fromRoles([], permissions: ['site.admin', 'business.scope_checked', 'setup.structure']).canManageOfficeStructure, isTrue);
     for (final role in ['HR Manager', 'Accounts Manager', createOfficeRole, 'Employee']) {
       expect(Capabilities.fromRoles([role]).canManageOfficeStructure, isFalse);
     }
     expect(Capabilities.fromRoles([createOfficeRole]).canCreateOffice, isTrue);
   });
   group('Capabilities.fromRoles', () {
-    test('Administrator identity receives all capabilities', () {
+    test('server designated administrator receives administrator capabilities', () {
       final capabilities = Capabilities.fromRoles(const [
         'Administrator',
         'System Manager',
         'Accounts Manager',
         'HR Manager',
         'Employee',
-      ]);
+      ], permissions: const ['site.admin']);
 
       expect(capabilities.canManageWorkflows, isTrue);
       expect(capabilities.canManageRequestTypes, isTrue);
@@ -151,16 +154,16 @@ void main() {
       expect(capabilities.canSeeSettingsAdmin, isTrue);
     });
 
-    test('the server Administrator role alone grants every capability', () {
+    test('role labels alone do not designate a system administrator', () {
       final capabilities = Capabilities.fromRoles(const ['Administrator']);
 
-      expect(capabilities.canManageWorkflows, isTrue);
-      expect(capabilities.canManageRoles, isTrue);
-      expect(capabilities.canWritePersonnel, isTrue);
-      expect(capabilities.canWriteOwnHrRecords, isTrue);
-      expect(capabilities.canSeeSettingsAdmin, isTrue);
-      expect(capabilities.canReadRoleCatalog, isTrue);
-      expect(capabilities.canReadOrganization, isTrue);
+      expect(capabilities.canManageWorkflows, isFalse);
+      expect(capabilities.canManageRoles, isFalse);
+      expect(capabilities.canWritePersonnel, isFalse);
+      expect(capabilities.canWriteOwnHrRecords, isFalse);
+      expect(capabilities.canSeeSettingsAdmin, isFalse);
+      expect(capabilities.canReadRoleCatalog, isFalse);
+      expect(capabilities.canReadOrganization, isFalse);
     });
 
     test(

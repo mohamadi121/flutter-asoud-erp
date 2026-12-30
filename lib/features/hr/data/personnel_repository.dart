@@ -162,7 +162,7 @@ class PersonnelRepository {
         throw StateError('نشست کاربر تغییر کرده است');
       }
       _user = user.userId;
-      _canHr = user.roles
+      _canHr = user.isSystemAdmin || user.roles
           .any((role) => role == 'HR Manager' || role == 'System Manager');
     } catch (error) {
       if (client is FrappeClient || !_offline(error) || _user == null) rethrow;

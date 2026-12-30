@@ -104,6 +104,7 @@ class FrappeUserContext {
   final String? company;
 
   bool hasRole(String role) => roles.contains(role);
+  bool get isSystemAdmin => permissions.contains('site.admin');
 
   Map<String, dynamic> toJson() => {
         'user_id': userId,
@@ -303,9 +304,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
   bool canResumeSecretariatOffline(String office) =>
       !isRepresentingPersonnel && offlineSessionUserId != null &&
       office.isNotEmpty && _lastEnteredOffice == office &&
-      (_knownUser?.permissions.contains('access.scope_checked') == true
-          ? _knownUser!.userId == 'Administrator' || _knownUser!.permissions.contains('site.admin')
-          : (_knownUser?.roles.any((role) => role == 'Administrator' || role == 'System Manager') ?? false));
+      _knownUser?.isSystemAdmin == true;
   DateTime? _offlineUntil;
   int _sessionGeneration = 0;
   int _officeGeneration = 0;
@@ -479,7 +478,17 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     if (cookie.expires != null && cookie.expires!.isBefore(until)) {
       until = cookie.expires!;
     }
+    final previous = _knownUser;
+    bool sameValues(List<String> first, List<String> second) =>
+        first.toSet().length == second.toSet().length && first.toSet().containsAll(second);
+    final authorityChanged = previous != null && (previous.permissionCompany != user.permissionCompany ||
+        !sameValues(previous.permissions, user.permissions) ||
+        !sameValues(previous.roles, user.roles));
     _knownUser = user;
+    if (authorityChanged) {
+      _officeGeneration++;
+      _accessController.add(isAuthenticated);
+    }
     _offlineUntil = until;
     if (_vault == null) return;
     final encoded = jsonEncode({

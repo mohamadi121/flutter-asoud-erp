@@ -36,7 +36,7 @@ class LoginRoute {
 }
 
 /// The screen after sign-in. The server decides (`login_state.next.route`);
-/// the app maps that answer, completing the administrator identity before setup:
+/// the app maps that answer without making personal-profile completion an admin gate:
 ///
 /// `account-disabled`, `change-password`, `create-first-office`,
 /// `complete-admin-profile`, `office-select`, `home` (with `next.office`),
@@ -47,19 +47,6 @@ class LoginRoute {
 /// same rule the backend applies.
 LoginRoute decideLoginRoute(LoginState state) {
   final next = state.next;
-  // Older servers put office creation/setup before the essential identity.
-  // Keep account and password gates ahead of this first-login form.
-  if (state.accountActive &&
-      !state.mustChangePassword &&
-      !state.temporaryPasswordExpired &&
-      state.isSystemAdmin &&
-      !state.adminProfileComplete &&
-      (next == null ||
-          const {'create-first-office', 'setup-first-office',
-            'complete-admin-profile', 'office-select', 'home'}
-              .contains(next.route))) {
-    return const LoginRoute(LoginStep.completeAdminProfile);
-  }
   if (next == null) return _localRoute(state);
   switch (next.route) {
     case 'account-disabled':
@@ -97,9 +84,6 @@ LoginRoute _localRoute(LoginState state) {
   if (state.isSystemAdmin) {
     if (!state.firstOfficeExists && !hasOffice) {
       return const LoginRoute(LoginStep.createFirstOffice);
-    }
-    if (!state.adminProfileComplete) {
-      return const LoginRoute(LoginStep.completeAdminProfile);
     }
   }
   if (!hasOffice) return const LoginRoute(LoginStep.noOfficeAccess);

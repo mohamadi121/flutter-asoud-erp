@@ -158,15 +158,15 @@ void main() {
     expect(find.byType(OfficeFormPage), findsOneWidget);
   });
 
-  testWidgets('admin with an office but no profile sees the profile form',
+  testWidgets('admin with an office does not require a personal profile',
       (tester) async {
     await _route(tester, _s(admin: true, create: true, offices: ['A']));
-    expect(find.byType(AdminProfilePage), findsOneWidget);
-    expect(find.text('owner@acme.ir'), findsOneWidget);
+    expect(find.byType(AdminProfilePage), findsNothing);
+    expect(find.byType(OfficesPage), findsOneWidget);
   });
 
   for (final width in [320.0, 390.0, 430.0]) {
-    testWidgets('first Administrator login opens profile before office at $width',
+    testWidgets('first Administrator login follows server office route at $width',
         (tester) async {
       await tester.binding.setSurfaceSize(Size(width, 1000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -177,8 +177,8 @@ void main() {
         adminProfileComplete: false,
         next: const NextRoute(route: 'create-first-office'),
       ));
-      expect(find.byType(AdminProfilePage), findsOneWidget);
-      expect(find.byType(OfficeFormPage), findsNothing);
+      expect(find.byType(AdminProfilePage), findsNothing);
+      expect(find.byType(OfficeFormPage), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

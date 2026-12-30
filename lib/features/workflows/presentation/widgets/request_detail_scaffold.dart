@@ -350,6 +350,7 @@ class _RequestDetailScaffoldState extends State<RequestDetailScaffold> {
       if (!mounted) return;
       setState(() {
         _canRetry =
+            user.isSystemAdmin ||
             user.hasRole('System Manager') ||
             user.hasRole('HR Manager') ||
             user.hasRole('Purchase Manager');

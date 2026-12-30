@@ -166,7 +166,7 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
   }
 
   @override
-  Widget build(BuildContext context) => Directionality(
+  Widget build(BuildContext context) => AccessScopeGuard(repository: widget.repository, child: Directionality(
         textDirection: TextDirection.rtl,
         child: FutureBuilder<AccessMap>(
           key: ValueKey(employee),
@@ -328,7 +328,7 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
             );
           },
         ),
-      );
+      ));
 
   Widget _accessCard(AccessMap? person) => _OfficePanel(
         borderColor: _createBorder,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -5,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/network/frappe_client.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/asoud_colors.dart';
 import '../../../core/utils/failure_message.dart';
 import '../../../core/utils/jalali_date.dart';
@@ -45,6 +47,8 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
   late final repo = widget.repository ??
       AccessManagementRepository(context.read<FrappeApiClient>());
   List<AccessMap> profiles = [], catalog = [], secretariatPermissions = [], examples = [];
+  late String company = widget.company;
+  List<AccessMap> allOffices = [], adminCatalog = [];
   String query = '', status = '';
   List<String> inactive = [];
   bool canEditActions = false;
@@ -65,6 +69,9 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
   void didUpdateWidget(covariant AccessProfilesPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.company != widget.company) {
+      company = widget.company;
+      allOffices = [];
+      adminCatalog = [];
       profiles = [];
       catalog = [];
       secretariatPermissions = [];
@@ -75,14 +82,18 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
 
   Future<void> load() async {
     final epoch = ++loadEpoch;
-    final company = widget.company;
+    final originalCompany = company;
+    if (company.trim().isEmpty) {
+      setState(() { busy = false; error = 'مدیریت مالک سیستم مستقل از دفتر است. برای بررسی پروفایل‌ها، دفتر را انتخاب کنید.'; });
+      return;
+    }
     setState(() {
       busy = true;
       error = null;
     });
     try {
       final data =
-          await repo.call('list_profiles', {'company': company}) as Map;
+          await repo.call('list_profiles', {'company': originalCompany}) as Map;
       if (mounted && epoch == loadEpoch) {
         setState(() {
           profiles = [
@@ -93,13 +104,21 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
           inactive = inactiveModules(data['native_inactive']);
           examples = accessRows(data['examples']);
           catalog = accessRows(data['catalog']);
+          adminCatalog = accessRows(data['admin_catalog']);
+          allOffices = accessRows(data['all_offices']);
           secretariatPermissions = accessRows(data['secretariat_permissions']);
           catalogLayout = accessRows([data['catalog_layout']]).firstOrNull;
         });
       }
     } catch (e) {
       if (mounted && epoch == loadEpoch) {
-        setState(() => error = failureMessage(e));
+        setState(() {
+          error = failureMessage(e);
+          if (failureIsForbidden(e) || (e is ApiException && e.isUnauthorized)) {
+            profiles = []; catalog = []; adminCatalog = []; allOffices = [];
+            secretariatPermissions = []; examples = []; catalogLayout = null;
+          }
+        });
       }
     } finally {
       if (mounted && epoch == loadEpoch) setState(() => busy = false);
@@ -107,16 +126,16 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
   }
 
   Future<void> edit([AccessMap? profile, AccessMap? example]) async {
-    final company = widget.company;
-    final originalCatalog = catalog;
-    final originalActions = secretariatPermissions;
+    final originalCompany = company;
+    final originalCatalog = protectedProfile(profile) ? accessRows(profile?['catalog'] ?? adminCatalog) : catalog;
+    final originalActions = protectedProfile(profile) ? accessRows(profile?['secretariat_permissions']) : secretariatPermissions;
     final originalLayout = catalogLayout;
     final originalInactive = inactive;
     final saved = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
             builder: (_) => AccessProfileEditor(
-                company: company,
+                company: originalCompany,
                 repository: repo,
                 catalog: originalCatalog,
                 inactive: originalInactive,
@@ -125,13 +144,13 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
                 example: example,
                 catalogLayout: originalLayout,
                 onCatalogSaved: (layout) {
-                  if (mounted && company == widget.company) {
+                  if (mounted && originalCompany == company) {
                     setState(() => catalogLayout = layout);
                   }
                 })));
-    if (saved == true && mounted && company == widget.company) {
+    if (saved == true && mounted && originalCompany == company) {
       await load();
-      if (mounted && company == widget.company) {
+      if (mounted && originalCompany == company) {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('پروفایل ذخیره شد.')));
       }
@@ -139,12 +158,12 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
   }
 
   Future<void> chooseExample() async {
-    final company = widget.company;
+    final originalCompany = company;
     final choice = await showModalBottomSheet<AccessMap>(
       context: context, isScrollControlled: true, useSafeArea: true,
       showDragHandle: true,
       builder: (sheet) => ListView(shrinkWrap: true, children: [
-        for (final example in examples)
+        for (final example in examples.where((row) => !readOnlyProfile(row)))
           ListTile(
             leading: const Icon(Icons.copy_outlined),
             title: Text('استفاده از الگوی ${example['title']}'),
@@ -153,7 +172,7 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
           ),
       ]),
     );
-    if (choice != null && mounted && company == widget.company) await edit(null, choice);
+    if (choice != null && mounted && originalCompany == company) await edit(null, choice);
   }
 
   bool _linked(AccessMap profile) =>
@@ -161,7 +180,7 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
 
   Future<void> remove(AccessMap profile) async {
     if (readOnlyProfile(profile) || _linked(profile) || busy) return;
-    final company = widget.company;
+    final originalCompany = company;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
@@ -180,25 +199,25 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
         ],
       ),
     );
-    if (!mounted || confirmed != true || busy || company != widget.company) {
+    if (!mounted || confirmed != true || busy || originalCompany != company) {
       return;
     }
     setState(() => busy = true);
     try {
       await repo.call('delete_profile', {
-        'company': company,
+        'company': originalCompany,
         'name': profile['name'],
         'modified': profile['modified'],
       });
-      if (!mounted || company != widget.company) return;
+      if (!mounted || originalCompany != company) return;
       await load();
-      if (mounted && company == widget.company) {
+      if (mounted && originalCompany == company) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('پروفایل حذف شد.')),
         );
       }
     } catch (e) {
-      if (!mounted || company != widget.company) return;
+      if (!mounted || originalCompany != company) return;
       setState(() => busy = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(failureMessage(e))),
@@ -207,7 +226,7 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Directionality(
+  Widget build(BuildContext context) => AccessScopeGuard(repository: repo, child: Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: AsoudColors.background,
@@ -217,6 +236,18 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
         body: busy
             ? const Center(child: CircularProgressIndicator())
             : ListView(padding: const EdgeInsets.all(16), children: [
+                SystemAdministrationPanel(repository: repo),
+                if (allOffices.isNotEmpty) DropdownButtonFormField<String>(
+                  key: ValueKey('access-office:$company'),
+                  initialValue: allOffices.any((row) => row['name'] == company) ? company : null,
+                  isExpanded: true, decoration: const InputDecoration(labelText: 'بررسی دسترسی در دفتر'),
+                  items: [for (final office in allOffices) DropdownMenuItem(value: '${office['name']}', child: Text('${office['title']}', overflow: TextOverflow.ellipsis))],
+                  onChanged: busy ? null : (value) {
+                    if (value == null || value == company) return;
+                    setState(() { company = value; profiles = []; catalog = []; adminCatalog = []; secretariatPermissions = []; catalogLayout = null; });
+                    load();
+                  }),
+
                 if (error != null) ...[
                   Text(error!),
                   TextButton(onPressed: load, child: const Text('تلاش دوباره'))
@@ -231,7 +262,7 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
                   OutlinedButton.icon(
                     onPressed: () async {
                       await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => AccessProfileExcelPage(
-                        company: widget.company, repository: repo, catalog: catalog,
+                        company: company, repository: repo, catalog: catalog,
                         actionGroups: canEditActions ? visibleActionGroups(secretariatPermissions) : const [])));
                       if (mounted) await load();
                     },
@@ -275,11 +306,11 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
                             subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               Text('${p['enabled'] == true ? 'فعال' : 'غیرفعال'} · ${p['description'] ?? ''}'),
                               if (protectedProfile(p))
-                                Text('همه دفاتر · ${toPersianDigits(p['user_count'] ?? 0)} مدیر · فقط مشاهده')
+                                Text('دسترسی مؤثر حساب در این دفتر · فقط مشاهده')
                               else
                                 TextButton(
                                 onPressed: () => Navigator.push<void>(context, MaterialPageRoute(
-                                  builder: (_) => OfficeUsersPage(company: widget.company,
+                                  builder: (_) => OfficeUsersPage(company: company,
                                     repository: repo, initialProfile: '${p['name']}'))),
                                 child: Text('${toPersianDigits(p['user_count'] ?? 0)} کاربر'),
                               ),
@@ -287,7 +318,7 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
                                 TextButton(
                                   onPressed: () => Navigator.push<void>(context,
                                     MaterialPageRoute(builder: (_) => OfficeUsersPage(
-                                      company: widget.company, repository: repo,
+                                      company: company, repository: repo,
                                       initialProfile: '${p['name']}', initialStatus: 'review'))),
                                   child: Text('${toPersianDigits(p['review_count'])} مورد نیازمند بررسی'),
                                 ),
@@ -323,7 +354,7 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
                         child: Text('هنوز پروفایلی در این دفتر ثبت نشده است.')),
                 ],
               ]),
-      ));
+      )));
 }
 
 Color profileAccent(int index) => const [
@@ -439,11 +470,11 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
               as String? ??
           '');
   late final grants =
-      accessGrants(widget.profile?['grants'] ?? widget.example?['grants']);
+      accessGrants(protectedProfile(widget.profile) ? widget.profile?['effective_grants'] : widget.profile?['grants'] ?? widget.example?['grants']);
   late final initialActions =
-      actionPermissionKeys(widget.profile?['action_permissions']);
+      actionPermissionKeys(protectedProfile(widget.profile) ? widget.profile?['effective_actions'] : widget.profile?['action_permissions']);
   late final selectedActions = {
-    ...initialActions, ...actionPermissionKeys(widget.example?['action_permissions']),
+    ...initialActions, if (!protectedProfile(widget.example)) ...actionPermissionKeys(widget.example?['action_permissions']),
   };
   late bool enabled = widget.profile?['enabled'] != false;
   final actionRequest = ActionPermissionRequest();
@@ -518,7 +549,7 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
     final result = await Navigator.push<AccessMap>(
       context,
       MaterialPageRoute(
-          builder: (_) => _AccessCatalogEditor(
+          builder: (_) => AccessScopeGuard(repository: widget.repository, child: _AccessCatalogEditor(
                 layout: layout!,
                 nativeCatalog: widget.catalog,
                 save: (modules, version) async {
@@ -530,7 +561,7 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
                   });
                   return Map<String, dynamic>.from(result as Map);
                 },
-              )),
+              ))),
     );
     if (result == null || !mounted) return;
     setState(() => layout = result);
@@ -538,7 +569,7 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => Directionality(
+  Widget build(BuildContext context) => AccessScopeGuard(repository: widget.repository, child: Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: widget.profile == null
@@ -662,18 +693,13 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
                   )),
                   const SizedBox(height: 9),
                   if (protectedProfile(widget.profile))
-                    const ListTile(
-                      leading: Icon(Icons.lock_outline),
-                      title: Text('دسترسی مدیر کل محفوظ است.'),
-                      subtitle: Text('همه امکانات عملیاتی از سرور دریافت شده‌اند. شرایط هر سند و محرمانگی آن همچنان اعمال می‌شود.'),
-                    )
+                    ProtectedAccessStatus(profile: widget.profile!, catalog: widget.catalog, groups: groups)
                   else if (readonly)
                     const Padding(
                         padding: EdgeInsets.all(12),
                         child: Text(
                             'دفتر این پروفایل قدیمی هنوز مشخص نشده است؛ هیچ مجوزی تغییر نمی‌کند.')),
-                  if (!readonly && widget.profile != null &&
-                      layout?['editable'] == true) ...[
+                  if (widget.profile != null && layout?['editable'] == true) ...[
                     Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: OutlinedButton.icon(
@@ -745,7 +771,7 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
                       onPressed: busy ? null : () => Navigator.pop(context),
                       child: const Text('انصراف')),
                 ]))),
-      ));
+      )));
 }
 
 class _NewProfileBrand extends StatelessWidget {
@@ -1042,7 +1068,8 @@ class AccessPermissionMatrix extends StatelessWidget {
   Widget _resource(BuildContext context, AccessMap row) {
     final key = '${row['doctype']}';
     final details = accessRows(row['details']);
-    final cells = _documentRow(context, key, '${row['title']}', row['actions'] as List);
+    final title = '${row['title']}${row['scope'] == 'site' ? ' · مشترک در سایت' : ''}';
+    final cells = _documentRow(context, key, title, row['actions'] as List);
     if (details.isEmpty) return cells;
     return ExpansionTile(
       key: PageStorageKey('permission-details:$key'),
@@ -1232,5 +1259,196 @@ class AccessPermissionMatrix extends StatelessWidget {
     ])),
       if (otherGroups.isNotEmpty) _specialties(context, otherGroups),
     ]);
+  }
+}
+
+
+/// The same measured server result is shown in the catalog and account screen.
+class ProtectedAccessStatus extends StatelessWidget {
+  const ProtectedAccessStatus({required this.profile, required this.catalog, required this.groups, super.key});
+  final AccessMap profile;
+  final List<AccessMap> catalog, groups;
+  @override
+  Widget build(BuildContext context) {
+    final native = {for (final row in catalog) row['doctype']: row};
+    final labels = actionPermissionLabels(groups);
+    final consistent = profile['access_consistent'] == true;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ListTile(leading: Icon(consistent ? Icons.lock_outline : Icons.warning_amber_outlined),
+        title: const Text('دسترسی مؤثر مدیر کل — فقط مشاهده'),
+        subtitle: Text(consistent
+          ? 'مجوزهای عملیاتی این حساب در سرور تأیید شده‌اند. قواعد گردش کار، سند و تاریخچه همچنان برقرارند.'
+          : 'مجوزهای کامل این حساب تأیید نشده‌اند. فقط مجوزهای مؤثر تیک دارند؛ مغایرت باید در سرور رفع و اطلاعات تازه شود.')),
+      if (profile['user'] is String) Text('${profile['user']}', textDirection: TextDirection.ltr),
+      for (final gap in accessRows(profile['permission_gaps']))
+        Text('${native[gap['doctype']]?['title'] ?? 'سند عملیاتی'}${gap['level'] == 0 ? '' : ' · سطح ${toPersianDigits(gap['level'])}'}: ${actionPermissionKeys(gap['actions']).map((key) => nativeActionLabels[key] ?? 'عملیات تخصصی').join('، ')} برقرار نیست.'),
+      for (final key in actionPermissionKeys(profile['action_gaps']))
+        Text('${labels[key] ?? 'مجوز تخصصی'}: دسترسی مؤثر برقرار نیست.'),
+    ]);
+  }
+}
+
+/// Disposes protected route content when its server/session/office authority changes.
+class AccessScopeGuard extends StatefulWidget {
+  const AccessScopeGuard({required this.repository, required this.child, super.key});
+  final AccessManagementRepository repository;
+  final Widget child;
+  @override
+  State<AccessScopeGuard> createState() => _AccessScopeGuardState();
+}
+
+class _AccessScopeGuardState extends State<AccessScopeGuard> {
+  StreamSubscription<bool>? subscription;
+  bool invalid = false;
+  void bind() {
+    final client = widget.repository.client;
+    if (client is FrappeClient) subscription = client.accessChanges.listen((_) {
+      if (mounted) setState(() => invalid = true);
+    });
+  }
+  @override
+  void initState() { super.initState(); bind(); }
+  @override
+  void didUpdateWidget(AccessScopeGuard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repository != widget.repository) {
+      subscription?.cancel(); invalid = false; bind();
+    }
+  }
+  @override
+  void dispose() { subscription?.cancel(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => invalid
+      ? Scaffold(appBar: const AsoudHeader(title: 'دسترسی‌ها'),
+          body: const Center(child: Padding(padding: EdgeInsets.all(24),
+            child: Text('نشست، دفتر یا مجوزها تغییر کرده‌اند؛ این صفحه را دوباره باز کنید.', textDirection: TextDirection.rtl))))
+      : widget.child;
+}
+
+class SystemAdministrationPanel extends StatefulWidget {
+  const SystemAdministrationPanel({required this.repository, super.key});
+  final AccessManagementRepository repository;
+  @override
+  State<SystemAdministrationPanel> createState() => _SystemAdministrationPanelState();
+}
+
+class _SystemAdministrationPanelState extends State<SystemAdministrationPanel> {
+  AccessMap? data;
+  String query = '';
+  String? selected, nextCursor, error;
+  bool busy = true, denied = false;
+  int generation = 0;
+  @override
+  void initState() { super.initState(); load(); }
+  Future<void> load({bool next = false}) async {
+    final epoch = ++generation;
+    setState(() { busy = true; error = null; });
+    try {
+      final result = Map<String, dynamic>.from(await widget.repository.call('get_system_administration',
+        {'query': query.trim(), 'start': next ? int.tryParse(nextCursor ?? '') ?? 0 : 0}) as Map);
+      if (!mounted || epoch != generation) return;
+      setState(() { data = result; selected = null; denied = false; nextCursor = result['next_cursor']?.toString(); });
+    } catch (e) {
+      if (!mounted || epoch != generation) return;
+      setState(() { data = null; denied = failureIsForbidden(e); error = denied ? null : failureMessage(e); });
+    } finally { if (mounted && epoch == generation) setState(() => busy = false); }
+  }
+  Future<String?> reason(String title, String detail) async {
+    var value = '';
+    return showDialog<String>(context: context, builder: (dialog) => StatefulBuilder(
+      builder: (context, update) => AlertDialog(title: Text(title),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(detail), TextField(maxLength: 250, decoration: const InputDecoration(labelText: 'دلیل اقدام'),
+            onChanged: (text) => update(() => value = text.trim())),
+        ])), actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('انصراف')),
+          FilledButton(onPressed: value.isEmpty ? null : () => Navigator.pop(dialog, value), child: const Text('تأیید'))],
+      )));
+  }
+  Future<void> change(String user, {bool? enabled, bool transfer = false}) async {
+    if (busy || data == null) return;
+    final before = data;
+    final epoch = generation;
+    final label = transfer ? (data!['owner_configured'] == true ? 'انتقال مالکیت اصلی' : 'تعیین رسمی مالک اولیه')
+        : enabled == true ? 'تعیین مدیر کل' : 'لغو اختیار مدیر کل';
+    final explanation = transfer
+        ? 'مالکیت اصلی با ثبت سابقه به این مدیر منتقل می‌شود. حساب قبلی و سوابق آن حذف نمی‌شوند.'
+        : enabled == true ? 'این حساب داخلی، اختیارات عملیاتی مدیر کل را در همین استقرار دریافت می‌کند.'
+        : 'اختیارات مدیریتی این حساب لغو می‌شود؛ سوابق آن حفظ خواهند شد.';
+    final explanationReason = await reason(label, explanation);
+    if (!mounted || explanationReason == null || busy || epoch != generation || !identical(data, before)) return;
+    setState(() { busy = true; error = null; });
+    try {
+      await widget.repository.call(transfer ? 'transfer_system_owner' : 'set_system_admin', {
+        'user': user, 'reason': explanationReason,
+        if (transfer) 'expected_owner': data!['primary_user'] else 'enabled': enabled == true ? 1 : 0,
+      });
+      if (mounted) await load();
+    } catch (e) { if (mounted) setState(() {
+      error = failureMessage(e);
+      if (failureIsForbidden(e) || (e is ApiException && e.isUnauthorized)) {
+        data = null; selected = null; nextCursor = null;
+      }
+    }); }
+    finally { if (mounted) setState(() => busy = false); }
+  }
+  Future<void> synchronize(String user) async {
+    if (busy) return;
+    final epoch = generation;
+    final confirmed = await reason('همگام‌سازی مجوزهای واقعی',
+        'مجوزهای بومی و تخصصی مدیر کل با تعریف رسمی سرور همگام می‌شوند. برای مشاهده نتیجه، نمایش مجوزهای این حساب را دوباره باز کنید.');
+    if (!mounted || confirmed == null || busy || epoch != generation) return;
+    setState(() { busy = true; error = null; });
+    try {
+      await widget.repository.call('sync_system_admin_permissions', {'user': user});
+      if (mounted) await load();
+    } catch (e) { if (mounted) setState(() {
+      error = failureMessage(e);
+      if (failureIsForbidden(e) || (e is ApiException && e.isUnauthorized)) {
+        data = null; selected = null; nextCursor = null;
+      }
+    }); }
+    finally { if (mounted) setState(() => busy = false); }
+  }
+  @override
+  Widget build(BuildContext context) {
+    if (denied) return const SizedBox.shrink();
+    final administrators = accessRows(data?['admins']);
+    return Card(child: ExpansionTile(title: const Text('مالک سیستم و مدیران کل'),
+      subtitle: Text(data == null ? 'وضعیت از سرور دریافت می‌شود'
+        : data!['owner_configured'] == true ? 'مالک اصلی: ${data!['primary_name'] ?? 'حساب تعیین‌شده'}'
+        : 'مالک اصلی هنوز رسماً تعیین نشده است'),
+      children: [Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (busy) const LinearProgressIndicator(),
+        if (error != null) ...[Text(error!), TextButton(onPressed: busy ? null : () => load(), child: const Text('تلاش دوباره'))],
+        for (final admin in administrators) ListTile(
+          title: Text('${admin['full_name'] ?? 'مدیر کل'}'),
+          subtitle: Text(admin['primary'] == true ? 'مالک اصلی · محافظت‌شده' : admin['active'] == true ? 'مدیر کل فعال' : 'مدیر کل غیرفعال'),
+          trailing: admin['primary'] == true ? const Icon(Icons.lock_outline) : null,
+          onTap: null,
+          isThreeLine: false,
+        ),
+        if (data?['can_manage'] == true)
+          for (final admin in administrators.where((row) => row['active'] == true))
+            TextButton(onPressed: busy ? null : () => synchronize('${admin['user']}'),
+              child: Text('همگام‌سازی مجوزهای ${admin['full_name']}')),
+        if (data?['can_manage'] == true || data?['can_bootstrap'] == true) ...[
+          const Text('ابتدا حساب داخلی را رسماً مدیر کل کنید؛ سپس مالکیت اصلی را به مدیر واجد شرایط منتقل کنید.'),
+          TextField(enabled: !busy, decoration: const InputDecoration(labelText: 'جست‌وجوی حساب داخلی'), onChanged: (value) => query = value),
+          TextButton(onPressed: busy ? null : () => load(), child: const Text('جست‌وجو')),
+          DropdownButtonFormField<String>(key: ValueKey('admin-candidates:$generation'), initialValue: selected, isExpanded: true,
+            decoration: const InputDecoration(labelText: 'حساب واجد شرایط'),
+            items: [for (final row in accessRows(data?['candidates'])) DropdownMenuItem(value: '${row['user']}', child: Text('${row['full_name']}', overflow: TextOverflow.ellipsis))],
+            onChanged: busy ? null : (value) => setState(() => selected = value)),
+          if (nextCursor != null) TextButton(onPressed: busy ? null : () => load(next: true), child: const Text('حساب‌های بعدی')),
+          FilledButton(onPressed: busy || selected == null ? null : () => change(selected!, enabled: true), child: const Text('تعیین رسمی مدیر کل')),
+          for (final admin in administrators.where((row) => row['primary'] != true)) Wrap(spacing: 8, children: [
+            if ((data?['can_transfer'] == true || data?['can_bootstrap'] == true) && admin['active'] == true)
+              TextButton(onPressed: busy ? null : () => change('${admin['user']}', transfer: true), child: Text('انتقال مالکیت به ${admin['full_name']}')),
+            if (data?['can_manage'] == true && (admin['active'] != true || administrators.where((row) => row['active'] == true).length > 1))
+              TextButton(onPressed: busy ? null : () => change('${admin['user']}', enabled: false), child: Text('لغو مدیریت ${admin['full_name']}')),
+          ]),
+        ],
+      ]))],
+    ));
   }
 }

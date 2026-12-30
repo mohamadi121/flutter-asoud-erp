@@ -25,8 +25,13 @@ class AccessManagementRepository {
           kind: ApiFailureKind.unauthenticated,
           message: 'برای مدیریت دسترسی وارد حساب شوید.');
     }
+    final transport = client;
+    final context = transport is FrappeClient ? transport.queueContext : null;
     final response = await client
         .callMethod('asoud_erp.api.v1.access_profiles.$method', data: args);
+    if (!client.isAuthenticated || (transport is FrappeClient && context != transport.queueContext)) {
+      throw FrappeClient.queueContextChanged;
+    }
     final body = response['message'];
     if (body is! Map) throw const ApiException.protocol();
     return AsoudApiResponse<dynamic>.parse(

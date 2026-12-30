@@ -9,6 +9,7 @@ import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/widgets/app_fields.dart';
 import '../../../../core/widgets/asoud_ui.dart';
 import '../../../auth/presentation/pages/sign_out.dart';
+import '../../../roles/presentation/access_profiles_page.dart';
 import '../../../dashboard/presentation/pages/dashboard_page.dart';
 import '../../domain/entities/office.dart';
 import '../../domain/repositories/office_repository.dart';
@@ -330,7 +331,11 @@ class _OfficeFormViewState extends State<_OfficeFormView> {
               subtitle: widget.editing
                   ? 'ویرایش اطلاعات ثبت‌شدهٔ دفتر'
                   : 'تعریف یک دفتر کاری جدید',
-              action: const AsoudIconBox(
+              action: widget.firstOffice ? IconButton(tooltip: 'مالک سیستم و مدیران کل',
+                  icon: const Icon(Icons.shield_outlined),
+                  onPressed: state.status == OfficeFormStatus.submitting ? null : () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const AccessProfilesPage(company: ''))))
+                  : const AsoudIconBox(
                   icon: Icons.person_outline_rounded,
                   color: AsoudColors.primary),
             ),

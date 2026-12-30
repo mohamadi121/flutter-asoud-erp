@@ -408,8 +408,8 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> wit
                           Icons.shield_outlined,
                           AsoudColors.primary,
                           note: 'الگوهای مجوز دفتر',
-                          onTap: !hasOffice ? null : () => _open(
-                            AccessProfilesPage(company: company!, repository:
+                          onTap: !hasOffice && snapshot.data?.isSystemAdmin != true ? null : () => _open(
+                            AccessProfilesPage(company: company ?? '', repository:
                               AccessManagementRepository(context.read<FrappeApiClient>())),
                           ),
                         ),

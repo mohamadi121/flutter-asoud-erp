@@ -178,7 +178,7 @@ class _AccessProfileExcelState extends State<AccessProfileExcelPage> {
   });
 
   @override
-  Widget build(BuildContext context) => Directionality(textDirection: TextDirection.rtl, child: Scaffold(
+  Widget build(BuildContext context) => AccessScopeGuard(repository: widget.repository, child: Directionality(textDirection: TextDirection.rtl, child: Scaffold(
     appBar: const AsoudHeader(title: 'ورود پروفایل‌ها از اکسل'),
     body: ListView(padding: const EdgeInsets.all(16), children: [
       Text(actionTitles.isEmpty
@@ -200,5 +200,5 @@ class _AccessProfileExcelState extends State<AccessProfileExcelPage> {
         ]),
       FilledButton(onPressed: busy || rows.isEmpty || duplicates.isNotEmpty || confirmation == null ? null : commit,
         child: const Text('ورود پروفایل‌های تأییدشده')),
-    ])));
+    ]))));
 }
