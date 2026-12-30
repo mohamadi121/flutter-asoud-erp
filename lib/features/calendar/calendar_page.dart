@@ -1101,10 +1101,12 @@ class _UndatedTasksState extends State<_UndatedTasks> {
     setState(() { loading = true; error = null; if (reset) { rows.clear(); cursor = 0; } });
     try {
       final result = await widget.repository.undatedTasks(start: cursor ?? 0, status: status, priority: priority);
-      if (mounted) setState(() {
-        rows.addAll(calendarRows(result['items']));
-        cursor = int.tryParse('${result['next_cursor'] ?? ''}');
-      });
+      if (mounted) {
+        setState(() {
+          rows.addAll(calendarRows(result['items']));
+          cursor = int.tryParse('${result['next_cursor'] ?? ''}');
+        });
+      }
     } catch (failure) {
       if (mounted) setState(() => error = failure is ApiException ? failure.message : 'دریافت وظایف بدون موعد انجام نشد.');
     } finally {

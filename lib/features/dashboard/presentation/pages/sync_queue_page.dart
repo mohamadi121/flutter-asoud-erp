@@ -72,9 +72,11 @@ class _SyncQueuePageState extends State<SyncQueuePage> {
       final repository = CalendarRepository(api, api.queueOffice!);
       try {
         final pending = await repository.pendingItems();
-        if (mounted && generation == _loadGeneration) setState(() {
-          _calendar = repository; _calendarRows = pending; _calendarError = null;
-        });
+        if (mounted && generation == _loadGeneration) {
+          setState(() {
+            _calendar = repository; _calendarRows = pending; _calendarError = null;
+          });
+        }
       } catch (failure) {
         if (mounted && generation == _loadGeneration) setState(() => _calendarError = failureMessage(failure));
       }
