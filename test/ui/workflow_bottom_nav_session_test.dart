@@ -17,7 +17,10 @@ import 'package:mocktail/mocktail.dart';
 
 import '../helpers/fake_local_record_store.dart';
 
-class _Client extends Mock implements FrappeApiClient {}
+class _Client extends Mock implements FrappeApiClient {
+  @override
+  Stream<bool> get authenticationChanges => const Stream.empty();
+}
 
 class _ClientWithRoles extends Fake implements FrappeApiClient {
   _ClientWithRoles(this._roles);

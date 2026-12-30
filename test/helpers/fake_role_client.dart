@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Deterministic role API fixture; never opens a network connection.
 class FakeRoleClient extends Fake implements FrappeApiClient {
+  @override
+  Stream<bool> get authenticationChanges => const Stream.empty();
   final methods = <String>[];
 
   @override

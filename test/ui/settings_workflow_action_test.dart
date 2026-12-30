@@ -12,6 +12,8 @@ class _Workflows extends Fake implements WorkflowRepository {}
 
 class _SettingsClient extends Fake implements FrappeApiClient {
   @override
+  Stream<bool> get authenticationChanges => const Stream.empty();
+  @override
   bool get isAuthenticated => true;
   @override
   Future<FrappeUserContext> getCurrentUser() async => const FrappeUserContext(

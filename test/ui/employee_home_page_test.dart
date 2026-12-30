@@ -23,7 +23,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/fake_account_repository.dart';
 
-class _Client extends Mock implements FrappeApiClient {}
+class _Client extends Mock implements FrappeApiClient {
+  @override
+  Stream<bool> get authenticationChanges => const Stream.empty();
+}
 
 class _OfficeFiles extends _Files {
   final pending = <String, Completer<EmployeeHome>>{};

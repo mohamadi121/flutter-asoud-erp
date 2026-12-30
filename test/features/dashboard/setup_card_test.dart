@@ -7,7 +7,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
-class _Client extends Mock implements FrappeApiClient {}
+class _Client extends Mock implements FrappeApiClient {
+  @override
+  Stream<bool> get authenticationChanges => const Stream.empty();
+}
 
 Widget _app(_Client client, Office office) => RepositoryProvider<FrappeApiClient>.value(
       value: client,

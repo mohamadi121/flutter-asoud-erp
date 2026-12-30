@@ -71,9 +71,14 @@ Map<String, dynamic> reconcileCalendarRanges(Map<String, dynamic> ranges,
   }
   final previous = Map<String, dynamic>.from(result['$from:$to'] as Map? ?? {});
   final validAt = Map<String, dynamic>.from(previous['source_fetched_at'] as Map? ?? {});
+  if (previous.isNotEmpty && response['partial'] != true) {
+    for (final source in _statuses(previous).keys) {
+      status.putIfAbsent(source, () => _status(status, source));
+    }
+  }
   for (final source in status.keys) {
     if (status[source] == 'ok') validAt[source] = now;
-    if (status[source] == 'denied') validAt.remove(source);
+    if (status[source] != 'ok') validAt.remove(source);
   }
   result.remove('$from:$to');
   result['$from:$to'] = {
@@ -117,7 +122,8 @@ Map<String, dynamic> readCalendarRanges(
       byDay[key] = {
         for (final source in {...?byDay[key]?.keys, ...status.keys})
           source: status.containsKey(source) || status.containsKey('*')
-              ? _status(status, source) : byDay[key]?[source] ?? 'unknown',
+              ? _status(status, source)
+              : value['partial'] == true ? byDay[key]?[source] ?? 'unknown' : 'unknown',
       };
     }
   }
@@ -136,9 +142,10 @@ Map<String, dynamic> readCalendarRanges(
       }
     }
     aggregate[source] = result;
+    if (result != 'ok') fetched.remove(source);
   }
   rows.removeWhere((_, row) => aggregate[calendarSource(row)] == 'denied');
   return {...metadata, 'items': rows.values.toList(), 'source_status': aggregate,
     'source_warnings': aggregate.values.any((value) => !['ok', 'unavailable', 'denied'].contains(value)) ? warnings.toList() : <String>[], 'source_fetched_at': fetched,
-    'coverage_complete': aggregate.isNotEmpty && aggregate.values.every((value) => value == 'ok' || value == 'unavailable')};
+    'coverage_complete': aggregate.isNotEmpty && aggregate.values.every((value) => value == 'ok')};
 }

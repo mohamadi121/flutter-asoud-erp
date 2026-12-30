@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/network/session_vault.dart';
@@ -63,6 +65,8 @@ Dio _offlineDio({bool unauthorized = false}) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   test('private views are invalidated when the remembered office changes', () async {
     final vault = _Vault()..values[server] = _session();
     final client = FrappeClient(baseUrl: server, dio: _offlineDio(), sessionVault: vault);

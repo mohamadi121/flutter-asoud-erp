@@ -18,7 +18,10 @@ import 'package:mocktail/mocktail.dart';
 
 import '../helpers/fake_local_record_store.dart';
 
-class _Client extends Mock implements FrappeApiClient {}
+class _Client extends Mock implements FrappeApiClient {
+  @override
+  Stream<bool> get authenticationChanges => const Stream.empty();
+}
 
 Widget _app(Widget page, _Client client) => MaterialApp(
       theme: AsoudTheme.light,

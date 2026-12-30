@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Calendar: incomplete or omitted source responses no longer establish complete cache coverage or retain a successful freshness timestamp. Align widget/session fixtures with authentication streams and preference cleanup. No local tests were run.
+
 - Calendar completion: enforce central action/native permissions and mandatory effect
   revisions; finish native meetings/RSVP/reminders, reviewed official-date coverage,
   native working-calendar creation/assignment/effective calendars, source-only retry,

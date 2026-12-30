@@ -16,6 +16,8 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/fake_local_record_store.dart';
 
 class _IndicatorClient extends Fake implements FrappeApiClient {
+  @override
+  Stream<bool> get authenticationChanges => const Stream.empty();
   Completer<void>? gate;
 
   @override
