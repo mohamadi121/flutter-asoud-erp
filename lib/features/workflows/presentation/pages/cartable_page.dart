@@ -233,8 +233,10 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
         if (entered == null || !mounted || company != widget.company) return;
         await api.recover(company, picked['id'] as String, managers.single.id,
             (picked['version'] as num).toInt(), entered, requestKey: directiveRequestKey());
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('مدیر جانشین ثبت شد؛ سوابق حفظ شدند.')));
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('مدیر جانشین ثبت شد؛ سوابق حفظ شدند.')));
+        }
         return;
       }
     } catch (error) {

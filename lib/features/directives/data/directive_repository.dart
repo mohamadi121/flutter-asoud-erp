@@ -193,7 +193,9 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
   String? _receiptScope(String company) {
     final concrete = client is FrappeClient ? client as FrappeClient : null;
     if (concrete == null || concrete.queueContext != _context ||
-        concrete.isRepresentingPersonnel) return null;
+        concrete.isRepresentingPersonnel) {
+      return null;
+    }
     return concrete.officeCacheScope(company: company);
   }
 

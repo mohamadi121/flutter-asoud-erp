@@ -142,10 +142,12 @@ class _DirectiveCreatePageState extends State<DirectiveCreatePage> {
         final saved = issue
             ? await repo.issue(widget.company, draft, requestKey: key,
                 onDraftSaved: (savedId) {
-                if (mounted) setState(() {
-                  id = savedId;
-                  _markAttachmentsBound();
-                });
+                if (mounted) {
+                  setState(() {
+                    id = savedId;
+                    _markAttachmentsBound();
+                  });
+                }
               })
             : await repo.saveDraft(widget.company, draft, requestKey: key);
         if (!mounted) return;
