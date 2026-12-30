@@ -9,6 +9,11 @@ class _Repository extends Mock implements SelfServiceRepository {}
 
 class _CaptureClient extends Fake implements FrappeApiClient {
   Map<String, dynamic>? sent;
+  @override
+  Stream<bool> get authenticationChanges => const Stream.empty();
+  @override
+  Future<FrappeUserContext> getCurrentUser() async =>
+      const FrappeUserContext(userId: 'staff@example.com', fullName: 'Staff', roles: [], company: 'Tabaan');
 
   @override
   bool get isAuthenticated => true;
@@ -16,6 +21,9 @@ class _CaptureClient extends Fake implements FrappeApiClient {
   @override
   Future<dynamic> callAsoudMethod(String method,
       {Map<String, dynamic>? data}) async {
+    if (method == 'asoud_erp.api.v1.personnel_file.get_my_home') {
+      return {'company': 'Tabaan', 'daily_links': {'attendance': true, 'attendance_create': true}};
+    }
     expect(method, FrappeClient.employeeCheckinMethod);
     sent = data;
     return {'status': 'accepted'};
@@ -29,6 +37,8 @@ void main() {
 
   setUp(() {
     repository = _Repository();
+    when(() => repository.client).thenReturn(_CaptureClient());
+    when(() => repository.isLocal).thenReturn(false);
     when(() => repository.attendance(any(), any())).thenAnswer((_) async => []);
     when(() => repository.checkins()).thenAnswer((_) async => []);
     when(() => repository.pendingCheckins()).thenAnswer((_) async => []);

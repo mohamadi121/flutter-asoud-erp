@@ -39,6 +39,8 @@ class _OfficeFiles extends _Files {
 
 class _Files extends Fake implements PersonnelFileRepository {
   @override
+  void clearDailyWork() {}
+  @override
   Future<EmployeeHome> myDailyWork(String company) async =>
       EmployeeHome.fromJson({
         'name': 'امیر موفق',
@@ -95,7 +97,25 @@ class _Files extends Fake implements PersonnelFileRepository {
   Future<List<Announcement>> announcements() async => [];
 }
 
+class _AttendanceClient extends Fake implements FrappeApiClient {
+  @override
+  bool get isAuthenticated => true;
+  @override
+  Stream<bool> get authenticationChanges => const Stream.empty();
+  @override
+  Future<FrappeUserContext> getCurrentUser() async =>
+      const FrappeUserContext(userId: 'staff@example.com', fullName: 'Staff', roles: [], company: 'Tabaan');
+  @override
+  Future<dynamic> callAsoudMethod(String method, {Map<String, dynamic>? data}) async => {
+    'company': 'Tabaan', 'daily_links': {'attendance': true, 'attendance_create': true},
+  };
+}
+
 class _SelfService extends Fake implements SelfServiceRepository {
+  @override
+  FrappeApiClient get client => _AttendanceClient();
+  @override
+  bool get isLocal => false;
   final calls = <String>[];
   @override
   DateTime? get attendanceToday => null;

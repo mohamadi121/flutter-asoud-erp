@@ -8,6 +8,22 @@ import '../../../../core/utils/identity_request_id.dart';
 import '../../../../core/widgets/asoud_ui.dart';
 import '../../data/correspondence_repository.dart';
 
+Future<void> showCorrespondenceDetail(BuildContext context,
+    CorrespondenceRepository repository, String name) async {
+  try {
+    await repository.call('mark_correspondence_read', {'name': name});
+    final detail = await repository.call('get_correspondence', {'name': name});
+    if (!context.mounted) return;
+    await showModalBottomSheet<void>(context: context, isScrollControlled: true,
+      builder: (_) => _CorrespondenceDetail(repository: repository, detail: detail));
+  } catch (error) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failureMessage(error))));
+    }
+  }
+}
+
 class CorrespondencePage extends StatefulWidget {
   const CorrespondencePage(
       {required this.repository, this.initialBox = 'inbox', super.key});

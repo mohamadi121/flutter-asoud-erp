@@ -23,6 +23,12 @@ class HomeFiles extends my_info.Files {
   HomeFiles({this.checkin});
   final String? checkin;
   @override
+  void clearDailyWork() {}
+  @override
+  Future<EmployeeHome> myDailyWork(String company) async => EmployeeHome.fromJson({
+    'company': company, 'daily_links': {'attendance': true, 'report': true},
+  });
+  @override
   Future<EmployeeHome> myHome() async => EmployeeHome.fromJson({
         'name': 'امیر موفق',
         'designation': 'کارشناس',
@@ -64,6 +70,10 @@ class Hr extends Fake implements HrRepository {
 }
 
 class SelfService extends Fake implements SelfServiceRepository {
+  @override
+  FrappeApiClient get client => Client();
+  @override
+  bool get isLocal => true;
   @override
   DateTime? get attendanceToday => null;
 

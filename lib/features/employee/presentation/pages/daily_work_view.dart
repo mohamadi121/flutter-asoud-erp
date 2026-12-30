@@ -4,21 +4,50 @@ class _DailyWorkView extends StatelessWidget {
   const _DailyWorkView(
       {required this.company,
       required this.data,
+      required this.pendingCheckins,
       required this.refresh,
       required this.files,
       required this.attendance,
       required this.open,
       required this.preview,
-      this.now});
+      this.now, super.key});
 
   final String company;
   final Future<EmployeeHome> data;
+  final Future<List<Map<String, dynamic>>> pendingCheckins;
   final Future<void> Function() refresh;
   final PersonnelFileRepository files;
-  final Widget Function() attendance;
+  final Widget Function(bool) attendance;
   final Future<void> Function(Widget) open;
   final bool preview;
   final DateTime? now;
+
+  Widget _queueStatus([EmployeeHome? home]) => FutureBuilder<List<Map<String, dynamic>>>(
+      key: ValueKey(company),
+      future: pendingCheckins,
+      builder: (context, snapshot) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (snapshot.hasError)
+            TextButton(onPressed: refresh,
+              child: const Text('دریافت صف تردد ممکن نشد؛ تلاش دوباره')),
+          for (final row in snapshot.connectionState == ConnectionState.done
+              ? snapshot.data ?? const <Map<String, dynamic>>[] : const <Map<String, dynamic>>[])
+            if (home == null || !home.attendanceReviews.any((server) => row['request_id'] != null &&
+                row['request_id'] == server['request_id']))
+              Text('${_queueDay(row, home)} · ${switch (row['status']) {
+                'approved' || 'accepted' => 'تأییدشده', 'rejected' => 'رد شده', 'pending_review' => 'در انتظار بررسی منابع انسانی',
+                _ => row['queue_failed'] == true ? 'ارسال ناموفق؛ در صف دستگاه باقی مانده' : 'در انتظار ارسال',
+              }}', style: _dailyMuted),
+        ],
+      ));
+
+  String _queueDay(Map<String, dynamic> row, EmployeeHome? home) {
+    final time = DateTime.tryParse('${row['time'] ?? ''}');
+    if (time == null || home?.dayStart == null || home?.dayEnd == null) return 'تردد صف دستگاه';
+    return !time.isBefore(home!.dayStart!) && time.isBefore(home.dayEnd!)
+        ? 'تردد امروز' : 'تردد روزهای دیگر · ${formatJalaliIso('${row['time']}')}';
+  }
 
   String _clock(dynamic value) {
     final match = RegExp(r'[T ](\d{2}:\d{2})').firstMatch('$value');
@@ -65,9 +94,8 @@ class _DailyWorkView extends StatelessWidget {
         company: company);
     void alerts() =>
         open(WorkflowNotificationsPage(repository: notificationRepo));
-    void requests([String status = 'all']) =>
+    void requests([String status = 'processing']) =>
         open(GenericRequestsPage(company: company, initialStatusGroup: status, personalWorkspace: true));
-    void report() => open(WorkReportsPage(company: company));
     void profile() => open(MyInfoPage(repository: files));
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -89,6 +117,9 @@ class _DailyWorkView extends StatelessWidget {
                         .take(3);
                 final unread =
                     (home?.notificationSummary['unread'] as num?)?.toInt();
+                void report() => open(WorkReportsPage(company: company,
+                    canCreate: home != null && _can(home, 'report_create'),
+                    canWrite: home != null && _can(home, 'report_write')));
                 return ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(14, 8, 14, 18),
@@ -107,6 +138,7 @@ class _DailyWorkView extends StatelessWidget {
                         ),
                       ),
                     ]),
+                    if (home == null && (!snapshot.hasError || isRetryableOfflineFailure(snapshot.error!))) _queueStatus(),
                     if (home == null)
                       if (snapshot.hasError)
                         TextButton.icon(
@@ -117,6 +149,12 @@ class _DailyWorkView extends StatelessWidget {
                         const LinearProgressIndicator(),
                     if (home != null) ...[
                       _identity(home),
+                      if (home.staleSections.isNotEmpty)
+                        Text('اطلاعات قبلی؛ به‌روز نشده: ${home.staleSections.map((section) => switch (section) {
+                          'attendance' => 'حضور امروز', 'attendance_reviews' => 'بررسی تردد',
+                          'report' => 'گزارش کار', 'requests' => 'درخواست‌ها',
+                          'notifications' => 'اعلان‌ها', 'photo' => 'تصویر', _ => 'همه بخش‌ها',
+                        }).join('، ')}', style: _dailyMuted),
                       if (preview)
                         const Text('پیش‌نمایش آفلاین · اطلاعات شخصی نمونه است',
                             style: _dailyMuted)
@@ -135,19 +173,20 @@ class _DailyWorkView extends StatelessWidget {
                       _QuickActions(compact: true, actions: [
                         _Action('درخواست‌ها', Icons.calendar_month_outlined,
                             AsoudColors.purple,
-                            badge: home.pendingRequests ?? 0, onTap: requests),
+                            badge: home.pendingRequests,
+                            onTap: _can(home, 'requests') ? requests : null),
                         _Action('حضور و غیاب', Icons.schedule_rounded,
                             AsoudColors.primary,
                             onTap: _can(home, 'attendance')
-                                ? () => open(attendance())
+                                ? () => open(attendance(_can(home, 'attendance_create')))
                                 : null),
                         _Action('گزارش کار', Icons.description_outlined,
                             AsoudColors.success,
                             onTap: _can(home, 'report') ? report : null),
                         _Action('مکاتبات', Icons.mail_outline_rounded,
                             AsoudColors.cyan,
-                            onTap: () =>
-                                open(HrCommunicationsPage(company: company))),
+                            onTap: _can(home, 'communications') ? () =>
+                                open(HrCommunicationsPage(company: company)) : null),
                         _Action('پرونده من', Icons.person_outline,
                             AsoudColors.danger,
                             onTap: _can(home, 'profile') ? profile : null),
@@ -175,7 +214,7 @@ class _DailyWorkView extends StatelessWidget {
                                 'وضعیت حضور امروز',
                                 _attendanceText(home),
                                 _can(home, 'attendance')
-                                    ? () => open(attendance())
+                                    ? () => open(attendance(_can(home, 'attendance_create')))
                                     : null),
                             const Divider(height: 1, indent: 12, endIndent: 12),
                             _summaryRow(
@@ -185,7 +224,7 @@ class _DailyWorkView extends StatelessWidget {
                                 home.pendingRequests == null
                                     ? 'تعداد در دسترس نیست'
                                     : toPersianDigits(home.pendingRequests!),
-                                () => requests('pending')),
+                                _can(home, 'requests') ? () => requests('processing') : null),
                             const Divider(height: 1, indent: 12, endIndent: 12),
                             _summaryRow(
                                 Icons.description_outlined,
@@ -194,6 +233,17 @@ class _DailyWorkView extends StatelessWidget {
                                 _reportText(home),
                                 _can(home, 'report') ? report : null),
                           ])),
+                      _queueStatus(home),
+                      for (final row in home.attendanceReviews)
+                        Text('${row['log_type'] == 'OUT' ? 'خروج' : 'ورود'} · ${switch (row['status']) {
+                          'approved' => 'تأییدشده',
+                          'rejected' => 'رد شده',
+                          _ => 'در انتظار بررسی منابع انسانی',
+                        }}', style: _dailyMuted),
+                      if (home.sectionErrors.isNotEmpty)
+                        TextButton.icon(onPressed: refresh,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('دریافت برخی اطلاعات ممکن نشد؛ تلاش دوباره')),
                       Row(children: [
                         const Expanded(
                             child: Text('اعلان‌ها', style: _dailyHeading)),
@@ -292,7 +342,7 @@ class _DailyWorkView extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: _dailyHeading),
                 if (home.designation.isNotEmpty)
-                  Text(home.designation,
+                  Text(organizationLabel(home.designation),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: _dailyMuted),

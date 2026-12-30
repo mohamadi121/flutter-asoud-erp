@@ -1,3 +1,6 @@
+import '../../../../core/config/app_config.dart';
+import 'dart:async';
+import '../../domain/personnel_file.dart';
 import '../../../workflows/presentation/pages/workflow_notifications_page.dart';
 // ignore_for_file: curly_braces_in_flow_control_structures
 
@@ -358,22 +361,90 @@ class HrTeamPage extends StatelessWidget {
       );
 }
 
-class WorkReportsPage extends StatelessWidget {
-  const WorkReportsPage({required this.company, super.key});
+class WorkReportsPage extends StatefulWidget {
+  const WorkReportsPage({required this.company, this.canCreate, this.canWrite, super.key});
   final String company;
+  final bool? canCreate;
+  final bool? canWrite;
+  @override
+  State<WorkReportsPage> createState() => _WorkReportsPageState();
+}
+
+class _WorkReportsPageState extends State<WorkReportsPage> {
+  String get company => widget.company;
+  bool get canWrite => widget.canWrite != false && _access?.dailyLinks['report_write'] == true;
+  bool get canCreate => widget.canCreate != false && _access?.dailyLinks['report_create'] == true;
+  EmployeeHome? _access;
+  late final _client = context.read<FrappeApiClient>();
+  late final _files = PersonnelFileRepository(_client);
+  late Future<EmployeeHome> _permissions = _loadPermissions();
+  StreamSubscription<bool>? _accessSubscription;
+  int _generation = 0;
+
+  Future<EmployeeHome> _loadPermissions() async {
+    if (AppConfig.offlineDemoMode && !_client.isAuthenticated) {
+      return EmployeeHome.fromJson({'daily_links': {'report': true, 'report_create': true, 'report_write': true}});
+    }
+    return _files.myDailyWork(company);
+  }
+
+  @override
+  void didUpdateWidget(WorkReportsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.company != company) {
+      _files.clearDailyWork();
+      _access = null;
+      _generation++;
+      _permissions = _loadPermissions();
+    }
+  }
+
+
+  @override
+  void initState() {
+    super.initState();
+    void reset(bool _) {
+      if (!mounted) return;
+      _files.clearDailyWork();
+      setState(() {
+        _access = null;
+        _generation++;
+        _permissions = _loadPermissions();
+      });
+    }
+    if (_client is FrappeClient) {
+      _accessSubscription = _client.accessChanges.listen(reset);
+    }
+  }
+
+  @override
+  void dispose() {
+    _accessSubscription?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => BlocProvider(
+        key: ValueKey((company, _generation)),
         create: (_) =>
             HrCubit(context.read<HrRepository>(), company)..loadReports(),
         child: Builder(
-            builder: (context) => FutureBuilder<Capabilities>(
-                future: _hrCapabilities(context),
-                builder: (context, snapshot) => Scaffold(
+            builder: (context) => FutureBuilder<EmployeeHome>(
+                future: _permissions,
+                builder: (context, snapshot) {
+                  _access = snapshot.connectionState == ConnectionState.done ? snapshot.data : null;
+                  if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+                  if (snapshot.hasError) return Scaffold(appBar: const AsoudHeader(title: 'گزارش کار روزانه'),
+                    body: ErrorState(failure: snapshot.error!, onRetry: () => setState(() {
+                      _permissions = _loadPermissions();
+                    })));
+                  if (_access?.dailyLinks['report'] != true) return const AccessDeniedScaffold();
+                  return Scaffold(
                       appBar: const AsoudHeader(
                           title: 'گزارش کار روزانه',
                           subtitle: 'ثبت فعالیت و بازخورد مدیر'),
                       floatingActionButton:
-                          snapshot.data?.canWriteOwnHrRecords == true
+                          canCreate
                               ? FloatingActionButton.extended(
                                   onPressed: () => _add(context),
                                   icon: const Icon(Icons.add),
@@ -409,7 +480,7 @@ class WorkReportsPage extends StatelessWidget {
                                                     WorkReportDetailsPage(company: company, reportId: report.id, localReport: report)));
                                                   if (context.mounted) await context.read<HrCubit>().loadReports();
                                                 },
-                                                trailing: report.id.isNotEmpty &&
+                                                trailing: canWrite && report.id.isNotEmpty &&
                                                         report.activities
                                                             .isNotEmpty &&
                                                         !report.id
@@ -437,9 +508,11 @@ class WorkReportsPage extends StatelessWidget {
                                       child: const Text('نمایش گزارش‌های بیشتر')),
                                 ],
                               )),
-                    ))),
+                    );
+                })),
       );
   Future<void> _send(BuildContext context, WorkReport report) async {
+    if (!canWrite) return;
     final messenger = ScaffoldMessenger.of(context);
     final cubit = context.read<HrCubit>();
     try {
@@ -454,6 +527,7 @@ class WorkReportsPage extends StatelessWidget {
   }
 
   Future<void> _add(BuildContext context) async {
+    if (!canCreate) return;
     final title = TextEditingController();
     final duration = TextEditingController();
     final result = await showModalBottomSheet<(WorkActivity, bool)>(
@@ -488,7 +562,7 @@ class WorkReportsPage extends StatelessWidget {
             Expanded(
                 child: FilledButton(
               key: const Key('send_report_now'),
-              onPressed: () => title.text.trim().isEmpty
+              onPressed: !canWrite ? null : () => title.text.trim().isEmpty
                   ? null
                   : Navigator.pop(context, (_activity(title, duration), true)),
               child: const Text('ارسال به مافوق'),
@@ -497,7 +571,7 @@ class WorkReportsPage extends StatelessWidget {
         ]),
       ),
     );
-    if (result != null && context.mounted) {
+    if (result != null && context.mounted && canCreate && (!result.$2 || canWrite)) {
       final messenger = ScaffoldMessenger.of(context);
       final report = WorkReport(date: DateTime.now(), activities: [result.$1]);
       try {

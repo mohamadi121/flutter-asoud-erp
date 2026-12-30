@@ -1,3 +1,4 @@
+import '../../../../core/offline/offline_failure.dart';
 import 'dart:async';
 import '../../../hr/presentation/widgets/announcement_detail.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import '../../../../core/network/frappe_client.dart';
 import '../../../../core/auth/capabilities.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/utils/jalali_date.dart';
+import '../../../../core/utils/organization_labels.dart';
 import '../../../../core/widgets/asoud_ui.dart';
 import '../../../hr/data/personnel_file_repository.dart';
 import '../../../workflows/presentation/widgets/home_inbox_summary.dart';
@@ -76,14 +78,42 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
       PersonnelFileRepository(context.read<FrappeApiClient>());
   Future<EmployeeHome> _loadHome() async => widget.demoPreview
       ? demoEmployeeHome()
-      : widget.dailyWork
-          ? await files.myDailyWork(widget.company)
-          : await files.myHome();
+      : widget.dailyWork ? await files.myDailyWork(widget.company) : await files.myHome();
+  Future<List<Map<String, dynamic>>> _loadQueue() => widget.demoPreview
+      ? Future.value(const []) : _selfService.pendingCheckins();
+  late Future<List<Map<String, dynamic>>> pendingCheckins = _loadQueue();
   late Future<EmployeeHome> future = _loadHome();
   EmployeeHome? homeData;
   late Future<Capabilities> capabilities =
       capabilitiesOf(context, offlinePreview: widget.demoPreview);
   int refreshVersion = 0;
+  StreamSubscription<bool>? _accessSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    final client = context.read<FrappeApiClient>();
+    void reset(bool _) {
+      if (!mounted) return;
+      files.clearDailyWork();
+      setState(() {
+        homeData = null;
+        refreshVersion++;
+        future = _loadHome();
+        pendingCheckins = _loadQueue();
+      });
+    }
+    if (client is FrappeClient) {
+      _accessSubscription = client.accessChanges.listen(reset);
+    }
+  }
+
+  @override
+  void dispose() {
+    _accessSubscription?.cancel();
+    super.dispose();
+  }
+
 
   @override
   void didUpdateWidget(covariant EmployeeHomePage oldWidget) {
@@ -92,7 +122,10 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
         (widget.company != oldWidget.company ||
             widget.dailyWork != oldWidget.dailyWork ||
             widget.demoPreview != oldWidget.demoPreview)) {
+      files.clearDailyWork();
+      refreshVersion++;
       future = _loadHome();
+      pendingCheckins = _loadQueue();
       homeData = null;
     }
   }
@@ -101,6 +134,7 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
     final next = _loadHome();
     setState(() {
       future = next;
+      if (widget.dailyWork) pendingCheckins = _loadQueue();
       homeData = null;
       capabilities =
           capabilitiesOf(context, offlinePreview: widget.demoPreview);
@@ -121,11 +155,21 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
       widget.selfService ??
       SelfServiceRepository(context.read<FrappeApiClient>());
 
-  void _operations(EmployeeHome? home) {
+  Future<void> _operations(EmployeeHome? home) async {
     if (widget.onOperations != null) {
       widget.onOperations!();
       return;
     }
+    EmployeeHome? access;
+    if (!widget.demoPreview) {
+      try {
+        access = await files.myDailyWork(widget.company);
+      } catch (_) {
+        // Keep independent operations available, with personal controls disabled.
+      }
+      if (!mounted) return;
+    }
+    bool allowed(String key) => widget.demoPreview || access?.dailyLinks[key] == true;
     Navigator.of(context)
         .push(MaterialPageRoute<void>(
       builder: (_) => Scaffold(
@@ -147,9 +191,9 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
               }
             }),
             _Action('حضور و غیاب', Icons.schedule_rounded, AsoudColors.success,
-                onTap: () => _push(MyAttendancePage(repository: _selfService))),
+                onTap: allowed('attendance') ? () => _push(MyAttendancePage(repository: _selfService)) : null),
             _Action('گزارش کار', Icons.fact_check_outlined, AsoudColors.warning,
-                onTap: () => _push(WorkReportsPage(company: widget.company))),
+                onTap: allowed('report') ? () => _push(WorkReportsPage(company: widget.company)) : null),
             _Action('مکاتبات', Icons.mail_outline_rounded, AsoudColors.purple,
                 onTap: () {
               if (widget.onOpenTab != null) {
@@ -362,11 +406,13 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
         );
 
   Widget _dailyWork() => _DailyWorkView(
+        key: ValueKey((widget.company, refreshVersion)),
         company: widget.company,
         data: future,
+        pendingCheckins: pendingCheckins,
         refresh: _reload,
         files: files,
-        attendance: () => MyAttendancePage(repository: _selfService),
+        attendance: (canCheckin) => MyAttendancePage(repository: _selfService, canCheckin: canCheckin),
         open: _push,
         preview: widget.demoPreview,
         now: widget.now,
@@ -514,7 +560,7 @@ class _Action {
   final IconData icon;
   final Color color;
   final VoidCallback? onTap;
-  final int badge;
+  final int? badge;
   String get subtitle => const {
         'درخواست‌ها': 'ثبت و پیگیری درخواست',
         'مرخصی': 'روزانه و ساعتی',
@@ -553,8 +599,8 @@ class _QuickActions extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Badge(
-                                isLabelVisible: action.badge > 0,
-                                label: Text(toPersianDigits(action.badge)),
+                                isLabelVisible: action.badge == null || action.badge! > 0,
+                                label: Text(action.badge == null ? '—' : toPersianDigits(action.badge!)),
                                 child: AsoudIconBox(
                                     icon: action.icon,
                                     color: action.color,
