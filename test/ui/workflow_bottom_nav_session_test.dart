@@ -33,7 +33,7 @@ class _ClientWithRoles extends Fake implements FrappeApiClient {
   Future<FrappeUserContext> getCurrentUser() async => FrappeUserContext(
         userId: 'user@asoud-demo.local',
         fullName: 'کاربر آزمایشی',
-        roles: _roles,
+        roles: _roles, permissions: [if (_roles.contains('Administrator')) 'site.admin'],
       );
 }
 

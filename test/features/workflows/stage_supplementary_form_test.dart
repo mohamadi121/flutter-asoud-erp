@@ -164,7 +164,7 @@ class _FormClient extends Fake implements FrappeApiClient {
   bool get isAuthenticated => true;
   @override
   Future<FrappeUserContext> getCurrentUser() async => const FrappeUserContext(
-      userId: 'designer', fullName: 'طراح', roles: ['System Manager']);
+      userId: 'designer', fullName: 'طراح', roles: ['System Manager'], permissions: ['site.admin']);
   @override
   Future<Map<String, dynamic>> callMethod(String method,
       {Map<String, dynamic>? data}) async {

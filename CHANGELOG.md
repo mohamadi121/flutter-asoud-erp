@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- CI #763: model designated administrators with explicit site authority; pass accounting edit capabilities into injected page tests, provide HR document grants, and keep denied-user assertions. Preserve the golden baseline. Use cancellable test-zone session streams and explicitly expand the locked permission section. No local test, analyzer or build was run.
+
 - Access CI fixtures: provide authorized accounting sessions and explicit personnel/document edit grants; keep denied-user assertions and align read-only organization navigation and unavailable-module counts with the current UI. Scroll nested permission groups into view before interaction. No local tests were run.
 
 - Access: consume official site identity and real action keys; show measured,

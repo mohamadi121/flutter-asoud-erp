@@ -25,6 +25,7 @@ void main() {
           child: MaterialApp(home: Scaffold(body: SingleChildScrollView(
           child: Directionality(textDirection: TextDirection.rtl,
             child: HrDocumentActions(company: 'شرکت', capabilities: Capabilities.fromRoles([role], permissions: [
+              if (role == 'System Manager') 'site.admin',
               if (['System Manager', 'HR Manager', 'Payroll Manager', 'Accounts Manager'].contains(role)) 'salary.orders.view',
               if (['System Manager', 'HR Manager'].contains(role)) ...['salary.orders.issue', 'salary.orders.design'],
             ]))),

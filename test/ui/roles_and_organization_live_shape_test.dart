@@ -1,3 +1,4 @@
+import '../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/features/hr/data/organization_repository.dart';
@@ -24,13 +25,13 @@ class _RealBackendShapeClient extends Fake implements FrappeApiClient {
   bool get isAuthenticated => true;
 
   @override
-  Stream<bool> get authenticationChanges => const Stream.empty();
+  Stream<bool> get authenticationChanges => idleTestAuthenticationChanges();
 
   @override
   Future<FrappeUserContext> getCurrentUser() async => FrappeUserContext(
         userId: userId,
         fullName: 'Administrator',
-        roles: userRoles,
+        roles: userRoles, permissions: [if (userRoles.contains('Administrator')) 'site.admin'],
       );
 
   @override

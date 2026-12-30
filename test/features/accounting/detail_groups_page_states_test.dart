@@ -18,7 +18,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(withAuthorizedTestUser(RepositoryProvider<DetailGroupRepository>.value(
       value: repository,
-      child: const MaterialApp(home: DetailGroupsPage()),
+      child: const MaterialApp(home: DetailGroupsPage(canManage: true)),
     )));
     await tester.pumpAndSettle();
   }

@@ -31,7 +31,7 @@ class _PortraitClient extends Fake implements FrappeApiClient {
   Future<FrappeUserContext> getCurrentUser() async =>
       FrappeUserContext(userId: 'account', fullName: 'پرسنل', roles: roles,
         permissions: ['business.scope_checked',
-          if (roles.contains('HR Manager')) 'hr.personnel.edit']);
+          if (roles.contains('HR Manager') || roles.contains('System Manager')) 'hr.personnel.edit']);
 }
 
 class _PortraitPicker extends ImagePicker {

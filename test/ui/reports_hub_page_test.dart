@@ -26,6 +26,7 @@ const _administrator = FrappeUserContext(
   userId: 'admin@asoud-demo.local',
   fullName: 'مدیر سیستم',
   roles: ['Administrator', 'System Manager'],
+        permissions: ['site.admin'],
 );
 
 const _hrManager = FrappeUserContext(

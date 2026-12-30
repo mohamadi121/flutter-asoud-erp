@@ -52,7 +52,7 @@ void main() {
 
   _Client withRoles(List<String> roles) {
     when(() => client.getCurrentUser()).thenAnswer((_) async =>
-        FrappeUserContext(userId: 'u', fullName: 'کاربر', roles: roles));
+        FrappeUserContext(userId: 'u', fullName: 'کاربر', roles: roles, permissions: [if (roles.contains('Administrator')) 'site.admin']));
     return client;
   }
 

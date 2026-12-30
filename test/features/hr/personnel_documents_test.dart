@@ -83,7 +83,7 @@ class _Client extends Fake implements FrappeApiClient, FrappeBinaryDownload {
   Stream<bool> get authenticationChanges => const Stream.empty();
   @override
   Future<FrappeUserContext> getCurrentUser() async => const FrappeUserContext(
-      userId: 'hr', fullName: 'HR', roles: ['System Manager']);
+      userId: 'hr', fullName: 'HR', roles: ['System Manager'], permissions: ['site.admin']);
 
   @override
   Future<dynamic> callAsoudMethod(String method,

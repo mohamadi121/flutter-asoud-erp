@@ -106,7 +106,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('دسترسی به مکاتبات'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('دسترسی به مکاتبات'));
+      // Expand the nested section explicitly: this test checks the locked
+      // permission values, independently of the surrounding scroll position.
+      ExpansibleController.of(
+        tester.element(find.text('دسترسی به مکاتبات')),
+      ).expand();
       await tester.pumpAndSettle();
       for (final key in [read, view, attachment, download]) {
         final check = tester.widget<CheckboxListTile>(find.byKey(ValueKey(key)));

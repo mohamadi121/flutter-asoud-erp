@@ -31,7 +31,7 @@ void main() {
       home: HiringOrdersPage(
         company: 'شرکت تست',
         repository: repository,
-        capabilities: capabilities ?? Capabilities.fromRoles(const ['System Manager']),
+        capabilities: capabilities ?? Capabilities.fromRoles(const ['System Manager'], permissions: const ['site.admin']),
       ),
     );
   }

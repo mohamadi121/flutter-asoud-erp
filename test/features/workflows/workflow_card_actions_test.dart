@@ -33,6 +33,7 @@ class _Server extends Mock implements FrappeApiClient {
         userId: 'Administrator',
         fullName: 'Administrator',
         roles: ['Administrator'],
+        permissions: ['site.admin'],
       );
   @override
   bool get isAuthenticated => true;

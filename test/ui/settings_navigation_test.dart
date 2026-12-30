@@ -37,7 +37,7 @@ class _SettingsClient extends Fake implements FrappeApiClient {
         fullName: roles.contains('System Manager')
             ? 'مدیر سیستم'
             : 'مدیر منابع انسانی',
-        roles: roles,
+        roles: roles, permissions: [if (roles.contains('Administrator')) 'site.admin'],
       );
 }
 

@@ -31,6 +31,7 @@ class _Client implements FrappeApiClient {
           'user_id': 'operator@example.test',
           'full_name': 'کاربر آزمایشی',
           'roles': roles,
+          'permissions': [if (roles.contains('System Manager')) 'site.admin'],
           'employee': null,
         },
       'asoud_erp.api.v1.setup.list_offices' => {

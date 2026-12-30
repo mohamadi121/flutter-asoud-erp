@@ -52,7 +52,7 @@ void main() {
   testWidgets('focused dialog can save reopen validate and cancel safely', (tester) async {
     await tester.pumpWidget(withAuthorizedTestUser(RepositoryProvider<DetailGroupRepository>.value(
       value: repository,
-      child: const MaterialApp(home: DetailGroupsPage()),
+      child: const MaterialApp(home: DetailGroupsPage(canManage: true)),
     )));
     await tester.pumpAndSettle();
     for (var i = 0; i < 2; i++) {

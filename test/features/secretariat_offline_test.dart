@@ -43,7 +43,8 @@ class _Fixture {
     final identity = {
       'user_id': user,
       'full_name': 'آزمایشی',
-      'roles': ['System Manager']
+      'roles': ['System Manager'],
+      'permissions': ['site.admin']
     };
     final dio = Dio();
     dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {

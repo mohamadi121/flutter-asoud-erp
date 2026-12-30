@@ -52,7 +52,7 @@ void main() {
     when(() => client.isAuthenticated).thenReturn(true);
     when(() => client.getCurrentUser()).thenAnswer((_) async =>
         const FrappeUserContext(
-            userId: 'u', fullName: 'مدیر', roles: ['System Manager']));
+            userId: 'u', fullName: 'مدیر', roles: ['System Manager'], permissions: ['site.admin']));
   });
 
   Map<String, dynamic> envelope(Map<String, dynamic> data) => {

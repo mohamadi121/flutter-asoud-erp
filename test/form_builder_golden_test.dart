@@ -21,6 +21,7 @@ class _GoldenMockClient extends Fake implements FrappeApiClient {
         userId: 'admin@asoud.local',
         fullName: 'مدیر سیستم',
         roles: ['System Manager', 'Administrator'],
+        permissions: ['site.admin'],
         company: 'شرکت نمونه آسود',
       );
 

@@ -1,3 +1,4 @@
+import '../../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/features/dashboard/presentation/pages/settings_dashboard_content.dart';
@@ -23,11 +24,11 @@ class UserAccessClient extends Fake implements FrappeApiClient {
   bool get isAuthenticated => true;
 
   @override
-  Stream<bool> get authenticationChanges => const Stream.empty();
+  Stream<bool> get authenticationChanges => idleTestAuthenticationChanges();
 
   @override
   Future<FrappeUserContext> getCurrentUser() async => FrappeUserContext(
-      userId: 'Administrator', fullName: 'Administrator', roles: roles);
+      userId: 'Administrator', fullName: 'Administrator', roles: roles, permissions: [if (roles.contains('Administrator')) 'site.admin']);
 
   @override
   Future<Map<String, dynamic>> callMethod(String method,

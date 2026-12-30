@@ -59,7 +59,8 @@ void main() {
     await tester.tap(topMenu);
     await tester.pumpAndSettle();
 
-    expect(find.byType(PopupMenuItem<String>), findsNWidgets(2));
+    expect(find.byType(PopupMenuItem<String>), findsNWidgets(3));
+    expect(find.text('مالک سیستم و مدیران کل'), findsOneWidget);
     expect(find.text('به‌روزرسانی فهرست'), findsOneWidget);
   });
 
