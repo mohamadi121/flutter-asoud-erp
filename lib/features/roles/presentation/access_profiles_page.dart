@@ -1135,7 +1135,9 @@ class AccessPermissionMatrix extends StatelessWidget {
     for (final row in catalog) {
       if (row['inactive'] == true) continue;
       if (layout != null && !configured.contains('native:${row['doctype']}') &&
-          grants[row['doctype']]?.isNotEmpty == true) hiddenWithGrants.add(row);
+          grants[row['doctype']]?.isNotEmpty == true) {
+        hiddenWithGrants.add(row);
+      }
       modules.putIfAbsent('${row['module']}', () => []).add(row);
     }
     final otherGroups = actionGroups.where((group) => !_isSecretariat(group)).toList();

@@ -99,7 +99,9 @@ String? changeActionSelection(
     if (!toGrant.add(action)) continue;
     final row = rows[action];
     if (row == null || row['operational'] == false ||
-        (!selected.contains(action) && !mayAddAction(row))) return unavailable;
+        (!selected.contains(action) && !mayAddAction(row))) {
+      return unavailable;
+    }
     pending.addAll(_dependencies(action, row, rows));
     for (final entry in accessGrants(row['requires_grants']).entries) {
       final doc = definitions[entry.key];

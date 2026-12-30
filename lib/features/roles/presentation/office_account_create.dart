@@ -370,7 +370,9 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
                   bool assignable(AccessMap profile) {
                     final actions = actionPermissionKeys(profile['action_permissions']);
                     if (actions.isNotEmpty && (data['can_edit_actions'] != true ||
-                        !actions.every((key) => mayAddAction(rights[key])))) return false;
+                        !actions.every((key) => mayAddAction(rights[key])))) {
+                      return false;
+                    }
                     return accessGrants(profile['grants']).entries.every((entry) =>
                         entry.value.every((key) => allowed[entry.key]?.contains(key) == true));
                   }
