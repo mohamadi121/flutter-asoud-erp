@@ -224,7 +224,7 @@ class DirectiveAttachmentPicker extends StatefulWidget {
       required this.onChanged,
       required this.onBusyChanged,
       this.directiveId,
-      this.enabled = true});
+      this.enabled = true, this.canUpload = false, this.canDiscard = false});
   final DirectiveRepository repository;
   final String company;
   final String? directiveId;
@@ -232,7 +232,7 @@ class DirectiveAttachmentPicker extends StatefulWidget {
   final List<DirectiveAttachment> attachments;
   final ValueChanged<List<DirectiveAttachment>> onChanged;
   final ValueChanged<bool> onBusyChanged;
-  final bool enabled;
+  final bool enabled, canUpload, canDiscard;
   @override
   State<DirectiveAttachmentPicker> createState() =>
       _DirectiveAttachmentPickerState();
@@ -243,7 +243,35 @@ class _DirectiveAttachmentPickerState extends State<DirectiveAttachmentPicker> {
   String? error;
   XFile? pending;
   String? requestKey;
+  final _discardKeys = <String, String>{};
+
+  Future<void> _remove(DirectiveAttachment file) async {
+    if (busy || !widget.enabled || !widget.canDiscard) return;
+    final repo = widget.repository;
+    if (!file.staged || repo is! DirectiveStagedAttachmentRepository || widget.directiveId == null) {
+      widget.onChanged(widget.attachments.where((f) => f.id != file.id).toList());
+      return;
+    }
+    setState(() { busy = true; error = null; });
+    widget.onBusyChanged(true);
+    try {
+      final key = _discardKeys.putIfAbsent(file.id, directiveRequestKey);
+      await (repo as DirectiveStagedAttachmentRepository).discardStagedAttachment(
+          widget.company, widget.directiveId!, file.id, requestKey: key);
+      if (!mounted) return;
+      _discardKeys.remove(file.id);
+      widget.onChanged(widget.attachments.where((f) => f.id != file.id).toList());
+    } catch (e) {
+      if (mounted) setState(() => error = directiveError(e));
+    } finally {
+      if (mounted) {
+        setState(() => busy = false);
+        widget.onBusyChanged(pending != null);
+      }
+    }
+  }
   Future<void> upload() async {
+    if (!widget.enabled || !widget.canUpload || busy) return;
     if (busy || widget.policy == null) return;
     setState(() {
       busy = true;
@@ -291,20 +319,20 @@ class _DirectiveAttachmentPickerState extends State<DirectiveAttachmentPicker> {
         if (widget.policy != null)
           Text(
               '${widget.policy!.maxCount == null ? 'تعداد طبق سیاست سرور' : 'حداکثر ${toPersianDigits(widget.policy!.maxCount!)} فایل'}، هر فایل ${toPersianDigits(widget.policy!.maxBytes)} بایت\n${widget.policy!.extensions.join('، ')}'),
+        if (widget.attachments.any((file) => file.staged))
+          const Text('پیوست‌های موقت هنوز ثبت نهایی نشده‌اند؛ موارد موردنیاز را نگه دارید.'),
         for (final file in widget.attachments)
           ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(file.filename),
               subtitle: Text(
-                  '${file.contentType} · ${toPersianDigits(file.size)} بایت'),
+                  '${file.contentType} · ${toPersianDigits(file.size)} بایت${file.staged ? ' · موقت؛ در انتظار ثبت' : ''}'),
               trailing: IconButton(
-                  tooltip: 'حذف پیوست از فرم',
+                  tooltip: file.staged ? 'کنارگذاری پیوست موقت' : 'حذف پیوست از فرم',
                   icon: const Icon(Icons.close),
-                  onPressed: !widget.enabled || busy
+                  onPressed: !widget.enabled || !widget.canDiscard || busy
                       ? null
-                      : () => widget.onChanged(widget.attachments
-                          .where((f) => f.id != file.id)
-                          .toList()))),
+                      : () => _remove(file))),
         if (busy) const LinearProgressIndicator(),
         if (error != null) DirectiveError(error!),
         if (pending != null && !busy)
@@ -319,7 +347,7 @@ class _DirectiveAttachmentPickerState extends State<DirectiveAttachmentPicker> {
               },
               child: const Text('انصراف از افزودن این فایل')),
         OutlinedButton.icon(
-            onPressed: widget.enabled && !busy && widget.policy != null
+            onPressed: widget.enabled && widget.canUpload && !busy && widget.policy != null
                 ? upload
                 : null,
             icon: const Icon(Icons.attach_file),

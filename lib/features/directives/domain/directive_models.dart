@@ -23,7 +23,9 @@ class DirectiveAttachment {
       {required this.id,
       required this.filename,
       required this.size,
-      this.contentType = ''});
+      this.contentType = '',
+      this.staged = false});
+  final bool staged;
   final String id, filename, contentType;
   final int size;
 }
@@ -98,12 +100,16 @@ class DirectiveExecutor {
       required this.isPrimary,
       this.progress,
       this.readAt,
+      this.startedAt,
+      this.lastReportAt,
+      this.reviewNote = '',
       required this.overdue});
   final DirectivePerson person;
   final String status;
   final bool isPrimary, overdue;
   final int? progress;
-  final DateTime? readAt;
+  final DateTime? readAt, startedAt, lastReportAt;
+  final String reviewNote;
 }
 
 class DirectiveReport {
@@ -158,6 +164,7 @@ class DirectiveDetail {
       required this.status,
       required this.isDraft,
       required this.issuer,
+      this.originalIssuer,
       required this.currentUserId,
       required this.today,
       required this.allowedActions,
@@ -171,10 +178,12 @@ class DirectiveDetail {
       this.reminderAt,
       this.confidential = false,
       this.discarded = false,
+      this.issuerAvailable = true,
       this.progress,
       this.lastActionAt,
+      this.stagedAttachments = const [],
       this.filePolicy});
-  final bool confidential, discarded;
+  final bool confidential, discarded, issuerAvailable;
   final double? progress;
   final DateTime? lastActionAt;
   final String id,
@@ -188,11 +197,12 @@ class DirectiveDetail {
       currentUserId;
   final bool isDraft, allowTransfer, allReportsApproved;
   final DirectivePerson issuer;
+  final DirectivePerson? originalIssuer;
   final DateTime today;
   final DateTime? issueDate, dueDate, reminderAt;
   final Set<String> allowedActions;
   final List<DirectiveExecutor> executors;
-  final List<DirectiveAttachment> attachments;
+  final List<DirectiveAttachment> attachments, stagedAttachments;
   final List<DirectivePerson> transferChoices;
   final DirectiveFilePolicy? filePolicy;
   bool can(String action) => allowedActions.contains(action);

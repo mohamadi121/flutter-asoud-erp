@@ -23,6 +23,8 @@ import 'workflow_task_detail_page.dart';
 import 'workflow_tasks_page.dart';
 import '../../../directives/data/directive_repository.dart';
 import '../../../directives/presentation/directive_pages.dart';
+import '../../../directives/presentation/widgets/directive_widgets.dart' show directiveError, directiveRequestKey;
+import '../../../directives/presentation/widgets/directive_people_picker.dart';
 import '../../../directives/directive_navigation.dart';
 
 /// Shared cartable route. The independent needs-action page remains unchanged.
@@ -86,6 +88,10 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
     _modules.clear();
     _canIssue = false;
     _recovery = null;
+    _directiveRecoveryPage = null;
+    ++_directiveRecoveryGeneration;
+    _pendingDirectiveReceipts = 0;
+    _hasDirectiveRecovery = false;
   }
 
   void _searchChanged(String value) {
@@ -125,7 +131,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   _Box _box = _Box.incoming;
   _Metric? _metric;
   _Sort _sort = _Sort.newest;
-  String? _type;
+  String? _type, _directiveState;
   final _documentTypes = <String>{};
   final _documentTypeLabels = <String, String>{};
   final _modules = <String>{};
@@ -141,6 +147,185 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   int _recoveryGeneration = 0;
   int _recoveryStart = 0;
   String _recoveryQuery = '';
+
+  int _pendingDirectiveReceipts = 0;
+  bool _hasDirectiveRecovery = false;
+  Map<String, dynamic>? _directiveRecoveryPage;
+  int _directiveRecoveryGeneration = 0;
+  int? _directiveRecoveryLoading;
+
+  Future<void> _loadDirectiveRecovery() async {
+    final generation = _directiveRecoveryGeneration;
+    if (widget.company.isEmpty || _directiveRecoveryLoading == generation) return;
+    _directiveRecoveryLoading = generation;
+    try {
+      final result = await ApiDirectiveRepository(context.read<FrappeApiClient>())
+          .recoverable(widget.company);
+      if (mounted && generation == _directiveRecoveryGeneration) {
+        setState(() {
+          _directiveRecoveryPage = result;
+          _hasDirectiveRecovery = result['available'] == true;
+        });
+      }
+    } catch (_) {
+      if (mounted && generation == _directiveRecoveryGeneration) {
+        setState(() { _hasDirectiveRecovery = false; _directiveRecoveryPage = null; });
+      }
+    } finally {
+      if (_directiveRecoveryLoading == generation) _directiveRecoveryLoading = null;
+    }
+  }
+
+  Future<void> _showDirectiveRecovery() async {
+    final company = widget.company;
+    final api = ApiDirectiveRepository(context.read<FrappeApiClient>(), recoveryPeople: true);
+    String? cursor;
+    try {
+      while (mounted && company == widget.company) {
+        final page = cursor == null && _directiveRecoveryPage != null
+            ? _directiveRecoveryPage! : await api.recoverable(company, cursor: cursor);
+        if (!mounted || company != widget.company || page['available'] != true) return;
+        final rows = directiveRows(page['items']);
+        final picked = await showDialog<Map<String, dynamic>>(context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('دستورات نیازمند مدیر جانشین'),
+            content: SizedBox(width: 440, child: ListView(shrinkWrap: true, children: [
+              if (rows.isEmpty) Text(page['next_cursor'] == null
+                  ? 'دستور بلاتکلیف یافت نشد.' : 'در این صفحه موردی نیست؛ صفحه بعد را بررسی کنید.'),
+              for (final row in rows) ListTile(
+                title: Text('دستور ${row['id']}'),
+                subtitle: Text('مدیر قبلی: ${row['manager']}'),
+                onTap: () => Navigator.pop(context, row)),
+              if (page['next_cursor'] != null)
+                TextButton(onPressed: () => Navigator.pop(context, {'next': page['next_cursor']}),
+                    child: const Text('صفحه بعد')),
+            ])),
+            actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('بستن'))],
+          ));
+        if (picked == null || !mounted || company != widget.company) return;
+        if (picked['next'] != null) {
+          cursor = picked['next'] as String;
+          continue;
+        }
+        final managers = await pickPagedDirectivePeople(context, api, company, directive: picked['id'] as String);
+        if (!mounted || company != widget.company || managers == null || managers.length != 1) {
+          if (mounted && managers != null && managers.length > 1) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('فقط یک مدیر جانشین انتخاب کنید.')));
+          }
+          return;
+        }
+        final reason = TextEditingController();
+        String? entered;
+        try {
+          entered = await showDialog<String>(context: context, builder: (context) => AlertDialog(
+            title: Text('تعیین ${managers.single.name} به عنوان جانشین'),
+            content: TextField(controller: reason, maxLines: 4, maxLength: 4000,
+              decoration: const InputDecoration(labelText: 'دلیل تغییر مدیر *')),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+              FilledButton(onPressed: () {
+                if (reason.text.trim().isNotEmpty) Navigator.pop(context, reason.text.trim());
+              }, child: const Text('ثبت جانشینی')),
+            ]));
+        } finally {
+          reason.dispose();
+        }
+        if (entered == null || !mounted || company != widget.company) return;
+        await api.recover(company, picked['id'] as String, managers.single.id,
+            (picked['version'] as num).toInt(), entered, requestKey: directiveRequestKey());
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('مدیر جانشین ثبت شد؛ سوابق حفظ شدند.')));
+        }
+        return;
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(directiveError(error))));
+    } finally {
+      if (mounted && company == widget.company) {
+        _loadDirectiveRecovery();
+        _loadDirectiveReceipts();
+        _load();
+      }
+    }
+  }
+
+  Future<void> _loadDirectiveReceipts() async {
+    final generation = _recoveryGeneration;
+    try {
+      final entries = await ApiDirectiveRepository(context.read<FrappeApiClient>())
+          .pendingReceipts(widget.company);
+      if (mounted && generation == _recoveryGeneration) {
+        setState(() => _pendingDirectiveReceipts = entries.length);
+      }
+    } catch (_) {
+      if (mounted && generation == _recoveryGeneration) {
+        setState(() => _pendingDirectiveReceipts = 0);
+      }
+    }
+  }
+
+  Future<void> _showDirectiveReceipts() async {
+    final company = widget.company;
+    final api = ApiDirectiveRepository(context.read<FrappeApiClient>());
+    try {
+      final entries = await api.pendingReceipts(company);
+      if (!mounted || company != widget.company) return;
+      final selected = await showDialog<String>(context: context, builder: (context) =>
+        AlertDialog(title: const Text('نتیجه ارسال‌های نامشخص'),
+          content: SizedBox(width: 440, child: ListView(shrinkWrap: true, children: [
+            const Text('ابتدا وضعیت ثبت در سرور را بررسی کنید؛ ارسال مجدد خودکار انجام نمی‌شود.'),
+            for (final entry in entries.entries)
+              ListTile(title: Text(_receiptActionLabel(entry.value)),
+                subtitle: Text('شناسه: ${entry.key.substring(0, entry.key.length < 12 ? entry.key.length : 12)}'),
+                trailing: const Icon(Icons.sync),
+                onTap: () => Navigator.pop(context, entry.key)),
+          ])), actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('بستن')),
+          ]));
+      if (selected == null || !mounted || company != widget.company) return;
+      final result = await api.receiptStatus(company, selected);
+      if (!mounted || company != widget.company) return;
+      final completed = result['state'] == 'completed';
+      final unavailable = result['state'] == 'unavailable';
+      final canOpen = completed && result['id'] is String && (result['id'] as String).isNotEmpty;
+      if (completed) {
+        await api.forgetReceipt(company, selected);
+        await _loadDirectiveReceipts();
+      }
+      if (!mounted || company != widget.company) return;
+      final choice = await showDialog<String>(context: context, builder: (context) =>
+        AlertDialog(title: Text(completed ? 'ثبت در سرور تأیید شد' : 'نتیجه قابل تأیید نیست'),
+          content: Text(completed ? (canOpen ? 'عملیات دوباره انجام نمی‌شود. دستور ثبت‌شده را باز کنید.'
+              : 'عملیات با موفقیت ثبت شده است؛ اطلاعات دستور با دسترسی فعلی قابل نمایش نیست.')
+              : unavailable ? 'دسترسی فعلی به نتیجه ممکن نیست. مجوز و دفتر را بررسی کنید.'
+              : 'رسید ثبت‌شده هنوز پیدا نشد؛ این پیام به معنی ناموفق بودن قطعی نیست. قبل از ارسال دوباره فهرست را بررسی کنید.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('بعداً')),
+            if (canOpen) FilledButton(onPressed: () => Navigator.pop(context, 'open'),
+                child: const Text('مشاهده دستور')),
+            TextButton(onPressed: () => Navigator.pop(context, 'forget'),
+                child: const Text('کنارگذاری از این فهرست')),
+          ]));
+      if (!mounted || company != widget.company || choice == null) return;
+      if (choice == 'open') {
+        await _openPage(DirectiveDetailPage(company: company, id: result['id'] as String));
+      }
+      await api.forgetReceipt(company, selected);
+      await _loadDirectiveReceipts();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(directiveError(error))));
+    }
+  }
+
+  String _receiptActionLabel(String action) => const {
+    'save_draft': 'ذخیره پیش‌نویس', 'issue': 'ابلاغ دستور', 'report': 'ارسال گزارش',
+    'review': 'بررسی گزارش', 'transfer': 'انتقال مسئولیت', 'start': 'شروع کار',
+    'close': 'اختتام', 'upload_attachment': 'بارگذاری پیوست', 'discard_staged_attachment': 'کنارگذاری پیوست',
+    'mark_directive_read': 'ثبت مشاهده', 'archive_directive': 'بایگانی',
+    'discard_directive_draft': 'کنارگذاری پیش‌نویس', 'cancel_directive': 'لغو دستور',
+    'extend_directive': 'تمدید مهلت', 'recover_directive': 'تعیین جانشین',
+  }[action] ?? 'اقدام روی دستور';
 
   Future<void> _loadRecovery({int start = 0}) async {
     final generation = ++_recoveryGeneration;
@@ -173,6 +358,8 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
       _recoveryError = false;
     });
     _loadRecovery();
+    _loadDirectiveReceipts();
+    _loadDirectiveRecovery();
   }
 
   @override
@@ -194,6 +381,9 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
   void didUpdateWidget(covariant CartablePage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.company == widget.company) return;
+    ++_directiveRecoveryGeneration;
+    _directiveRecoveryPage = null;
+    _hasDirectiveRecovery = false;
     _recovery = null;
     _recoverySelected = false;
     _recoveryError = false;
@@ -201,6 +391,8 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
     _recoverySearch.clear();
     _switchOffice(widget.company);
     _loadRecovery();
+    _loadDirectiveReceipts();
+    _loadDirectiveRecovery();
   }
 
   @override
@@ -217,10 +409,14 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
         ++_recoveryGeneration;
         setState(_clearProtectedData);
         _load();
+        _loadDirectiveReceipts();
+        _loadDirectiveRecovery();
       });
       _loadOffices();
       _load();
       _loadRecovery();
+      _loadDirectiveReceipts();
+      _loadDirectiveRecovery();
     }
   }
 
@@ -358,7 +554,8 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
         if (!more || _directiveCursor != null || retryPages.contains('directives')) {
           final page = await api.listPage(scope.company, allOffices: scope.allOffices,
               cursor: more ? _directiveCursor : null, query: query, view: _queryView,
-              box: _box.name, sortOrder: _sort.name, filters: _queryFilters);
+              box: _box.name, sortOrder: _sort.name, filters: _queryFilters,
+              directiveState: _type == _directiveType ? _directiveState : null);
           if (!mounted || generation != _loadGeneration) return;
           _directives = {for (final row in [..._directives, ...directiveRows(page['items'])])
             row['id'] as String: row}.values.toList();
@@ -489,7 +686,11 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
       ),
     ));
     // Filters, selected tab, search and scroll controller survive navigation.
-    if (mounted) await _load();
+    if (mounted) {
+      await _load();
+      await _loadDirectiveReceipts();
+      await _loadDirectiveRecovery();
+    }
   }
 
   Future<void> _open(_Item item) async {
@@ -584,6 +785,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
     setState(() {
         _search.clear();
         _type = null;
+        _directiveState = null;
         _metric = null;
         _sort = _Sort.newest;
         _view = 'all';
@@ -611,6 +813,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
       _canIssue = false;
       _partial = false;
       _type = null;
+      _directiveState = null;
       _loading = true;
     });
     _load();
@@ -673,6 +876,14 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                     const SizedBox(height: 6),
                     if (_recovery != null)
                       _recoveryButton(),
+                    if (_hasDirectiveRecovery)
+                      TextButton.icon(onPressed: _showDirectiveRecovery,
+                        icon: const Icon(Icons.manage_accounts_outlined),
+                        label: const Text('تعیین مدیر جانشین دستورات')),
+                    if (_pendingDirectiveReceipts > 0)
+                      TextButton.icon(onPressed: _showDirectiveReceipts,
+                        icon: const Icon(Icons.sync_problem),
+                        label: Text('بررسی ارسال‌های نامشخص دستورات ($_pendingDirectiveReceipts)')),
                     Text(
                         _partial
                             ? 'بخشی از اطلاعات در دسترس نیست · مستقل از تب و فیلتر'
@@ -1047,7 +1258,12 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                   DropdownMenuItem(value: type, child: Text(_documentTypeLabels[type] ?? _typeLabel(type))),
               ],
               onChanged: (value) {
-                setState(() => _type = value == '' ? null : value); _load();
+                setState(() {
+                  _type = value == '' ? null : value;
+                  _directiveState = null;
+                  _queryFilters.remove('status');
+                });
+                _load();
               },
             ),
             const SizedBox(height: 12),
@@ -1063,7 +1279,20 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
               }); _load(); },
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
+            if (_type == _directiveType)
+              DropdownButtonFormField<String>(
+                initialValue: _directiveState ?? '', key: ValueKey('directive-state:$_directiveState'),
+                isExpanded: true, decoration: const InputDecoration(labelText: 'وضعیت دستور'),
+                items: [const DropdownMenuItem(value: '', child: Text('همهٔ وضعیت‌ها')),
+                  for (final state in ['Draft', 'Pending', 'In Progress', 'Awaiting Review',
+                    'Returned', 'Approved', 'Closed', 'Archived', 'Cancelled'])
+                    DropdownMenuItem(value: state, child: Text(directiveLabel(state)))],
+                onChanged: (value) {
+                  setState(() => _directiveState = value == '' ? null : value);
+                  _load();
+                },
+              )
+            else DropdownButtonFormField<String>(
               initialValue: _queryFilters['status'] ?? '', key: ValueKey('status:${_queryFilters['status']}'),
               isExpanded: true, decoration: const InputDecoration(labelText: 'وضعیت گردش'),
               items: [const DropdownMenuItem(value: '', child: Text('همهٔ وضعیت‌ها')),

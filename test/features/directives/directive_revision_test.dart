@@ -1,3 +1,4 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'dart:async';
 
 import 'package:asoud_erp/core/network/frappe_client.dart';
@@ -16,6 +17,10 @@ class _Client implements FrappeClient {
   @override
   bool get isAuthenticated => true;
   @override
+  bool get isRepresentingPersonnel => false;
+  @override
+  String? officeCacheScope({String? company}) => 'test:$company';
+  @override
   ({int session, int office}) get queueContext =>
       (session: 1, office: generation);
   @override
@@ -25,6 +30,8 @@ class _Client implements FrappeClient {
   Future<dynamic> callAsoudMethod(String method,
       {Map<String, dynamic>? data}) async {
     calls.add((method: method, data: Map.of(data ?? {})));
+    if (method.endsWith('.recover_directive')) return {'completed': true};
+    if (method.endsWith('.history') && delayed == null) return {'items': [], 'next_cursor': null};
     if (method.endsWith('.report') || method.endsWith('.archive_directive') ||
         method.endsWith('.discard_directive_draft') || method.endsWith('.mark_directive_read')) {
       return {'id': 'letter'};
@@ -50,6 +57,22 @@ class _Client implements FrappeClient {
 }
 
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  test('foreign-office history is readable but mutations require active office', () async {
+    final client = _Client();
+    final repository = ApiDirectiveRepository(client);
+    expect((await repository.history('other-office', 'letter')).items, isEmpty);
+    await expectLater(repository.start('other-office', 'letter', requestKey: 'foreign-start'),
+        throwsA(same(FrappeClient.queueContextChanged)));
+    expect(client.calls.length, 1);
+  });
+  test('recovery can acknowledge success without revealing directive id', () async {
+    final client = _Client();
+    await ApiDirectiveRepository(client).recover('office', 'letter', 'manager', 2, 'reason',
+        requestKey: 'recover-result-without-id');
+    expect(client.calls.single.method, endsWith('.recover_directive'));
+  });
+
   const draft = DirectiveDraft(
       subject: 'دستور',
       body: 'شرح',

@@ -2,6 +2,8 @@ import 'dart:typed_data';
 import 'dart:convert';
 
 import '../../../core/network/frappe_client.dart';
+import '../../../core/network/api_exception.dart';
+import 'directive_receipt_journal.dart';
 import '../domain/directive_models.dart';
 
 /// Only server-authorized choices/actions may be returned by implementations.
@@ -48,6 +50,11 @@ abstract interface class DirectiveRepository {
       String company, String attachmentId);
 }
 
+abstract interface class DirectiveStagedAttachmentRepository {
+  Future<void> discardStagedAttachment(String company, String directiveId,
+      String attachmentId, {required String requestKey});
+}
+
 abstract interface class DirectiveLifecycleRepository {
   Future<void> lifecycle(String company, String id, String action,
       {required String requestKey});
@@ -66,6 +73,12 @@ class DirectiveApiTransport {
   final FrappeApiClient client;
   static const _methods = {
     'options',
+    'receipt_status',
+    'cancel_directive',
+    'extend_directive',
+    'list_recovery_directives',
+    'list_recovery_managers',
+    'recover_directive',
     'list_directive_people',
     'list_directives',
     'get_directive',
@@ -82,6 +95,7 @@ class DirectiveApiTransport {
     'mark_directive_read',
     'archive_directive',
     'discard_directive_draft',
+    'discard_staged_attachment',
     'download_attachment'
   };
   Future<dynamic> call(String action, Map<String, dynamic> payload) async {
@@ -102,11 +116,12 @@ Map<String, dynamic> directiveMap(dynamic value) =>
 List<Map<String, dynamic>> directiveRows(dynamic value) =>
     (value as List? ?? []).map(directiveMap).toList();
 
-class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleRepository, DirectivePeopleRepository {
-  ApiDirectiveRepository(this.client)
+class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleRepository, DirectiveStagedAttachmentRepository, DirectivePeopleRepository {
+  ApiDirectiveRepository(this.client, {this.recoveryPeople = false})
       : _context = client is FrappeClient ? client.queueContext : null;
   final FrappeApiClient client;
   final Object? _context;
+  final bool recoveryPeople;
   final Map<String, int> _versions = {};
   Future<String> resolveCompany(String company) async {
     if (!client.isAuthenticated) {
@@ -124,17 +139,83 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
           [Map<String, dynamic> data = const {}]) async {
     final concrete = client is FrappeClient ? client as FrappeClient : null;
     if (!client.isAuthenticated || concrete?.queueContext != _context ||
-        (company.isNotEmpty && concrete != null && concrete.queueOffice != null &&
+        (!const {'get_directive', 'reports', 'history', 'download_attachment'}.contains(method) &&
+            company.isNotEmpty && concrete != null && concrete.queueOffice != null &&
             concrete.queueOffice != company)) {
       throw FrappeClient.queueContextChanged;
     }
-    return directiveMap(await DirectiveApiTransport(client).call(method, {
-        'company': ['options', 'list_directives', 'list_directive_people', 'save_draft'].contains(method)
-            ? await resolveCompany(company)
-            : company,
-        ...data
+    final resolved = ['options', 'list_directives', 'list_directive_people', 'save_draft'].contains(method)
+        ? await resolveCompany(company) : company;
+    if (concrete?.queueContext != _context) throw FrappeClient.queueContextChanged;
+    final key = method == 'receipt_status' ? null : data['request_key'] as String?;
+    final scope = concrete?.officeCacheScope(company: resolved);
+    // Persist before sending. If the private journal is unavailable, fail
+    // safely rather than risk starting an untrackable mutation.
+    if (key != null && concrete != null) {
+      if (scope == null || concrete.isRepresentingPersonnel) {
+        throw FrappeClient.queueContextChanged;
+      }
+      await _journal.record(scope, key, method);
+      if (concrete.queueContext != _context) throw FrappeClient.queueContextChanged;
+    }
+    try {
+      final result = directiveMap(await DirectiveApiTransport(client).call(method, {
+        'company': resolved, ...data,
       }));
+      if (key != null && !(method == 'recover_directive' && result['completed'] == true) &&
+          (result['id'] is! String || (result['id'] as String).isEmpty ||
+          (method == 'save_draft' && result['version'] is! num))) {
+        throw const ApiException.protocol();
+      }
+      if (key != null && scope != null) {
+        // If deletion fails, the entry is harmless: the server can reconcile it.
+        try { await _journal.forget(scope, key); } catch (_) {}
+      }
+      return result;
+    } catch (error) {
+      if (key != null && scope != null && error is ApiException &&
+          error.code != 'REPLAY_RESULT_UNAVAILABLE' &&
+          const {ApiFailureKind.validation, ApiFailureKind.forbidden,
+            ApiFailureKind.invalidCredentials, ApiFailureKind.unauthenticated,
+            ApiFailureKind.conflict}.contains(error.kind)) {
+        // Retain even definite errors if a receipt already exists: a prior
+        // attempt may have completed before access or payload changed.
+        try {
+          final receipt = await receiptStatus(resolved, key);
+          if (receipt['state'] == 'unknown') await _journal.forget(scope, key);
+        } catch (_) {}
+      }
+      rethrow;
+    }
   }
+
+  static const _journal = DirectiveReceiptJournal();
+  String? _receiptScope(String company) {
+    final concrete = client is FrappeClient ? client as FrappeClient : null;
+    if (concrete == null || concrete.queueContext != _context ||
+        concrete.isRepresentingPersonnel) {
+      return null;
+    }
+    return concrete.officeCacheScope(company: company);
+  }
+
+  Future<Map<String, String>> pendingReceipts(String company) async {
+    final scope = _receiptScope(company);
+    if (scope == null) return {};
+    final result = await _journal.pending(scope);
+    if (_receiptScope(company) != scope) throw FrappeClient.queueContextChanged;
+    return result;
+  }
+
+  Future<Map<String, dynamic>> receiptStatus(String company, String key) =>
+      _call('receipt_status', company, {'request_key': key});
+
+  Future<void> forgetReceipt(String company, String key) async {
+    final scope = _receiptScope(company);
+    if (scope == null) throw FrappeClient.queueContextChanged;
+    await _journal.forget(scope, key);
+  }
+
   DirectivePerson _person(dynamic raw) {
     final r = directiveMap(raw);
     return DirectivePerson(
@@ -150,7 +231,8 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
         id: r['id'] as String,
         filename: r['filename'] as String,
         size: (r['size'] as num? ?? 0).toInt(),
-        contentType: r['content_type'] as String? ?? '');
+        contentType: r['content_type'] as String? ?? '',
+        staged: r['staged'] == true);
   }
 
   DirectiveFilePolicy? _policy(dynamic raw) {
@@ -179,7 +261,7 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
 
   Future<Map<String, dynamic>> listPage(String? company,
       {bool allOffices = false, String? cursor, String query = '', String? view,
-        String? box, String sortOrder = 'newest', Map<String, String> filters = const {}}) async {
+        String? box, String? directiveState, String sortOrder = 'newest', Map<String, String> filters = const {}}) async {
     if (!client.isAuthenticated) throw StateError('برای دریافت کارتابل وارد شوید.');
     return directiveMap(await DirectiveApiTransport(client).call('list_directives', {
       if (!allOffices) 'company': await resolveCompany(company ?? ''),
@@ -188,6 +270,7 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
       if (cursor?.startsWith('after:') == true) 'cursor': cursor
       else 'start': cursor ?? '0',
       'query': query, 'view': view, 'box': box, 'sort_order': sortOrder, 'filters': filters,
+      if (directiveState != null && directiveState.isNotEmpty) 'directive_state': directiveState,
     }));
   }
 
@@ -219,9 +302,11 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
         isDraft: r['is_draft'] == true,
         confidential: r['confidential'] == true,
         discarded: r['discarded'] == true,
+        issuerAvailable: r['issuer_available'] != false,
         progress: (r['progress'] as num?)?.toDouble(),
         lastActionAt: DateTime.tryParse(r['last_action_at'] as String? ?? '')?.toLocal(),
         issuer: _person(r['issuer']),
+        originalIssuer: r['original_issuer'] == null ? null : _person(r['original_issuer']),
         currentUserId: r['current_user_id'] as String,
         today: DateTime.parse(r['today'] as String),
         issueDate: DateTime.tryParse(r['issue_date'] as String? ?? ''),
@@ -235,9 +320,13 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
                 isPrimary: e['is_primary'] == true,
                 progress: (e['progress'] as num?)?.toInt(),
                 readAt: DateTime.tryParse(e['read_at'] as String? ?? '')?.toLocal(),
+                startedAt: DateTime.tryParse(e['started_at'] as String? ?? '')?.toLocal(),
+                lastReportAt: DateTime.tryParse(e['last_report_at'] as String? ?? '')?.toLocal(),
+                reviewNote: e['review_note'] as String? ?? '',
                 overdue: e['overdue'] == true))
             .toList(),
         attachments: directiveRows(r['attachments']).map(_file).toList(),
+        stagedAttachments: directiveRows(r['staged_attachments']).map(_file).toList(),
         allowTransfer: r['allow_transfer'] == true,
         allReportsApproved: r['all_reports_approved'] == true,
         transferChoices:
@@ -320,11 +409,32 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
     return id;
   }
 
+  Future<void> manage(String company, String id, String action, String reason,
+      {DateTime? dueDate, required String requestKey}) async {
+    if (!const {'cancel', 'extend'}.contains(action)) throw ArgumentError.value(action);
+    await _call('${action}_directive', company, {
+      'directive': id, 'version': _versions[id], 'reason': reason,
+      if (action == 'extend') 'due_date': _date(dueDate!),
+      'request_key': requestKey,
+    });
+  }
+
+  Future<Map<String, dynamic>> recoverable(String company, {String? cursor}) =>
+      _call('list_recovery_directives', company, {'start': cursor ?? '0'});
+
+  Future<void> recover(String company, String id, String substitute, int version,
+      String reason, {required String requestKey}) async {
+    await _call('recover_directive', company, {
+      'directive': id, 'substitute': substitute, 'version': version,
+      'reason': reason, 'request_key': requestKey,
+    });
+  }
+
   final Map<String, ({String id, int version})> _issuedDrafts = {};
   @override
   Future<DirectivePage<DirectivePerson>> people(String company,
       {String query = '', String? cursor, String? directive}) async {
-    final result = await _call('list_directive_people', company, {
+    final result = await _call(recoveryPeople ? 'list_recovery_managers' : 'list_directive_people', company, {
       'query': query, 'start': cursor ?? '0',
       if (directive != null) 'directive': directive,
     });
@@ -447,6 +557,16 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
   }
 
   @override
+  Future<void> discardStagedAttachment(String company, String directiveId,
+      String attachmentId, {required String requestKey}) async {
+    await _call('discard_staged_attachment', company, {
+      'directive': directiveId,
+      'attachment': attachmentId,
+      'request_key': requestKey,
+    });
+  }
+
+  @override
   Future<DirectiveDownloadedFile> downloadAttachment(
       String company, String attachmentId) async {
     final r = await _call(
@@ -464,6 +584,7 @@ String directiveLabel(String value) =>
       'Progress': 'گزارش پیشرفت',
       'Closed': 'مختومه',
       'Archived': 'بایگانی‌شده',
+      'Cancelled': 'لغوشده',
       'Pending': 'در انتظار انجام',
       'Awaiting Review': 'منتظر بررسی',
       'Returned': 'نیازمند اصلاح',

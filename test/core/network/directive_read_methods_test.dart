@@ -10,10 +10,13 @@ void main() {
           isTrue,
           reason: action);
     }
-    for (final action in ['issue', 'report', 'review', 'transfer', 'close', 'start']) {
+    for (final action in ['issue', 'report', 'review', 'transfer', 'close', 'start',
+      'save_draft', 'upload_attachment', 'discard_staged_attachment', 'archive_directive',
+      'discard_directive_draft', 'mark_directive_read']) {
       expect(FrappeClient.isReadOnlyMethod('asoud_erp.api.v1.directives.$action'),
           isFalse,
           reason: action);
+      expect(FrappeClient.isDirectiveOnlineOnly('asoud_erp.api.v1.directives.$action'), isTrue);
     }
   });
 }
