@@ -94,7 +94,9 @@ class _OfficialHolidayImportState extends State<OfficialHolidayImport> {
               if (decoded is! List || decoded.length > 366) throw const FormatException();
               final incoming = calendarRows(decoded);
               if (incoming.any((row) => row['date'] is! String || DateTime.tryParse(row['date'] as String) == null ||
-                  row['title'] is! String || (row['title'] as String).trim().isEmpty)) throw const FormatException();
+                  row['title'] is! String || (row['title'] as String).trim().isEmpty)) {
+                throw const FormatException();
+              }
               setState(() { rows.clear(); rows.addAll(incoming); error = null; });
             } catch (_) { setState(() => error = 'ورودی گروهی معتبر نیست؛ فهرست قبلی حفظ شد.'); }
           }, child: const Text('جایگزینی ورودی فرم با اطلاعات گروهی')),

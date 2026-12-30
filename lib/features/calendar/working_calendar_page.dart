@@ -269,16 +269,26 @@ class _WorkingCalendarAssignmentState extends State<_WorkingCalendarAssignment> 
     setState(() { busy = true; error = null; });
     try {
       final result = await widget.repository.workHolidays(DateTime.now(), DateTime.now(), targetStart: int.parse(nextTargets!));
-      if (mounted) setState(() {
-        targets.addAll(calendarRows(result['assignment_targets']));
-        nextTargets = result['target_next_cursor']?.toString();
-      });
+      if (mounted) {
+        setState(() {
+          targets.addAll(calendarRows(result['assignment_targets']));
+          nextTargets = result['target_next_cursor']?.toString();
+        });
+      }
     } catch (e) { if (mounted) setState(() => error = failureMessage(e)); }
     finally { if (mounted) setState(() => busy = false); }
   }
   Future<void> _pick(bool start) async {
     final date = await showAsoudJalaliPicker(context, initialDate: start ? first : last);
-    if (mounted && date != null) setState(() { if (start) first = date; else last = date; });
+    if (mounted && date != null) {
+      setState(() {
+        if (start) {
+          first = date;
+        } else {
+          last = date;
+        }
+      });
+    }
   }
   Future<void> _submit() async {
     if (busy) return;
@@ -312,7 +322,7 @@ class _WorkingCalendarAssignmentState extends State<_WorkingCalendarAssignment> 
           Wrap(children: [TextButton(onPressed: busy ? null : () => _pick(true), child: Text('از ${formatJalaliIso(calendarDate(first))}')),
             TextButton(onPressed: busy ? null : () => _pick(false), child: Text('تا ${formatJalaliIso(calendarDate(last))}'))]),
           Wrap(children: [for (final entry in const {5: 'شنبه', 6: 'یکشنبه', 0: 'دوشنبه', 1: 'سه‌شنبه', 2: 'چهارشنبه', 3: 'پنجشنبه', 4: 'جمعه'}.entries)
-            FilterChip(label: Text(entry.value), selected: weekdays.contains(entry.key), onSelected: busy ? null : (value) => setState(() { if (value) weekdays.add(entry.key); else weekdays.remove(entry.key); }))]),
+            FilterChip(label: Text(entry.value), selected: weekdays.contains(entry.key), onSelected: busy ? null : (value) => setState(() { if (value) { weekdays.add(entry.key); } else { weekdays.remove(entry.key); } }))]),
           TextButton(onPressed: busy ? null : () async {
             final date = await showAsoudJalaliPicker(context, initialDate: customDate ?? first);
             if (mounted && date != null) setState(() => customDate = date);

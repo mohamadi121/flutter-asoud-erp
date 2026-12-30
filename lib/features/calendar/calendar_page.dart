@@ -1514,7 +1514,17 @@ class _MeetingEditorState extends State<_MeetingEditor> {
 
   Future<void> _date(int field) async {
     final chosen = await showAsoudJalaliPicker(context, initialDate: field == 0 ? first : field == 1 ? last : until);
-    if (chosen != null && mounted) setState(() { if (field == 0) first = chosen; else if (field == 1) last = chosen; else until = chosen; });
+    if (chosen != null && mounted) {
+      setState(() {
+        if (field == 0) {
+          first = chosen;
+        } else if (field == 1) {
+          last = chosen;
+        } else {
+          until = chosen;
+        }
+      });
+    }
   }
 
   Future<void> _people() async {
@@ -1540,7 +1550,7 @@ class _MeetingEditorState extends State<_MeetingEditor> {
           if (loading) const LinearProgressIndicator(),
           if (failure != null) Text(failure!),
           for (final row in rows) CheckboxListTile(value: users.contains(row['user']), title: Text('${row['title']}'),
-            onChanged: loading ? null : (value) { setState(() { if (value == true) users.add('${row['user']}'); else users.remove('${row['user']}'); }); update(() {}); }),
+            onChanged: loading ? null : (value) { setState(() { if (value == true) { users.add('${row['user']}'); } else { users.remove('${row['user']}'); } }); update(() {}); }),
           if (cursor.isNotEmpty) TextButton(onPressed: loading ? null : () => search(next: true), child: const Text('صفحه بعد')),
         ]))), actions: [TextButton(onPressed: loading ? null : () => Navigator.pop(context), child: const Text('پایان انتخاب'))]);
     })));
@@ -1588,7 +1598,7 @@ class _MeetingEditorState extends State<_MeetingEditor> {
         onChanged: writable && !locked ? (value) => setState(() => repeat = value ?? '') : null),
       if (repeat.isNotEmpty) TextButton(onPressed: writable && !locked ? () => _date(2) : null, child: Text('تکرار تا ${formatJalaliIso(calendarDate(until))}')),
       if (repeat == 'Weekly') Wrap(children: [for (final entry in const {'saturday': 'شنبه', 'sunday': 'یکشنبه', 'monday': 'دوشنبه', 'tuesday': 'سه‌شنبه', 'wednesday': 'چهارشنبه', 'thursday': 'پنجشنبه', 'friday': 'جمعه'}.entries)
-        FilterChip(label: Text(entry.value), selected: weekdays.contains(entry.key), onSelected: writable && !locked ? (selected) => setState(() { if (selected) weekdays.add(entry.key); else weekdays.remove(entry.key); }) : null)]),
+        FilterChip(label: Text(entry.value), selected: weekdays.contains(entry.key), onSelected: writable && !locked ? (selected) => setState(() { if (selected) { weekdays.add(entry.key); } else { weekdays.remove(entry.key); } }) : null)]),
       for (final user in users) InputChip(onDeleted: !locked && ((widget.initial == null && widget.canParticipants) || actions.contains('participants')) ? () => setState(() => users.remove(user)) : null, label: Text('$user · ${calendarRows(widget.initial?['participants']).where((row) => row['user'] == user).map((row) => const {'Yes': 'پذیرفته', 'No': 'ردشده', 'Maybe': 'شاید'}[row['response']] ?? 'بدون پاسخ').firstOrNull ?? 'دعوت جدید'}')),
       if ((widget.initial == null && widget.canParticipants) || actions.contains('participants'))
         TextButton(onPressed: locked ? null : _people, child: const Text('انتخاب دعوت‌شدگان')),
