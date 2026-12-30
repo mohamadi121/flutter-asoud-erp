@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/auth/capabilities.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/utils/persian_format.dart';
 import '../../../../core/widgets/asoud_ui.dart';
@@ -11,7 +12,8 @@ import '../cubit/chart_of_accounts_cubit.dart';
 import 'account_form_page.dart';
 
 class ChartOfAccountsPage extends StatelessWidget {
-  const ChartOfAccountsPage({this.company, this.repository, super.key});
+  const ChartOfAccountsPage({this.company, this.repository, this.capabilities = Capabilities.none, super.key});
+  final Capabilities capabilities;
   final String? company;
   final ChartOfAccountsRepository? repository;
   @override
@@ -22,13 +24,14 @@ class ChartOfAccountsPage extends StatelessWidget {
         )..load(),
         child: Directionality(
           textDirection: TextDirection.rtl,
-          child: _ChartOfAccountsView(company: company, repository: repository),
+          child: _ChartOfAccountsView(company: company, repository: repository, capabilities: capabilities),
         ),
       );
 }
 
 class _ChartOfAccountsView extends StatefulWidget {
-  const _ChartOfAccountsView({required this.company, required this.repository});
+  const _ChartOfAccountsView({required this.company, required this.repository, required this.capabilities});
+  final Capabilities capabilities;
   final String? company;
   final ChartOfAccountsRepository? repository;
   @override
@@ -145,7 +148,7 @@ class _ChartOfAccountsViewState extends State<_ChartOfAccountsView> {
                             style:
                                 const TextStyle(fontWeight: FontWeight.w800))),
                   ]),
-                  if (parent != null && !parent.isTerminal)
+                  if (parent != null && !parent.isTerminal && widget.capabilities.canCreateChart)
                     Padding(
                         padding: const EdgeInsets.symmetric(vertical: 10),
                         child: FilledButton.icon(
@@ -179,11 +182,12 @@ class _ChartOfAccountsViewState extends State<_ChartOfAccountsView> {
                                 style: const TextStyle(
                                     fontSize: 16, fontWeight: FontWeight.w700)),
                             _AccountMenu(
+                                capabilities: widget.capabilities,
                                 account: account,
                                 company: widget.company,
                                 repository: widget.repository),
                           ]),
-                          onTap: () {
+                          onTap: account.isTerminal && !widget.capabilities.canEditChart ? null : () {
                             if (account.isTerminal) {
                               _editStage(account);
                             } else {
@@ -208,6 +212,7 @@ class _ChartOfAccountsViewState extends State<_ChartOfAccountsView> {
                     child: Column(
                         children: visible
                             .map((account) => _AccountTile(
+                                  capabilities: widget.capabilities,
                                   account: account,
                                   company: widget.company,
                                   repository: widget.repository,
@@ -256,6 +261,7 @@ class _ChartOfAccountsViewState extends State<_ChartOfAccountsView> {
     final saved = await Navigator.of(context).push<AccountNode>(
         MaterialPageRoute(
             builder: (_) => AccountFormPage(
+                allowDetailGroups: widget.capabilities.canManageDetailGroups,
                 company: widget.company,
                 repository: widget.repository,
                 initialParentId: parent.id,
@@ -267,6 +273,7 @@ class _ChartOfAccountsViewState extends State<_ChartOfAccountsView> {
     final saved = await Navigator.of(context).push<AccountNode>(
         MaterialPageRoute(
             builder: (_) => AccountFormPage(
+                allowDetailGroups: widget.capabilities.canManageDetailGroups,
                 company: widget.company,
                 repository: widget.repository,
                 account: account)));
@@ -311,10 +318,12 @@ class _ChartOfAccountsViewState extends State<_ChartOfAccountsView> {
 class _AccountTile extends StatelessWidget {
   const _AccountTile({
     required this.account,
+    required this.capabilities,
     required this.company,
     required this.repository,
   });
   final AccountNode account;
+  final Capabilities capabilities;
   final String? company;
   final ChartOfAccountsRepository? repository;
   @override
@@ -358,12 +367,13 @@ class _AccountTile extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                       color: AsoudColors.muted)),
               _AccountMenu(
-                  account: account, company: company, repository: repository),
+                  account: account, company: company, repository: repository, capabilities: capabilities),
             ]),
             children: account.children
                 .map((child) => Padding(
                     padding: const EdgeInsets.only(right: 12),
                     child: _AccountTile(
+                      capabilities: capabilities,
                       account: child,
                       company: company,
                       repository: repository,
@@ -392,7 +402,7 @@ class _AccountTile extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                       color: AsoudColors.muted)),
                 _AccountMenu(
-                    account: account, company: company, repository: repository),
+                    account: account, company: company, repository: repository, capabilities: capabilities),
               ]),
             )));
   }
@@ -407,15 +417,21 @@ class _AccountTile extends StatelessWidget {
 
 class _AccountMenu extends StatelessWidget {
   const _AccountMenu(
-      {required this.account, required this.company, required this.repository});
+      {required this.account, required this.company, required this.repository, required this.capabilities});
   final AccountNode account;
+  final Capabilities capabilities;
   final String? company;
   final ChartOfAccountsRepository? repository;
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<String>(
+  Widget build(BuildContext context) {
+    final canAdd = !account.isTerminal && capabilities.canCreateChart;
+    if (!canAdd && !capabilities.canEditChart && !capabilities.canDeleteChart) {
+      return const SizedBox.shrink();
+    }
+    return PopupMenuButton<String>(
         key: ValueKey('account-menu-${account.id}'),
-        tooltip: 'عملیات سرفصل: ویرایش، زیرمجموعه و حذف',
+        tooltip: 'عملیات سرفصل',
         padding: EdgeInsets.zero,
         icon: const Icon(Icons.more_vert),
         onSelected: (value) {
@@ -428,7 +444,7 @@ class _AccountMenu extends StatelessWidget {
           }
         },
         itemBuilder: (_) => [
-          if (!account.isTerminal)
+          if (canAdd)
             const PopupMenuItem(
               value: 'add',
               child: ListTile(
@@ -436,23 +452,25 @@ class _AccountMenu extends StatelessWidget {
                 title: Text('افزودن زیرمجموعه'),
               ),
             ),
-          const PopupMenuItem(
+          if (capabilities.canEditChart) const PopupMenuItem(
               value: 'edit',
               child: ListTile(
                   leading: Icon(Icons.edit_outlined), title: Text('ویرایش'))),
-          const PopupMenuItem(
+          if (capabilities.canDeleteChart) const PopupMenuItem(
               value: 'delete',
               child: ListTile(
                   leading: Icon(Icons.delete_outline, color: Colors.red),
                   title: Text('حذف', style: TextStyle(color: Colors.red)))),
         ],
       );
+  }
 
   Future<void> _addChild(BuildContext context) async {
     if (account.level == AccountLevel.detail) return;
     final saved = await Navigator.of(context).push<AccountNode>(
       MaterialPageRoute<AccountNode>(
         builder: (_) => AccountFormPage(
+          allowDetailGroups: capabilities.canManageDetailGroups,
           company: company,
           repository: repository,
           initialParentId: account.id,
@@ -469,6 +487,7 @@ class _AccountMenu extends StatelessWidget {
     final saved = await Navigator.of(context)
         .push<AccountNode>(MaterialPageRoute<AccountNode>(
       builder: (_) => AccountFormPage(
+          allowDetailGroups: capabilities.canManageDetailGroups,
           account: account, company: company, repository: repository),
     ));
     if (saved != null && context.mounted) {

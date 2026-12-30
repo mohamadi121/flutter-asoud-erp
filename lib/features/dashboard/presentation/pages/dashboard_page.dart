@@ -396,14 +396,13 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                                       ),
                                     ),
                                   ),
-                                  onAccounting: () =>
-                                      Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => AccountingHomePage(
-                                        company: officeName,
-                                      ),
-                                    ),
-                                  ),
+                                  onAccounting: snapshot.data!.canSeeAccounting && officeName != null
+                                      ? () => Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) => AccountingHomePage(company: officeName),
+                                            ),
+                                          )
+                                      : null,
                                   onPurchaseRequest: () =>
                                       Navigator.of(context).push(
                                     MaterialPageRoute<void>(
@@ -412,12 +411,13 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                                       ),
                                     ),
                                   ),
-                                  onDocuments: () => Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => DocumentTemplatesPage(
-                                          company: officeName ?? ''),
-                                    ),
-                                  ),
+                                  onDocuments: snapshot.data!.canManageDocumentTemplates && officeName != null
+                                      ? () => Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) => DocumentTemplatesPage(company: officeName!),
+                                            ),
+                                          )
+                                      : null,
                                   onParties: canReadParties
                                       ? () => Navigator.of(context).push(
                                             MaterialPageRoute<void>(
@@ -853,12 +853,8 @@ class _QuickActions extends StatelessWidget {
       required this.onPurchaseRequest,
       required this.onDocuments,
       this.onParties});
-  final VoidCallback onAccounting,
-      onPayments,
-      onSalesInvoice,
-      onPurchaseRequest,
-      onDocuments;
-  final VoidCallback? onParties;
+  final VoidCallback onPayments, onSalesInvoice, onPurchaseRequest;
+  final VoidCallback? onAccounting, onDocuments, onParties;
   @override
   Widget build(BuildContext context) {
     final items = <(String, String, IconData, Color, VoidCallback?)>[

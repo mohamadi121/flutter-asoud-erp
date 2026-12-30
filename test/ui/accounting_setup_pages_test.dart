@@ -1,3 +1,4 @@
+import 'package:asoud_erp/core/auth/capabilities.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/features/accounting/domain/entities/account_node.dart';
 import 'package:asoud_erp/features/accounting/domain/entities/detail_group.dart';
@@ -39,9 +40,28 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('a chart reader cannot import, modify or manage shared groups', (tester) async {
+    final caps = Capabilities.fromRoles(const ['Accounts Manager'], permissions: const [
+      'business.scope_checked', 'business.assigned', 'accounting.chart.read',
+    ]);
+    await pumpPage(tester, ChartSetupPage(company: 'دفتر', capabilities: caps));
+    expect(find.text('سرفصل‌های حسابداری'), findsOneWidget);
+    expect(find.text('ورود از اکسل'), findsNothing);
+    expect(find.text('افزودن گروه'), findsNothing);
+    expect(caps.canReadDetailGroups || caps.canManageDetailGroups, isFalse);
+    expect(caps.canEditChart || caps.canDeleteChart || caps.canCreateChart, isFalse);
+  });
+
+  testWidgets('a group reader has no seed, add, edit or disable controls', (tester) async {
+    await pumpPage(tester, const DetailGroupsPage());
+    expect(find.text('افزودن گروه'), findsNothing);
+    expect(find.text('ایجاد گروه‌های پیشنهادی استاندارد'), findsNothing);
+    expect(find.byType(PopupMenuButton<String>), findsNothing);
+  });
+
   testWidgets('صفحه انتخاب سرفصل‌ها در عرض 390 بدون overflow است',
       (tester) async {
-    await pumpPage(tester, const ChartSetupPage(company: 'شرکت نمونه'));
+    await pumpPage(tester, const ChartSetupPage(capabilities: Capabilities.full, company: 'شرکت نمونه'));
     expect(find.text('مدیریت کدینگ حسابداری'), findsOneWidget);
     expect(find.text('ایجاد سرفصل گروه'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -50,7 +70,7 @@ void main() {
   testWidgets(
       'ایجاد گروه از صفحه قبلی با سطح ثابت و بدون انتخاب والد باز می‌شود',
       (tester) async {
-    await pumpPage(tester, const ChartSetupPage(company: 'شرکت نمونه'));
+    await pumpPage(tester, const ChartSetupPage(capabilities: Capabilities.full, company: 'شرکت نمونه'));
     await tester.tap(find.text('افزودن گروه'));
     await tester.pumpAndSettle();
     expect(find.byType(AccountFormPage), findsOneWidget);
@@ -64,7 +84,7 @@ void main() {
 
   testWidgets('قالب پیشنهادی و ورود اکسل از صفحه سرفصل‌ها باز می‌شوند',
       (tester) async {
-    await pumpPage(tester, const ChartSetupPage(company: 'شرکت نمونه'));
+    await pumpPage(tester, const ChartSetupPage(capabilities: Capabilities.full, company: 'شرکت نمونه'));
     await tester.tap(find.text('استفاده از قالب آماده'));
     await tester.pumpAndSettle();
     expect(find.byType(ChartTemplatePage), findsOneWidget);
@@ -78,7 +98,7 @@ void main() {
 
   testWidgets('گروه‌های تفصیلی از repository نمایش داده می‌شوند',
       (tester) async {
-    await pumpPage(tester, const DetailGroupsPage());
+    await pumpPage(tester, const DetailGroupsPage(canManage: true));
     expect(find.text('گروه تفصیلی شناور'), findsOneWidget);
     expect(find.text('مشتریان'), findsOneWidget);
     expect(find.text('۱۰۰۰۰'), findsOneWidget);
@@ -86,7 +106,7 @@ void main() {
   });
 
   testWidgets('گروه تفصیلی پیش‌فرض قابل ویرایش است', (tester) async {
-    await pumpPage(tester, const DetailGroupsPage());
+    await pumpPage(tester, const DetailGroupsPage(canManage: true));
     await tester.tap(find.text('مشتریان'));
     await tester.pumpAndSettle();
     expect(find.text('ویرایش گروه تفصیلی'), findsOneWidget);

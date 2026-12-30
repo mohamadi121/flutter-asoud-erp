@@ -101,6 +101,10 @@ class _WizardState extends State<DocumentTemplateWizardPage> {
       if (!mounted) return;
       setState(() {
         options = value;
+        if (value.draftOnly) {
+          draft = true;
+          autoSubmit = false;
+        }
         final types = value.module(module)?.types ?? const [];
         if (!types.any((type) => type.key == documentType && type.enabled)) {
           documentType = types
@@ -633,14 +637,16 @@ class _WizardState extends State<DocumentTemplateWizardPage> {
                   style: TextStyle(fontSize: 11)),
               value: draft && !autoSubmit,
               onChanged:
-                  autoSubmit ? null : (value) => setState(() => draft = value),
+                  autoSubmit || options?.draftOnly == true
+                      ? null
+                      : (value) => setState(() => draft = value),
             ),
             SwitchListTile(
               title: const Text('ثبت خودکار'),
               subtitle: const Text('پس از ایجاد، سند به‌صورت خودکار ثبت شود',
                   style: TextStyle(fontSize: 11)),
               value: autoSubmit,
-              onChanged: (value) => setState(() {
+              onChanged: options?.draftOnly == true ? null : (value) => setState(() {
                 autoSubmit = value;
                 if (value) draft = false;
               }),

@@ -57,13 +57,18 @@ class AccountingHomePage extends StatelessWidget {
               final report = action.$1 == 'تراز آزمایشی' || action.$1 == 'دفتر کل';
               final reportDenied = report && context.read<FrappeApiClient?>() != null &&
                   access.data?.canSeeReports != true;
-              final VoidCallback? onTap = comingSoon || reportDenied
+              final partiesDenied = action.$1 == 'مدیریت اشخاص' &&
+                  (company == null || access.data?.canReadParties != true);
+              final chartDenied = action.$1 == 'سرفصل حساب‌ها' && access.data?.canReadChart != true;
+              final groupsDenied = action.$1 == 'گروه تفصیلی شناور' &&
+                  (company == null || access.data?.canReadDetailGroups != true);
+              final VoidCallback? onTap = comingSoon || reportDenied || partiesDenied || chartDenied || groupsDenied
                   ? null
                   : action.$1 == 'سرفصل حساب‌ها' && company != null
                       ? () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
                               builder: (_) =>
-                                  ChartSetupPage(company: company!)))
+                                  ChartSetupPage(company: company!, capabilities: access.data!)))
                       : action.$1 == 'تراز آزمایشی'
                       ? () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
@@ -78,7 +83,7 @@ class AccountingHomePage extends StatelessWidget {
                           : action.$1 == 'گروه تفصیلی شناور'
                           ? () => Navigator.of(context).push(
                                 MaterialPageRoute<void>(
-                                  builder: (_) => const DetailGroupsPage(),
+                                  builder: (_) => DetailGroupsPage(canManage: access.data!.canManageDetailGroups),
                                 ),
                               )
                           : action.$1 == 'مدیریت اشخاص'

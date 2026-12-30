@@ -10,18 +10,20 @@ import '../../domain/repositories/detail_group_repository.dart';
 import '../cubit/detail_groups_cubit.dart';
 
 class DetailGroupsPage extends StatelessWidget {
-  const DetailGroupsPage({super.key});
+  const DetailGroupsPage({this.canManage = false, super.key});
+  final bool canManage;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
         create: (_) =>
             DetailGroupsCubit(context.read<DetailGroupRepository>())..load(),
-        child: const _DetailGroupsView(),
+        child: _DetailGroupsView(canManage: canManage),
       );
 }
 
 class _DetailGroupsView extends StatelessWidget {
-  const _DetailGroupsView();
+  const _DetailGroupsView({required this.canManage});
+  final bool canManage;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -42,7 +44,7 @@ class _DetailGroupsView extends StatelessWidget {
                 const SizedBox(height: 10),
                 const _HelpCard(),
                 const SizedBox(height: 10),
-                SizedBox(
+                if (canManage) SizedBox(
                   height: 48,
                   child: FilledButton.icon(
                     onPressed: state.status == DetailGroupsStatus.loading
@@ -52,7 +54,7 @@ class _DetailGroupsView extends StatelessWidget {
                     label: const Text('افزودن گروه'),
                   ),
                 ),
-                TextButton(
+                if (canManage) TextButton(
                   onPressed: state.status == DetailGroupsStatus.loading
                       ? null
                       : context.read<DetailGroupsCubit>().seedDefaults,
@@ -77,6 +79,7 @@ class _DetailGroupsView extends StatelessWidget {
                   ),
                 if (state.groups.isNotEmpty)
                   _GroupsGrid(
+                    canManage: canManage,
                     groups: state.groups,
                     onEdit: (group) => _showGroupDialog(context, group: group),
                     onDisable: (group) => context
@@ -203,7 +206,8 @@ class _HelpCard extends StatelessWidget {
 
 class _GroupsGrid extends StatelessWidget {
   const _GroupsGrid(
-      {required this.groups, required this.onEdit, required this.onDisable});
+      {required this.groups, required this.canManage, required this.onEdit, required this.onDisable});
+  final bool canManage;
   final List<DetailGroup> groups;
   final ValueChanged<DetailGroup> onEdit;
   final ValueChanged<DetailGroup> onDisable;
@@ -231,12 +235,12 @@ class _GroupsGrid extends StatelessWidget {
           final color = colors[index % colors.length];
           return Card(
             child: InkWell(
-              onTap: () => onEdit(item),
+              onTap: canManage ? () => onEdit(item) : null,
               borderRadius: BorderRadius.circular(14),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 9),
                 child: Row(children: [
-                  PopupMenuButton<String>(
+                  if (canManage) PopupMenuButton<String>(
                     tooltip: 'عملیات ${item.title}',
                     padding: EdgeInsets.zero,
                     onSelected: (value) =>

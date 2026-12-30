@@ -92,9 +92,11 @@ class DocumentTemplateOptions {
       {this.modules = const [],
       this.fields = const {},
       this.sources = const {},
+      this.draftOnly = false,
       this.placeholders = const []});
   factory DocumentTemplateOptions.fromJson(Map<String, dynamic> json) =>
       DocumentTemplateOptions(
+        draftOnly: json['draft_only'] == true,
         modules: _rows(json['modules']).map(DocumentModule.fromJson).toList(),
         fields: {
           for (final entry in _map(json['fields']).entries)
@@ -111,6 +113,7 @@ class DocumentTemplateOptions {
             item.toString()
         ],
       );
+  final bool draftOnly;
   final List<DocumentModule> modules;
   final Map<String, List<DocumentTargetField>> fields;
   final Map<String, List<DocumentValueOption>> sources;

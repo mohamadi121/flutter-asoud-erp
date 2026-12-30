@@ -14,6 +14,7 @@ import '../cubit/account_form_cubit.dart';
 class AccountFormPage extends StatelessWidget {
   const AccountFormPage({
     this.account,
+    this.allowDetailGroups = true,
     this.company,
     this.repository,
     this.initialLevel,
@@ -22,6 +23,7 @@ class AccountFormPage extends StatelessWidget {
   });
 
   final AccountNode? account;
+  final bool allowDetailGroups;
   final String? company;
   final ChartOfAccountsRepository? repository;
   final AccountLevel? initialLevel;
@@ -42,6 +44,7 @@ class AccountFormPage extends StatelessWidget {
         child: Directionality(
             textDirection: TextDirection.rtl,
             child: _AccountFormView(
+              allowDetailGroups: allowDetailGroups,
               contextual: account != null ||
                   initialLevel != null ||
                   initialParentId != null,
@@ -53,9 +56,9 @@ class AccountFormPage extends StatelessWidget {
 }
 
 class _AccountFormView extends StatefulWidget {
-  const _AccountFormView({required this.accounts, required this.contextual});
+  const _AccountFormView({required this.accounts, required this.contextual, required this.allowDetailGroups});
   final Future<List<AccountNode>> accounts;
-  final bool contextual;
+  final bool contextual, allowDetailGroups;
 
   @override
   State<_AccountFormView> createState() => _AccountFormViewState();
@@ -67,6 +70,7 @@ class _AccountFormViewState extends State<_AccountFormView> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!widget.allowDetailGroups) return;
     groups ??=
         RepositoryProvider.of<DetailGroupRepository?>(context)?.getGroups() ??
             Future.value(const <DetailGroup>[]);
@@ -262,7 +266,7 @@ class _AccountFormViewState extends State<_AccountFormView> {
                           ],
                         ),
                       ),
-                      if (state.level != AccountLevel.detail)
+                      if (widget.allowDetailGroups && state.level != AccountLevel.detail)
                         FutureBuilder<List<DetailGroup>>(
                           future: groups,
                           builder: (context, groupSnapshot) => Card(

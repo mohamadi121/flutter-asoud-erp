@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/auth/capabilities.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/widgets/asoud_ui.dart';
 import '../../domain/repositories/chart_of_accounts_repository.dart';
@@ -11,12 +12,22 @@ import 'account_form_page.dart';
 import '../../domain/entities/account_node.dart';
 
 class ChartSetupPage extends StatelessWidget {
-  const ChartSetupPage({required this.company, super.key});
+  const ChartSetupPage({required this.company, this.capabilities = Capabilities.none, super.key});
+
+  final Capabilities capabilities;
 
   final String company;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    if (!capabilities.canReadChart) {
+      return const Scaffold(body: Center(child: Text('مجوز مشاهده سرفصل‌های این دفتر را ندارید.')));
+    }
+    if (!capabilities.canCreateChart) {
+      return ChartOfAccountsPage(company: company, capabilities: capabilities,
+          repository: context.read<ChartOfAccountsRepository>());
+    }
+    return Scaffold(
         appBar: const AsoudHeader(
           title: 'مدیریت کدینگ حسابداری',
           subtitle: 'کدینگ حساب‌ها را انتخاب یا ایجاد کنید',
@@ -53,6 +64,7 @@ class ChartSetupPage extends StatelessWidget {
                       final saved = await Navigator.of(context)
                           .push<AccountNode>(MaterialPageRoute(
                               builder: (_) => AccountFormPage(
+                                  allowDetailGroups: capabilities.canManageDetailGroups,
                                   company: company,
                                   repository:
                                       context.read<ChartOfAccountsRepository>(),
@@ -94,9 +106,12 @@ class ChartSetupPage extends StatelessWidget {
         ),
       );
 
+  }
+
   void _openChart(BuildContext context) => Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => ChartOfAccountsPage(
+            capabilities: capabilities,
             company: company,
             repository: context.read<ChartOfAccountsRepository>(),
           ),

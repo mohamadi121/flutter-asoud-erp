@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/auth/capabilities.dart';
+import '../../../../core/network/frappe_client.dart';
 import '../../../../core/utils/persian_format.dart';
 import '../../../../core/widgets/asoud_ui.dart';
 import '../../../../core/widgets/states.dart';
@@ -14,7 +15,6 @@ import 'fiscal_years_page.dart';
 import '../../../accounting/presentation/pages/chart_setup_page.dart';
 import '../../../accounting/presentation/pages/detail_groups_page.dart';
 import '../../../parties/presentation/pages/party_management_page.dart';
-import '../../../parties/domain/entities/party_profile.dart';
 import '../../../hr/presentation/pages/hr_home_page.dart';
 import '../../../workflows/presentation/pages/workflow_list_page.dart';
 import '../../../purchase/presentation/pages/purchase_requests_page.dart';
@@ -37,12 +37,40 @@ class BaseAccountingSetupPage extends StatefulWidget {
 class _BaseAccountingSetupPageState extends State<BaseAccountingSetupPage> {
   late Future<Office?> _setupStatus;
   late Future<Capabilities> _capabilities;
+  late Future<bool> _hrAvailable;
 
   @override
   void initState() {
     super.initState();
+    _loadOffice();
+  }
+
+  @override
+  void didUpdateWidget(BaseAccountingSetupPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.officeName != oldWidget.officeName || widget.offlinePreview != oldWidget.offlinePreview) {
+      _loadOffice();
+    }
+  }
+
+  void _loadOffice() {
     _setupStatus = _loadSetupStatus();
     _capabilities = capabilitiesOf(context, offlinePreview: widget.offlinePreview);
+    _hrAvailable = _checkHr();
+  }
+
+  Future<bool> _checkHr() async {
+    final company = widget.officeName;
+    if (company == null || company.isEmpty) return false;
+    final client = context.read<FrappeApiClient?>();
+    if (client == null || !client.isAuthenticated) return widget.offlinePreview;
+    try {
+      final result = await client.callAsoudMethod('asoud_erp.api.v1.hr.get_navigation_access',
+          data: {'company': company});
+      return result is Map && result['company'] == company && result['allowed'] == true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<Office?> _loadSetupStatus() => widget.offlinePreview
@@ -66,7 +94,8 @@ class _BaseAccountingSetupPageState extends State<BaseAccountingSetupPage> {
           child: FutureBuilder<Capabilities>(
             future: _capabilities,
             builder: (context, capsSnapshot) {
-              final caps = capsSnapshot.data ?? Capabilities.none;
+              final caps = capsSnapshot.connectionState == ConnectionState.done
+                  ? capsSnapshot.data ?? Capabilities.none : Capabilities.none;
               final hasOffice = widget.officeName != null;
               return ListView(
                 padding: EdgeInsets.fromLTRB(16, 10, 16,
@@ -93,7 +122,7 @@ class _BaseAccountingSetupPageState extends State<BaseAccountingSetupPage> {
                     subtitle:
                         const Text('بررسی فرایندهای قبلی و طراحی مراحل'),
                     trailing: const Icon(Icons.chevron_left),
-                    onTap: hasOffice
+                    onTap: hasOffice && caps.canManageWorkflows
                         ? () => Navigator.of(context).push(MaterialPageRoute<void>(
                               builder: (_) => WorkflowListPage(
                                   company: widget.officeName!, offlinePreview: widget.offlinePreview),
@@ -143,6 +172,7 @@ class _BaseAccountingSetupPageState extends State<BaseAccountingSetupPage> {
                                       builder: (_) =>
                                           AccountingBaseSetupPage(
                                         officeName: widget.officeName,
+                                        capabilities: caps,
                                         offlinePreview:
                                             widget.offlinePreview,
                                       )),
@@ -175,45 +205,38 @@ class _BaseAccountingSetupPageState extends State<BaseAccountingSetupPage> {
                           ),
                         ),
                       ),
-                      _ModuleGridTile(
-                        title: 'منابع انسانی',
-                        subtitle: 'پرسنل، نقش‌ها و ساختار سازمانی',
-                        icon: Icons.badge_outlined,
-                        color: const Color(0xFFEF6C5B),
-                        lockedReason: !caps.canReadManagerViews
-                            ? 'برای شما فعال نیست؛ مدیر دسترسی بدهد'
-                            : (hasOffice ? null : 'ابتدا دفتر فعال را انتخاب کنید'),
-                        onTap: caps.canReadManagerViews && hasOffice
-                            ? () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                      builder: (_) => HrHomePage(
-                                          company: widget.officeName!, offlinePreview: widget.offlinePreview)),
-                                )
-                            : null,
+                      FutureBuilder<bool>(
+                        future: _hrAvailable,
+                        builder: (context, snapshot) {
+                          final allowed = snapshot.connectionState == ConnectionState.done &&
+                              snapshot.data == true && hasOffice;
+                          return _ModuleGridTile(
+                            title: 'منابع انسانی',
+                            subtitle: 'پرسنل، نقش‌ها و ساختار سازمانی',
+                            icon: Icons.badge_outlined,
+                            color: const Color(0xFFEF6C5B),
+                            lockedReason: !hasOffice ? 'ابتدا دفتر فعال را انتخاب کنید'
+                                : allowed ? null : 'برای شما فعال نیست',
+                            onTap: allowed ? () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(builder: (_) => HrHomePage(
+                                company: widget.officeName!, offlinePreview: widget.offlinePreview)),
+                            ) : null,
+                          );
+                        },
                       ),
-                      _ModuleGridTile(
+                      const _ModuleGridTile(
                         title: 'خرید و تدارکات',
                         subtitle: 'تأمین‌کنندگان و سفارش خرید',
                         icon: Icons.shopping_cart_checkout_rounded,
                         color: AsoudColors.warning,
-                        onTap: () =>
-                            Navigator.of(context).push(MaterialPageRoute<void>(
-                          builder: (_) => PartyManagementPage(
-                              company: widget.officeName,
-                              initialRole: PartyRole.supplier),
-                        )),
+                        lockedReason: 'به‌زودی',
                       ),
-                      _ModuleGridTile(
+                      const _ModuleGridTile(
                         title: 'فروش و درآمد',
                         subtitle: 'مشتریان، قیمت‌گذاری و فروش',
                         icon: Icons.point_of_sale_rounded,
                         color: AsoudColors.success,
-                        onTap: () =>
-                            Navigator.of(context).push(MaterialPageRoute<void>(
-                          builder: (_) => PartyManagementPage(
-                              company: widget.officeName,
-                              initialRole: PartyRole.customer),
-                        )),
+                        lockedReason: 'به‌زودی',
                       ),
                     ],
                   ),
@@ -233,11 +256,13 @@ class _BaseAccountingSetupPageState extends State<BaseAccountingSetupPage> {
 
 class AccountingBaseSetupPage extends StatelessWidget {
   const AccountingBaseSetupPage(
-      {this.officeName, this.offlinePreview = false, this.status, super.key});
+      {this.officeName, this.offlinePreview = false, this.status,
+        this.capabilities = Capabilities.none, super.key});
 
   final String? officeName;
   final bool offlinePreview;
   final Office? status;
+  final Capabilities capabilities;
 
   @override
   Widget build(BuildContext context) {
@@ -288,21 +313,23 @@ class AccountingBaseSetupPage extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 9),
-            _SetupTile(
-              icon: Icons.manage_accounts_rounded,
-              color: AsoudColors.purple,
-              title: 'کارتابل دسترسی',
-              subtitle: 'دسترسی‌های مدیر، حسابدار و کاربران',
-              status: 'الگوی آماده یا ایجاد دستی',
-              onTap: officeName == null || offlinePreview ? null : () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => AccessProfilesPage(
-                    company: officeName!,
+            if (capabilities.canManageRoles && !offlinePreview) ...[
+              const SizedBox(height: 9),
+              _SetupTile(
+                icon: Icons.manage_accounts_rounded,
+                color: AsoudColors.purple,
+                title: 'کارتابل دسترسی',
+                subtitle: 'دسترسی‌های مدیر، حسابدار و کاربران',
+                status: 'الگوی آماده یا ایجاد دستی',
+                onTap: officeName == null ? null : () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => AccessProfilesPage(
+                      company: officeName!,
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
             const SizedBox(height: 9),
             _SetupTile(
               icon: Icons.account_tree_outlined,
@@ -312,31 +339,34 @@ class AccountingBaseSetupPage extends StatelessWidget {
               status: officeName == null
                   ? 'ابتدا دفتر فعال را انتخاب کنید'
                   : 'انتخاب قالب یا ایجاد دستی',
-              onTap: officeName == null
+              onTap: officeName == null || !capabilities.canReadChart
                   ? null
                   : () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => ChartSetupPage(
                             company: officeName!,
+                            capabilities: capabilities,
                           ),
                         ),
                       ),
             ),
-            const SizedBox(height: 9),
-            _SetupTile(
-              icon: Icons.people_outline_rounded,
-              color: AsoudColors.primary,
-              title: 'اشخاص و شرکت‌ها',
-              subtitle: 'تعریف اشخاص، شرکت‌ها و کد تفصیلی',
-              status: 'اطلاعات پایه حسابداری',
-              onTap: officeName == null
-                  ? null
-                  : () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                            builder: (_) =>
-                                PartyManagementPage(company: officeName)),
-                      ),
-            ),
+            if (capabilities.canReadParties) ...[
+              const SizedBox(height: 9),
+              _SetupTile(
+                icon: Icons.people_outline_rounded,
+                color: AsoudColors.primary,
+                title: 'اشخاص و شرکت‌ها',
+                subtitle: 'تعریف اشخاص، شرکت‌ها و کد تفصیلی',
+                status: 'اطلاعات پایه حسابداری',
+                onTap: officeName == null
+                    ? null
+                    : () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  PartyManagementPage(company: officeName)),
+                        ),
+              ),
+            ],
             const SizedBox(height: 9),
             _SetupTile(
               icon: Icons.hub_outlined,
@@ -344,9 +374,9 @@ class AccountingBaseSetupPage extends StatelessWidget {
               title: 'گروه تفصیلی شناور',
               subtitle: 'مشتریان، تأمین‌کنندگان، پروژه‌ها و مراکز هزینه',
               status: 'مدیریت گروه‌های تفصیلی ASOUD ERP',
-              onTap: () => Navigator.of(context).push(
+              onTap: officeName == null || !capabilities.canReadDetailGroups ? null : () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => const DetailGroupsPage(),
+                  builder: (_) => DetailGroupsPage(canManage: capabilities.canManageDetailGroups),
                 ),
               ),
             ),

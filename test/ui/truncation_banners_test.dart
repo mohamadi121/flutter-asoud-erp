@@ -1,3 +1,4 @@
+import 'package:asoud_erp/core/auth/capabilities.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/core/utils/persian_server_values.dart';
 import 'package:asoud_erp/features/accounting/presentation/pages/chart_setup_page.dart';
@@ -63,7 +64,7 @@ void main() {
   for (final width in [320.0, 390.0]) {
     testWidgets('chart setup preview hint wraps fully at ${width}px',
         (tester) async {
-      await _pump(tester, const ChartSetupPage(company: 'شرکت نمونه آسود'),
+      await _pump(tester, const ChartSetupPage(capabilities: Capabilities.full, company: 'شرکت نمونه آسود'),
           Size(width, 1200));
       _expectWrappingText(tester, _chartHint);
       expect(tester.takeException(), isNull);

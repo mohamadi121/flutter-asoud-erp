@@ -1,5 +1,6 @@
 import 'package:asoud_erp/core/auth/capabilities.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:asoud_erp/features/employee/domain/employee_mode.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:flutter/widgets.dart';
 
@@ -13,6 +14,58 @@ class _EmployeeClient extends Fake implements FrappeApiClient {
 }
 
 void main() {
+  test('live office scope wins over a stale manager role', () {
+    final caps = Capabilities.fromRoles(['System Manager', 'HR Manager'],
+        permissions: ['business.scope_checked', 'access.scope_checked', 'business.assigned']);
+    expect(caps.canManageWorkflows, isFalse);
+    expect(caps.canManageRoles, isFalse);
+    expect(caps.canManageForms, isFalse);
+    expect(caps.canWritePersonnel, isFalse);
+    expect(caps.canOpenSecretariat, isFalse);
+    expect(caps.canReadChart, isFalse);
+    expect(caps.canManageOfficeStructure, isFalse);
+  });
+
+  test('a delegated lookup does not enable writes or global masters', () {
+    final caps = Capabilities.fromRoles(['Employee'],
+        permissions: ['business.scope_checked', 'business.assigned', 'accounting.chart.read']);
+    expect(caps.canSeeAccounting, isTrue);
+    expect(caps.canReadChart, isTrue);
+    expect(caps.canEditChart, isFalse);
+    expect(caps.canDeleteChart, isFalse);
+    expect(caps.canReadDetailGroups, isFalse);
+  });
+
+  test('office permission survives serialization and opens only the assigned area', () {
+    const linked = FrappeUserContext(
+      userId: 'staff', fullName: 'کارمند', roles: ['Employee'], employeeId: 'EMP-01',
+      permissionCompany: 'A', permissions: [
+        'business.scope_checked', 'business.assigned', 'secretariat.open',
+      ],
+    );
+    final user = FrappeUserContext.fromJson(linked.toJson());
+    expect(user.permissionCompany, 'A');
+    expect(isEmployeeOnly(user), isFalse);
+    final caps = Capabilities.fromRoles(user.roles, permissions: user.permissions);
+    expect(caps.canOpenSecretariat, isTrue);
+    expect(caps.canConfigureSecretariat, isFalse);
+    expect(caps.canManageRoles, isFalse);
+    expect(isEmployeeOnly(const FrappeUserContext(
+      userId: 'other', fullName: 'کارمند', roles: ['Employee'], employeeId: 'EMP-02',
+      permissions: ['business.scope_checked', 'correspondence.compose'],
+    )), isTrue);
+  });
+
+  test('workflow design can be delegated independently of HR and accounts', () {
+    final caps = Capabilities.fromRoles(['Employee'], permissions: [
+      'business.scope_checked', 'business.assigned', 'workflow.design',
+    ]);
+    expect(caps.canReadManagerViews, isTrue);
+    expect(caps.canManageWorkflows, isTrue);
+    expect(caps.canSeeAccounting, isFalse);
+    expect(caps.canWritePersonnel, isFalse);
+  });
+
   testWidgets('missing provider denies access unless preview is deliberate',
       (tester) async {
     late BuildContext context;

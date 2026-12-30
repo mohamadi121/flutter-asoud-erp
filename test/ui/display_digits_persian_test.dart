@@ -113,7 +113,7 @@ class _DetailGroupsHost extends StatelessWidget {
           RepositoryProvider<DetailGroupRepository>.value(
               value: _FakeDetailGroupRepository()),
         ],
-        child: const DetailGroupsPage(),
+        child: const DetailGroupsPage(canManage: true),
       );
 }
 
