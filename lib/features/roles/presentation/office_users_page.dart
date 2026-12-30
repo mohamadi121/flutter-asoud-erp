@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/network/frappe_client.dart';
 import '../../../core/auth/personnel_representation.dart';
 import '../../../core/theme/asoud_colors.dart';
@@ -750,7 +751,12 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
       }
     } catch (e) {
       if (mounted && sequence == loadSequence) {
-        setState(() => error = failureMessage(e));
+        setState(() {
+          error = failureMessage(e);
+          if (failureIsForbidden(e) || (e is ApiException && e.isUnauthorized)) {
+            account = null;
+          }
+        });
       }
     } finally {
       if (mounted && sequence == loadSequence) setState(() => busy = false);

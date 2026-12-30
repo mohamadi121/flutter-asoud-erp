@@ -23,12 +23,15 @@ class ReportsHubPage extends StatefulWidget {
 }
 
 class _ReportsHubPageState extends State<ReportsHubPage> {
-  late Future<Capabilities> _financial = capabilitiesOf(context);
+  late Future<Capabilities> _financial = _loadFinancial();
   late final FrappeApiClient? _client = context.read<FrappeApiClient?>();
   String? get _company => widget.company ??
       (_client is FrappeClient ? _client.queueOffice : null);
   HrManagementReportsRepository? _repository;
   late Future<ManagementRow> _hr = _loadHr();
+
+  Future<Capabilities> _loadFinancial() =>
+      capabilitiesOf(context, company: _company);
 
   Future<ManagementRow> _loadHr() async {
     final client = _client;
@@ -50,7 +53,7 @@ class _ReportsHubPageState extends State<ReportsHubPage> {
   void didUpdateWidget(covariant ReportsHubPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.company != widget.company) {
-      _financial = capabilitiesOf(context);
+      _financial = _loadFinancial();
       _hr = _loadHr();
     }
   }
@@ -86,7 +89,7 @@ class _ReportsHubPageState extends State<ReportsHubPage> {
             if (!finance && !human) {
               return ErrorState(failure: financial.error ?? hr.error!,
                 onRetry: () => setState(() {
-                  _financial = capabilitiesOf(context); _hr = _loadHr();
+                  _financial = _loadFinancial(); _hr = _loadHr();
                 }));
             }
             return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
@@ -116,7 +119,7 @@ class _ReportsHubPageState extends State<ReportsHubPage> {
                 const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator())),
               if ((!financeLoading && financial.hasError) || (!hrLoading && hr.hasError)) TextButton(
                 onPressed: () => setState(() {
-                  _financial = capabilitiesOf(context); _hr = _loadHr();
+                  _financial = _loadFinancial(); _hr = _loadHr();
                 }), child: const Text('دریافت دوباره گزارش‌های در دسترس نیست')),
             ]);
           },

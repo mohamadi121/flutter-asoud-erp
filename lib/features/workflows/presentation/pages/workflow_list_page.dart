@@ -54,7 +54,7 @@ class _WorkflowCapabilityGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Capabilities>(
-      future: capabilitiesOf(context, offlinePreview: offlinePreview),
+      future: capabilitiesOf(context, offlinePreview: offlinePreview, company: company),
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
           return const Scaffold(

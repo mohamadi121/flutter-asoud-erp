@@ -55,7 +55,8 @@ class _BaseAccountingSetupPageState extends State<BaseAccountingSetupPage> {
 
   void _loadOffice() {
     _setupStatus = _loadSetupStatus();
-    _capabilities = capabilitiesOf(context, offlinePreview: widget.offlinePreview);
+    _capabilities = capabilitiesOf(context, offlinePreview: widget.offlinePreview,
+        company: widget.officeName);
     _hrAvailable = _checkHr();
   }
 

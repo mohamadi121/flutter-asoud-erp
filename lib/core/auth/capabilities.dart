@@ -77,7 +77,9 @@ class Capabilities {
     final hrUser = names.contains('HR User');
     final configurationWriter = system || accountsManager;
     final legacyAccounts = configurationWriter || accountsUser;
-    final sharedMasters = !permissions.contains('business.assigned');
+    final hasOfficeAssignment = permissions.contains('business.assigned');
+    final sharedMasters = !hasOfficeAssignment;
+    final workflowDesign = permits('workflow.design', configurationWriter);
     final chartRead = permits('accounting.chart.read', legacyAccounts);
     final accessManagement = permissions.contains('access.scope_checked')
         ? permissions.contains('access.manage')
@@ -98,8 +100,8 @@ class Capabilities {
       canIssueCertificates: certificates,
       canIssueIntroductions: introductions,
       canIssueHiringOrders: hiring,
-      canManageWorkflows: permits('workflow.design', configurationWriter),
-      canManageRequestTypes: permits('workflow.design', configurationWriter),
+      canManageWorkflows: workflowDesign,
+      canManageRequestTypes: workflowDesign,
       canManageForms: permits('forms.design', system || accountsManager || purchaseManager || hrManager),
       canManageRoles: accessManagement,
       canManageOrganization: permits('organization.manage', system || hrManager),
@@ -130,8 +132,9 @@ class Capabilities {
           ? permissions.contains('reports.read')
           : system || accountsManager || accountsUser,
       canSeeSettingsAdmin: configurationWriter,
-      canReadManagerViews: system || accountsManager || accountsUser ||
-          hrManager || permissions.contains('workflow.design'),
+      canReadManagerViews: workflowDesign ||
+          (!hasOfficeAssignment &&
+              (system || accountsManager || accountsUser || hrManager)),
       canReadRoleCatalog: system || hrManager,
       canReadOrganization: permits('organization.read', system || hrManager || hrUser),
       // Creating an office is its own permission, not part of managing one.
@@ -267,9 +270,15 @@ class Capabilities {
 Future<Capabilities> loadCapabilities(
   FrappeApiClient client, {
   bool offlinePreview = false,
+  String? company,
 }) async {
   if (!client.isAuthenticated) return offlinePreview ? Capabilities.full : Capabilities.none;
   final user = await client.getCurrentUser();
+  if (company != null &&
+      user.permissions.contains('business.scope_checked') &&
+      user.permissionCompany != company) {
+    return Capabilities.none;
+  }
   return Capabilities.fromRoles(user.roles, permissions: user.permissions);
 }
 
@@ -280,10 +289,11 @@ Future<Capabilities> loadCapabilities(
 Future<Capabilities> capabilitiesOf(
   BuildContext context, {
   bool offlinePreview = false,
+  String? company,
 }) async {
   try {
     return await loadCapabilities(context.read<FrappeApiClient>(),
-        offlinePreview: offlinePreview);
+        offlinePreview: offlinePreview, company: company);
   } on ProviderNotFoundException {
     return offlinePreview ? Capabilities.full : Capabilities.none;
   } catch (_) {

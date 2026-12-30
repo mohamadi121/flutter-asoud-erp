@@ -48,7 +48,7 @@ class OrganizationPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Capabilities>(
-        future: capabilitiesOf(context),
+        future: capabilitiesOf(context, company: company),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return Scaffold(body: ErrorState(failure: snapshot.error!));

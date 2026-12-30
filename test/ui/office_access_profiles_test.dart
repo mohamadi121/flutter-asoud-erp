@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/auth/personnel_representation.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
@@ -72,6 +73,7 @@ class Repo extends AccessManagementRepository {
   bool specialized = false;
   bool administrator = false;
   bool stalePreview = false;
+  bool accountAccessRevoked = false;
   bool noGrantDelta = false;
   bool legacy = false;
   List<AccessMap> departments = [];
@@ -134,6 +136,9 @@ class Repo extends AccessManagementRepository {
       };
     }
     if (method == 'get_account') {
+      if (accountAccessRevoked) {
+        throw const ApiException(kind: ApiFailureKind.forbidden, message: 'denied');
+      }
       return {
         'employee': 'EMP',
         'title': 'سارا احمدی',
@@ -307,6 +312,15 @@ void main() {
       if (stale) {
         expect(tester.widget<FilledButton>(save).onPressed, isNull);
         expect(find.textContaining('نسخه حساب تغییر کرده'), findsOneWidget);
+        repo.accountAccessRevoked = true;
+        final refresh = find.widgetWithText(TextButton, 'تازه‌سازی حساب');
+        await tester.scrollUntilVisible(refresh, -140, scrollable: scroll);
+        await tester.tap(refresh);
+        await tester.pumpAndSettle();
+        expect(find.text('سارا احمدی'), findsNothing);
+        expect(save, findsNothing);
+        expect(find.text('تلاش دوباره'), findsOneWidget);
+        expect(repo.writes, isEmpty);
         return;
       }
       await tester.tap(save);

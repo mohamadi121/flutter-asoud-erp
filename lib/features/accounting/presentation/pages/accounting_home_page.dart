@@ -43,7 +43,9 @@ class AccountingHomePage extends StatelessWidget {
           title: 'حسابداری', subtitle: 'عملیات و گزارش‌های مالی دفتر'),
       body: SafeArea(
           child: FutureBuilder<Capabilities>(
-            future: context.read<FrappeApiClient?>() == null ? null : capabilitiesOf(context),
+            future: context.read<FrappeApiClient?>() == null
+                ? null
+                : capabilitiesOf(context, company: company),
             builder: (context, access) => ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
               children: [

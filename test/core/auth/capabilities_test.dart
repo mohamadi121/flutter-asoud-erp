@@ -5,12 +5,16 @@ import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:flutter/widgets.dart';
 
 class _EmployeeClient extends Fake implements FrappeApiClient {
+  _EmployeeClient({this.user = const FrappeUserContext(
+      userId: 'employee-test', fullName: 'کارمند آزمون', roles: ['Employee'])});
+
+  final FrappeUserContext user;
+
   @override
   bool get isAuthenticated => true;
 
   @override
-  Future<FrappeUserContext> getCurrentUser() async => const FrappeUserContext(
-      userId: 'employee-test', fullName: 'کارمند آزمون', roles: ['Employee']);
+  Future<FrappeUserContext> getCurrentUser() async => user;
 }
 
 void main() {
@@ -18,6 +22,7 @@ void main() {
     final caps = Capabilities.fromRoles(['System Manager', 'HR Manager'],
         permissions: ['business.scope_checked', 'access.scope_checked', 'business.assigned']);
     expect(caps.canManageWorkflows, isFalse);
+    expect(caps.canReadManagerViews, isFalse);
     expect(caps.canManageRoles, isFalse);
     expect(caps.canManageForms, isFalse);
     expect(caps.canWritePersonnel, isFalse);
@@ -66,6 +71,23 @@ void main() {
     expect(caps.canWritePersonnel, isFalse);
   });
 
+  test('office capabilities apply only to the company supplied by the server',
+      () async {
+    final client = _EmployeeClient(user: const FrappeUserContext(
+      userId: 'staff', fullName: 'کارمند', roles: ['Employee'],
+      permissionCompany: 'A', permissions: [
+        'business.scope_checked', 'business.assigned', 'workflow.design',
+        'reports.scope_checked', 'reports.read',
+      ],
+    ));
+    final matching = await loadCapabilities(client, company: 'A');
+    final different = await loadCapabilities(client, company: 'B');
+    expect(matching.canReadManagerViews, isTrue);
+    expect(matching.canSeeReports, isTrue);
+    expect(different.canReadManagerViews, isFalse);
+    expect(different.canSeeReports, isFalse);
+  });
+
   testWidgets('missing provider denies access unless preview is deliberate',
       (tester) async {
     late BuildContext context;
@@ -74,7 +96,8 @@ void main() {
       return const SizedBox.shrink();
     }));
     expect((await capabilitiesOf(context)).canManageWorkflows, isFalse);
-    expect((await capabilitiesOf(context, offlinePreview: true)).canManageWorkflows, isTrue);
+    expect((await capabilitiesOf(context, offlinePreview: true, company: 'A'))
+        .canManageWorkflows, isTrue);
   });
 
   test('signed-in employee cannot gain writes through preview flag', () async {
