@@ -14,7 +14,7 @@ class _Repo extends CalendarRepository {
   final List<CalendarRow> rows;
   @override
   Future<CalendarRow> load(DateTime from, DateTime to,
-          {bool refreshRemote = true}) async =>
+          {bool refreshRemote = true, String? source}) async =>
       {'items': rows};
   @override
   Future<String> notificationScope() async => 'test';

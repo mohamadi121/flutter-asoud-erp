@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Calendar completion: enforce central action/native permissions and mandatory effect
+  revisions; finish native meetings/RSVP/reminders, reviewed official-date coverage,
+  native working-calendar creation/assignment/effective calendars, source-only retry,
+  atomic conflict preferences, directive links/priority and scoped reset dependency
+  inventory. No core/CI changes. Backend first, retain existing reminder migration,
+  restart workers, explicitly assign grants, then deploy frontend. Live official
+  provider remains external; tests/build/analyze/CI and UI rendering were not run.
+
+- Calendar: add source-aware cache coverage, secure storage migration with
+  seven-day remote-data expiry, explicit conflict comparison, reviewed official
+  holiday import, working-holiday effect confirmation, server reminder settings,
+  undated task listing and calendar outbox visibility. Preserve pending mutations
+  across logout/expiry and keep replay in CalendarRepository. Requires the paired
+  backend migration before this frontend. Regression cases are authored only;
+  tests, build, analyzer and device delivery were not run. See
+  `docs/calendar-implementation.md` for remaining requirements.
+
 - Parties: keep an unchanged balance type out of general profile saves so ordinary edits and creation do not become financial writes. Repair CI analyzer findings and update tests for exact record reloads and the expanded directory filters.
 
 - Parties: server-filtered paging, exact record reloads and action grants replace stale directory cache merging; pending drafts remain stored. Existing dossier screens now expose native contacts, addresses, bank accounts, categories, history, status reasons and bounded XLSX import/export. Both detail routes use the existing accordion page. Banking/credit values are excluded from persisted party cache; office/session changes hide retained dossier state. Person and organization forms keep one creation request ID across retries. Android contact sharing uses the system chooser; calls/maps use the existing URL launcher. Requires paired party backend and migration. No local tests, analysis, lint or build were run; see `docs/parties-delivery-2026-12-29.md`.

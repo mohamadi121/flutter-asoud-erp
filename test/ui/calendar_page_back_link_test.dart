@@ -16,7 +16,7 @@ class _CalendarRepo extends Fake implements CalendarRepository {
 
   @override
   Future<CalendarRow> load(DateTime from, DateTime to,
-          {bool refreshRemote = true}) async =>
+          {bool refreshRemote = true, String? source}) async =>
       {'items': <Map<String, dynamic>>[], 'alerts': <Map<String, dynamic>>[]};
 
   @override

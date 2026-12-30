@@ -10,6 +10,9 @@ import '../../../../core/offline/offline_sync_service.dart';
 import '../../../../core/offline/queued_request_adapter.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/utils/jalali_date.dart';
+import '../../../../core/utils/failure_message.dart';
+import '../../../calendar/calendar_repository.dart';
+import '../../../calendar/calendar_page.dart';
 
 /// «صف ارسال به سرور» — every write this phone still holds for the server, so
 /// an unsent record is never invisible.
@@ -25,6 +28,13 @@ class SyncQueuePage extends StatefulWidget {
 class _SyncQueuePageState extends State<SyncQueuePage> {
   List<LocalRecord>? _rows;
   bool _busy = false;
+  CalendarRepository? _calendar;
+  List<CalendarRow> _calendarRows = [];
+  String? _calendarError;
+  FrappeClient? _watchedClient;
+  StreamSubscription<bool>? _accessSubscription;
+  StreamSubscription<bool>? _authSubscription;
+  int _loadGeneration = 0;
 
   @override
   void initState() {
@@ -33,17 +43,62 @@ class _SyncQueuePageState extends State<SyncQueuePage> {
   }
 
   Future<void> _load() async {
-    final rows = await widget.service.unsent();
+    final generation = ++_loadGeneration;
     if (!mounted) return;
-    setState(() => _rows = rows);
+    setState(() {
+      _calendar = null;
+      _calendarRows = [];
+      _calendarError = null;
+    });
+    final api = _provided<FrappeApiClient>(context);
+    if (api is FrappeClient && !identical(api, _watchedClient)) {
+      unawaited(_accessSubscription?.cancel());
+      unawaited(_authSubscription?.cancel());
+      _watchedClient = api;
+      _accessSubscription = api.accessChanges.listen((_) => unawaited(_load()));
+      _authSubscription = api.authenticationChanges.listen((_) => unawaited(_load()));
+    }
+    try {
+      final rows = await widget.service.unsent();
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() => _rows = rows);
+    } catch (failure) {
+      if (mounted && generation == _loadGeneration) {
+        setState(() { _rows = []; _calendarError = failureMessage(failure); });
+      }
+      return;
+    }
+    if (api is FrappeClient && api.queueOffice != null && !api.isRepresentingPersonnel) {
+      final repository = CalendarRepository(api, api.queueOffice!);
+      try {
+        final pending = await repository.pendingItems();
+        if (mounted && generation == _loadGeneration) {
+          setState(() {
+            _calendar = repository; _calendarRows = pending; _calendarError = null;
+          });
+        }
+      } catch (failure) {
+        if (mounted && generation == _loadGeneration) setState(() => _calendarError = failureMessage(failure));
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _loadGeneration++;
+    unawaited(_accessSubscription?.cancel());
+    unawaited(_authSubscription?.cancel());
+    super.dispose();
   }
 
   Future<void> _act(Future<void> Function() action) async {
     setState(() => _busy = true);
     try {
       await action();
-      await _load();
+    } catch (failure) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failureMessage(failure))));
     } finally {
+      if (mounted) await _load();
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -102,10 +157,36 @@ class _SyncQueuePageState extends State<SyncQueuePage> {
         appBar: AppBar(
           title: const Text('صف ارسال به سرور'),
         ),
-        body: rows == null
+        body: Column(children: [
+          if (_calendarError != null) ListTile(title: Text(_calendarError!),
+            trailing: IconButton(onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh))),
+          if (_calendar != null) ExpansionTile(
+            initiallyExpanded: _calendarRows.isNotEmpty,
+            title: Text('تقویم دفتر جاری: ${toPersianDigits(_calendarRows.length)} تغییر ارسال‌نشده'),
+            children: [SizedBox(height: _calendarRows.isEmpty ? 44 : 180,
+              child: _calendarRows.isEmpty ? const Center(child: Text('صف تقویم این دفتر خالی است.'))
+                : ListView.builder(itemCount: _calendarRows.length, itemBuilder: (context, index) {
+                  final row = _calendarRows[index];
+                  return ListTile(title: Text('${row['title']}'),
+                    subtitle: Text('${row['sync_error'] ?? 'در انتظار ارسال'}'),
+                    onTap: _busy ? null : () async {
+                      await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AsoudCalendar(
+                        company: _calendar!.company, repository: _calendar,
+                        initialDate: DateTime.tryParse('${row['date']}'), focusReminderId: '${row['id']}')));
+                      if (mounted) await _load();
+                    },
+                    trailing: IconButton(tooltip: 'ارسال از صف تقویم', icon: const Icon(Icons.sync),
+                      onPressed: _busy ? null : () => _act(() => _calendar!.retry('${row['id']}'))));
+                }))],
+          ),
+          Expanded(child: rows == null
             ? const Center(child: CircularProgressIndicator())
             : rows.isEmpty
-                ? const _QueueIsClear()
+                ? _calendarError != null
+                    ? const SizedBox.shrink()
+                    : _calendarRows.isNotEmpty
+                        ? const Center(child: Text('صف عمومی خالی است؛ تغییرات تقویم در بخش بالا نمایش داده می‌شوند.'))
+                        : const _QueueIsClear()
                 : Column(children: [
                     _QueueSummary(rows: rows, busy: _busy, onSendAll: _sendAll),
                     const Divider(height: 1),
@@ -126,7 +207,8 @@ class _SyncQueuePageState extends State<SyncQueuePage> {
                         },
                       ),
                     ),
-                  ]),
+                  ])),
+        ]),
       ),
     );
   }

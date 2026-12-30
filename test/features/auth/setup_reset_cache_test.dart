@@ -4,6 +4,7 @@ import 'package:asoud_erp/core/offline/local_database_store.dart';
 import 'package:asoud_erp/core/offline/local_record.dart';
 import 'package:asoud_erp/features/auth/data/setup_reset_cache.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 LocalRecord record(String prefix, List<dynamic> scope, {String suffix = '', String type = 'organization_chart',
@@ -23,7 +24,10 @@ class _Store extends Fake implements LocalRecordStore {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+  });
 
   test('pending calendar writes block reset without removing any cache', () async {
     const key = 'asoud_calendar_v1:server:admin:office';
@@ -34,7 +38,9 @@ void main() {
     await expectLater(clearResetCaches(store: store, actor: 'admin', server: 'server',
         companies: {'office'}), throwsStateError);
     expect(store.removed, isEmpty);
-    expect((await SharedPreferences.getInstance()).containsKey(key), isTrue);
+    expect((await SharedPreferences.getInstance()).containsKey(key), isFalse);
+    final migrated = jsonDecode((await const FlutterSecureStorage().read(key: key))!) as Map;
+    expect(migrated['pending'], [{'id': 'pending'}]);
   });
 
   test('pending personnel outbox blocks reset only for its owner and server', () {

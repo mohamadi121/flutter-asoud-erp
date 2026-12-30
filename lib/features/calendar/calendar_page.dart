@@ -11,8 +11,11 @@ import '../../core/utils/persian_time_zone.dart';
 import '../../core/widgets/asoud_jalali_picker.dart';
 import '../../core/widgets/asoud_ui.dart';
 import 'calendar_repository.dart';
+import 'calendar_scope_guard.dart';
 import 'calendar_device_notifications.dart';
+import 'official_holiday_import.dart';
 import '../workflows/presentation/pages/workflow_task_detail_page.dart';
+import '../directives/presentation/directive_pages.dart';
 
 const _calendarBlue = AsoudColors.primary;
 
@@ -41,7 +44,7 @@ class AsoudCalendar extends StatefulWidget {
 }
 
 class _AsoudCalendarState extends State<AsoudCalendar> {
-  late final CalendarRepository repository = widget.repository ??
+  late CalendarRepository repository = widget.repository ??
       CalendarRepository(context.read<FrappeApiClient?>(), widget.company);
   late DateTime selected =
       DateUtils.dateOnly(widget.initialDate ?? widget.now ?? DateTime.now());
@@ -58,6 +61,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
   DateTime? loadedFrom, loadedTo;
   DateTime? freshFrom, freshTo, fetchedAt;
   String category = 'همه';
+  String taskStatus = 'all', taskPriority = 'all';
   DateTime? get today => widget.now == null
       ? dateInTimeZone(data['timezone'] as String?) : DateUtils.dateOnly(widget.now!);
 
@@ -68,6 +72,18 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
     CalendarDeviceNotifications.instance.opened
         .addListener(_notificationOpened);
     _load();
+  }
+
+  @override
+  void didUpdateWidget(AsoudCalendar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.company != widget.company || oldWidget.repository != widget.repository) {
+      generation++;
+      repository = widget.repository ?? CalendarRepository(context.read<FrappeApiClient?>(), widget.company);
+      data = {}; error = null; editing = null; busy = false;
+      loadedFrom = loadedTo = freshFrom = freshTo = fetchedAt = null;
+      _load();
+    }
   }
 
   @override
@@ -147,7 +163,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
   DateTime get visibleFrom => daily ? selected : widget.compact || weekly ? weekStart : first;
   DateTime get visibleTo => daily ? selected : widget.compact || weekly ? _add(weekStart, 6) : last;
 
-  Future<void> _load({bool refreshRemote = true}) async {
+  Future<void> _load({bool refreshRemote = true, String? source}) async {
     final token = ++generation;
     final resolveToday = loadedFrom == null && widget.initialDate == null && widget.now == null;
     final from = visibleFrom;
@@ -162,7 +178,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
       final result = await repository.load(
         from,
         to,
-        refreshRemote: refreshRemote,
+        refreshRemote: refreshRemote, source: source,
       );
       if (mounted && token == generation) {
         setState(() {
@@ -182,7 +198,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
           }
         });
         if (resolveToday && (selected.isBefore(from) || selected.isAfter(to))) {
-          await _load(refreshRemote: refreshRemote);
+          await _load(refreshRemote: refreshRemote, source: source);
           return;
         }
         await _notificationOpened();
@@ -227,9 +243,40 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
     }
   }
 
+  Future<void> _meeting([CalendarRow? row]) async {
+    try {
+      final detail = row == null ? null : await repository.getMeeting('${row['source_id']}');
+      if (!mounted) return;
+      final changed = await showDialog<bool>(context: context, barrierDismissible: false,
+        builder: (_) => CalendarScopeGuard(repository: repository, child: _MeetingEditor(repository: repository, initial: detail, date: selected,
+          canParticipants: data['can_meeting_participants'] == true,
+          onOpenRecord: row == null ? null : () => _showSource(row))));
+      if (changed == true && mounted) await _load(source: 'Event');
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
   Future<void> _save(CalendarRow row) => _perform(() async {
         if (row['kind'] == 'Organization') {
-          await repository.holiday(row);
+          final preview = await repository.previewHoliday(row);
+          if (!mounted) return;
+          final overlaps = calendarRows(preview['overlaps']);
+          if (overlaps.isNotEmpty) {
+            final confirmed = await showDialog<bool>(context: context,
+              builder: (dialog) => AlertDialog(
+                title: const Text('تعطیلات همپوشان'),
+                content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('این موارد در همین دفتر همزمان هستند. ثبت جداگانه تأیید می‌شود؟'),
+                  for (final item in overlaps)
+                    Text('${item['title']} · ${formatJalaliIso('${item['start_date']}')} تا ${formatJalaliIso('${item['end_date']}')}'),
+                ])),
+                actions: [TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('انصراف')),
+                  FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('ثبت جداگانه'))],
+              ));
+            if (confirmed != true) return;
+          }
+          await repository.holiday({...row, 'revision': preview['revision'], 'confirm_overlap': overlaps.isNotEmpty});
         } else {
           await repository.save(row);
           // Local persistence is success even when the server is unavailable.
@@ -267,6 +314,59 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
     );
     if (yes == true) await _save({...row, 'deleted': true});
   }
+
+  Future<void> _resolve(CalendarRow local) => _perform(() async {
+    final server = await repository.serverPersonal('${local['id']}');
+    if (!mounted) return;
+    final remote = calendarMap(server['item']);
+    final choice = await showDialog<String>(context: context,
+      builder: (dialog) => CalendarScopeGuard(repository: repository, child: AlertDialog(
+        title: const Text('مقایسه تغییر محلی و سرور'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('تغییر این دستگاه'),
+            Text('${local['title']}\n${formatJalaliIso('${local['date']}')} — ${formatJalaliIso('${local['end_date']}')}\n${toPersianDigits(local['time'] ?? '')}'),
+            Text(local['deleted'] == true ? 'درخواست حذف' : local['done'] == true ? 'تکمیل‌شده' : 'باز'),
+            const Divider(), const Text('نسخه فعلی سرور'),
+            if (remote.isEmpty) const Text('رکورد در سرور حذف شده است.')
+            else ...[
+              Text('${remote['title']}\n${formatJalaliIso('${remote['date']}')} — ${formatJalaliIso('${remote['end_date']}')}\n${toPersianDigits(remote['time'] ?? '')}'),
+              Text(remote['done'] == true ? 'تکمیل‌شده' : 'باز'),
+            ],
+          ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('فعلاً حفظ شود')),
+          TextButton(onPressed: () => Navigator.pop(dialog, 'server'), child: const Text('پذیرش سرور')),
+          if (remote.isNotEmpty && local['deleted'] == true) TextButton(onPressed: () => Navigator.pop(dialog, 'delete'), child: const Text('تأیید حذف نسخه فعلی سرور')),
+          if (remote.isNotEmpty) TextButton(onPressed: () => Navigator.pop(dialog, 'edit'), child: const Text('اصلاح تغییر محلی')),
+        ],
+      )));
+    if (!mounted || choice == null) return;
+    if (choice == 'server') {
+      await repository.resolveConflict('${local['id']}', server,
+        expectedMutation: local['mutation_id'] as String?);
+      return;
+    }
+    if (choice == 'delete') {
+      await repository.resolveConflict('${local['id']}', server, edited: {...local, 'deleted': true},
+        expectedMutation: local['mutation_id'] as String?);
+      await repository.retry('${local['id']}');
+      return;
+    }
+    final edited = await showDialog<CalendarRow>(context: context,
+      builder: (dialog) => CalendarScopeGuard(repository: repository, child: Dialog(child: SingleChildScrollView(child: CalendarEntryEditor(
+        date: DateTime.parse('${local['date']}'), kind: '${local['kind']}',
+        busy: false, row: {...local, 'deleted': false},
+        deviceNotifications: !isPersonnelRepresentation(repository.client),
+        onCancel: () => Navigator.pop(dialog),
+        onSave: (value) async => Navigator.pop(dialog, value),
+      )))));
+    if (edited != null) {
+      await repository.resolveConflict('${local['id']}', server, edited: edited,
+        expectedMutation: local['mutation_id'] as String?);
+      await repository.retry('${local['id']}');
+    }
+  });
 
   void _select(DateTime date) {
     widget.onDateSelected?.call(date);
@@ -428,7 +528,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
     await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
-        builder: (context) => Directionality(
+        builder: (context) => CalendarScopeGuard(repository: repository, child: Directionality(
             textDirection: TextDirection.rtl,
             child: SafeArea(
                 child: SingleChildScrollView(
@@ -443,7 +543,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                     const SizedBox(height: 12),
                     Text(
                         '${formatJalaliIso('${row['date']}')} تا ${formatJalaliIso('${row['end_date'] ?? row['date']}')}'),
-                    if (row['all_day'] != true)
+                    if (row['all_day'] != true && '${row['time'] ?? ''}'.isNotEmpty)
                       Text(
                           '${toPersianDigits(row['time'] ?? '')} — ${toPersianDigits(row['end_time'] ?? '')}'),
                     if (row['half_day'] == true)
@@ -452,7 +552,8 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                       const SizedBox(height: 12),
                       Text('${row['detail']}')
                     ],
-                    if (!['Work Schedule', 'Hourly Leave'].contains(row['source_type']) &&
+                    if (['Event', 'Attendance Request', 'Travel Request', 'Leave Application', 'ASOUD Workflow Request', 'Shift Type', 'Holiday List'].contains(row['record_doctype'] ?? row['source_type']) &&
+                        row['source_id'] is String && '${row['source_id']}'.trim().isNotEmpty &&
                         repository.client is FrappeClient && repository.client!.isAuthenticated &&
                         !isPersonnelRepresentation(repository.client))
                       TextButton.icon(icon: const Icon(Icons.open_in_new),
@@ -461,7 +562,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                           try {
                             await repository.notificationScope();
                             final api = repository.client as FrappeClient;
-                            final route = '${row['source_type']}'.toLowerCase().replaceAll(' ', '-');
+                            final route = '${row['record_doctype'] ?? row['source_type']}'.toLowerCase().replaceAll(' ', '-');
                             final uri = Uri.parse(api.serverIdentity).resolve(
                                 '/app/${Uri.encodeComponent(route)}/${Uri.encodeComponent('${row['source_id']}')}');
                             if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
@@ -479,7 +580,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                         onPressed: () => Navigator.pop(context),
                         child: const Text('بستن')),
                   ]),
-            ))));
+            )))));
   }
 
   Widget _editor(CalendarRow? row) => CalendarEntryEditor(
@@ -497,7 +598,9 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
   Widget _content() {
     final j = JalaliDate.fromDateTime(month);
     final dayRows = (agenda ? items : _on(selected))
-        .where((row) => category == 'همه' || row['kind'] == category).toList();
+        .where((row) => (category == 'همه' || row['kind'] == category || category == 'Directive' && row['task_kind'] == category) &&
+          (taskStatus == 'all' || row['task_status'] == taskStatus || taskStatus == 'overdue' && row['overdue'] == true) &&
+          (taskPriority == 'all' || row['priority'] == taskPriority)).toList();
     if (agenda) {
       dayRows.sort((a, b) => '${a['date']} ${a['time'] ?? ''}'
           .compareTo('${b['date']} ${b['time'] ?? ''}'));
@@ -677,6 +780,29 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                 style: const TextStyle(fontSize: 11, color: AsoudColors.muted)),
           for (final source in (calendarMap(data['official_metadata'])['source_urls'] as List? ?? []))
             Text('منبع: $source', style: const TextStyle(fontSize: 11, color: AsoudColors.muted)),
+          for (final entry in calendarMap(data['source_status']).entries)
+            if (entry.key != '*' && entry.value != 'ok')
+              ListTile(contentPadding: EdgeInsets.zero, dense: true,
+                leading: Icon(entry.value == 'denied' ? Icons.lock_outline : Icons.info_outline),
+                title: Text('${const {
+                  'Task': 'وظایف', 'Event': 'جلسات', 'Reminder': 'یادآورها', 'PersonalDay': 'روزهای شخصی',
+                  'Organization': 'تعطیلات سازمانی', 'Official': 'تعطیلات رسمی',
+                  'Attendance Request': 'مأموریت', 'Travel Request': 'سفر کاری',
+                  'Leave Application': 'مرخصی', 'Work Schedule': 'برنامه کاری', 'Hourly Leave': 'مرخصی ساعتی',
+                }[entry.key] ?? 'منبع تقویم'}: ${entry.value == 'denied' ? 'دسترسی مجاز نیست' : entry.value == 'unavailable' ? 'در دسترس نیست' : 'اطلاعات کامل و تازه نیست'}'),
+                subtitle: calendarMap(data['source_fetched_at'])[entry.key] == null ? null :
+                  Text('آخرین دریافت معتبر: ${formatJalaliDateTimeIso('${calendarMap(data['source_fetched_at'])[entry.key]}')}'),
+                trailing: IconButton(tooltip: 'دریافت دوباره این منبع', icon: const Icon(Icons.refresh),
+                  onPressed: busy || loading || entry.value == 'unavailable' ? null : () => _load(source: entry.key))),
+          if (data['fetched_at'] != null)
+            Text('${data['coverage_complete'] == true ? 'آخرین دریافت معتبر' : 'آخرین پاسخ سرور (پوشش ناقص)'}: ${formatJalaliDateTimeIso('${data['fetched_at']}')}',
+              style: const TextStyle(fontSize: 11, color: AsoudColors.muted)),
+          if (data['can_import'] == true) TextButton.icon(
+            icon: const Icon(Icons.file_upload_outlined), label: const Text('ورود تعطیلات رسمی'),
+            onPressed: busy || loading ? null : () => _perform(() async {
+              await showDialog<bool>(context: context,
+                builder: (_) => OfficialHolidayImport(repository: repository));
+            })),
         ],
         if ((data['pending_count'] as num? ?? 0) > 0)
           TextButton.icon(
@@ -692,6 +818,9 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
               title: Text('${pending['title']}'),
               subtitle: Text('${pending['sync_error']}'),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (pending['sync_status'] == 'conflict')
+                  IconButton(tooltip: 'مقایسه و رفع تعارض', icon: const Icon(Icons.compare_arrows),
+                    onPressed: busy ? null : () => _resolve(pending)),
                 IconButton(tooltip: 'تلاش مجدد همین مورد', icon: const Icon(Icons.sync),
                   onPressed: busy ? null : () => _perform(() => repository.retry('${pending['id']}'))),
                 if (['conflict', 'denied', 'failed'].contains(pending['sync_status']))
@@ -726,7 +855,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12)),
               ),
-              onPressed: busy
+              onPressed: busy || data['can_personal'] != true
                   ? null
                   : () => setState(() {
                         editing = 'new';
@@ -740,19 +869,36 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
         AnimatedSize(
             duration: const Duration(milliseconds: 200),
             alignment: Alignment.topCenter,
-            child: editing == 'new' && newKind == 'Reminder'
+            child: data['can_personal'] == true && editing == 'new' && newKind == 'Reminder'
                 ? _editor(null)
                 : const SizedBox.shrink()),
         if (!widget.compact)
           Wrap(spacing: 4, children: [
             for (final filter in const {'همه': 'همه', 'Reminder': 'یادآور',
-              'Deadline': 'وظیفه', 'Meeting': 'جلسه', 'Event': 'رویداد',
+              'Deadline': 'وظیفه', 'Directive': 'دستور مدیر', 'Meeting': 'جلسه', 'Event': 'رویداد',
               'Mission': 'مأموریت', 'Leave': 'مرخصی', 'PersonalDay': 'روز شخصی',
               'Organization': 'تعطیلی سازمانی (نمایشی)', 'Official': 'تعطیلی رسمی (نمایشی)',
               'WorkShift': 'برنامه کاری', 'WorkHoliday': 'تعطیلی کاری', 'HourlyLeave': 'مرخصی ساعتی'}.entries)
               ChoiceChip(label: Text(filter.value), selected: category == filter.key,
-                onSelected: (_) => setState(() => category = filter.key)),
+                onSelected: (_) => setState(() { category = filter.key; taskStatus = 'all'; taskPriority = 'all'; })),
           ]),
+        if (!widget.compact && ['Deadline', 'Directive'].contains(category)) ...[
+          TextButton.icon(icon: const Icon(Icons.list_alt), label: const Text('فهرست مستقل وظایف بدون موعد'),
+            onPressed: busy || loading ? null : () => showDialog<void>(context: context,
+              builder: (_) => _UndatedTasks(repository: repository))),
+          Wrap(spacing: 4, children: [
+            for (final entry in const {'all': 'همه وضعیت‌ها', 'Open': 'باز', 'overdue': 'معوق',
+              'Completed': 'تکمیل‌شده', 'Cancelled': 'لغوشده'}.entries)
+              ChoiceChip(label: Text(entry.value), selected: taskStatus == entry.key,
+                onSelected: (_) => setState(() => taskStatus = entry.key)),
+          ]),
+          Wrap(spacing: 4, children: [
+            for (final entry in const {'all': 'همه اولویت‌ها', 'Low': 'کم', 'Normal': 'عادی',
+              'High': 'زیاد', 'Urgent': 'فوری'}.entries)
+              ChoiceChip(label: Text(entry.value), selected: taskPriority == entry.key,
+                onSelected: (_) => setState(() => taskPriority = entry.key)),
+          ]),
+        ],
         if (selected.weekday == DateTime.friday)
           const Text(
             'جمعه · وضعیت کاری تابع تقویم و شیفت پرسنل است',
@@ -779,7 +925,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                   ? Checkbox(
                       value: row['done'] == true,
                       onChanged:
-                          busy || loading || row['sync_status'] != null ? null : (v) => _save({...row, 'done': v}),
+                          busy || loading || data['can_personal_write'] != true || row['sync_status'] != null ? null : (v) => _save({...row, 'done': v}),
                     )
                   : Icon(
                       row['kind'] == 'PersonalDay'
@@ -789,20 +935,21 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                               : Icons.event_outlined,
                       color: _itemColor(row),
                     ),
-              onTap: row['source_type'] != null && row['source_type'] != 'Task'
+              onTap: row['kind'] == 'Meeting' ? () => _meeting(row) : row['source_type'] != null && row['source_type'] != 'Task'
                   ? () => _showSource(row)
-                  : row['source_type'] == 'Task'
+                  : row['source_type'] == 'Task' && row['source_id'] is String && '${row['source_id']}'.trim().isNotEmpty
                       ? () async {
                           await Navigator.push(
                               context,
                               MaterialPageRoute<void>(
-                                  builder: (_) => WorkflowTaskDetailPage(
-                                      task: '${row['source_id']}')));
+                                  builder: (_) => row['task_kind'] == 'Directive' && row['directive_id'] is String
+                                  ? DirectiveDetailPage(company: widget.company, id: row['directive_id'] as String)
+                                  : WorkflowTaskDetailPage(task: '${row['source_id']}')));
                           if (mounted) _load();
                         }
                       : null,
               title: Text(
-                '${row['title']}',
+                '${row['title']}${row['stale'] == true ? ' · اطلاعات قدیمی' : ''}',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
@@ -827,14 +974,14 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                                     .contains(row['kind'])
                                 ? '${row['kind'] == 'Meeting' ? 'جلسه' : row['kind'] == 'Mission' ? 'مأموریت' : 'رویداد'} · ${row['all_day'] == true ? 'تمام روز' : toPersianDigits('${row['time'] ?? ''} — ${row['end_time'] ?? ''}')} · ${row['stale'] == true ? 'اطلاعات قدیمی' : row['record_status'] ?? (row['done'] == true ? 'تکمیل‌شده' : 'ثبت‌شده')}'
                                 : row['deadline'] == true
-                                    ? '${row['overdue'] == true ? 'معوق' : 'مهلت اقدام'} · ${toPersianDigits(row['time'] ?? '')}'
+                                    ? '${row['overdue'] == true ? 'معوق' : row['record_status'] ?? 'مهلت اقدام'} · ${toPersianDigits(row['time'] ?? '')}'
                                     : 'تعطیلی سازمانی · نمایشی',
                 style: const TextStyle(
                   color: _calendarBlue,
                   fontSize: 14,
                 ),
               ),
-              trailing: row['source_type'] != null ||
+              trailing: (['Reminder', 'PersonalDay'].contains(row['kind']) && data['can_personal_write'] != true) || row['source_type'] != null ||
                       row['kind'] == 'Official' ||
                       (row['kind'] == 'Organization' &&
                           data['can_manage'] != true)
@@ -862,7 +1009,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
               TextButton.icon(onPressed: busy || loading ? null : () => _load(),
                   icon: const Icon(Icons.refresh), label: const Text('به‌روزرسانی')),
               TextButton.icon(
-                onPressed: busy
+                onPressed: busy || data['can_personal'] != true
                     ? null
                     : () => setState(() {
                           editing = 'new';
@@ -871,6 +1018,9 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                 icon: const Icon(Icons.person_outline),
                 label: const Text('روز غیرکاری شخصی'),
               ),
+              if (data['can_meeting'] == true)
+                TextButton.icon(onPressed: busy || loading ? null : () => _meeting(),
+                  icon: const Icon(Icons.groups_outlined), label: const Text('جلسه جدید')),
               if (data['can_manage'] == true)
                 TextButton.icon(
                   onPressed: busy
@@ -887,7 +1037,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
           AnimatedSize(
             duration: const Duration(milliseconds: 200),
             alignment: Alignment.topCenter,
-            child: editing == 'new' && newKind != 'Reminder'
+            child: editing == 'new' && newKind != 'Reminder' && (newKind == 'Organization' ? data['can_manage'] == true : data['can_personal'] == true)
                 ? _editor(null)
                 : const SizedBox.shrink(),
           ),
@@ -901,7 +1051,7 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
   }
 
   @override
-  Widget build(BuildContext context) => Directionality(
+  Widget build(BuildContext context) => CalendarScopeGuard(repository: repository, child: Directionality(
         textDirection: TextDirection.rtl,
         child: widget.compact
             ? Card(
@@ -926,7 +1076,85 @@ class _AsoudCalendarState extends State<AsoudCalendar> {
                   ),
                 ),
               ),
-      );
+      ));
+}
+
+class _UndatedTasks extends StatefulWidget {
+  const _UndatedTasks({required this.repository});
+  final CalendarRepository repository;
+  @override
+  State<_UndatedTasks> createState() => _UndatedTasksState();
+}
+
+class _UndatedTasksState extends State<_UndatedTasks> {
+  final rows = <CalendarRow>[];
+  int? cursor = 0;
+  bool loading = false;
+  String status = 'Any';
+  String? priority, error;
+
+  @override
+  void initState() { super.initState(); _load(); }
+
+  Future<void> _load({bool reset = false}) async {
+    if (loading) return;
+    setState(() { loading = true; error = null; if (reset) { rows.clear(); cursor = 0; } });
+    try {
+      final result = await widget.repository.undatedTasks(start: cursor ?? 0, status: status, priority: priority);
+      if (mounted) {
+        setState(() {
+          rows.addAll(calendarRows(result['items']));
+          cursor = int.tryParse('${result['next_cursor'] ?? ''}');
+        });
+      }
+    } catch (failure) {
+      if (mounted) setState(() => error = failure is ApiException ? failure.message : 'دریافت وظایف بدون موعد انجام نشد.');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => CalendarScopeGuard(repository: widget.repository, child: AlertDialog(
+    title: const Text('وظایف بدون موعد'),
+    content: SizedBox(width: 520, height: 420, child: Column(children: [
+      DropdownButtonFormField<String>(initialValue: status, isExpanded: true,
+        decoration: const InputDecoration(labelText: 'وضعیت'),
+        items: [for (final entry in const {'Any': 'همه', 'Open': 'باز', 'Completed': 'تکمیل‌شده',
+          'Rejected': 'ردشده', 'Cancelled': 'لغوشده'}.entries)
+          DropdownMenuItem(value: entry.key, child: Text(entry.value))],
+        onChanged: loading ? null : (value) { status = value!; _load(reset: true); }),
+      DropdownButtonFormField<String>(initialValue: priority ?? 'all', isExpanded: true,
+        decoration: const InputDecoration(labelText: 'اولویت'),
+        items: [for (final entry in const {'all': 'همه', 'Low': 'کم', 'Normal': 'عادی', 'High': 'زیاد', 'Urgent': 'فوری'}.entries)
+          DropdownMenuItem(value: entry.key, child: Text(entry.value))],
+        onChanged: loading ? null : (value) { priority = value == 'all' ? null : value; _load(reset: true); }),
+      if (error != null) Text(error!),
+      Expanded(child: ListView.builder(itemCount: rows.length, itemBuilder: (_, index) {
+        final row = rows[index];
+        final name = row['name'];
+        return ListTile(title: Text('${row['task_title'] ?? 'وظیفه'}'),
+          subtitle: const Text('بدون موعد تعیین‌شده'),
+          onTap: name is! String || name.isEmpty ? null : () async {
+            try {
+              await widget.repository.notificationScope();
+              if (!context.mounted) return;
+              await Navigator.push(context, MaterialPageRoute<void>(
+                builder: (_) => '${row['directive_kind'] ?? ''}'.isNotEmpty && row['directive_id'] is String
+                  ? DirectiveDetailPage(company: widget.repository.company, id: row['directive_id'] as String)
+                  : WorkflowTaskDetailPage(task: name)));
+            } catch (_) {
+              if (mounted) setState(() => error = 'دسترسی به وظیفه تأیید نشد؛ فهرست را دوباره دریافت کنید.');
+            }
+          });
+      })),
+      if (loading) const LinearProgressIndicator()
+      else if (error != null || cursor != null) TextButton(onPressed: _load,
+        child: Text(error == null ? 'دریافت بیشتر' : 'تلاش مجدد'))
+      else if (rows.isEmpty) const Text('وظیفه بدون موعد در این فیلتر وجود ندارد.'),
+    ])),
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('بستن'))],
+  ));
 }
 
 class CalendarEntryEditor extends StatefulWidget {
@@ -982,6 +1210,8 @@ class _CalendarEntryEditorState extends State<CalendarEntryEditor> {
   late bool notificationEnabled = widget.row?['notification_enabled'] == true;
   late int reminderMinutes =
       (widget.row?['reminder_minutes'] as num? ?? 0).toInt();
+  late int serverReminderMinutes =
+      (widget.row?['server_reminder_minutes'] as num? ?? 0).toInt();
   String? permissionWarning;
   @override
   void dispose() {
@@ -1192,6 +1422,14 @@ class _CalendarEntryEditorState extends State<CalendarEntryEditor> {
                     dateError!,
                     style: const TextStyle(color: AsoudColors.danger),
                   ),
+                if (widget.kind == 'Reminder') DropdownButtonFormField<int>(
+                  initialValue: serverReminderMinutes, isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'یادآوری در سامانه پس از همگام‌سازی'),
+                  items: [for (final value in [0, 5, 15, 30, 60, 1440]) DropdownMenuItem(
+                    value: value, child: Text(value == 0 ? 'فقط هنگام موعد' : '${toPersianDigits(value)} دقیقه پیش از موعد و هنگام موعد',
+                      maxLines: 1, overflow: TextOverflow.ellipsis))],
+                  onChanged: widget.busy ? null : (value) => setState(() => serverReminderMinutes = value!),
+                ),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
@@ -1217,6 +1455,7 @@ class _CalendarEntryEditorState extends State<CalendarEntryEditor> {
                                 'done': widget.row?['done'] == true,
                                 'notification_enabled': notificationEnabled,
                                 'reminder_minutes': reminderMinutes,
+                                'server_reminder_minutes': serverReminderMinutes,
                               });
                             },
                       child: Text(widget.busy ? 'در حال ذخیره…' : 'ذخیره'),
@@ -1237,4 +1476,143 @@ class _CalendarEntryEditorState extends State<CalendarEntryEditor> {
           ),
         ),
       );
+}
+
+
+class _MeetingEditor extends StatefulWidget {
+  const _MeetingEditor({required this.repository, required this.initial, required this.date, required this.canParticipants, this.onOpenRecord});
+  final CalendarRepository repository;
+  final CalendarRow? initial;
+  final DateTime date;
+  final bool canParticipants;
+  final VoidCallback? onOpenRecord;
+  @override
+  State<_MeetingEditor> createState() => _MeetingEditorState();
+}
+
+class _MeetingEditorState extends State<_MeetingEditor> {
+  late final title = TextEditingController(text: '${widget.initial?['title'] ?? ''}');
+  late final description = TextEditingController(text: '${widget.initial?['description'] ?? ''}');
+  late final location = TextEditingController(text: '${widget.initial?['location'] ?? ''}');
+  late DateTime first = DateTime.tryParse('${widget.initial?['date']}') ?? widget.date;
+  late DateTime last = DateTime.tryParse('${widget.initial?['end_date']}') ?? first;
+  late DateTime until = DateTime.tryParse('${widget.initial?['repeat_till']}') ?? last;
+  late String clock = '${widget.initial?['time'] ?? '09:00'}', endClock = '${widget.initial?['end_time'] ?? '10:00'}';
+  late String repeat = '${widget.initial?['repeat_on'] ?? ''}';
+  late bool allDay = widget.initial?['all_day'] == true;
+  late final weekdays = Set<String>.from(widget.initial?['weekdays'] as List? ?? []);
+  late final users = {for (final row in calendarRows(widget.initial?['participants'])) '${row['user']}'};
+  bool busy = false;
+  String? error;
+  CalendarRow? pending;
+  List<dynamic> get actions => widget.initial?['allowed_actions'] as List? ?? [];
+  bool get writable => widget.initial == null || actions.contains('edit');
+  bool get locked => busy || pending != null;
+
+  @override
+  void dispose() { title.dispose(); description.dispose(); location.dispose(); super.dispose(); }
+
+  Future<void> _date(int field) async {
+    final chosen = await showAsoudJalaliPicker(context, initialDate: field == 0 ? first : field == 1 ? last : until);
+    if (chosen != null && mounted) {
+      setState(() {
+        if (field == 0) {
+          first = chosen;
+        } else if (field == 1) {
+          last = chosen;
+        } else {
+          until = chosen;
+        }
+      });
+    }
+  }
+
+  Future<void> _people() async {
+    var query = '', cursor = '';
+    var rows = <CalendarRow>[];
+    var loading = false;
+    String? failure;
+    await showDialog<void>(context: context, builder: (context) => CalendarScopeGuard(repository: widget.repository, child: StatefulBuilder(builder: (context, update) {
+      Future<void> search({bool next = false}) async {
+        if (loading) return;
+        update(() { loading = true; failure = null; });
+        try {
+          final result = await widget.repository.meetingPeople(query, cursor: next ? cursor : null);
+          if (!context.mounted) return;
+          update(() { rows = calendarRows(result['items']); cursor = '${result['next_cursor'] ?? ''}'; });
+        } catch (e) { if (context.mounted) update(() => failure = '$e'); }
+        finally { if (context.mounted) update(() => loading = false); }
+      }
+      return AlertDialog(title: const Text('دعوت‌شدگان مجاز دفتر'),
+        content: SizedBox(width: 440, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(enabled: !loading, decoration: const InputDecoration(labelText: 'نام پرسنل'), onChanged: (value) => query = value),
+          TextButton(onPressed: loading ? null : () => search(), child: const Text('جست‌وجو')),
+          if (loading) const LinearProgressIndicator(),
+          if (failure != null) Text(failure!),
+          for (final row in rows) CheckboxListTile(value: users.contains(row['user']), title: Text('${row['title']}'),
+            onChanged: loading ? null : (value) { setState(() { if (value == true) { users.add('${row['user']}'); } else { users.remove('${row['user']}'); } }); update(() {}); }),
+          if (cursor.isNotEmpty) TextButton(onPressed: loading ? null : () => search(next: true), child: const Text('صفحه بعد')),
+        ]))), actions: [TextButton(onPressed: loading ? null : () => Navigator.pop(context), child: const Text('پایان انتخاب'))]);
+    })));
+  }
+
+  Future<void> _submit(String action, {String? response}) async {
+    if (busy) return;
+    pending ??= {'action': action, 'mutation_id': calendarId(),
+      if (widget.initial != null) 'id': widget.initial!['id'], if (widget.initial != null) 'version': widget.initial!['version'],
+      'title': title.text.trim(), 'description': description.text, 'location': location.text,
+      'date': calendarDate(first), 'end_date': calendarDate(last), 'time': clock, 'end_time': endClock,
+      'all_day': allDay, 'participants': users.toList(), 'repeat_on': repeat,
+      'repeat_till': calendarDate(until), 'weekdays': weekdays.toList(), if (response != null) 'response': response};
+    setState(() { busy = true; error = null; });
+    try {
+      await widget.repository.saveMeeting(pending!);
+      if (mounted) { setState(() => pending = null); Navigator.pop(context, true); }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        error = '$e';
+        if (e is ApiException && ![ApiFailureKind.network, ApiFailureKind.timeout, ApiFailureKind.server, ApiFailureKind.protocol].contains(e.kind)) pending = null;
+      });
+    } finally { if (mounted) setState(() => busy = false); }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(canPop: !locked, child: AlertDialog(
+    title: Text(widget.initial == null ? 'جلسه جدید' : widget.initial!['status'] == 'Cancelled' ? 'جلسه لغوشده' : 'جزئیات جلسه'),
+    content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      TextField(controller: title, enabled: writable && !locked, maxLength: 140, decoration: const InputDecoration(labelText: 'عنوان جلسه')),
+      TextField(controller: description, enabled: writable && !locked, maxLines: 3, decoration: const InputDecoration(labelText: 'شرح جلسه')),
+      TextField(controller: location, enabled: writable && !locked, decoration: const InputDecoration(labelText: 'محل یا لینک جلسه')),
+      Wrap(spacing: 8, children: [
+        TextButton(onPressed: writable && !locked ? () => _date(0) : null, child: Text('شروع ${formatJalaliIso(calendarDate(first))}')),
+        TextButton(onPressed: writable && !locked ? () => _date(1) : null, child: Text('پایان ${formatJalaliIso(calendarDate(last))}')),
+      ]),
+      SwitchListTile(value: allDay, title: const Text('تمام‌روزه'), onChanged: writable && !locked ? (value) => setState(() => allDay = value) : null),
+      if (!allDay) ...[
+        TextFormField(initialValue: clock, enabled: writable && !locked, decoration: const InputDecoration(labelText: 'ساعت شروع HH:mm'), onChanged: (value) => clock = value),
+        TextFormField(initialValue: endClock, enabled: writable && !locked, decoration: const InputDecoration(labelText: 'ساعت پایان HH:mm'), onChanged: (value) => endClock = value),
+      ],
+      DropdownButtonFormField<String>(initialValue: repeat, isExpanded: true, decoration: const InputDecoration(labelText: 'تکرار بومی جلسه'),
+        items: const {'': 'بدون تکرار', 'Daily': 'روزانه', 'Weekly': 'هفتگی', 'Monthly': 'ماهانه', 'Yearly': 'سالانه'}.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value))).toList(),
+        onChanged: writable && !locked ? (value) => setState(() => repeat = value ?? '') : null),
+      if (repeat.isNotEmpty) TextButton(onPressed: writable && !locked ? () => _date(2) : null, child: Text('تکرار تا ${formatJalaliIso(calendarDate(until))}')),
+      if (repeat == 'Weekly') Wrap(children: [for (final entry in const {'saturday': 'شنبه', 'sunday': 'یکشنبه', 'monday': 'دوشنبه', 'tuesday': 'سه‌شنبه', 'wednesday': 'چهارشنبه', 'thursday': 'پنجشنبه', 'friday': 'جمعه'}.entries)
+        FilterChip(label: Text(entry.value), selected: weekdays.contains(entry.key), onSelected: writable && !locked ? (selected) => setState(() { if (selected) { weekdays.add(entry.key); } else { weekdays.remove(entry.key); } }) : null)]),
+      for (final user in users) InputChip(onDeleted: !locked && ((widget.initial == null && widget.canParticipants) || actions.contains('participants')) ? () => setState(() => users.remove(user)) : null, label: Text('$user · ${calendarRows(widget.initial?['participants']).where((row) => row['user'] == user).map((row) => const {'Yes': 'پذیرفته', 'No': 'ردشده', 'Maybe': 'شاید'}[row['response']] ?? 'بدون پاسخ').firstOrNull ?? 'دعوت جدید'}')),
+      if ((widget.initial == null && widget.canParticipants) || actions.contains('participants'))
+        TextButton(onPressed: locked ? null : _people, child: const Text('انتخاب دعوت‌شدگان')),
+      if (actions.contains('rsvp')) Wrap(children: [for (final entry in const {'Yes': 'پذیرش', 'No': 'رد دعوت', 'Maybe': 'شاید'}.entries)
+        TextButton(onPressed: locked ? null : () => _submit('rsvp', response: entry.key), child: Text(entry.value))]),
+      if (widget.onOpenRecord != null) TextButton(onPressed: locked ? null : widget.onOpenRecord, child: const Text('مشاهده رکورد اصلی جلسه')),
+      if (error != null) Text(error!),
+      if (pending != null && !busy) TextButton(onPressed: () => _submit('${pending!['action']}'), child: const Text('تلاش مجدد همان درخواست؛ نتیجه قبلی نامشخص است')),
+      if (busy) const LinearProgressIndicator(),
+    ]))), actions: [
+      TextButton(onPressed: locked ? null : () => Navigator.pop(context), child: const Text('بستن')),
+      if (actions.contains('cancel')) TextButton(onPressed: locked ? null : () => _submit('cancel'), child: const Text('لغو جلسه')),
+      if (!writable && actions.contains('participants')) FilledButton(onPressed: locked ? null : () => _submit('participants'), child: const Text('ثبت دعوت‌شدگان')),
+      if (writable) FilledButton(onPressed: locked ? null : () => _submit(widget.initial == null ? 'create' : 'edit'), child: const Text('ثبت جلسه')),
+    ],
+  ));
 }

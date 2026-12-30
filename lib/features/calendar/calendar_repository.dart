@@ -28,7 +28,7 @@ class CalendarRepository {
   String? _identity;
   ({int session, int office})? _context;
   static Future<void>? _writes;
-  SessionPreferences get _preferences => SessionPreferences(client);
+  SessionPreferences get _preferences => SessionPreferences(client, sensitive: true);
 
   Future<String> _scope() async {
     final api = client;
@@ -64,13 +64,13 @@ class CalendarRepository {
           (e.kind == ApiFailureKind.server &&
               [502, 503, 504].contains(e.statusCode)));
 
-  Future<CalendarRow> _call(String method, CalendarRow data) async {
+  Future<CalendarRow> _call(String method, CalendarRow data, {String module = 'calendar'}) async {
     await _scope();
     late final Map<String, dynamic> response;
     try {
       response = await client!.callMethod(
-        'asoud_erp.api.v1.calendar.$method',
-        data: {'company': company, ...data},
+        'asoud_erp.api.v1.$module.$method',
+        data: {if (method != 'import_official') 'company': company, ...data},
       );
     } on ApiException catch (e) {
       await _scope();
@@ -104,18 +104,23 @@ class CalendarRepository {
     return calendarMap(result['action_counts']);
   }
 
+  Future<CalendarRow> undatedTasks({int start = 0, String status = 'Any', String? priority}) =>
+      _call('list_my_workflow_tasks', {'start': start, 'paged': 1, 'status': status,
+        'filters': {'without_due': true, if (priority != null) 'priority': priority}},
+        module: 'workflow_runtime');
+
   Future<CalendarRow> workHolidays(DateTime from, DateTime to,
-      {String? holidayList}) async {
+      {String? holidayList, int targetStart = 0}) async {
     if (!onlineSession) throw StateError('برای مدیریت تقویم کاری به سرور متصل شوید.');
     return _call('get_work_holidays', {
-      'start': calendarDate(from), 'end': calendarDate(to),
+      'start': calendarDate(from), 'end': calendarDate(to), 'target_start': targetStart,
       if (holidayList != null) 'holiday_list': holidayList,
     });
   }
 
   Future<void> saveWorkHoliday({
     required String holidayList, required String date, required String version,
-    String? description, bool remove = false,
+    String? description, bool remove = false, String? revision,
   }) => _serial(() async {
     if (!onlineSession) throw StateError('برای تغییر تقویم کاری به سرور متصل شوید.');
     final state = await _read();
@@ -124,27 +129,77 @@ class CalendarRepository {
     await _call('save_work_holiday', {
       'holiday_list': holidayList, 'date': date, 'expected_version': version,
       if (description != null) 'description': description, 'remove': remove ? 1 : 0,
+      if (revision != null) 'revision': revision,
     });
+  });
+
+  Future<CalendarRow> previewWorkHoliday({required String holidayList,
+      required String date, required String version, String? description,
+      bool remove = false}) => _call('save_work_holiday', {
+    'holiday_list': holidayList, 'date': date, 'expected_version': version,
+    'description': description, 'remove': remove ? 1 : 0, 'preview': 1,
   });
 
   Future<String> notificationScope() => _scope();
 
   Future<CalendarRow> _read() async {
     final key = await _scope();
-    return calendarMap(
+    final state = calendarMap(
       jsonDecode(
         await _preferences.read(key) ?? '{}',
       ),
     );
+    // Only acknowledged server data expires; pending mutations never expire.
+    final cutoff = DateTime.now().toUtc().subtract(const Duration(days: 7));
+    final ranges = calendarMap(state['ranges']);
+    ranges.removeWhere((_, value) {
+      final fetched = DateTime.tryParse('${calendarMap(value)['fetched_at']}');
+      return fetched == null || fetched.isBefore(cutoff);
+    });
+    for (final key in ranges.keys.toList()) {
+      final range = calendarMap(ranges[key]);
+      ranges[key] = {...range, 'items': calendarRows(range['items']).where((row) {
+        final received = DateTime.tryParse('${row['received_at'] ?? range['fetched_at']}');
+        return received != null && !received.isBefore(cutoff);
+      }).toList()};
+    }
+    final validated = DateTime.tryParse('${state['validated_at']}');
+    final scheduled = calendarMap(state['scheduled_reminders']);
+    scheduled.removeWhere((_, value) {
+      final received = DateTime.tryParse('${calendarMap(value)['received_at']}') ?? validated;
+      return received == null || received.isBefore(cutoff);
+    });
+    final sanitized = {...state, 'ranges': ranges, 'scheduled_reminders': scheduled};
+    if (jsonEncode(sanitized) != jsonEncode(state)) await _write(sanitized);
+    return sanitized;
+  }
+
+  static Future<void> clearRemoteCache(String server, String user) async {
+    const storage = SessionPreferences(null, sensitive: true);
+    final prefix = 'asoud_calendar_v1:${Uri.encodeComponent(server)}:${Uri.encodeComponent(user)}:';
+    for (final key in await SessionPreferences.sensitiveKeys(prefix)) {
+      await storage.update(key, (saved) {
+        final state = calendarMap(jsonDecode(saved ?? '{}'));
+        return jsonEncode({...state, 'ranges': <String, dynamic>{},
+          'scheduled_reminders': <String, dynamic>{}, 'access_denied': true});
+      });
+    }
   }
 
   Future<void> _write(CalendarRow state) async {
     final key = await _scope();
-    if (!await _preferences.write(
+    if (!await _preferences.update(
       key,
-      jsonEncode(state),
+      (_) => jsonEncode(state),
     )) {
       throw StateError('ذخیره تقویم روی دستگاه انجام نشد.');
+    }
+    try {
+      await _scope();
+    } catch (_) {
+      await _preferences.update(key, (_) => jsonEncode({...state, 'ranges': <String, dynamic>{},
+        'scheduled_reminders': <String, dynamic>{}, 'access_denied': true}));
+      rethrow;
     }
   }
 
@@ -164,7 +219,7 @@ class CalendarRepository {
   }
 
   Future<CalendarRow> load(DateTime from, DateTime to,
-          {bool refreshRemote = true}) =>
+          {bool refreshRemote = true, String? source}) =>
       _serial(() async {
         var state = await _read();
         if (state['scheduled_reminders'] == null) {
@@ -186,16 +241,23 @@ class CalendarRepository {
             final result = await _call('get_calendar', {
               'start': calendarDate(from),
               'end': calendarDate(to),
+              if (source != null) 'source': source,
             });
             final cache = reconcileCalendarRanges(calendarMap(state['ranges']),
                 calendarDate(from), calendarDate(to), result);
             final scheduled = calendarMap(state['scheduled_reminders']);
-            scheduled.removeWhere((_, value) => calendarOverlaps(
-                calendarMap(value), calendarDate(from), calendarDate(to)));
+            final statuses = calendarMap(result['source_status']);
+            scheduled.removeWhere((_, value) => statuses['Reminder'] == 'denied' ||
+                ((statuses['Reminder'] == 'ok' || (result['partial'] != true && statuses['Reminder'] == null)) && calendarOverlaps(
+                  calendarMap(value), calendarDate(from), calendarDate(to))));
             for (final row in calendarRows(result['items'])) {
-              if (row['kind'] == 'Reminder') scheduled['${row['id']}'] = row;
+              if (row['kind'] == 'Reminder' && statuses['Reminder'] != 'denied') {
+                scheduled['${row['id']}'] = {...row, 'received_at': DateTime.now().toUtc().toIso8601String()};
+              }
             }
             state = {...state, 'ranges': cache, 'access_denied': false,
+              'personal_denied': statuses.containsKey('Reminder') ? statuses['Reminder'] == 'denied' : state['personal_denied'],
+              'validated_at': DateTime.now().toUtc().toIso8601String(),
               'scheduled_reminders': scheduled,
               if (result['timezone'] is String) 'timezone': result['timezone']};
             await _write(state);
@@ -249,7 +311,7 @@ class CalendarRepository {
         }
         String? notificationWarning;
         try {
-          if (!_preferences.isolated && state['access_denied'] != true) {
+          if (!_preferences.isolated && state['access_denied'] != true && state['personal_denied'] != true) {
             await CalendarDeviceNotifications.instance.reconcile(await _scope(),
               reminders.values.toList(), timezone: data['timezone'] as String?);
           } else if (!_preferences.isolated) {
@@ -263,6 +325,9 @@ class CalendarRepository {
           'items': rows,
           'cached': cached,
           'can_manage': !cached && data['can_manage'] == true,
+          'can_import': !cached && data['can_import'] == true,
+          'can_meeting': !cached && data['can_meeting'] == true,
+          'can_personal': data['can_personal'] == true && state['access_denied'] != true && state['personal_denied'] != true,
           'pending_count': pending.length,
           'pending_items': pending.map((row) => {...row,
             ...calendarMap(calendarMap(state['attempts'])['${row['id']}'])}).toList(),
@@ -324,10 +389,12 @@ class CalendarRepository {
             final result = await _call('save_personal', {'payload': jsonEncode(edit)});
             final ranges = calendarMap(state['ranges']);
             final item = calendarMap(result['item']);
+            if (item.isNotEmpty) item['received_at'] = DateTime.now().toUtc().toIso8601String();
             for (final key in ranges.keys.toList()) {
               final range = calendarMap(ranges[key]);
               final rows = calendarRows(range['items'])..removeWhere((row) => row['id'] == id);
-              if (item.isNotEmpty) rows.add(item);
+              final bounds = key.split(':');
+              if (item.isNotEmpty && bounds.length == 2 && calendarOverlaps(item, bounds[0], bounds[1])) rows.add(item);
               ranges[key] = {...range, 'items': rows};
             }
             final scheduled = calendarMap(state['scheduled_reminders']);
@@ -376,12 +443,79 @@ class CalendarRepository {
         await _write({...state, 'pending': pending, 'attempts': attempts});
       });
 
+  Future<CalendarRow> serverPersonal(String id) => _call('get_personal', {'id': id});
+
+  Future<List<CalendarRow>> pendingItems() => _serial(() async {
+    final state = await _read();
+    return calendarRows(state['pending']).map((row) => {...row,
+      ...calendarMap(calendarMap(state['attempts'])['${row['id']}'])}).toList();
+  });
+
+  Future<void> resolveConflict(String id, CalendarRow server,
+      {CalendarRow? edited, String? expectedMutation}) => _serial(() async {
+    final state = await _read();
+    final attempts = calendarMap(state['attempts']);
+    if (calendarMap(attempts[id])['sync_status'] != 'conflict') {
+      throw StateError('فقط تعارض قطعی قابل حل است؛ نتیجه ارسال را دوباره بررسی کنید.');
+    }
+    final pending = calendarRows(state['pending']);
+    if (!pending.any((row) => row['id'] == id)) throw StateError('تغییر محلی دیگر در صف نیست.');
+    if (expectedMutation != null && pending.firstWhere((row) => row['id'] == id)['mutation_id'] != expectedMutation) {
+      throw StateError('تغییر محلی هنگام مقایسه عوض شده است؛ دوباره مقایسه کنید.');
+    }
+    final item = calendarMap(server['item']);
+    if (item.isNotEmpty) item['received_at'] = DateTime.now().toUtc().toIso8601String();
+    if (edited != null && (server['deleted'] == true || item['version'] == null)) {
+      throw StateError('رکورد سرور حذف شده است؛ ابتدا نسخه سرور را بپذیرید و مورد جدید بسازید.');
+    }
+    pending.removeWhere((row) => row['id'] == id);
+    if (edited != null) {
+      pending.add({...edited, 'id': id, 'version': item['version'], 'mutation_id': calendarId()});
+    }
+    final preferences = calendarMap(state['device_preferences']);
+    if (edited != null) {
+      preferences[id] = {
+        'notification_enabled': edited['notification_enabled'] == true,
+        'reminder_minutes': edited['reminder_minutes'] ?? 0,
+      };
+    }
+    if (server['deleted'] == true) preferences.remove(id);
+    attempts.remove(id);
+    final ranges = calendarMap(state['ranges']);
+    for (final key in ranges.keys.toList()) {
+      final range = calendarMap(ranges[key]);
+      final rows = calendarRows(range['items'])..removeWhere((row) => row['id'] == id);
+      final bounds = key.split(':');
+      if (item.isNotEmpty && bounds.length == 2 && calendarOverlaps(item, bounds[0], bounds[1])) rows.add(item);
+      ranges[key] = {...range, 'items': rows};
+    }
+    final scheduled = calendarMap(state['scheduled_reminders'])..remove(id);
+    if (item['kind'] == 'Reminder') scheduled[id] = item;
+    await _write({...state, 'pending': pending, 'attempts': attempts,
+      'ranges': ranges, 'scheduled_reminders': scheduled, 'device_preferences': preferences});
+  });
+
   Future<void> holiday(CalendarRow item) async {
     if (!onlineSession) {
       throw StateError('مدیریت تعطیلی سازمانی نیاز به اتصال و مجوز سرور دارد.');
     }
     await _call('save_holiday', {'payload': jsonEncode(item)});
   }
+
+  Future<CalendarRow> previewHoliday(CalendarRow item) =>
+      _call('save_holiday', {'payload': jsonEncode({...item, 'preview': true})});
+
+  Future<CalendarRow> importOfficial(CalendarRow payload) =>
+      _call('import_official', {'payload': jsonEncode(payload)});
+
+  Future<CalendarRow> manageWorkCalendar(CalendarRow payload) =>
+      _call('save_work_calendar', {'payload': jsonEncode(payload)});
+
+  Future<CalendarRow> getMeeting(String name) => _call('get_meeting', {'name': name});
+  Future<CalendarRow> meetingPeople(String query, {String? cursor}) =>
+      _call('get_meeting_people', {'query': query, 'start': cursor ?? '0'});
+  Future<CalendarRow> saveMeeting(CalendarRow payload) =>
+      _call('save_meeting', {'payload': jsonEncode(payload)});
 
   Future<void> readAlert(String id) async {
     if (!onlineSession) throw StateError('برای تأیید اعلان به سرور متصل شوید.');
