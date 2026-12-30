@@ -1,3 +1,4 @@
+import '../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:asoud_erp/core/network/api_exception.dart';
@@ -20,7 +21,7 @@ import '../helpers/fake_local_record_store.dart';
 
 class _Client extends Mock implements FrappeApiClient {
   @override
-  Stream<bool> get authenticationChanges => const Stream.empty();
+  Stream<bool> get authenticationChanges => idleTestAuthenticationChanges();
 }
 
 Widget _app(Widget page, _Client client) => MaterialApp(
