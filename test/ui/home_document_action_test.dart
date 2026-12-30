@@ -9,6 +9,11 @@ import 'package:flutter_test/flutter_test.dart';
 class _Client extends Fake implements FrappeApiClient {
   @override
   bool get isAuthenticated => true;
+  @override
+  Future<FrappeUserContext> getCurrentUser() async => const FrappeUserContext(
+    userId: 'designer', fullName: 'طراح اسناد', roles: [],
+    permissions: ['business.scope_checked', 'documents.design'],
+  );
   final methods = <String>[];
   @override
   Future<dynamic> callAsoudMethod(String method,

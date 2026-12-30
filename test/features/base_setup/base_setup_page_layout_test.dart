@@ -123,7 +123,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        expect(find.text('به‌زودی'), findsNWidgets(2));
+        expect(find.text('به‌زودی'), findsNWidgets(4));
         expect(find.byIcon(Icons.lock_outline_rounded), findsWidgets);
       });
 

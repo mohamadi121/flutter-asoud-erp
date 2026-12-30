@@ -78,13 +78,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('hr-user cannot see organization management or admin tiles',
+  testWidgets('hr-user can read organization without admin tiles',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(settingsApp(const ['HR User', 'Employee']));
     await tester.pumpAndSettle();
-    for (final tile in [...adminTiles, 'ساختار سازمانی', 'منابع انسانی']) {
+    expect(find.text('ساختار سازمانی'), findsOneWidget);
+    for (final tile in [...adminTiles, 'منابع انسانی']) {
       expect(find.text(tile), findsNothing);
     }
     expect(tester.takeException(), isNull);

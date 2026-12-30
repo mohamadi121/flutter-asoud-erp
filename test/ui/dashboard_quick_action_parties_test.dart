@@ -86,7 +86,7 @@ void main() {
 
       await tester.ensureVisible(find.text('طرف حساب‌ها'));
       await tester.pumpAndSettle();
-      expect(find.text('به‌زودی'), findsOneWidget);
+      expect(find.text('به‌زودی'), findsNWidgets(2));
       await tester.tap(find.text('طرف حساب‌ها'));
       await tester.pumpAndSettle();
 

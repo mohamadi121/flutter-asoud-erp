@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Access CI fixtures: provide authorized accounting sessions and explicit personnel/document edit grants; keep denied-user assertions and align read-only organization navigation and unavailable-module counts with the current UI. Scroll nested permission groups into view before interaction. No local tests were run.
+
 - Access: consume official site identity and real action keys; show measured,
   locked grants for the selected administrator, per-office catalog/forms and
   explicit gaps. Reuse the access page for primary-owner lifecycle and native

@@ -1,3 +1,4 @@
+import '../../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/utils/failure_message.dart';
 import 'package:asoud_erp/features/accounting/domain/entities/detail_group.dart';
@@ -49,10 +50,10 @@ void main() {
   });
 
   testWidgets('focused dialog can save reopen validate and cancel safely', (tester) async {
-    await tester.pumpWidget(RepositoryProvider<DetailGroupRepository>.value(
+    await tester.pumpWidget(withAuthorizedTestUser(RepositoryProvider<DetailGroupRepository>.value(
       value: repository,
       child: const MaterialApp(home: DetailGroupsPage()),
-    ));
+    )));
     await tester.pumpAndSettle();
     for (var i = 0; i < 2; i++) {
       await tester.tap(find.text('افزودن گروه'));

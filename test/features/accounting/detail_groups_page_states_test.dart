@@ -1,3 +1,4 @@
+import '../../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/features/accounting/domain/repositories/detail_group_repository.dart';
 import 'package:asoud_erp/features/accounting/presentation/pages/detail_groups_page.dart';
@@ -15,10 +16,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(RepositoryProvider<DetailGroupRepository>.value(
+    await tester.pumpWidget(withAuthorizedTestUser(RepositoryProvider<DetailGroupRepository>.value(
       value: repository,
       child: const MaterialApp(home: DetailGroupsPage()),
-    ));
+    )));
     await tester.pumpAndSettle();
   }
 

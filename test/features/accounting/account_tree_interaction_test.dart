@@ -1,3 +1,4 @@
+import '../../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/features/accounting/domain/entities/account_node.dart';
 import 'package:asoud_erp/features/accounting/domain/repositories/chart_of_accounts_repository.dart';
 import 'package:asoud_erp/features/accounting/presentation/cubit/account_form_cubit.dart';
@@ -73,8 +74,8 @@ void main() {
       accounts.add(saved);
       return saved;
     });
-    await tester.pumpWidget(MaterialApp(
-        home: ChartOfAccountsPage(company: 'office', repository: repo)));
+    await tester.pumpWidget(withAuthorizedTestUser(MaterialApp(
+        home: ChartOfAccountsPage(company: 'office', repository: repo))));
     await tester.pumpAndSettle();
     expect(find.byType(FloatingActionButton), findsNothing);
     final menu = tester.getCenter(find.byKey(const ValueKey('account-menu-g')));
@@ -136,8 +137,8 @@ void main() {
       (tester) async {
     final repo = _Repository();
     when(() => repo.getAccounts('office')).thenAnswer((_) async => rows);
-    await tester.pumpWidget(MaterialApp(
-        home: ChartOfAccountsPage(company: 'office', repository: repo)));
+    await tester.pumpWidget(withAuthorizedTestUser(MaterialApp(
+        home: ChartOfAccountsPage(company: 'office', repository: repo))));
     await tester.pumpAndSettle();
     expect(find.text('نقد و بانک'), findsOneWidget);
     expect(find.byType(Card), findsOneWidget);

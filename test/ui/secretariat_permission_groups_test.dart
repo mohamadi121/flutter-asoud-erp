@@ -104,6 +104,8 @@ void main() {
       expect(find.text('دبیرخانه'), findsOneWidget);
       await tester.tap(find.text('دبیرخانه'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('دسترسی به مکاتبات'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('دسترسی به مکاتبات'));
       await tester.pumpAndSettle();
       for (final key in [read, view, attachment, download]) {
