@@ -99,7 +99,13 @@ void main() {
     expect(payload['name'], 'WR-1');
     expect(payload['status'], 'Submitted');
     expect((payload['activities'] as List).single['title'], 'پیگیری');
-    verifyNever(() => client.callAsoudMethod(any(), data: any(named: 'data')));
+    verify(() => client.callAsoudMethod(
+        'asoud_erp.api.v1.personnel_file.get_my_home',
+        data: any(named: 'data'))).called(1);
+    verifyNever(() => client.callAsoudMethod(
+        'asoud_erp.api.v1.hr.submit_report', data: any(named: 'data')));
+    verifyNever(() => client.callMethod(
+        'asoud_erp.api.v1.hr.submit_report', data: any(named: 'data')));
     expect(find.text('گزارش برای خانم رضایی ارسال شد.'), findsOneWidget);
   });
 

@@ -99,10 +99,22 @@ void main() {
     when(() => repository.attendance(any(), any())).thenThrow(StateError('network failed'));
     await pump(tester);
     verify(() => repository.attendance('2026-09-23', '2026-09-25')).called(1);
-    expect(find.text('تلاش دوباره'), findsOneWidget);
+    final retry = find.ancestor(
+      of: find.textContaining(RegExp('کارکرد ماهانه:.*تلاش دوباره')),
+      matching: find.byType(TextButton),
+    );
+    expect(retry, findsOneWidget);
     expect(find.text('حضوری ثبت نشده'), findsNothing);
     expect(find.text('ثبت ورود'), findsOneWidget);
-    expect(find.text('دریافت آخرین تردد انجام نشد.'), findsOneWidget);
+    // The attendance failure must not mark the independent check-in read as failed.
+    expect(find.text('دریافت آخرین تردد انجام نشد.'), findsNothing);
+    expect(find.text('امروز ورودی ثبت نشده است.'), findsOneWidget);
+    when(() => repository.attendance(any(), any())).thenAnswer((_) async => []);
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    verify(() => repository.attendance('2026-09-23', '2026-09-25')).called(1);
+    expect(retry, findsNothing);
   });
 
   testWidgets('server day controls the personal month across a timezone boundary', (tester) async {
