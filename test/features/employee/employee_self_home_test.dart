@@ -1,3 +1,4 @@
+import '../../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/core/utils/jalali_date.dart';
 import 'package:asoud_erp/features/employee/presentation/pages/employee_home_page.dart';
 import 'package:asoud_erp/features/hr/domain/personnel_file.dart';
@@ -58,7 +59,7 @@ class Client extends Fake implements FrappeApiClient {
   @override
   bool get isAuthenticated => false;
   @override
-  Stream<bool> get authenticationChanges => const Stream.empty();
+  Stream<bool> get authenticationChanges => idleTestAuthenticationChanges();
 }
 
 class Hr extends Fake implements HrRepository {
@@ -109,8 +110,9 @@ class People extends Fake implements PersonnelRepository {
       };
 }
 
-Widget app(Widget page) => RepositoryProvider<PersonnelRepository>.value(
-    value: People(), child: my_info.app(page));
+Widget app(Widget page) => RepositoryProvider<FrappeApiClient>.value(
+    value: Client(), child: RepositoryProvider<PersonnelRepository>.value(
+    value: People(), child: my_info.app(page)));
 
 Future<void> openOperations(WidgetTester tester) async {
   await tester.scrollUntilVisible(find.text('عملیات'), 150,

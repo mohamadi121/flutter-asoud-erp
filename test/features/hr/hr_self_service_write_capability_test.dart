@@ -1,3 +1,4 @@
+import '../../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
 import 'package:asoud_erp/features/hr/domain/hr_models.dart';
@@ -37,8 +38,17 @@ void main() {
 
   setUp(() {
     client = _Client();
+    when(() => client.authenticationChanges).thenAnswer((_) => idleTestAuthenticationChanges());
+    when(() => client.callAsoudMethod('asoud_erp.api.v1.personnel_file.get_my_home',
+        data: any(named: 'data'))).thenAnswer((invocation) async => {
+      'company': (invocation.namedArguments[#data] as Map)['company'],
+      'daily_links': {
+        'report': true,
+        'report_create': (await client.getCurrentUser()).roles.contains('Employee'),
+        'report_write': (await client.getCurrentUser()).roles.contains('Employee'),
+      },
+    });
     when(() => client.isAuthenticated).thenReturn(true);
-    when(() => client.authenticationChanges).thenAnswer((_) => const Stream.empty());
     when(() => client.callMethod(
       'asoud_erp.api.v1.correspondence.list_correspondence',
       data: any(named: 'data'),

@@ -92,7 +92,7 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
   @override
   void initState() {
     super.initState();
-    final client = context.read<FrappeApiClient>();
+    final client = context.read<FrappeApiClient?>();
     void reset(bool _) {
       if (!mounted) return;
       files.clearDailyWork();

@@ -1,3 +1,4 @@
+import '../helpers/authorized_test_client.dart';
 import 'dart:async';
 
 import 'package:asoud_erp/core/network/frappe_client.dart';
@@ -101,7 +102,7 @@ class _AttendanceClient extends Fake implements FrappeApiClient {
   @override
   bool get isAuthenticated => true;
   @override
-  Stream<bool> get authenticationChanges => const Stream.empty();
+  Stream<bool> get authenticationChanges => idleTestAuthenticationChanges();
   @override
   Future<FrappeUserContext> getCurrentUser() async =>
       const FrappeUserContext(userId: 'staff@example.com', fullName: 'Staff', roles: [], company: 'Tabaan');

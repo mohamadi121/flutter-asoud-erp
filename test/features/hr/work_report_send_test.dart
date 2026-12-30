@@ -1,3 +1,4 @@
+import '../../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/core/theme/asoud_theme.dart';
@@ -49,6 +50,16 @@ void main() {
   late _Client client;
   setUp(() {
     client = _Client();
+    when(() => client.authenticationChanges).thenAnswer((_) => idleTestAuthenticationChanges());
+    when(() => client.callAsoudMethod('asoud_erp.api.v1.personnel_file.get_my_home',
+        data: any(named: 'data'))).thenAnswer((invocation) async => {
+      'company': (invocation.namedArguments[#data] as Map)['company'],
+      'daily_links': {
+        'report': true,
+        'report_create': true,
+        'report_write': true,
+      },
+    });
     when(() => client.isAuthenticated).thenReturn(true);
     when(() => client.getCurrentUser()).thenAnswer((_) async =>
         const FrappeUserContext(

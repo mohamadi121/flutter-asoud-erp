@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- My work: allow the preview home with supplied repositories to initialize without a session provider. Complete daily report permission fixtures and use cancellable session streams in attendance/report widget tests. No local tests were run.
+
 - My Work: enforce server personal attendance/report permissions across Home, My Work and More; reconcile scoped check-in receipts by request ID and office-day boundaries; retain labelled authorized data on transient failures and clear it on access/session/office changes. No tests, build, analyzer or CI were run; CI configuration is unchanged.
 
 - My work: align shortcuts and write controls with backend grants, open the exact processing request list, distinguish unknown counts and device/HR attendance states, retain healthy attendance sections on partial failure with individual retries, and open correspondence notifications in the existing in-app detail. Shared organization labels and the read-only personnel page are retained. Requires paired backend change. Tests, builds and analyze were not run.

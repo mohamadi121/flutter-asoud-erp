@@ -1,3 +1,4 @@
+import '../../helpers/authorized_test_client.dart';
 import 'package:asoud_erp/features/employee/data/self_service_repository.dart';
 import 'package:asoud_erp/features/employee/presentation/pages/my_attendance_page.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
@@ -10,7 +11,7 @@ class _Repository extends Mock implements SelfServiceRepository {}
 class _CaptureClient extends Fake implements FrappeApiClient {
   Map<String, dynamic>? sent;
   @override
-  Stream<bool> get authenticationChanges => const Stream.empty();
+  Stream<bool> get authenticationChanges => idleTestAuthenticationChanges();
   @override
   Future<FrappeUserContext> getCurrentUser() async =>
       const FrappeUserContext(userId: 'staff@example.com', fullName: 'Staff', roles: [], company: 'Tabaan');
