@@ -123,7 +123,9 @@ Map<String, dynamic> readCalendarRanges(
         for (final source in {...?byDay[key]?.keys, ...status.keys})
           source: status.containsKey(source) || status.containsKey('*')
               ? _status(status, source)
-              : value['partial'] == true ? byDay[key]?[source] ?? 'unknown' : 'unknown',
+              : value['partial'] == true
+                  ? (byDay[key]?[source] ?? 'unknown')
+                  : 'unknown',
       };
     }
   }
