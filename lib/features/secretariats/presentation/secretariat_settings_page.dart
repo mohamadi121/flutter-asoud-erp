@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/offline/offline_sync_service.dart';
 import '../../../core/theme/asoud_colors.dart';
 import '../../../core/utils/failure_message.dart';
@@ -64,11 +65,18 @@ class _SecretariatSettingsPageState extends State<SecretariatSettingsPage> {
 
   Future<List<SecretariatEntry>?> _load() async {
     final revision = ++_revision;
+    var allowed = false;
     final entries = await loadActiveSecretariats(
         widget.repository, widget.company,
+        onScope: (page) => allowed = page.canManageSettings,
         includeInactive: true,
         isCurrent: () => _inOffice && revision == _revision);
     if (entries == null || !_inOffice || revision != _revision) return null;
+    if (!allowed) {
+      _select(null);
+      throw const ApiException(kind: ApiFailureKind.forbidden,
+          message: 'اجازه مشاهده تنظیمات دبیرخانه را ندارید.');
+    }
     final next = entries.any((row) => row.id == _selected)
         ? _selected
         : entries.length == 1
@@ -254,10 +262,11 @@ Widget? secretariatSettingsDestination(
     String company,
     SecretariatDetails details,
     ValueListenable<String>? office) {
+  if (!details.canManageSettings) return null;
   final entry = details.entry;
   return switch (setting) {
     SecretariatSetting.members
-        when details.canEdit && repository is SecretariatMembershipRepository =>
+        when details.canManageMembers && repository is SecretariatMembershipRepository =>
       SecretariatMembersPage(
           company: company,
           id: entry.id,
@@ -281,7 +290,7 @@ Widget? secretariatSettingsDestination(
           currentOffice: office,
           repository: repository),
     SecretariatSetting.workflows
-        when repository is SecretariatWorkflowsRepository =>
+        when details.canReadWorkflow && repository is SecretariatWorkflowsRepository =>
       SecretariatWorkflowsPage(
           company: company,
           secretariat: entry.id,

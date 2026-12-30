@@ -169,6 +169,7 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
   Future<SecretariatDetails>? _details;
   Object? _error;
   bool _loading = true;
+  bool _canSettings = false, _canLetters = false, _canInternal = false;
   int _loadVersion = 0;
   Map<String, dynamic>? _metrics;
   Object? _metricsError;
@@ -186,6 +187,7 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
             _entries = [];
             _selected = null;
             _details = null;
+            _canSettings = _canLetters = _canInternal = false;
             _metrics = null;
           });
         }
@@ -220,6 +222,7 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
     final version = ++_loadVersion;
     setState(() {
       _loading = true;
+      _canSettings = _canLetters = _canInternal = false;
       _error = null;
       _entries = const [];
       _selected = null;
@@ -228,11 +231,16 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
       _metricsError = null;
     });
     try {
+      SecretariatPageData? scope;
       final entries = await loadActiveSecretariats(repository, company,
+          onScope: (value) => scope = value,
           isCurrent: () => mounted && version == _loadVersion);
       if (!mounted || version != _loadVersion || entries == null) return;
       setState(() {
         _loading = false;
+        _canSettings = scope?.canManageSettings == true;
+        _canLetters = scope?.canReadLetters == true;
+        _canInternal = scope?.canReadInternal == true;
         _entries = entries;
         _choose(entries.where((item) => item.id == oldId).firstOrNull ??
             (_entries.length == 1 ? _entries.single : null));
@@ -255,7 +263,7 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
         : null;
     _metrics = null;
     _metricsError = null;
-    if (entry != null && repository is ServerSecretariatRepository) {
+    if (_canLetters && entry != null && repository is ServerSecretariatRepository) {
       _loadMetrics(LetterRepository(repository.client, widget.company), entry.id, _loadVersion);
     }
   }
@@ -279,17 +287,31 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
     return value == null ? null : toPersianDigits('$value');
   }
 
+  bool _available(_Group group) {
+    if (widget.repository is! ServerSecretariatRepository) return true;
+    final capabilities = _metrics?['capabilities'] as Map? ?? {};
+    return group.$4.any((item) => switch (item.$3) {
+      _Action.directory || _Action.members || _Action.coverage ||
+      _Action.registers || _Action.incoming || _Action.outgoing => _canSettings,
+      _Action.correspondence || _Action.correspondenceDrafts ||
+      _Action.correspondenceArchive => _canInternal,
+      _Action.report || _Action.performance => capabilities['correspondence.report'] == true,
+      null => false,
+      _ => _canLetters,
+    });
+  }
+
   Widget? _destination(_Action action, SecretariatDetails? details) {
     final repository = widget.repository;
     final company = widget.company;
-    if (repository is ServerSecretariatRepository &&
+    if (repository is ServerSecretariatRepository && _canInternal &&
         (action == _Action.correspondence || action == _Action.correspondenceDrafts ||
          action == _Action.correspondenceArchive)) {
       return CorrespondencePage(repository: CorrespondenceRepository(repository.client, company),
         initialBox: action == _Action.correspondenceDrafts ? 'drafts'
             : action == _Action.correspondenceArchive ? 'archive' : 'inbox');
     }
-    if (action == _Action.directory && !_loading && _error == null) {
+    if (action == _Action.directory && _canSettings && !_loading && _error == null) {
       return SecretariatsPage(
           company: company,
           repository: repository,
@@ -308,12 +330,13 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
         _Action.receive => 'delivery.receive',
         _Action.send => 'delivery.send',
         _Action.report || _Action.performance => 'correspondence.report',
-        _ => 'correspondence.read',
+        _ => 'registration.read',
       };
       if (capabilities[required] != true) return null;
       final letters = LetterRepository(repository.client, company);
       if (action == _Action.newIncoming) {
-        return LetterEditor(repository: letters, direction: 'Incoming', secretariat: entry.id);
+        return LetterEditor(repository: letters, direction: 'Incoming', secretariat: entry.id,
+            canMarkConfidential: capabilities['correspondence.confidential.read'] == true);
       }
       final filters = <String, dynamic>{'secretariat': entry.id};
       switch (action) {
@@ -333,9 +356,10 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
       return LetterListPage(repository: letters, title: action == _Action.performance ? 'عملکرد و وضعیت مکاتبات' : 'مکاتبات دبیرخانه',
         filters: filters, report: action == _Action.report || action == _Action.performance);
     }
+    if (!_canSettings || !details.canManageSettings) return null;
     return switch (action) {
       _Action.members
-          when details.canEdit &&
+          when details.canManageMembers &&
               repository is SecretariatMembershipRepository =>
         SecretariatMembersPage(
             company: company,
@@ -371,6 +395,7 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
 
   Future<void> _openGroup(_Group group) async {
     final version = _loadVersion;
+    if (!_available(group)) return;
     if (group.$1 == _groups.last.$1) {
       await Navigator.of(context).push<void>(MaterialPageRoute(
         builder: (_) => SecretariatSettingsPage(
@@ -541,7 +566,7 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
                           state.connectionState == ConnectionState.waiting,
                           state.error)),
                   const SizedBox(height: 12),
-                  _grid(2, 108, [
+                  if (_canLetters) _grid(2, 108, [
                     for (final (title, icon, color) in _stats)
                       _Tile(
                           title: title,
@@ -567,7 +592,7 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
                   ]),
                   const SizedBox(height: 10),
                   _grid(3, 112, [
-                    for (final group in _groups)
+                    for (final group in _groups.where(_available))
                       _Tile(
                           title: group.$1,
                           icon: group.$2,

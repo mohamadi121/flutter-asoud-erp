@@ -118,6 +118,7 @@ class _LetterListPageState extends State<LetterListPage> {
   }
 
   Future<void> export() async {
+    if (capabilities['correspondence.export'] != true) return;
     if (busy || revoked) return;
     setState(() => busy = true);
     try {
@@ -146,9 +147,11 @@ class _LetterListPageState extends State<LetterListPage> {
                   onRefresh: load,
                   child: ListView(padding: const EdgeInsets.all(16), children: [
                     TextField(
-                        decoration: const InputDecoration(
-                            labelText: 'جست‌وجوی شماره، موضوع یا طرف مکاتبه',
-                            suffixIcon: Icon(Icons.search)),
+                        decoration: InputDecoration(
+                            labelText: capabilities['correspondence.read'] == false
+                                ? 'جست‌وجوی شماره رسمی'
+                                : 'جست‌وجوی شماره، موضوع یا طرف مکاتبه',
+                            suffixIcon: const Icon(Icons.search)),
                         onChanged: (v) => search = v,
                         onSubmitted: (_) => load()),
                     TextButton(
@@ -196,7 +199,8 @@ class _LetterListPageState extends State<LetterListPage> {
                               child: const Text('اعمال فیلتر')),
                         ]),
                     if (busy) const LinearProgressIndicator(),
-                    if (widget.report && rows.isNotEmpty)
+                    if (widget.report && rows.isNotEmpty &&
+                        capabilities['correspondence.export'] == true)
                       OutlinedButton(
                           onPressed: busy ? null : export,
                           child: const Text('خروجی CSV همین صفحه')),
@@ -221,6 +225,8 @@ class _LetterListPageState extends State<LetterListPage> {
                                                     repository:
                                                         widget.repository,
                                                     direction: direction,
+                                                    canMarkConfidential: capabilities[
+                                                        'correspondence.confidential.read'] == true,
                                                     secretariat: widget.filters[
                                                             'secretariat']
                                                         as String?)));
@@ -234,11 +240,14 @@ class _LetterListPageState extends State<LetterListPage> {
                     for (final row in rows)
                       Card(
                           child: ListTile(
-                              title: Text('${row['subject']}'),
+                              title: Text(row['subject'] as String? ??
+                                  'نامه ${letterLabel(row['direction'])}'),
                               subtitle: Text(
                                   '${row['official_number'] ?? 'بدون شماره رسمی'} · ${letterLabel(row['state'])}\n'
-                                  '${row['sender'] ?? ''} · ${letterLabel(row['delivery_status'])}'),
-                              onTap: () => open(row['id'] as String))),
+                                  '${row['sender'] ?? 'اطلاعات ثبتی'} · ${letterLabel(row['delivery_status'])}'),
+                              onTap: capabilities['correspondence.read'] == true && row['id'] is String
+                                  ? () => open(row['id'] as String)
+                                  : null)),
                     if (!busy && error == null && rows.isEmpty)
                       const Text('نامه‌ای در این محدوده یافت نشد.'),
                     if (pageStart > 0)
@@ -444,7 +453,7 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
                         onPressed: busy ? null : load,
                         child: const Text('تازه‌سازی')),
                     if (d != null) ...[
-                      if (can('correspondence.report'))
+                      if (can('correspondence.print'))
                         HrDocumentPrintButton(loadHtml: () async {
                           final value = await widget.repository
                               .call('get_print_html', {'name': widget.name});
@@ -495,6 +504,7 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
                                             builder: (_) => LetterEditor(
                                                 repository: widget.repository,
                                                 direction: 'Outgoing',
+                                                canMarkConfidential: can('correspondence.confidential.read'),
                                                 secretariat:
                                                     d['secretariat'] as String?,
                                                 replyTo: widget.name)));
@@ -516,6 +526,7 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
                                                     direction:
                                                         d['letter_direction']
                                                             as String,
+                                                    canMarkConfidential: can('correspondence.confidential.read'),
                                                     draft: d)));
                                     if (mounted && result != null) {
                                       setState(() => detail = result);
@@ -565,17 +576,20 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
                             onPressed:
                                 busy ? null : () => act('archive_letter'),
                             child: const Text('بایگانی')),
-                      DirectiveSection(
+                      if (can('attachments.read'))
+                        DirectiveSection(
                           title: 'پیوست‌های خصوصی',
                           child: Column(children: [
                             for (final file in letterRows(d['attachments']))
                               ListTile(
                                   title: Text('${file['file_name']}'),
                                   subtitle: Text('${file['file_size']} بایت'),
-                                  trailing: IconButton(
-                                      onPressed: () =>
-                                          download(file['name'] as String),
-                                      icon: const Icon(Icons.download))),
+                                  trailing: can('attachments.download')
+                                      ? IconButton(
+                                          onPressed: busy ? null : () =>
+                                              download(file['name'] as String),
+                                          icon: const Icon(Icons.download))
+                                      : null),
                             if (can('attachments.read') &&
                                 (draft &&
                                         can(

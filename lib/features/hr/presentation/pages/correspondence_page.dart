@@ -110,7 +110,8 @@ class _CorrespondencePageState extends State<CorrespondencePage> {
     await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
-        builder: (_) => _CorrespondenceEditor(repository: widget.repository));
+        builder: (_) => _CorrespondenceEditor(
+            repository: widget.repository, canSend: _data?['can_send'] == true));
     if (mounted) await _load();
   }
 
@@ -335,6 +336,7 @@ class _CorrespondenceDetailState extends State<_CorrespondenceDetail> {
                                     isScrollControlled: true,
                                     builder: (_) => _CorrespondenceEditor(
                                         repository: widget.repository,
+                                        canSend: data['can_send'] == true,
                                         draft: data));
                                 if (context.mounted) Navigator.pop(context);
                               },
@@ -369,8 +371,10 @@ class _CorrespondenceDetailState extends State<_CorrespondenceDetail> {
 }
 
 class _CorrespondenceEditor extends StatefulWidget {
-  const _CorrespondenceEditor({required this.repository, this.draft});
+  const _CorrespondenceEditor(
+      {required this.repository, required this.canSend, this.draft});
   final CorrespondenceRepository repository;
+  final bool canSend;
   final Map<String, dynamic>? draft;
   @override
   State<_CorrespondenceEditor> createState() => _CorrespondenceEditorState();
@@ -415,7 +419,7 @@ class _CorrespondenceEditorState extends State<_CorrespondenceEditor> {
   }
 
   Future<void> _save(bool send) async {
-    if (_busy || _revoked) return;
+    if (_busy || _revoked || (send && !widget.canSend)) return;
     if (_subject.text.trim().isEmpty ||
         _content.text.trim().isEmpty ||
         _recipients.isEmpty) {
@@ -554,9 +558,10 @@ class _CorrespondenceEditorState extends State<_CorrespondenceEditor> {
                     TextButton(
                         onPressed: _busy ? null : () => _save(false),
                         child: const Text('ذخیره پیش‌نویس')),
-                    FilledButton(
-                        onPressed: _busy ? null : () => _save(true),
-                        child: Text(_busy ? 'در حال ذخیره…' : 'ارسال مکاتبه')),
+                    if (widget.canSend)
+                      FilledButton(
+                          onPressed: _busy ? null : () => _save(true),
+                          child: Text(_busy ? 'در حال ذخیره…' : 'ارسال مکاتبه')),
                   ]),
                 ])));
 }

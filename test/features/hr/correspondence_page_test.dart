@@ -18,6 +18,7 @@ class _Client extends Fake implements FrappeApiClient {
 class _Repository extends CorrespondenceRepository {
   _Repository(FrappeApiClient client) : super(client, 'office');
   Object? failure;
+  bool canCompose = false, canSend = false;
   Completer<Map<String, dynamic>>? pending;
   final calls = <Map<String, dynamic>>[];
   @override
@@ -38,7 +39,8 @@ class _Repository extends CorrespondenceRepository {
       ],
       'total': 31,
       'next_start': data['start'] == 30 ? null : 30,
-      'can_create': false
+      'can_create': canCompose,
+      'can_send': canSend,
     };
   }
 }
@@ -76,6 +78,23 @@ void main() {
       expect(find.text('اطلاعات قدیمی'), findsNothing);
       expect(find.text('مکاتبه محرمانه'), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final send in [false, true]) {
+    testWidgets('compose and send have separate grants ($send)', (tester) async {
+      final client = _Client();
+      addTearDown(client.changes.close);
+      final repository = _Repository(client)
+        ..canCompose = true
+        ..canSend = send;
+      await tester.pumpWidget(
+          MaterialApp(home: CorrespondencePage(repository: repository)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مکاتبه جدید'));
+      await tester.pumpAndSettle();
+      expect(find.text('ذخیره پیش‌نویس'), findsOneWidget);
+      expect(find.text('ارسال مکاتبه'), send ? findsOneWidget : findsNothing);
     });
   }
 

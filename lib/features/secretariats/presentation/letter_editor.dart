@@ -18,11 +18,13 @@ class LetterEditor extends StatefulWidget {
       this.draft,
       this.secretariat,
       this.replyTo,
+      this.canMarkConfidential = false,
       super.key});
   final LetterRepository repository;
   final String direction;
   final String? secretariat;
   final String? replyTo;
+  final bool canMarkConfidential;
   final Map<String, dynamic>? draft;
   @override
   State<LetterEditor> createState() => _LetterEditorState();
@@ -312,7 +314,8 @@ class _LetterEditorState extends State<LetterEditor> {
                                 ],
                                 onChanged: (v) =>
                                     setState(() => priority = v!)),
-                            SwitchListTile(
+                            if (widget.canMarkConfidential)
+                              SwitchListTile(
                                 title: const Text('محرمانه'),
                                 value: confidential,
                                 onChanged: (v) =>

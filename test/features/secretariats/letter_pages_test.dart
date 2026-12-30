@@ -13,6 +13,7 @@ class _Client extends Fake implements FrappeApiClient {
   Completer<Map<String, dynamic>>? pending;
   Object? failure;
   bool authenticated = true;
+  bool registerOnly = false;
   @override
   bool get isAuthenticated => authenticated;
   @override
@@ -30,16 +31,21 @@ class _Client extends Fake implements FrappeApiClient {
           'company': 'office',
           'total': 31,
           'next_start': data?['start'] == 30 ? null : 30,
-          'capabilities': {'Incoming': false, 'Outgoing': false},
+          'capabilities': {
+            'Incoming': false,
+            'Outgoing': false,
+            'registration.read': true,
+            'correspondence.read': !registerOnly,
+          },
           'items': [
             {
-              'id': 'private-id',
-              'subject': 'نامه آزمایشی',
+              if (!registerOnly) 'id': 'private-id',
+              if (!registerOnly) 'subject': 'نامه آزمایشی',
               'state': 'Registered',
               'direction': 'Incoming',
               'official_number': '۱۴۰۵/۱',
               'delivery_status': 'Received',
-              'sender': 'فرستنده'
+              if (!registerOnly) 'sender': 'فرستنده'
             }
           ],
         },
@@ -75,6 +81,19 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('registration metadata cannot open correspondence', (tester) async {
+    final client = _Client()..registerOnly = true;
+    addTearDown(client.changes.close);
+    await tester.pumpWidget(MaterialApp(
+        home: LetterListPage(
+            repository: LetterRepository(client, 'office'), title: 'مکاتبات')));
+    await tester.pumpAndSettle();
+    expect(find.text('نامه وارده'), findsOneWidget);
+    expect(find.textContaining('۱۴۰۵/۱'), findsOneWidget);
+    expect(find.text('نامه آزمایشی'), findsNothing);
+    expect(tester.widget<ListTile>(find.byType(ListTile).last).onTap, isNull);
+  });
 
   test('repository rejects a late response after sign-out', () async {
     final client = _Client()..pending = Completer<Map<String, dynamic>>();

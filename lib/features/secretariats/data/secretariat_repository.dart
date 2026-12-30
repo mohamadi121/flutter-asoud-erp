@@ -28,7 +28,8 @@ enum SecretariatStatus {
 
 Future<List<SecretariatEntry>?> loadActiveSecretariats(
     SecretariatRepository repository, String company,
-    {required bool Function() isCurrent, bool includeInactive = false}) async {
+    {required bool Function() isCurrent, bool includeInactive = false,
+    void Function(SecretariatPageData)? onScope}) async {
   final entries = <String, SecretariatEntry>{};
   var start = 0;
   while (isCurrent()) {
@@ -44,7 +45,10 @@ Future<List<SecretariatEntry>?> loadActiveSecretariats(
       if (includeInactive || item.active) entries[item.id] = item;
     }
     final next = page.nextStart;
-    if (next == null) return entries.values.toList(growable: false);
+    if (next == null) {
+      onScope?.call(page);
+      return entries.values.toList(growable: false);
+    }
     if (next <= start) throw const ApiException.protocol();
     start = next;
   }
@@ -80,8 +84,12 @@ class SecretariatDetails {
         linkedWorkflowCount = row['linked_workflow_count'] as int?,
         modified = row['modified'] as String?,
         modifier = row['modified_by_label'] as String?,
-        canEdit = row['can_edit'] == true;
+        canEdit = row['can_edit'] == true,
+        canManageSettings = row['can_manage_settings'] != false,
+        canManageMembers = (row['can_manage_members'] ?? row['can_edit']) == true,
+        canReadWorkflow = row['can_read_workflow'] != false;
 
+  final bool canManageSettings, canManageMembers, canReadWorkflow;
   final SecretariatEntry entry;
   final String officeName;
   final List<String> branches;
@@ -131,13 +139,16 @@ class SecretariatPageData {
           for (final row in data['items'] as List)
             SecretariatEntry.fromMap(row as Map)
         ],
-        canCreate = data['can_create'] == true,
+        canCreate = data['can_create'] == true && data['can_manage_settings'] != false,
+        canManageSettings = data['can_manage_settings'] != false,
+        canReadLetters = data['can_read_letters'] != false,
+        canReadInternal = data['can_read_internal'] != false,
         total = data['total'] as int,
         nextStart = data['next_start'] as int?;
 
   final Map<SecretariatStatus, int> counts;
   final List<SecretariatEntry> items;
-  final bool canCreate;
+  final bool canCreate, canManageSettings, canReadLetters, canReadInternal;
   final int total;
   final int? nextStart;
   final bool offline, cached;
@@ -430,6 +441,7 @@ class ServerSecretariatRepository
           // Do not keep personnel names or individual contacts in the offline list.
           await _store.save(id: scope.id, entityType: _cacheType, payload: {
             'counts': data['counts'], 'can_create': page.canCreate,
+            'can_manage_settings': page.canManageSettings,
             'items': [for (final row in page.items) {
               'id': row.id, 'title': row.title, 'code': row.code, 'active': row.active,
               'coverage': row.entireCompany ? 'Company' : 'Selected', 'units': const <String>[],
@@ -458,9 +470,14 @@ class ServerSecretariatRepository
       final items = [for (final row in (snapshot?['items'] as List? ?? const []).whereType<Map>())
         if ((status == SecretariatStatus.all || (row['active'] == true) == (status == SecretariatStatus.active)) &&
             (normalize(row['title'] as String).contains(needle) || normalize(row['code'] as String).contains(needle))) row];
+      final api = client;
+      final mayResume = api is FrappeClient && api.canResumeSecretariatOffline(company);
       return SecretariatPageData.fromMap({
         'counts': snapshot?['counts'] ?? {'all': 0, 'active': 0, 'inactive': 0},
-        'can_create': snapshot?['can_create'] ?? true,
+        'can_create': mayResume && snapshot?['can_create'] != false,
+        'can_manage_settings': mayResume && snapshot?['can_manage_settings'] != false,
+        'can_read_letters': false,
+        'can_read_internal': false,
         'items': start == 0 ? items : const [], 'total': items.length,
       }, offline: true, cached: snapshot != null);
     }
