@@ -251,11 +251,11 @@ class _OfficePeopleFiltersState extends State<_OfficePeopleFilters> {
                           child: const Text('بستن')),
                     ]),
                     const SizedBox(height: 10),
-                    field('واحد سازمانی', unit, widget.units, (v) => unit = v),
+                    if (widget.units.length > 1) field('واحد سازمانی', unit, widget.units, (v) => unit = v),
                     field('وضعیت حساب', status, widget.statuses,
                         (v) => status = v),
-                    FutureBuilder<List<AccessMap>>(
-                      future: widget.profileAvailable ? profiles : null,
+                    if (widget.profileAvailable) FutureBuilder<List<AccessMap>>(
+                      future: profiles,
                       builder: (context, snapshot) => Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -270,7 +270,7 @@ class _OfficePeopleFiltersState extends State<_OfficePeopleFilters> {
                                 },
                                 (v) => profile = v,
                                 enabled: snapshot.hasData),
-                            if (snapshot.hasError || !widget.profileAvailable)
+                            if (snapshot.hasError)
                               const Text(
                                   'فهرست پروفایل‌ها برای فیلتر در دسترس نیست.',
                                   style: TextStyle(

@@ -24,6 +24,97 @@ Future<void> capture(
 }
 
 void main() {
+  const letter = 'ASOUD Internal Communication';
+  const read = 'secretariat.registration.read';
+  const view = 'secretariat.correspondence.read';
+  const attachment = 'secretariat.attachments.read';
+  const download = 'secretariat.attachments.download';
+  const native = <AccessMap>[
+    {'module': 'دبیرخانه', 'doctype': 'ASOUD Secretariat',
+      'title': 'مشخصات و تنظیمات دبیرخانه', 'actions': ['read']},
+    {'module': 'منابع انسانی', 'doctype': letter,
+      'title': 'نامه‌ها و دستورات', 'actions': ['read']},
+  ];
+  final groups = <AccessMap>[
+    {
+      'module': 'secretariat', 'key': 'access', 'group': 'access',
+      'title': 'دسترسی به مکاتبات',
+      'permissions': [
+        for (final (name, title, dependencies) in [
+          (read, 'مشاهده اطلاعات ثبتی', <String>[]),
+          (view, 'مشاهده محتوای مکاتبات', [read]),
+          (attachment, 'مشاهده پیوست‌ها', [read, view]),
+          (download, 'دریافت پیوست‌ها', [read, view, attachment]),
+        ])
+          {'action_keys': [name], 'title': title,
+            'requires': dependencies, 'requires_grants': {letter: ['read']},
+            'grantable': true, 'editable': true, 'operational': true,
+            'revocable': true, 'status': 'تابع شرایط نامه'},
+      ],
+    },
+  ];
+
+  test('only designated administrators see the protected site operations', () {
+    final catalog = <AccessMap>[
+      ...groups, {'key': 'site', 'site_only': true}
+    ];
+    expect(visibleActionGroups(catalog), groups);
+    expect(visibleActionGroups(catalog, siteAdmin: true), catalog);
+  });
+
+  test('selecting download requires view, native read and independent attachment rights', () {
+    final selected = <String>{};
+    final grants = <String, List<String>>{};
+    expect(changeActionSelection(download, true, groups, selected, const [], grants), isNotNull);
+    expect(selected, isEmpty);
+    expect(grants, isEmpty);
+    expect(changeActionSelection(download, true, groups, selected, native, grants), isNull);
+    expect(selected, {read, view, attachment, download});
+    expect(grants, {letter: ['read']});
+    expect(changeActionSelection(attachment, false, groups, selected, native, grants), isNotNull);
+    expect(changeActionSelection(download, false, groups, selected, native, grants), isNull);
+    expect(selected, {read, view, attachment});
+  });
+
+  test('form labels identify both the form and the operation in the review', () {
+    final labels = actionPermissionLabels([
+      for (final title in ['مرخصی', 'مأموریت'])
+        {'key': 'form.$title.operations', 'title': '$title — ارسال فرم',
+          'permissions': [{'action_keys': ['form.$title.submit'], 'title': '$title · ارسال فرم'}]},
+    ]);
+    expect(labels.values, unorderedEquals(['مرخصی · ارسال فرم', 'مأموریت · ارسال فرم']));
+  });
+
+  for (final width in [320.0, 390.0, 430.0]) {
+    testWidgets('one secretariat section with a locked admin matrix at $width', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 844);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: Directionality(textDirection: TextDirection.rtl, child: Scaffold(
+          body: ListView(children: [
+            AccessPermissionMatrix(catalog: native, enabled: false,
+              grants: const {'ASOUD Secretariat': ['read'], letter: ['read']},
+              actionGroups: groups,
+              selectedActions: const {read, view, attachment, download},
+              onChanged: () => fail('read-only view changed')),
+          ]),
+        )),
+      ));
+      expect(find.text('دبیرخانه'), findsOneWidget);
+      await tester.tap(find.text('دبیرخانه'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('دسترسی به مکاتبات'));
+      await tester.pumpAndSettle();
+      for (final key in [read, view, attachment, download]) {
+        final check = tester.widget<CheckboxListTile>(find.byKey(ValueKey(key)));
+        expect(check.value, isTrue);
+        expect(check.onChanged, isNull);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('dynamic inactive form grant can be revoked but never newly selected', (tester) async {
     const action = 'form.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.read';
     final selected = <String>{action};

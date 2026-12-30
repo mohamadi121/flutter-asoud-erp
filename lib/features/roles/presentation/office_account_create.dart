@@ -9,6 +9,9 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
   Future<AccessMap>? hrSnapshot;
   late Future<dynamic> officeProfiles;
   AccessMap? selectedProfile;
+  List<AccessMap> selectedGroups = [];
+  Map<String, List<String>>? manualGrants;
+  Set<String> get selectedActions => actionPermissionKeys(selectedProfile?['action_permissions']);
   Map<String, List<String>> grants = {};
 
   @override
@@ -30,6 +33,8 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
     error = null;
     channels.clear();
     selectedProfile = null;
+    manualGrants = null;
+    selectedGroups = [];
     grants = {};
     hrSnapshot = name == null
         ? null
@@ -43,7 +48,11 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
       widget.repository.call('list_profiles', {'company': widget.company});
 
   Future<void> linkExisting() async {
-    if (busy || employee == null || existingUser.text.trim().isEmpty) return;
+    if (busy || employee == null) return;
+    if (existingUser.text.trim().isEmpty) {
+      setState(() => error = 'شناسه حساب موجود را وارد کنید.');
+      return;
+    }
     final approved = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
       title: const Text('تأیید اتصال حساب موجود'),
       content: const Text('حساب موجود به این پرسنل متصل می‌شود. مجوزها و محدودیت‌های قبلی حساب حفظ می‌شوند.'),
@@ -54,7 +63,11 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
     try {
       await widget.repository.call('create_account', {'company': widget.company,
         'employee': employee, 'existing_user': existingUser.text.trim()});
-      if (mounted) Navigator.pop(context, true);
+      if (!mounted) return;
+      await Navigator.push<void>(context, MaterialPageRoute(builder: (_) =>
+          OfficeAccountDetails(company: widget.company, employee: employee!,
+              repository: widget.repository, reviewAccess: true)));
+      if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) setState(() => error = failureMessage(e));
     } finally {
@@ -83,7 +96,7 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
         context: context,
         builder: (dialog) => AlertDialog(
           title: Text(generate ? 'ایجاد حساب و تولید کد' : 'بررسی ایجاد حساب'),
-          content: Column(
+          content: SingleChildScrollView(child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -92,14 +105,17 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
               Text(selected.map((c) => _invitationLabels[c]!).join('، ')),
               const Text('دسترسی اولیه: پایهٔ شخصی در همین دفتر'),
               if (selectedProfile case final profile?)
-                Text('پروفایل مجوزهای سند: ${profile['title']}'),
-              if (grants.values.any((row) => row.isNotEmpty))
-                Text(
-                    'مجوزهای سند انتخاب‌شده: ${toPersianDigits(grants.values.fold<int>(0, (n, row) => n + row.length))}'),
+                Text('پروفایل دسترسی: ${profile['title']}'),
+              for (final change in permissionChanges(
+                before: const {}, after: grants,
+                catalog: accessRows(person['catalog']), groups: selectedGroups,
+                initialActions: const {}, selectedActions: selectedActions,
+              ))
+                Text(change),
               if (generate)
                 const Text('کد واقعی فقط پس از تأیید ایجاد حساب صادر می‌شود.'),
             ],
-          ),
+          )),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(dialog),
@@ -122,6 +138,7 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
         if (selectedProfile case final profile?) ...{
           'profile': profile['name'],
           'profile_revision': profile['modified'],
+          if (selectedActions.isNotEmpty) 'action_permissions': selectedActions.toList()..sort(),
         },
         if (selectedProfile != null ||
             grants.values.any((row) => row.isNotEmpty))
@@ -337,13 +354,40 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
                 if (result.data case final Map data) {
                   final profiles = accessRows(data['profiles'])
                       .where((row) =>
-                          row['readonly'] != true &&
+                          !readOnlyProfile(row) &&
                           row['enabled'] != false &&
                           row['company'] == widget.company &&
                           row['name'] is String &&
                           row['modified'] is String)
                       .toList();
                   final catalog = accessRows(person['catalog']);
+                  final groups = visibleActionGroups(data['secretariat_permissions']);
+                  final rights = permissionRows(groups);
+                  final allowed = {
+                    for (final row in catalog) if (row['inactive'] != true) row['doctype']:
+                        actionPermissionKeys(row['editable_actions'] ?? row['actions'])
+                  };
+                  bool assignable(AccessMap profile) {
+                    final actions = actionPermissionKeys(profile['action_permissions']);
+                    if (actions.isNotEmpty && (data['can_edit_actions'] != true ||
+                        !actions.every((key) => mayAddAction(rights[key])))) return false;
+                    return accessGrants(profile['grants']).entries.every((entry) =>
+                        entry.value.every((key) => allowed[entry.key]?.contains(key) == true));
+                  }
+                  void selectProfile(AccessMap? profile) {
+                    setState(() {
+                      if (profile == null) {
+                        grants = manualGrants ?? {};
+                        manualGrants = null;
+                        selectedGroups = [];
+                      } else {
+                        manualGrants ??= grants;
+                        grants = accessGrants(profile['grants']);
+                        selectedGroups = groups;
+                      }
+                      selectedProfile = profile;
+                    });
+                  }
                   return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -362,20 +406,19 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
                             for (final profile in profiles)
                               DropdownMenuItem(
                                   value: profile['name'] as String,
-                                  child: Text('${profile['title']}',
+                                  enabled: assignable(profile),
+                                  child: Text('${profile['title']}${assignable(profile) ? '' : ' (غیرقابل واگذاری)'}',
                                       overflow: TextOverflow.ellipsis)),
                           ],
                           onChanged: busy
                               ? null
-                              : (value) => setState(() {
-                                    selectedProfile = profiles
-                                        .where((row) => row['name'] == value)
-                                        .firstOrNull;
-                                    grants = accessGrants(
-                                        selectedProfile?['grants']);
-                                  }),
+                              : (value) => selectProfile(profiles
+                                  .where((row) => row['name'] == value).firstOrNull),
                         ),
-                        if (catalog.isNotEmpty) ...[
+                        if (profiles.any((p) => !assignable(p)))
+                          const Text('پروفایل دارای مجوز غیرفعال یا خارج از اختیار شما به‌صورت ناقص تخصیص داده نمی‌شود.',
+                              style: _createHelp),
+                        if (catalog.isNotEmpty || selectedActions.isNotEmpty) ...[
                           const SizedBox(height: 10),
                           const Text('مجوزهای سند و جزئیات',
                               style: _createLabel),
@@ -387,31 +430,33 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
                             compareGrants:
                                 accessGrants(selectedProfile?['grants']),
                             linkDetails: true,
-                            enabled: !busy,
+                            inactive: inactiveModules(data['native_inactive']),
+                            actionGroups: selectedActions.isNotEmpty ? groups : const [],
+                            selectedActions: selectedActions,
+                            actionsEnabled: false,
+                            enabled: !busy && selectedProfile == null,
                             onChanged: () => setState(() {}),
                           ),
-                          const Text(
-                              'کادر نارنجی: مجوزی که برای همین حساب تغییر داده‌اید.',
-                              style: _createHelp),
-                          OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              shape: _createButtonShape,
-                              side: const BorderSide(color: _createBorder),
-                            ),
-                            onPressed: busy
-                                ? null
-                                : () => setState(() {
-                                      grants = accessGrants(
-                                          selectedProfile?['grants']);
-                                    }),
-                            child: Text(selectedProfile == null
-                                ? 'پاک‌کردن تغییرات جدول'
-                                : 'بازگرداندن مجوزها به پروفایل انتخاب‌شده'),
-                          ),
+                          if (selectedProfile == null)
+                            const Text('کادر نارنجی نشان‌دهنده مجوز اختصاصی این حساب است.', style: _createHelp),
                         ],
-                        const Text(
-                            'فقط مجوزهای سندِ این جدول اعمال می‌شوند. مجوزهای اقدام تخصصی در مدیریت حساب تنظیم می‌شوند.',
-                            style: _createHelp),
+                        if (selectedProfile != null) ...[
+                          const Text('مجوزهای سند و اقدامات تخصصی پروفایل با هم کپی می‌شوند. تغییر اختصاصی پس از ایجاد حساب در دسترس است.',
+                              style: _createHelp),
+                        ],
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            shape: _createButtonShape, side: const BorderSide(color: _createBorder)),
+                          onPressed: busy ? null : () {
+                            if (selectedProfile != null) {
+                              selectProfile(null);
+                            } else {
+                              setState(() => grants = {});
+                            }
+                          },
+                          child: Text(selectedProfile == null ? 'پاک‌کردن تغییرات جدول'
+                              : 'برداشتن پروفایل و ویرایش اختصاصی'),
+                        ),
                       ]);
                 }
                 return const LinearProgressIndicator();

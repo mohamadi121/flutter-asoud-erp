@@ -11,21 +11,26 @@ import 'access_profiles_page.dart';
 
 /// Uses the existing role workbook picker/codec; writes only reviewed templates.
 class AccessProfileExcelPage extends StatefulWidget {
-  const AccessProfileExcelPage({required this.company, required this.repository, required this.catalog, super.key});
+  const AccessProfileExcelPage({required this.company, required this.repository, required this.catalog, this.actionGroups = const [], super.key});
   final String company;
   final AccessManagementRepository repository;
-  final List<AccessMap> catalog;
+  final List<AccessMap> catalog, actionGroups;
   @override
   State<AccessProfileExcelPage> createState() => _AccessProfileExcelState();
 }
 
 class _AccessProfileExcelState extends State<AccessProfileExcelPage> {
-  static const headers = ['نام پروفایل', 'توضیحات', 'فعال', 'سند', 'مجوزها'];
+  static const headers = ['نام پروفایل', 'توضیحات', 'فعال', 'سند', 'مجوزها', 'مجوز تخصصی'];
   List<AccessMap> rows = [];
   List<String> duplicates = [];
   String? confirmation, error;
   bool busy = false;
-  final labels = {...AccessPermissionMatrix.actions, 'submit': 'تأیید نهایی', 'cancel': 'لغو'};
+  Map<String, String> get actionTitles {
+    final rows = permissionRows(widget.actionGroups);
+    final titles = actionPermissionLabels(widget.actionGroups);
+    return {for (final entry in titles.entries)
+      if (mayAddAction(rows[entry.key])) entry.key: entry.value};
+  }
 
   Future<void> run(Future<void> Function() action) async {
     if (busy) return;
@@ -47,12 +52,37 @@ class _AccessProfileExcelState extends State<AccessProfileExcelPage> {
     final workbook = Excel.createExcel();
     final sheet = workbook[workbook.getDefaultSheet()!];
     sheet.appendRow(headers.map(TextCellValue.new).toList());
-    sheet.appendRow(['پروفایل نمونه', 'بدون تخصیص خودکار به کاربران', '1', '', ''].map(TextCellValue.new).toList());
+    sheet.appendRow(['پروفایل نمونه', 'بدون تخصیص خودکار به کاربران', '1', '', '', ''].map(TextCellValue.new).toList());
     final dictionary = workbook['راهنمای مجوزها'];
     dictionary.appendRow(['سند', 'مجوزهای مجاز (با ویرگول جدا کنید)'].map(TextCellValue.new).toList());
     for (final item in widget.catalog) {
+      if (item['inactive'] == true) continue;
+      final labels = actionLabelsFor(item);
+      final allowed = actionPermissionKeys(item['editable_actions'] ?? item['actions']);
+      if (allowed.isEmpty) continue;
       dictionary.appendRow([TextCellValue('${item['title']}'), TextCellValue(
-        (item['actions'] as List).map((a) => labels[a] ?? '').where((s) => s.isNotEmpty).join('، '))]);
+        allowed.map((a) => labels[a] ?? '').where((s) => s.isNotEmpty).join('، '))]);
+    }
+    final titles = actionTitles;
+    if (titles.isNotEmpty) {
+      final actions = workbook['راهنمای اقدامات تخصصی'];
+      actions.appendRow(['مجوز تخصصی', 'اقدامات لازم', 'مجوز سند مورد نیاز'].map(TextCellValue.new).toList());
+      final rows = permissionRows(widget.actionGroups);
+      final native = {for (final item in widget.catalog) item['doctype']: item};
+      for (final entry in titles.entries) {
+        final row = rows[entry.key]!;
+        final prerequisites = actionPermissionKeys(row['requires']);
+        final documents = accessGrants(row['requires_grants']);
+        actions.appendRow([
+          TextCellValue(entry.value),
+          TextCellValue(prerequisites.map((k) => titles[k] ?? 'خارج از اختیار').join('، ')),
+          TextCellValue(documents.entries.map((g) {
+            final doc = native[g.key];
+            final labels = actionLabelsFor(doc);
+            return '${doc?['title'] ?? 'سند'} · ${g.value.map((a) => labels[a]).join('، ')}';
+          }).join(' / ')),
+        ]);
+      }
     }
     final bytes = workbook.encode();
     if (bytes == null) throw const FormatException('ساخت قالب اکسل ممکن نشد.');
@@ -73,10 +103,13 @@ class _AccessProfileExcelState extends State<AccessProfileExcelPage> {
     final cells = workbook.tables.values.first.rows;
     if (cells.isEmpty || cells.length > 2001) throw const FormatException('حداکثر ۲۰۰۰ ردیف مجاز است.');
     String cell(List<Data?> row, int i) => i < row.length ? '${row[i]?.value ?? ''}'.trim() : '';
-    if (List.generate(5, (i) => cell(cells.first, i)).join('|') != headers.join('|')) {
+    final advanced = cell(cells.first, 5) == headers.last;
+    if (List.generate(5, (i) => cell(cells.first, i)).join('|') != headers.take(5).join('|') ||
+        (!advanced && cell(cells.first, 5).isNotEmpty)) {
       throw const FormatException('ستون‌ها باید مطابق قالب دانلودشده باشند.');
     }
     final profiles = <String, AccessMap>{};
+    final titles = actionTitles;
     for (final line in cells.skip(1)) {
       if (line.every((c) => '${c?.value ?? ''}'.trim().isEmpty)) continue;
       final title = cell(line, 0), description = cell(line, 1), status = cell(line, 2);
@@ -90,13 +123,29 @@ class _AccessProfileExcelState extends State<AccessProfileExcelPage> {
         throw const FormatException('مشخصات ردیف‌های یک پروفایل باید یکسان باشند.');
       }
       final document = cell(line, 3), permissions = cell(line, 4);
+      if (line.skip(advanced ? 6 : 5).any((c) => '${c?.value ?? ''}'.trim().isNotEmpty)) {
+        throw const FormatException('ستون ناشناخته در فایل وجود دارد. از قالب جدید استفاده کنید.');
+      }
+      final name = cell(line, 5);
+      if (advanced && name.isNotEmpty) {
+        final keys = titles.entries.where((e) => e.value == name).toList();
+        if (keys.length != 1) {
+          throw const FormatException('عنوان مجوز تخصصی ناشناخته، غیرفعال یا مبهم است. راهنمای قالب را بررسی کنید.');
+        }
+        final actions = p.putIfAbsent('action_permissions', () => <String>[]) as List<String>;
+        if (actions.contains(keys.single.key)) throw const FormatException('مجوز تخصصی تکراری است.');
+        actions.add(keys.single.key);
+      }
       if (document.isEmpty && permissions.isEmpty) continue;
-      final matches = widget.catalog.where((c) => c['title'] == document).toList();
+      final matches = widget.catalog.where((c) => c['inactive'] != true && c['title'] == document).toList();
       if (matches.length != 1) throw const FormatException('سند ناشناخته یا مبهم است؛ راهنمای قالب را بررسی کنید.');
       final selected = <String>[];
+      final labels = actionLabelsFor(matches.single);
+      final allowed = actionPermissionKeys(matches.single['editable_actions'] ?? matches.single['actions']);
       for (final label in permissions.split(RegExp('[,،]')).map((v) => v.trim())) {
-        final key = labels.entries.where((e) => e.value == label).map((e) => e.key).firstOrNull;
-        if (key == null || !(matches.single['actions'] as List).contains(key)) {
+        final key = const {'تأیید نهایی': 'submit', 'لغو': 'cancel'}[label] ??
+            labels.entries.where((e) => e.value == label).map((e) => e.key).firstOrNull;
+        if (key == null || !allowed.contains(key) || selected.contains(key)) {
           throw const FormatException('مجوز سند معتبر نیست.');
         }
         selected.add(key);
@@ -132,7 +181,10 @@ class _AccessProfileExcelState extends State<AccessProfileExcelPage> {
   Widget build(BuildContext context) => Directionality(textDirection: TextDirection.rtl, child: Scaffold(
     appBar: const AsoudHeader(title: 'ورود پروفایل‌ها از اکسل'),
     body: ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('هر ردیف یک سند از پروفایل است. نام پروفایل موجود بازنویسی نمی‌شود.'),
+      Text(actionTitles.isEmpty
+          ? 'فقط مجوزهای سند مجاز هستند. برای هر سند یک ردیف وارد کنید.'
+          : 'برای هر سند یا اقدام تخصصی یک ردیف وارد کنید. پیش‌نیازهای درج‌شده در راهنما هم باید در فایل باشند.'),
+      const Text('نام پروفایل موجود بازنویسی نمی‌شود.'),
       TextButton(onPressed: busy ? null : template, child: const Text('دریافت قالب و راهنمای مجوزها')),
       OutlinedButton(onPressed: busy ? null : pick, child: const Text('انتخاب فایل و پیش‌نمایش')),
       TextButton(onPressed: busy ? null : exportDrafts, child: const Text('دریافت پیش‌نویس‌های ذخیره‌شده برای بازبینی')),
@@ -142,7 +194,10 @@ class _AccessProfileExcelState extends State<AccessProfileExcelPage> {
       if (duplicates.isNotEmpty) Text('نام‌های تکراری: ${duplicates.join('، ')}'),
       for (final p in rows) ExpansionTile(title: Text('${p['title']}'), subtitle: Text('${p['description']}'),
         children: [AccessPermissionMatrix(catalog: widget.catalog, grants: accessGrants(p['grants']),
-          enabled: false, onChanged: () {})]),
+          actionGroups: actionPermissionKeys(p['action_permissions']).isNotEmpty ? widget.actionGroups : const [],
+          selectedActions: actionPermissionKeys(p['action_permissions']),
+          enabled: false, onChanged: () {}),
+        ]),
       FilledButton(onPressed: busy || rows.isEmpty || duplicates.isNotEmpty || confirmation == null ? null : commit,
         child: const Text('ورود پروفایل‌های تأییدشده')),
     ])));

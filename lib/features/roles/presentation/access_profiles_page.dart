@@ -24,6 +24,15 @@ List<AccessMap> accessRows(dynamic value) => (value as List? ?? [])
 Map<String, List<String>> accessGrants(dynamic value) => (value as Map? ?? {})
     .map((k, v) => MapEntry('$k', (v as List).map((a) => '$a').toList()));
 
+bool protectedProfile(AccessMap? profile) =>
+    profile?['protected'] == true || profile?['site_admin'] == true;
+
+bool readOnlyProfile(AccessMap? profile) =>
+    protectedProfile(profile) || profile?['readonly'] == true;
+
+List<String> inactiveModules(Object? values) =>
+    values is List ? values.whereType<String>().toSet().toList() : const [];
+
 class AccessProfilesPage extends StatefulWidget {
   const AccessProfilesPage({required this.company, this.repository, super.key});
   final String company;
@@ -37,6 +46,8 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
       AccessManagementRepository(context.read<FrappeApiClient>());
   List<AccessMap> profiles = [], catalog = [], secretariatPermissions = [], examples = [];
   String query = '', status = '';
+  List<String> inactive = [];
+  bool canEditActions = false;
   List<AccessMap> get visibleProfiles => profiles.where((p) =>
       '${p['title']} ${p['description'] ?? ''}'.toLowerCase().contains(query.toLowerCase()) &&
       (status.isEmpty || (p['enabled'] == true) == (status == 'active'))).toList();
@@ -74,7 +85,12 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
           await repo.call('list_profiles', {'company': company}) as Map;
       if (mounted && epoch == loadEpoch) {
         setState(() {
-          profiles = accessRows(data['profiles']);
+          profiles = [
+            ...accessRows([data['admin_profile']]).where(protectedProfile),
+            ...accessRows(data['profiles']).where((p) => !protectedProfile(p)),
+          ];
+          canEditActions = data['can_edit_actions'] == true;
+          inactive = inactiveModules(data['native_inactive']);
           examples = accessRows(data['examples']);
           catalog = accessRows(data['catalog']);
           secretariatPermissions = accessRows(data['secretariat_permissions']);
@@ -95,6 +111,7 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
     final originalCatalog = catalog;
     final originalActions = secretariatPermissions;
     final originalLayout = catalogLayout;
+    final originalInactive = inactive;
     final saved = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
@@ -102,6 +119,7 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
                 company: company,
                 repository: repo,
                 catalog: originalCatalog,
+                inactive: originalInactive,
                 secretariatPermissions: originalActions,
                 profile: profile,
                 example: example,
@@ -120,14 +138,36 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
     }
   }
 
+  Future<void> chooseExample() async {
+    final company = widget.company;
+    final choice = await showModalBottomSheet<AccessMap>(
+      context: context, isScrollControlled: true, useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheet) => ListView(shrinkWrap: true, children: [
+        for (final example in examples)
+          ListTile(
+            leading: const Icon(Icons.copy_outlined),
+            title: Text('استفاده از الگوی ${example['title']}'),
+            subtitle: Text('${example['description'] ?? ''}'),
+            onTap: () => Navigator.pop(sheet, example),
+          ),
+      ]),
+    );
+    if (choice != null && mounted && company == widget.company) await edit(null, choice);
+  }
+
+  bool _linked(AccessMap profile) =>
+      (profile['user_count'] as num? ?? 0) > 0 || (profile['review_count'] as num? ?? 0) > 0;
+
   Future<void> remove(AccessMap profile) async {
+    if (readOnlyProfile(profile) || _linked(profile) || busy) return;
     final company = widget.company;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
         title: const Text('حذف پروفایل دسترسی'),
         content: Text(
-            'پروفایل «${profile['title']}» حذف شود؟ مجوزهای ذخیره‌شده برای کاربران تغییر نمی‌کنند.'),
+            'پروفایل «${profile['title']}» حذف شود؟ فقط پروفایل بدون اتصال به کاربر قابل حذف است.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(dialog, false),
@@ -191,7 +231,8 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
                   OutlinedButton.icon(
                     onPressed: () async {
                       await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => AccessProfileExcelPage(
-                        company: widget.company, repository: repo, catalog: catalog)));
+                        company: widget.company, repository: repo, catalog: catalog,
+                        actionGroups: canEditActions ? visibleActionGroups(secretariatPermissions) : const [])));
                       if (mounted) await load();
                     },
                     icon: const Icon(Icons.upload_file), label: const Text('ورود پروفایل‌ها از اکسل')),
@@ -209,10 +250,10 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
                     ],
                     onChanged: (value) => setState(() => status = value ?? ''),
                   ),
-                  for (final example in examples)
-                    TextButton.icon(onPressed: () => edit(null, example),
+                  if (examples.isNotEmpty)
+                    TextButton.icon(onPressed: chooseExample,
                       icon: const Icon(Icons.copy_outlined),
-                      label: Text('استفاده از الگوی ${example['title']}')),
+                      label: const Text('الگوهای آماده')),
                   for (final (index, p) in visibleProfiles.indexed)
                     Card(
                         color: AsoudColors.surface,
@@ -225,7 +266,7 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
                               backgroundColor:
                                   profileAccent(index).withValues(alpha: .12),
                               child: Icon(
-                                  p['readonly'] == true
+                                  readOnlyProfile(p)
                                       ? Icons.lock_outline
                                       : Icons.badge_outlined,
                                   color: profileAccent(index)),
@@ -233,14 +274,27 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
                             title: Text('${p['title']}'),
                             subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               Text('${p['enabled'] == true ? 'فعال' : 'غیرفعال'} · ${p['description'] ?? ''}'),
-                              TextButton(
+                              if (protectedProfile(p))
+                                Text('همه دفاتر · ${toPersianDigits(p['user_count'] ?? 0)} مدیر · فقط مشاهده')
+                              else
+                                TextButton(
                                 onPressed: () => Navigator.push<void>(context, MaterialPageRoute(
                                   builder: (_) => OfficeUsersPage(company: widget.company,
                                     repository: repo, initialProfile: '${p['name']}'))),
                                 child: Text('${toPersianDigits(p['user_count'] ?? 0)} کاربر'),
                               ),
+                              if ((p['review_count'] as num? ?? 0) > 0)
+                                TextButton(
+                                  onPressed: () => Navigator.push<void>(context,
+                                    MaterialPageRoute(builder: (_) => OfficeUsersPage(
+                                      company: widget.company, repository: repo,
+                                      initialProfile: '${p['name']}', initialStatus: 'review'))),
+                                  child: Text('${toPersianDigits(p['review_count'])} مورد نیازمند بررسی'),
+                                ),
                             ]),
-                            trailing: PopupMenuButton<String>(
+                            trailing: protectedProfile(p)
+                                ? const Icon(Icons.lock_outline, color: AsoudColors.primary)
+                                : PopupMenuButton<String>(
                               icon: const Icon(Icons.more_vert),
                               tooltip: 'گزینه‌های پروفایل',
                               onSelected: (action) {
@@ -253,10 +307,10 @@ class _AccessProfilesState extends State<AccessProfilesPage> {
                               itemBuilder: (_) => [
                                 PopupMenuItem(
                                     value: 'open',
-                                    child: Text(p['readonly'] == true
+                                    child: Text(readOnlyProfile(p)
                                         ? 'مشاهده'
                                         : 'ویرایش')),
-                                if (p['readonly'] != true)
+                                if (!readOnlyProfile(p) && !_linked(p))
                                   const PopupMenuItem(
                                       value: 'delete',
                                       child: Text('حذف پروفایل')),
@@ -280,19 +334,34 @@ Color profileAccent(int index) => const [
       AsoudColors.cyan,
     ][index % 5];
 
-Future<bool> confirmNativePermissionChanges(BuildContext context, {
+const nativeActionLabels = {
+  ...AccessPermissionMatrix.actions, 'submit': 'ثبت قطعی', 'cancel': 'ابطال سند',
+  'amend': 'اصلاح', 'share': 'اشتراک', 'export': 'خروجی',
+  'import': 'ورود گروهی', 'report': 'گزارش',
+};
+
+Map<String, String> actionLabelsFor(AccessMap? item) => {
+  ...nativeActionLabels,
+  if (item?['action_labels'] is Map)
+    ...Map<String, String>.from(item!['action_labels'] as Map),
+};
+
+/// One review for both permission sources, including profile-only changes.
+List<String> permissionChanges({
   required Map<String, List<String>> before,
   required Map<String, List<String>> after,
   required List<AccessMap> catalog,
-}) async {
+  required List<AccessMap> groups,
+  required Set<String> initialActions,
+  required Set<String> selectedActions,
+}) {
   final changes = <String>[];
-  final labels = {...AccessPermissionMatrix.actions,
-    'submit': 'تأیید نهایی', 'cancel': 'لغو', 'amend': 'اصلاح',
-    'share': 'اشتراک', 'export': 'خروجی', 'import': 'ورود گروهی', 'report': 'گزارش'};
+  final native = {for (final row in catalog) row['doctype']: row};
   for (final key in {...before.keys, ...after.keys}) {
     final old = (before[key] ?? []).toSet(), next = (after[key] ?? []).toSet();
-    final name = catalog.where((row) => row['doctype'] == key.split('::').first)
-        .map((row) => '${row['title']}').firstOrNull ?? 'سند خارج از کاتالوگ فعلی';
+    final doc = native[key.split('::').first];
+    final name = doc?['title'] ?? 'سند خارج از کاتالوگ فعلی';
+    final labels = actionLabelsFor(doc);
     for (final action in next.difference(old)) {
       changes.add('افزودن: $name — ${labels[action] ?? 'عملیات تخصصی'}');
     }
@@ -300,13 +369,38 @@ Future<bool> confirmNativePermissionChanges(BuildContext context, {
       changes.add('حذف: $name — ${labels[action] ?? 'عملیات تخصصی'}');
     }
   }
-  if (changes.isEmpty) return true;
+  final labels = actionPermissionLabels(groups);
+  for (final key in selectedActions.difference(initialActions)) {
+    changes.add('افزودن: ${labels[key] ?? 'عملیات خارج از کاتالوگ'}');
+  }
+  for (final key in initialActions.difference(selectedActions)) {
+    changes.add('حذف: ${labels[key] ?? 'عملیات خارج از کاتالوگ'}');
+  }
+  return changes;
+}
+
+Future<bool> confirmAccessChanges(BuildContext context, {
+  required String target,
+  required List<String> changes,
+  String? operation,
+  String? actionTitle,
+  String? note,
+}) async {
+  if (changes.isEmpty && operation == null) return true;
   return await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
-    title: const Text('بازبینی تغییر مجوزها'),
-    content: SingleChildScrollView(child: Text(changes.join('\n'))),
+    title: Text(actionTitle ?? 'بازبینی تغییر مجوزها'),
+    content: SingleChildScrollView(child: Text([
+      target,
+      if (operation != null) operation,
+      if (changes.isEmpty) 'فهرست مجوزها ثابت می‌ماند.',
+      ...changes,
+      if (note != null) note,
+    ].join('\n'))),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('انصراف')),
-      FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('تأیید تغییرات')),
+      TextButton(onPressed: () => Navigator.pop(dialog, false),
+        child: Text(actionTitle == null ? 'انصراف' : 'ادامه ویرایش')),
+      FilledButton(onPressed: () => Navigator.pop(dialog, true),
+        child: Text(actionTitle == null ? 'تأیید تغییرات' : 'تأیید')),
     ],
   )) ?? false;
 }
@@ -317,6 +411,7 @@ class AccessProfileEditor extends StatefulWidget {
       required this.repository,
       required this.catalog,
       this.secretariatPermissions = const [],
+      this.inactive = const [],
       this.profile,
       this.example,
       this.catalogLayout,
@@ -326,6 +421,7 @@ class AccessProfileEditor extends StatefulWidget {
   final AccessManagementRepository repository;
   final List<AccessMap> catalog;
   final List<AccessMap> secretariatPermissions;
+  final List<String> inactive;
   final AccessMap? profile;
   final AccessMap? example;
   final AccessMap? catalogLayout;
@@ -346,14 +442,18 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
       accessGrants(widget.profile?['grants'] ?? widget.example?['grants']);
   late final initialActions =
       actionPermissionKeys(widget.profile?['action_permissions']);
-  late final selectedActions = {...initialActions};
+  late final selectedActions = {
+    ...initialActions, ...actionPermissionKeys(widget.example?['action_permissions']),
+  };
   late bool enabled = widget.profile?['enabled'] != false;
   final actionRequest = ActionPermissionRequest();
   final form = GlobalKey<FormState>();
   late AccessMap? layout = widget.catalogLayout;
   bool busy = false;
   String? error;
-  bool get readonly => widget.profile?['readonly'] == true;
+  bool get readonly => readOnlyProfile(widget.profile);
+  late final groups = visibleActionGroups(widget.secretariatPermissions,
+      siteAdmin: widget.profile?['site_admin'] == true);
   @override
   void dispose() {
     title.dispose();
@@ -369,21 +469,19 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
       error = null;
     });
     try {
-      if (!await confirmNativePermissionChanges(context,
+      final approved = await confirmAccessChanges(context,
+        target: '${title.text.trim()} · ${widget.company}',
+        actionTitle: actionChanged ? 'تأیید تغییر الگوی مجوز' : null,
+        operation: widget.profile != null && enabled != (widget.profile?['enabled'] != false)
+            ? (enabled ? 'فعال‌کردن پروفایل' : 'غیرفعال‌کردن پروفایل') : null,
+        note: 'این تغییر، کپی‌های قبلی کاربران را تغییر نمی‌دهد.',
+        changes: permissionChanges(
           before: accessGrants(widget.profile?['grants']), after: grants,
-          catalog: widget.catalog)) {
-        return;
-      }
-      if (!mounted) return;
-      if (actionChanged &&
-          !await confirmActionPermissionChanges(context,
-              title: 'تأیید تغییر الگوی مجوز',
-              target: title.text.trim(),
-              before: initialActions,
-              after: selectedActions,
-              groups: widget.secretariatPermissions)) {
-        return;
-      }
+          catalog: widget.catalog, groups: groups,
+          initialActions: initialActions, selectedActions: selectedActions,
+        ),
+      );
+      if (!mounted || !approved) return;
       final payload = <String, dynamic>{
         'company': widget.company,
         'title': title.text.trim(),
@@ -563,12 +661,18 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
                     ],
                   )),
                   const SizedBox(height: 9),
-                  if (readonly)
+                  if (protectedProfile(widget.profile))
+                    const ListTile(
+                      leading: Icon(Icons.lock_outline),
+                      title: Text('دسترسی مدیر کل محفوظ است.'),
+                      subtitle: Text('همه امکانات عملیاتی از سرور دریافت شده‌اند. شرایط هر سند و محرمانگی آن همچنان اعمال می‌شود.'),
+                    )
+                  else if (readonly)
                     const Padding(
                         padding: EdgeInsets.all(12),
                         child: Text(
                             'دفتر این پروفایل قدیمی هنوز مشخص نشده است؛ هیچ مجوزی تغییر نمی‌کند.')),
-                  if (widget.profile != null &&
+                  if (!readonly && widget.profile != null &&
                       layout?['editable'] == true) ...[
                     Align(
                       alignment: AlignmentDirectional.centerStart,
@@ -580,7 +684,7 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
                     ),
                     const SizedBox(height: 6),
                   ],
-                  SwitchListTile(
+                  if (!readonly) SwitchListTile(
                     title: const Text('پروفایل فعال'),
                     subtitle: const Text('غیرفعال‌سازی مانع تخصیص جدید می‌شود؛ دسترسی قبلی کاربران حفظ می‌شود.'),
                     value: enabled,
@@ -588,6 +692,9 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
                   ),
                   AccessPermissionMatrix(
                       catalog: widget.catalog,
+                      inactive: widget.inactive,
+                      selectedActions: selectedActions,
+                      actionGroups: groups,
                       catalogAction: widget.profile == null &&
                               layout?['editable'] == true
                           ? TextButton.icon(
@@ -596,24 +703,11 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
                               label: const Text('مدیریت کاتالوگ مشترک'),
                             )
                           : null,
-                      layout: layout,
+                      layout: protectedProfile(widget.profile) ? null : layout,
                       grants: grants,
                       enabled: !readonly && !busy,
                       onChanged: () => setState(() {})),
-                  if (widget.secretariatPermissions.isNotEmpty)
-                    SecretariatPermissionGroups(
-                        groups: widget.secretariatPermissions,
-                        selected: selectedActions,
-                        onChanged: busy || readonly
-                            ? null
-                            : (key, enabled) => setState(() {
-                                  if (enabled) {
-                                    selectedActions.add(key);
-                                  } else {
-                                    selectedActions.remove(key);
-                                  }
-                                })),
-                  if (widget.secretariatPermissions.isNotEmpty)
+                  if (!readonly && groups.isNotEmpty)
                     const ListTile(
                       dense: true,
                       leading: Icon(Icons.info_outline),
@@ -624,7 +718,7 @@ class _AccessProfileEditorState extends State<AccessProfileEditor> {
                     Text(error!,
                         style: const TextStyle(color: AsoudColors.danger)),
                 ])),
-        bottomNavigationBar: SafeArea(
+        bottomNavigationBar: readonly ? null : SafeArea(
             child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
                 child: Row(children: [
@@ -796,7 +890,11 @@ class AccessPermissionMatrix extends StatelessWidget {
       this.layout,
       this.catalogAction,
       this.compareGrants,
-      this.linkDetails = false,
+      this.linkDetails = true,
+      this.inactive = const [],
+      this.actionGroups = const [],
+      this.actionsEnabled = true,
+      this.selectedActions = const {},
       super.key});
   final List<AccessMap> catalog;
   final AccessMap? layout;
@@ -804,6 +902,10 @@ class AccessPermissionMatrix extends StatelessWidget {
   final Map<String, List<String>> grants;
   final Map<String, List<String>>? compareGrants;
   final bool linkDetails;
+  final List<String> inactive;
+  final List<AccessMap> actionGroups;
+  final bool actionsEnabled;
+  final Set<String> selectedActions;
   final VoidCallback onChanged;
   final bool enabled;
   static const actions = {
@@ -812,7 +914,52 @@ class AccessPermissionMatrix extends StatelessWidget {
     'write': 'ویرایش',
     'delete': 'حذف'
   };
-  Widget permissionRow(String key, String title, List<dynamic> allowed) =>
+  bool _editable(String key, String action) {
+    if (!enabled) return false;
+    final row = catalog.where((item) => item['doctype'] == key.split('::').first).firstOrNull;
+    if (row == null || row['inactive'] == true) return false;
+    final allowed = actionPermissionKeys(row['editable_actions'] ?? row['actions']);
+    if (!allowed.contains(action)) return false;
+    if (action == 'read' && grants[key]?.any((a) => !allowed.contains(a)) == true) return false;
+    return action == 'read' || grants[key]?.contains('read') == true || allowed.contains('read');
+  }
+
+  void _toggle(BuildContext context, String key, String action, bool value) {
+    final selected = <String>{...?grants[key]};
+    if (value) {
+      selected.addAll({'read', action});
+      if (linkDetails && key.contains('::')) {
+        final parent = key.split('::').first;
+        grants[parent] = {...?grants[parent], 'read', action}.toList();
+      }
+    } else {
+      final rows = permissionRows(actionGroups);
+      for (final item in selectedActions) {
+        final needed = accessGrants(rows[item]?['requires_grants'])[key] ?? [];
+        if (needed.contains(action) || (action == 'read' && needed.isNotEmpty)) {
+          final title = actionPermissionLabels(actionGroups)[item];
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('ابتدا مجوز وابسته «$title» را بردارید.')));
+          return;
+        }
+      }
+      if (action == 'read') {
+        selected.clear();
+      } else {
+        selected.remove(action);
+      }
+      if (linkDetails && !key.contains('::')) {
+        for (final detail in grants.keys.where((id) => id.startsWith('$key::')).toList()) {
+          grants[detail] = action == 'read' ? [] :
+              grants[detail]!.where((item) => item != action).toList();
+        }
+      }
+    }
+    grants[key] = selected.toList();
+    onChanged();
+  }
+
+  Widget permissionRow(BuildContext context, String key, String title, List<dynamic> allowed) =>
       Container(
           constraints: const BoxConstraints(minHeight: 44),
           decoration: const BoxDecoration(
@@ -848,76 +995,54 @@ class AccessPermissionMatrix extends StatelessWidget {
                               MaterialTapTargetSize.shrinkWrap,
                           visualDensity:
                               const VisualDensity(horizontal: -2, vertical: -2),
-                          onChanged: !enabled
-                              ? null
-                              : (value) {
-                                  final selected = <String>{
-                                    ...grants[key] ?? []
-                                  };
-                                  if (value == true) {
-                                    selected.add(action);
-                                  } else {
-                                    selected.remove(action);
-                                  }
-                                  grants[key] = selected.toList();
-                                  if (linkDetails) {
-                                    if (key.contains('::') && value == true) {
-                                      final parent = key.split('::').first;
-                                      grants[parent] = <String>{
-                                        ...grants[parent] ?? [],
-                                        action,
-                                      }.toList();
-                                    } else if (!key.contains('::') &&
-                                        value != true) {
-                                      for (final detail in grants.keys
-                                          .where(
-                                              (id) => id.startsWith('$key::'))
-                                          .toList()) {
-                                        grants[detail] = grants[detail]!
-                                            .where((item) => item != action)
-                                            .toList();
-                                      }
-                                    }
-                                  }
-                                  onChanged();
-                                })),
+                          onChanged: !_editable(key, action) ? null
+                              : (value) => _toggle(context, key, action, value == true))),
           ]));
 
-  Widget _documentRow(String key, String title, List<dynamic> allowed) {
-    const sensitive = {'submit': 'ثبت قطعی', 'cancel': 'ابطال سند'};
-    final cells = permissionRow(key, title, allowed);
-    if (!allowed.any(sensitive.containsKey)) return cells;
+  // The native row and all four specialized sections belong to a single
+  // expandable module, including in custom layouts and read-only previews.
+  static const _secretariat = 'ASOUD Secretariat';
+  bool _isSecretariat(AccessMap group) => group['module'] == 'secretariat' &&
+      const {'management', 'access', 'operations', 'oversight'}.contains(group['key']);
+
+  Widget _specialties(BuildContext context, List<AccessMap> items, {bool embedded = false}) =>
+      SecretariatPermissionGroups(
+        groups: items, selected: selectedActions, embedded: embedded,
+        onChanged: !enabled || !actionsEnabled ? null
+            : (key, value) => updateActionSelection(context, key, value, actionGroups,
+                selectedActions, catalog, grants, onChanged),
+      );
+
+  Widget _documentRow(BuildContext context, String key, String title, List<dynamic> allowed) {
+    final row = catalog.where((r) => r['doctype'] == key).firstOrNull;
+    final labels = actionLabelsFor(row);
+    final extra = allowed.whereType<String>().where((a) => !actions.containsKey(a)).toSet();
+    final cells = permissionRow(context, key, title, allowed);
+    final sections = key == _secretariat
+        ? actionGroups.where(_isSecretariat).toList() : const <AccessMap>[];
+    if (extra.isEmpty && sections.isEmpty) return cells;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       cells,
       Wrap(spacing: 8, runSpacing: 4, children: [
-        for (final entry in sensitive.entries)
-          if (allowed.contains(entry.key))
+        for (final action in extra)
+          if (labels.containsKey(action))
             FilterChip(
-              key: ValueKey('grant:$key:${entry.key}'),
-              label: Text(entry.value),
-              selected: grants[key]?.contains(entry.key) == true,
-              onSelected: enabled && (grants[key]?.contains('read') == true ||
-                      grants[key]?.contains(entry.key) == true)
-                  ? (value) {
-                      final selected = <String>{...grants[key] ?? []};
-                      if (value) {
-                        selected.add(entry.key);
-                      } else {
-                        selected.remove(entry.key);
-                      }
-                      grants[key] = selected.toList();
-                      onChanged();
-                    }
-                  : null,
+              key: ValueKey('grant:$key:$action'),
+              label: Text(labels[action]!),
+              showCheckmark: true,
+              selected: grants[key]?.contains(action) == true,
+              onSelected: !_editable(key, action) ? null
+                  : (value) => _toggle(context, key, action, value),
             ),
       ]),
+      if (sections.isNotEmpty) _specialties(context, sections, embedded: true),
     ]);
   }
 
-  Widget _resource(AccessMap row) {
+  Widget _resource(BuildContext context, AccessMap row) {
     final key = '${row['doctype']}';
     final details = accessRows(row['details']);
-    final cells = _documentRow(key, '${row['title']}', row['actions'] as List);
+    final cells = _documentRow(context, key, '${row['title']}', row['actions'] as List);
     if (details.isEmpty) return cells;
     return ExpansionTile(
       key: PageStorageKey('permission-details:$key'),
@@ -928,7 +1053,7 @@ class AccessPermissionMatrix extends StatelessWidget {
       collapsedShape: const Border(),
       children: [
         for (final detail in details)
-          permissionRow(
+          permissionRow(context,
               '$key::${detail['level']}',
               '${detail['title']}',
               (detail['actions'] as List)
@@ -939,10 +1064,10 @@ class AccessPermissionMatrix extends StatelessWidget {
     );
   }
 
-  Widget _configuredDocument(AccessMap doc, Map<String, AccessMap> native) {
+  Widget _configuredDocument(BuildContext context, AccessMap doc, Map<String, AccessMap> native) {
     final id = '${doc['id']}';
     final row = native[id];
-    final cells = _documentRow('${row?['doctype'] ?? id}', '${doc['title']}',
+    final cells = _documentRow(context, '${row?['doctype'] ?? id}', '${doc['title']}',
         (row?['actions'] as List?) ?? const []);
     final details = accessRows(doc['children']);
     if (details.isEmpty) return cells;
@@ -956,13 +1081,13 @@ class AccessPermissionMatrix extends StatelessWidget {
       minTileHeight: 44,
       children: [
         for (final detail in details)
-          permissionRow('${detail['id']}', '${detail['title']}', const []),
+          permissionRow(context, '${detail['id']}', '${detail['title']}', const []),
       ],
     );
   }
 
   Widget _configuredModule(
-      AccessMap module, int index, Map<String, AccessMap> native) {
+      BuildContext context, AccessMap module, int index, Map<String, AccessMap> native) {
     final color = profileAccent(index);
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
@@ -984,7 +1109,7 @@ class AccessPermissionMatrix extends StatelessWidget {
             style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
         children: [
           for (final doc in accessRows(module['children']))
-            _configuredDocument(doc, native),
+            _configuredDocument(context, doc, native),
           if (accessRows(module['children']).isEmpty)
             const Padding(
                 padding: EdgeInsets.all(8),
@@ -997,20 +1122,37 @@ class AccessPermissionMatrix extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final modules = <String, List<AccessMap>>{};
-    final tree = accessRows(layout?['modules']);
     final native = {for (final row in catalog) 'native:${row['doctype']}': row};
+    final tree = <AccessMap>[];
+    final configured = <String>{};
+    for (final module in accessRows(layout?['modules'])) {
+      final original = accessRows(module['children']);
+      final visible = original.where((item) => native[item['id']]?['inactive'] != true).toList();
+      configured.addAll(visible.map((row) => '${row['id']}'));
+      if (visible.isNotEmpty || original.isEmpty) tree.add({...module, 'children': visible});
+    }
+    final hiddenWithGrants = <AccessMap>[];
     for (final row in catalog) {
+      if (row['inactive'] == true) continue;
+      if (layout != null && !configured.contains('native:${row['doctype']}') &&
+          grants[row['doctype']]?.isNotEmpty == true) hiddenWithGrants.add(row);
       modules.putIfAbsent('${row['module']}', () => []).add(row);
     }
-    return _profilePanel(
-        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    final otherGroups = actionGroups.where((group) => !_isSecretariat(group)).toList();
+    final sections = actionGroups.where(_isSecretariat).toList();
+    final inline = native['native:$_secretariat'] != null &&
+        native['native:$_secretariat']?['inactive'] != true &&
+        (layout == null || configured.contains('native:$_secretariat') ||
+            hiddenWithGrants.any((row) => row['doctype'] == _secretariat));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _profilePanel(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const _ProfileSectionTitle('مجوزها', Icons.verified_user_outlined),
       if (catalogAction != null)
         Align(
             alignment: AlignmentDirectional.centerStart, child: catalogAction!),
       const Padding(
         padding: EdgeInsets.symmetric(vertical: 5),
-        child: Text('ثبت یعنی ایجاد رکورد؛ نه تأیید نهایی.',
+        child: Text('ثبت برای ایجاد رکورد است. برداشتن مشاهده، سایر مجوزهای همان سند را نیز برمی‌دارد.',
             style: TextStyle(fontSize: 10, color: AsoudColors.muted)),
       ),
       Row(children: [
@@ -1023,10 +1165,18 @@ class AccessPermissionMatrix extends StatelessWidget {
                   child: Text(title, style: const TextStyle(fontSize: 11))))
       ]),
       const Divider(height: 8, color: AsoudColors.border),
+      if (inactive.isNotEmpty)
+        Padding(padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Text('در حال توسعه · ${inactive.join('، ')}',
+              style: const TextStyle(color: AsoudColors.muted, fontSize: 11))),
       if (layout != null) ...[
         for (final (index, module) in tree.indexed)
-          _configuredModule(module, index, native),
-        if (tree.isEmpty) const Text('هنوز ماژولی در کاتالوگ ثبت نشده است.'),
+          _configuredModule(context, module, index, native),
+        if (hiddenWithGrants.isNotEmpty)
+          ExpansionTile(title: const Text('مجوزهای ذخیره‌شده خارج از چیدمان'),
+            children: [for (final row in hiddenWithGrants) _resource(context, row)]),
+        if (tree.isEmpty && hiddenWithGrants.isEmpty)
+          const Text('هنوز ماژولی در کاتالوگ ثبت نشده است.'),
       ] else
         for (final (index, module) in modules.entries.indexed)
           Padding(
@@ -1052,7 +1202,7 @@ class AccessPermissionMatrix extends StatelessWidget {
                   children: [
                     for (final row in module.value
                         .where((r) => '${r['group'] ?? ''}'.isEmpty))
-                      _resource(row),
+                      _resource(context, row),
                     for (final group in module.value
                         .map((r) => '${r['group'] ?? ''}')
                         .where((group) => group.isNotEmpty)
@@ -1071,9 +1221,14 @@ class AccessPermissionMatrix extends StatelessWidget {
                           children: [
                             for (final row in module.value
                                 .where((r) => '${r['group'] ?? ''}' == group))
-                              _resource(row),
+                              _resource(context, row),
                           ]),
                   ])),
-    ]));
+      if (sections.isNotEmpty && !inline)
+        ExpansionTile(title: const Text('دبیرخانه'),
+          children: [_specialties(context, sections, embedded: true)]),
+    ])),
+      if (otherGroups.isNotEmpty) _specialties(context, otherGroups),
+    ]);
   }
 }

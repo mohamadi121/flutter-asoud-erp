@@ -39,7 +39,7 @@ const actionGroups = <AccessMap>[
       {
         'action_keys': [actionGrant],
         'title': 'تعیین تکلیف وظایف بلاتکلیف',
-        'status': 'عملیات هنوز فعال نیست.',
+        'status': 'عملیات فعال در همین دفتر',
         'grantable': true,
         'editable': true,
       },
@@ -70,6 +70,12 @@ class Repo extends AccessManagementRepository {
   bool canManageState = false;
   bool disabled = false;
   bool specialized = false;
+  bool administrator = false;
+  bool stalePreview = false;
+  bool noGrantDelta = false;
+  bool legacy = false;
+  List<AccessMap> departments = [];
+  final reads = <Map<String, dynamic>>[];
   AccessMap? layout;
   static const activation = {
     'method': 'manual_code',
@@ -80,7 +86,9 @@ class Repo extends AccessManagementRepository {
   @override
   Future<dynamic> call(String method, Map<String, dynamic> args) async {
     if (method == 'list_accounts') {
+      reads.add({'endpoint': method, ...args});
       final rows = people.where((p) =>
+        (args['department'] == null || p['department'] == args['department']) &&
         (args['profile'] == null || p['profile'] == args['profile']) &&
         ((args['status'] ?? '') == '' || p['account_status'] == args['status']));
       return rows.skip(args['start'] as int? ?? 0)
@@ -88,6 +96,18 @@ class Repo extends AccessManagementRepository {
     }
     if (method == 'list_profiles') {
       return {
+        'departments': departments,
+        'can_edit_actions': specialized,
+        if (administrator) 'admin_profile': {
+          'name': '__site_admin__', 'title': 'مدیر کل سیستم',
+          'description': 'دسترسی همه دفاتر', 'site_admin': true,
+          'protected': true, 'enabled': true, 'readonly': true, 'user_count': 1,
+          'grants': {
+            'Journal Entry': ['read', 'create', 'write', 'delete'],
+            'Account': ['read'],
+          },
+          'action_permissions': [actionGrant],
+        },
         'catalog': catalog,
         if (specialized) 'secretariat_permissions': actionGroups,
         if (layout != null) 'catalog_layout': layout,
@@ -104,7 +124,7 @@ class Repo extends AccessManagementRepository {
               'modified': 'stamp',
               if (specialized) 'action_permissions': [actionGrant],
               'grants': {
-                'Journal Entry': ['read', 'create']
+                if (noGrantDelta) 'Account': ['read'] else 'Journal Entry': ['read', 'create']
               }
             },
         ],
@@ -123,11 +143,19 @@ class Repo extends AccessManagementRepository {
         'email': email,
         'company': 'دفتر الف',
         'user': 'sara@example.com',
-        'legacy': false,
+        'legacy': legacy,
+        if (legacy) ...{
+          'can_adopt': true,
+          'adoption_token': 'review-v1',
+          'adoption_notice': 'تخصیص خالی',
+        },
         'profile': null,
-        'token': 'stamp',
+        'token': legacy ? null : stalePreview && args['profile_operation'] != null ? 'old' : 'stamp',
         if (args['profile_operation'] != null) ...{
-          'proposed_grants': {'Account': ['read'], 'Journal Entry': ['read', 'create']},
+          'proposed_grants': {
+            'Account': ['read'],
+            if (!noGrantDelta) 'Journal Entry': ['read', 'create'],
+          },
           'proposed_actions': specialized ? [actionGrant] : <String>[],
           'profile_revision': 'stamp', 'proposed_profile': 'PROFILE',
         },
@@ -192,6 +220,105 @@ Future<void> expandMatrix(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('site admin shows checked locked grants and no edit or deletion', (tester) async {
+    final repo = Repo()
+      ..administrator = true
+      ..specialized = true;
+    await tester.pumpWidget(app(AccessProfilesPage(company: 'دفتر الف', repository: repo)));
+    await tester.pumpAndSettle();
+    final admin = find.text('مدیر کل سیستم');
+    expect(admin, findsOneWidget);
+    expect(find.byTooltip('گزینه‌های پروفایل'), findsOneWidget);
+    await tester.tap(admin);
+    await tester.pumpAndSettle();
+    await expandMatrix(tester);
+    final delete = tester.widget<Checkbox>(
+      find.byKey(const ValueKey('grant:Journal Entry:delete')));
+    expect(delete.value, isTrue);
+    expect(delete.onChanged, isNull);
+    final group = find.text('کنترل و نظارت');
+    await tester.ensureVisible(group);
+    await tester.pumpAndSettle();
+    await tester.tap(group);
+    await tester.pumpAndSettle();
+    final action = tester.widget<CheckboxListTile>(find.byKey(const ValueKey(actionGrant)));
+    expect(action.value, isTrue);
+    expect(action.onChanged, isNull);
+    expect(find.text('ذخیره پروفایل'), findsNothing);
+    expect(repo.writes, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('report is a real grant, always paired with document read', (tester) async {
+    final grants = <String, List<String>>{};
+    await tester.pumpWidget(app(StatefulBuilder(builder: (_, update) => Scaffold(
+      body: ListView(children: [
+        AccessPermissionMatrix(catalog: const [{
+          'module': 'مالی', 'doctype': 'GL Entry', 'title': 'دفتر کل',
+          'actions': ['read', 'report'], 'details': [],
+        }], grants: grants, onChanged: () => update(() {})),
+      ]),
+    ))));
+    await tester.tap(find.text('مالی'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('grant:GL Entry:report')));
+    await tester.pumpAndSettle();
+    expect(grants['GL Entry'], unorderedEquals(['read', 'report']));
+    await tester.tap(find.byKey(const ValueKey('grant:GL Entry:read')));
+    await tester.pumpAndSettle();
+    expect(grants['GL Entry'], isEmpty);
+  });
+
+  testWidgets('linked legacy access is adopted only after an explicit review', (tester) async {
+    final repo = Repo()..legacy = true;
+    await tester.pumpWidget(app(OfficeAccountDetails(
+        company: 'دفتر الف', employee: 'EMP', repository: repo, reviewAccess: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('ذخیره دسترسی‌ها'), findsNothing);
+    await tester.tap(find.text('بررسی و تکمیل دسترسی این دفتر'));
+    await tester.pumpAndSettle();
+    expect(repo.writes, isEmpty);
+    await tester.tap(find.text('تأیید اتصال به دفتر'));
+    await tester.pumpAndSettle();
+    expect(repo.writes.single, {
+      'endpoint': 'create_account', 'company': 'دفتر الف',
+      'employee': 'EMP', 'adoption_token': 'review-v1',
+    });
+  });
+
+  for (final stale in [true, false]) {
+    testWidgets('a profile-only change needs a current preview and approval (stale $stale)', (tester) async {
+      final repo = Repo()
+        ..stalePreview = stale
+        ..noGrantDelta = true;
+      await tester.pumpWidget(app(OfficeAccountDetails(
+          company: 'دفتر الف', employee: 'EMP', repository: repo, reviewAccess: true)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('حسابدار').last);
+      await tester.pumpAndSettle();
+      final save = find.widgetWithText(FilledButton, 'ذخیره دسترسی‌ها');
+      final scroll = find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down).last;
+      await tester.scrollUntilVisible(save, 140, scrollable: scroll);
+      await tester.pumpAndSettle();
+      expect(repo.writes, isEmpty);
+      if (stale) {
+        expect(tester.widget<FilledButton>(save).onPressed, isNull);
+        expect(find.textContaining('نسخه حساب تغییر کرده'), findsOneWidget);
+        return;
+      }
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('فهرست مجوزها ثابت می‌ماند.'), findsOneWidget);
+      expect(repo.writes, isEmpty);
+      await tester.tap(find.text('تأیید تغییرات'));
+      await tester.pumpAndSettle();
+      expect(repo.writes.single['profile_operation'], 'apply');
+      expect(repo.writes.single['profile_revision'], 'stamp');
+    });
+  }
 
   testWidgets(
       'profile deletion confirms then offers the existing accountant example',
@@ -215,6 +342,8 @@ void main() {
       'modified': 'stamp',
     });
     expect(find.text('حسابدار'), findsNothing);
+    await tester.tap(find.text('الگوهای آماده'));
+    await tester.pumpAndSettle();
     expect(find.text('استفاده از الگوی حسابدار'), findsOneWidget);
   });
 
@@ -322,12 +451,7 @@ void main() {
     expect(repo.writes, isEmpty);
     final accessScroll = find.byWidgetPredicate(
         (w) => w is Scrollable && w.axisDirection == AxisDirection.down).last;
-    final apply = find.text('اعمال الگوی ذخیره‌شده');
-    await tester.scrollUntilVisible(apply, 100, scrollable: accessScroll);
-    await Scrollable.ensureVisible(tester.element(apply), alignment: .45);
-    await tester.pumpAndSettle();
-    await tester.tap(apply.hitTestable());
-    await tester.pumpAndSettle();
+    expect(find.text('اعمال الگوی ذخیره‌شده'), findsNothing);
     final save = find.text('ذخیره دسترسی‌ها');
     await tester.scrollUntilVisible(save, 160, scrollable: accessScroll);
     await Scrollable.ensureVisible(tester.element(save), alignment: .45);
@@ -339,6 +463,7 @@ void main() {
     await tester.tap(find.text('تأیید تغییرات'));
     await tester.pumpAndSettle();
     expect(repo.writes.single['profile'], 'PROFILE');
+    expect(repo.writes.single['profile_operation'], 'apply');
     expect(repo.writes.single['grants'], {
       'Account': ['read'],
       'Journal Entry': ['read', 'create']
@@ -475,18 +600,33 @@ void registerCatalogTreeTests() {
 }
 
 void registerOfficeSummaryTests() {
-  testWidgets('six matching office tiles stay visible with no personnel',
+  testWidgets('actual units, including empty units, filter before pagination',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 720));
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repo = Repo()
+      ..departments = [
+        {'name': 'dept1', 'title': 'پژوهش', 'count': 1},
+        {'name': 'dept2', 'title': 'حقوقی', 'count': 0},
+      ]
+      ..people = [
+        for (var index = 0; index < 50; index++)
+          {'name': 'user$index', 'employee_name': 'کارمند', 'department': 'sales'},
+        {'name': 'last', 'employee_name': 'شخص صفحه دوم', 'department': 'dept1'},
+      ];
     await tester.pumpWidget(
-        app(OfficeUsersPage(company: 'دفتر الف', repository: Repo())));
+        app(OfficeUsersPage(company: 'دفتر الف', repository: repo)));
     await tester.pumpAndSettle();
-    final tiles = ['', 'finance', 'hr', 'sales', 'operations', 'it']
+    final tiles = ['', 'dept1', 'dept2']
         .map((group) => find.byKey(ValueKey('office-group:$group')));
     final sizes = tiles.map(tester.getSize).toSet();
     expect(sizes, hasLength(1));
     expect(find.text('۰ نفر'), findsWidgets);
+    await tester.tap(find.text('پژوهش'));
+    await tester.pumpAndSettle();
+    expect(repo.reads.last['department'], 'dept1');
+    expect(repo.reads.last['start'], 0);
+    expect(find.text('شخص صفحه دوم'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
@@ -580,7 +720,9 @@ void registerProfileFieldTests() {
         (tester) async {
       await tester.binding.setSurfaceSize(Size(width, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final repo = Repo()..email = 'sara@example.com';
+      final repo = Repo()
+        ..specialized = width == 390
+        ..email = 'sara@example.com';
       await tester.pumpWidget(app(OfficeAccountCreate(
           company: 'دفتر الف',
           repository: repo,
@@ -606,7 +748,7 @@ void registerProfileFieldTests() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('حسابدار').last);
         await tester.pumpAndSettle();
-        expect(find.text('بازگرداندن مجوزها به پروفایل انتخاب‌شده'),
+        expect(find.text('برداشتن پروفایل و ویرایش اختصاصی'),
             findsOneWidget);
         expect(repo.writes, isEmpty);
       }
@@ -639,6 +781,7 @@ void registerProfileFieldTests() {
         if (width == 390) ...{
           'profile': 'PROFILE',
           'profile_revision': 'stamp',
+          'action_permissions': [actionGrant],
           'grants': {
             'Journal Entry': ['read', 'create']
           },
@@ -798,15 +941,7 @@ void registerTemplatePreviewTests() {
       await tester.tap(find.text('کنترل و نظارت').hitTestable());
       await tester.pumpAndSettle();
       final check = find.byKey(const ValueKey(actionGrant));
-      expect(tester.widget<CheckboxListTile>(check).value, isFalse);
-      await tester.scrollUntilVisible(find.text('اعمال الگوی ذخیره‌شده'), -100,
-          scrollable: accessScroll);
-      await Scrollable.ensureVisible(tester.element(find.text('اعمال الگوی ذخیره‌شده')), alignment: .45);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('اعمال الگوی ذخیره‌شده').hitTestable());
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(check, 160, scrollable: accessScroll);
-      await tester.pumpAndSettle();
+      expect(tester.widget<CheckboxListTile>(check).onChanged, isNull);
       expect(tester.widget<CheckboxListTile>(check).value, isTrue);
       expect(repo.writes, isEmpty);
       final save = find.text('ذخیره دسترسی‌ها');
@@ -814,15 +949,15 @@ void registerTemplatePreviewTests() {
       await tester.tap(save);
       await tester.pumpAndSettle();
       expect(repo.writes, isEmpty);
-      await tester.tap(find.text('تأیید تغییرات'));
-      await tester.pumpAndSettle();
       expect(find.text('تأیید تغییر دسترسی حساب'), findsOneWidget);
+      for (final name in ['سند حسابداری', 'تعیین تکلیف']) {
+        expect(find.descendant(of: find.byType(AlertDialog),
+            matching: find.textContaining(name)), findsOneWidget);
+      }
       await tester.tap(find.text('ادامه ویرایش'));
       await tester.pumpAndSettle();
       expect(repo.writes, isEmpty);
       await tester.tap(save);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('تأیید تغییرات'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('تأیید'));
       await tester.pumpAndSettle();
