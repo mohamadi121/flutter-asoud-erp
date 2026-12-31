@@ -240,6 +240,8 @@ class WorkflowInstanceSummary extends Equatable {
     this.referenceName = '',
     this.startedOn,
     this.completedOn,
+    this.cartableDueOn,
+    this.cartableDueKnown = false,
     this.localOnly = false,
     this.endOutcome = '',
     this.priority = '',
@@ -253,7 +255,8 @@ class WorkflowInstanceSummary extends Equatable {
   final String currentStage, currentStageTitle;
   final List<String> currentAssignees;
   final String referenceDoctype, referenceName;
-  final DateTime? startedOn, completedOn;
+  final DateTime? startedOn, completedOn, cartableDueOn;
+  final bool cartableDueKnown;
   final bool localOnly;
   final String endOutcome, priority, company, documentTypeKey, documentTypeLabel, senderName;
   final List<String> assigneeNames;
@@ -270,6 +273,8 @@ class WorkflowInstanceSummary extends Equatable {
         referenceName,
         startedOn,
         completedOn,
+        cartableDueOn,
+        cartableDueKnown,
         localOnly,
         endOutcome,
         priority,

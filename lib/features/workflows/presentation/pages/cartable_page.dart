@@ -498,7 +498,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                 final rows = {for (final t in previous?.items ?? <WorkflowTask>[]) t.id: t};
                 for (final t in page.items) { rows[t.id] = t; }
                 _taskPages[status] = WorkflowPage(rows.values.toList(),
-                    nextCursor: page.nextCursor, total: page.total, counts: page.counts ?? previous?.counts);
+                    nextCursor: page.nextCursor, total: page.total ?? (more ? previous?.total : null), counts: page.counts ?? previous?.counts);
               } catch (error) {
                 if (!mounted || generation != _loadGeneration) return;
                 if (_securityFailure(error)) _taskPages.remove(status);
@@ -518,7 +518,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
               _documentTypes.addAll(page.documentTypes.keys);
               final rows = {for (final i in previous?.items ?? <WorkflowInstanceSummary>[]) i.id: i};
               for (final i in page.items) { rows[i.id] = i; }
-              _sentPage = WorkflowPage(rows.values.toList(), nextCursor: page.nextCursor, total: page.total, counts: page.counts ?? previous?.counts);
+              _sentPage = WorkflowPage(rows.values.toList(), nextCursor: page.nextCursor, total: page.total ?? (more ? previous?.total : null), counts: page.counts ?? previous?.counts);
             } catch (error) {
               if (!mounted || generation != _loadGeneration) return;
               if (_securityFailure(error)) _sentPage = null;
@@ -1157,7 +1157,14 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: () { setState(() => _metric = selected ? null : metric); _load(); },
+          onTap: () {
+            setState(() {
+              _metric = selected ? null : metric;
+              _box = _Box.inprogress;
+              _view = 'all';
+            });
+            _load();
+          },
           child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
               child: Column(children: [
@@ -1197,7 +1204,14 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
             borderRadius: BorderRadius.circular(12),
             child: InkWell(
               borderRadius: BorderRadius.circular(12),
-              onTap: () { setState(() => _box = tab.$1); _load(); },
+              onTap: () {
+                setState(() {
+                  _box = tab.$1;
+                  _metric = null;
+                  _view = 'all';
+                });
+                _load();
+              },
               child: Padding(
                   padding:
                       const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
@@ -1503,7 +1517,7 @@ class _Item {
       directiveData?['overdue'] as bool? ??
       (open &&
           tasks.any((task) =>
-              task.status == 'Open' &&
+              task.canAct &&
               task.dueOn != null &&
               task.dueOn!.isBefore(DateTime.now())));
   /// The open task asking the user to act on a piece of equipment, if any.
@@ -1556,6 +1570,7 @@ class _Item {
     if (directiveData != null) {
       return DateTime.tryParse(directiveData!['due_date'] as String? ?? '');
     }
+    if (summary?.cartableDueKnown == true) return summary!.cartableDueOn;
     final dates = tasks
         .where((task) => task.status == 'Open' && task.dueOn != null)
         .map((task) => task.dueOn!)
