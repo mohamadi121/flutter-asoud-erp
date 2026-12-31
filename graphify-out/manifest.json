@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "lib/core/network/frappe_client.dart": {
-    "mtime": 1798655853.1291401,
-    "seen": 1798656050.0485747,
-    "ast_hash": "7fe8a11a52e2e87dcafc6bbbe6d6f932",
+    "mtime": 1798676678.9291096,
+    "seen": 1798677076.9750798,
+    "ast_hash": "ed1a998a85d6d9df300b4b0eae4f0b77",
     "semantic_hash": ""
   },
   "lib/core/network/session_vault.dart": {
@@ -348,9 +348,9 @@
     "semantic_hash": ""
   },
   "lib/features/dashboard/presentation/pages/settings_dashboard_content.dart": {
-    "mtime": 1798655790.905393,
-    "seen": 1798656050.0485747,
-    "ast_hash": "95dcaced87c4bbb8b7490b91d67f9203",
+    "mtime": 1798676769.759098,
+    "seen": 1798677076.9750798,
+    "ast_hash": "9acce901984edf64059973a624c5ba2e",
     "semantic_hash": ""
   },
   "lib/features/hr/data/frappe_hr_repository.dart": {
@@ -732,9 +732,9 @@
     "semantic_hash": ""
   },
   "lib/features/workflows/data/repositories/frappe_workflow_notification_repository.dart": {
-    "mtime": 1798488955.397048,
-    "seen": 1798579643.5750597,
-    "ast_hash": "101c0337815af82908c035aa9d87ede1",
+    "mtime": 1798676558.745294,
+    "seen": 1798677076.9750798,
+    "ast_hash": "9c18fe3038adc57c8c22f28109db9676",
     "semantic_hash": ""
   },
   "lib/features/workflows/data/repositories/frappe_workflow_repository.dart": {
@@ -846,9 +846,9 @@
     "semantic_hash": ""
   },
   "lib/features/workflows/presentation/cubit/workflow_notifications_cubit.dart": {
-    "mtime": 1798488955.449559,
-    "seen": 1798579643.5750597,
-    "ast_hash": "c6124953d9b2b5e20b511baaa934882a",
+    "mtime": 1798676558.726994,
+    "seen": 1798677076.9750798,
+    "ast_hash": "ffb016ec028d7bc37e9974e3c8d68864",
     "semantic_hash": ""
   },
   "lib/features/workflows/presentation/cubit/workflow_task_detail_cubit.dart": {
@@ -894,9 +894,9 @@
     "semantic_hash": ""
   },
   "lib/features/workflows/presentation/pages/workflow_notifications_page.dart": {
-    "mtime": 1798579122.3120582,
-    "seen": 1798579643.5750597,
-    "ast_hash": "e478b71082a17b26777a4d869bd7989a",
+    "mtime": 1798677201.727663,
+    "seen": 1798677427.7940598,
+    "ast_hash": "65215f28de7c0386e4f4c9feb2ee2d8c",
     "semantic_hash": ""
   },
   "lib/features/workflows/presentation/pages/workflow_stage_settings_page.dart": {
@@ -1116,9 +1116,9 @@
     "semantic_hash": ""
   },
   "test/features/workflows/workflow_notifications_cubit_test.dart": {
-    "mtime": 1798488955.6225343,
-    "seen": 1798579643.576043,
-    "ast_hash": "f68a73c1350114afa583bf124b214dd9",
+    "mtime": 1798676932.866536,
+    "seen": 1798677076.9750798,
+    "ast_hash": "d2665449481ac969b05a7c68441ed7b7",
     "semantic_hash": ""
   },
   "test/features/workflows/workflow_tasks_cubit_test.dart": {
@@ -1398,9 +1398,9 @@
     "semantic_hash": ""
   },
   "lib/features/employee/presentation/pages/employee_home_page.dart": {
-    "mtime": 1798579122.2830403,
-    "seen": 1798579643.5740433,
-    "ast_hash": "465038a5c8bdf87c35b57fd13fd9530d",
+    "mtime": 1798676972.7935755,
+    "seen": 1798677076.9750798,
+    "ast_hash": "08bc1810025ca1fcfa0ed98019d9f441",
     "semantic_hash": ""
   },
   "lib/features/employee/presentation/pages/employee_shell.dart": {
@@ -1416,9 +1416,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/data/personnel_file_repository.dart": {
-    "mtime": 1798579122.2940338,
-    "seen": 1798579643.5740433,
-    "ast_hash": "ffd508f21141292f48828b09abd8787f",
+    "mtime": 1798676828.20565,
+    "seen": 1798677076.9750798,
+    "ast_hash": "c0f1a523380f32ad9c0a26786d664e7c",
     "semantic_hash": ""
   },
   "lib/features/hr/domain/organization_templates.dart": {
@@ -6756,9 +6756,9 @@
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/correspondence_page.dart": {
-    "mtime": 1798655186.2628589,
-    "seen": 1798656050.0567763,
-    "ast_hash": "74f9a0782bfed76d3ff35451dd58895e",
+    "mtime": 1798676678.9341094,
+    "seen": 1798677076.9750798,
+    "ast_hash": "1228997d4fc96f7dc4daae040c6159f1",
     "semantic_hash": ""
   },
   "lib/features/hr/presentation/pages/hr_management_reports_page.dart": {
@@ -6819,6 +6819,18 @@
     "mtime": 1798574763.6522694,
     "seen": 1798579643.5770438,
     "ast_hash": "2c90b83f49b12c9e6707e8bc67728a6c",
+    "semantic_hash": ""
+  },
+  "lib/features/hr/presentation/widgets/announcement_editor.dart": {
+    "mtime": 1798677253.9258833,
+    "seen": 1798677427.7940598,
+    "ast_hash": "7fc63031a841199b83809867a3f4924d",
+    "semantic_hash": ""
+  },
+  "lib/features/workflows/presentation/widgets/notification_preferences.dart": {
+    "mtime": 1798676863.170647,
+    "seen": 1798677076.9750798,
+    "ast_hash": "d8640402188d4d6a74d7393124ec5419",
     "semantic_hash": ""
   }
 }

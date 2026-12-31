@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Notifications: refresh the authorized loaded window without clearing the list or
+  filter, reject stale session/office responses, route ordinary correspondence to its
+  existing detail, and refresh home counts. Extend the existing announcements page
+  with backend-authorized editing, publication, audiences, dates and revision checks.
+  Add optional native notification/email preferences to existing settings.
+  Requires the matching notification backend migration. Static review only; no local
+  tests, build, analyzer or lint were run and device layouts remain unverified.
+
 - CI #763: model designated administrators with explicit site authority; pass accounting edit capabilities into injected page tests, provide HR document grants, and keep denied-user assertions. Preserve the golden baseline. Use cancellable test-zone session streams and explicitly expand the locked permission section. No local test, analyzer or build was run.
 
 - Access CI fixtures: provide authorized accounting sessions and explicit personnel/document edit grants; keep denied-user assertions and align read-only organization navigation and unavailable-module counts with the current UI. Scroll nested permission groups into view before interaction. No local tests were run.
