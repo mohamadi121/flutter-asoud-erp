@@ -490,7 +490,7 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                 final page = await paged.getTasksPage(status: status,
                     company: scope.company, allOffices: scope.allOffices,
                     cursor: more ? previous?.nextCursor ?? '0' : '0', query: query,
-                    cartableCounts: true, documentType: type, sortOrder: _sort.name, view: _queryView, filters: _queryFilters);
+                    cartableCounts: false, documentType: type, sortOrder: _sort.name, view: _queryView, filters: _queryFilters);
                 if (!mounted || generation != _loadGeneration) return;
                 _documentTypeLabels.addAll(page.documentTypes);
                 _modules.addAll(page.documentModules.values.where((module) => module.isNotEmpty));
@@ -748,8 +748,8 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
       });
       return inBox &&
           (_metric == null || item.matches(_metric!)) &&
-          ((_serverFilters && item.directiveData == null && _type != _directiveType) ||
-            ((_type == null || item.typeKey == _type) &&
+          ((_serverFilters && (item.directiveData == null ? _type != _directiveType : _type == null || _type == _directiveType)) ||
+            ((!_serverFilters && (_type == null || item.typeKey == _type)) &&
             (query.isEmpty ||
               _normalize(
                       '${item.id} ${item.title} ${item.type} ${item.sender} ${item.recipients}')
@@ -1135,12 +1135,14 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
 
   Widget _metricCard(_Metric metric, String label, IconData icon, Color color) {
     final selected = _metric == metric;
-    final serverCount = (_taskPages['Open'] ?? _taskPages.values.firstOrNull)?.counts?[metric.name];
-    final directiveCount = _directiveCounts?[metric.name] ??
+    final serverCount = _type == _directiveType ? 0
+        : _sentPage?.counts?[metric.name] ??
+            (_taskPages['Open'] ?? _taskPages.values.firstOrNull)?.counts?[metric.name];
+    final directiveCount = _type != null && _type != _directiveType ? 0 : _directiveCounts?[metric.name] ??
         (_directivesLoaded && _directiveCursor == null
             ? _items.where((item) => item.directiveData != null && item.matches(metric)).length : null);
     final count = _partial || directiveCount == null ? null : serverCount == null
-        ? (_taskPages.isNotEmpty ? null : _items.where((item) => item.matches(metric)).length)
+        ? (_serverFilters ? null : _items.where((item) => item.matches(metric) && (_type == null || item.typeKey == _type)).length)
         : serverCount + directiveCount;
     return Expanded(
         child: Semantics(

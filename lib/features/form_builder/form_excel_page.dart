@@ -207,7 +207,7 @@ class _FormExcelPageState extends State<FormExcelPage> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  Text(_workflow ? 'ایجاد و ویرایش پیش‌نویس گردش کار با اکسل.' :
+                  Text(_workflow ? 'قالب اکسل را دریافت و ستون‌های ساده را تکمیل کنید؛ تنظیمات پیشرفته در صورت نیاز وارد می‌شوند.' :
                     'تعریف فرم و سند؛ ورود فایل فقط پیش‌نویس ذخیره می‌کند.'),
                   const SizedBox(height: 12),
                   _card('دریافت قالب اکسل', Icons.download_outlined, AsoudColors.primary,
@@ -301,7 +301,8 @@ class _FormExcelPageState extends State<FormExcelPage> {
                 leading: const Icon(Icons.account_tree_outlined),
                 title: Text(item['title']?.toString() ?? ''),
                 subtitle: Text([
-                  if (item['action'] == 'update') 'ویرایش پیش‌نویس' else 'ایجاد پیش‌نویس',
+                  if (item['new_version'] == true) 'ایجاد پیش‌نویس نسخهٔ جدید'
+                  else if (item['action'] == 'update') 'ویرایش پیش‌نویس' else 'ایجاد پیش‌نویس',
                   if (item['steps_count'] != null) '${toPersianDigits(item['steps_count'])} ایستگاه',
                 ].join(' · ')),
               )

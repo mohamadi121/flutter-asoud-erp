@@ -530,8 +530,8 @@ class _WorkflowCardState extends State<_WorkflowCard> {
                   if (widget.canManageWorkflows && item.isSystemTemplate)
                     const PopupMenuItem(
                         value: 'copy-system', child: Text('ایجاد کپی مستقل')),
-                  if (widget.canManageWorkflows && item.publishedVersion == 0 &&
-                      !item.isVersionDraft)
+                  if (widget.canManageWorkflows && !item.isVersionDraft &&
+                      item.status != WorkflowDefinitionStatus.archived)
                     PopupMenuItem(
                       value: 'activate',
                       child: Text(item.status == WorkflowDefinitionStatus.active

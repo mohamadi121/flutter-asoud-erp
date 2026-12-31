@@ -192,7 +192,7 @@ class FrappeWorkflowTaskRepository
        if (allOffices) 'all_offices': 1, if (query.isNotEmpty) 'query': query}, cursor);
     return WorkflowPage(page.items.whereType<Map>()
         .map((raw) => _instance(Map<String, dynamic>.from(raw))).toList(),
-        nextCursor: page.nextCursor, total: page.total, documentTypes: page.documentTypes, documentModules: page.documentModules);
+        nextCursor: page.nextCursor, total: page.total, counts: page.counts, documentTypes: page.documentTypes, documentModules: page.documentModules);
   }
 
   @override
