@@ -10,9 +10,10 @@ import '../../data/correspondence_repository.dart';
 
 class CorrespondencePage extends StatefulWidget {
   const CorrespondencePage(
-      {required this.repository, this.initialBox = 'inbox', super.key});
+      {required this.repository, this.initialBox = 'inbox', this.initialName, super.key});
   final CorrespondenceRepository repository;
   final String initialBox;
+  final String? initialName;
   @override
   State<CorrespondencePage> createState() => _CorrespondencePageState();
 }
@@ -36,7 +37,14 @@ class _CorrespondencePageState extends State<CorrespondencePage> {
   void initState() {
     super.initState();
     _connect();
-    _load();
+    _loadInitial();
+  }
+
+  Future<void> _loadInitial() async {
+    await _load();
+    if (mounted && _error == null && widget.initialName != null) {
+      await _open({'id': widget.initialName});
+    }
   }
 
   void _connect() {

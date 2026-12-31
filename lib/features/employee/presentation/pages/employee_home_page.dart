@@ -1,5 +1,6 @@
 import 'dart:async';
 import '../../../hr/presentation/widgets/announcement_detail.dart';
+import '../../../hr/presentation/widgets/announcement_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -71,6 +72,28 @@ class EmployeeHomePage extends StatefulWidget {
 }
 
 class _EmployeeHomePageState extends State<EmployeeHomePage> {
+  Timer? _notificationTimer;
+  StreamSubscription<bool>? _session;
+  bool _sessionInvalid = false, _refreshing = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _session ??= (files.client is FrappeClient ? (files.client as FrappeClient).accessChanges
+        : files.client.authenticationChanges).listen((authenticated) {
+      if (!mounted) return;
+      setState(() { _sessionInvalid = !authenticated; homeData = null; });
+      if (authenticated) _reload();
+    });
+    _notificationTimer ??= Timer.periodic(const Duration(seconds: 45), (_) {
+      if (mounted && !_sessionInvalid && !_refreshing && !widget.demoPreview &&
+          ModalRoute.of(context)?.isCurrent == true && TickerMode.of(context) &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) _reload();
+    });
+  }
+
+  @override
+  void dispose() { _notificationTimer?.cancel(); _session?.cancel(); super.dispose(); }
   late final PersonnelFileRepository files = widget.files ??
       context.read<PersonnelFileRepository?>() ??
       PersonnelFileRepository(context.read<FrappeApiClient>());
@@ -88,16 +111,17 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
   @override
   void didUpdateWidget(covariant EmployeeHomePage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.dailyWork &&
-        (widget.company != oldWidget.company ||
+    if (widget.company != oldWidget.company ||
             widget.dailyWork != oldWidget.dailyWork ||
-            widget.demoPreview != oldWidget.demoPreview)) {
+            widget.demoPreview != oldWidget.demoPreview) {
       future = _loadHome();
       homeData = null;
     }
   }
 
   Future<void> _reload() async {
+    if (!mounted || _sessionInvalid) return;
+    _refreshing = true;
     final next = _loadHome();
     setState(() {
       future = next;
@@ -107,6 +131,7 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
       refreshVersion++;
     });
     await next.catchError((_) => EmployeeHome.fromJson(const {}));
+    _refreshing = false;
   }
 
   Future<void> _push(Widget page) async {
@@ -185,7 +210,8 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.dailyWork
+  Widget build(BuildContext context) => _sessionInvalid
+      ? const Center(child: Text('نشست تغییر کرده است؛ دوباره وارد شوید.')) : widget.dailyWork
       ? _dailyWork()
       : Directionality(
           textDirection: TextDirection.rtl,
@@ -200,7 +226,8 @@ class _EmployeeHomePageState extends State<EmployeeHomePage> {
                               builder: (context, home) => _TopBar(
                                   company: widget.company,
                                   now: widget.now ?? DateTime.now(),
-                                  unread: home.data?.counts.unreadNotifications ?? 0,
+                                  unread: home.connectionState == ConnectionState.done && !home.hasError
+                                      ? home.data?.counts.unreadNotifications : null,
                                   onProfile: _profile,
                                   onNotifications: () =>
                                       _push(WorkflowNotificationsPage(company: widget.company))),
@@ -380,7 +407,7 @@ class _TopBar extends StatelessWidget {
       required this.unread,
       required this.onNotifications,
       required this.onProfile});
-  final int unread;
+  final int? unread;
   final String company;
   final DateTime now;
   final VoidCallback onNotifications, onProfile;
@@ -412,8 +439,8 @@ class _TopBar extends StatelessWidget {
               tooltip: 'اعلان‌ها',
               onPressed: onNotifications,
               icon: Badge(
-                  isLabelVisible: unread > 0,
-                  label: Text(toPersianDigits(unread)),
+                  isLabelVisible: unread == null || unread! > 0,
+                  label: Text(unread == null ? '—' : toPersianDigits(unread!)),
                   child: const Icon(Icons.notifications_none_rounded))),
           IconButton(
               tooltip: 'پرونده من',
@@ -638,10 +665,24 @@ class AnnouncementsPage extends StatefulWidget {
 
 class _AnnouncementsPageState extends State<AnnouncementsPage> {
   int _page = 0;
+  bool _managing = false;
+  Map<String, dynamic> _management = const {};
   bool get _demo => widget.demoItems != null && !widget.repository.client.isAuthenticated;
-  Future<List<Announcement>> _load() => _demo
-      ? Future.value(widget.demoItems) : _page == 0
-          ? widget.repository.announcements() : widget.repository.announcementPage(_page * 50);
+  Future<List<Announcement>> _load() async {
+    if (_demo) return widget.demoItems!;
+    if (!widget.repository.client.isAuthenticated) return widget.repository.announcements();
+    final management = await widget.repository.announcementManagement(start: _page * 50);
+    if (!mounted) return [];
+    _management = management;
+    if (_managing) return ((management['items'] as List?) ?? const []).whereType<Map>()
+      .map((row) => Announcement.fromJson(Map<String, dynamic>.from(row))).toList();
+    return _page == 0 ? widget.repository.announcements() : widget.repository.announcementPage(_page * 50);
+  }
+
+  Future<void> _edit([String? name]) async {
+    await showAnnouncementEditor(context, widget.repository, _management, name: name);
+    if (mounted) setState(() { future = _load(); });
+  }
   late Future<List<Announcement>> future = _load();
   StreamSubscription<bool>? _session;
   String? _sessionError;
@@ -649,10 +690,13 @@ class _AnnouncementsPageState extends State<AnnouncementsPage> {
   @override
   void initState() {
     super.initState();
-    _session = widget.repository.client.authenticationChanges.listen((authenticated) {
+    _session = (widget.repository.client is FrappeClient
+        ? (widget.repository.client as FrappeClient).accessChanges
+        : widget.repository.client.authenticationChanges).listen((authenticated) {
       if (!mounted) return;
       setState(() {
         _sessionError = authenticated ? null : 'نشست تغییر کرده است؛ دوباره وارد شوید.';
+        _management = const {};
         if (authenticated) {
           _page = 0;
           future = _load();
@@ -692,15 +736,24 @@ class _AnnouncementsPageState extends State<AnnouncementsPage> {
               if (!snapshot.hasData) {
                 return const Center(child: CircularProgressIndicator());
               }
-              if (snapshot.data!.isEmpty && _page == 0) {
+              if (snapshot.data!.isEmpty && _page == 0 && _management['can_create'] != true && _management['can_write'] != true) {
                 return const Center(
                     child: Text('اطلاعیه‌ای وجود ندارد.',
                         style: TextStyle(color: AsoudColors.muted)));
               }
               return ListView(padding: const EdgeInsets.all(16), children: [
+                if (!_demo && _management['can_create'] == true)
+                  TextButton.icon(onPressed: _edit, icon: const Icon(Icons.add), label: const Text('ایجاد اطلاعیه')),
+                if (!_demo && _management['can_write'] == true)
+                  SwitchListTile(title: const Text('مدیریت و پیش‌نویس‌ها'), value: _managing,
+                    onChanged: (value) => setState(() { _managing = value; _page = 0; future = _load(); })),
                 for (final item in snapshot.data!)
                   AnnouncementCard(announcement: item, onTap: _demo ? null : () async {
-                    await showAnnouncementDetail(context, widget.repository.client, item.name);
+                    if (_managing) {
+                      await _edit(item.name);
+                    } else {
+                      await showAnnouncementDetail(context, widget.repository.client, item.name);
+                    }
                     if (mounted) setState(() { future = _load(); });
                   }),
                 if (!_demo) Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
