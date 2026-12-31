@@ -46,17 +46,22 @@ class DashboardLandingPage extends StatefulWidget {
 class _DashboardLandingPageState extends State<DashboardLandingPage> {
   late Future<_LandingState> _landing;
   StreamSubscription<void>? _syncChanges;
+  StreamSubscription<bool>? _accessChanges;
 
   @override
   void initState() {
     super.initState();
     _landing = _loadLanding();
     _syncChanges = syncServiceOf(context)?.changes.listen((_) => _reload());
+    final client = context.read<FrappeApiClient?>();
+    _accessChanges = (client is FrappeClient ? client.accessChanges : client?.authenticationChanges)
+        ?.listen((_) { if (mounted) _reload(); });
   }
 
   @override
   void dispose() {
     unawaited(_syncChanges?.cancel());
+    unawaited(_accessChanges?.cancel());
     super.dispose();
   }
 
@@ -236,6 +241,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
 
   int selectedIndex = 0;
   late Future<Capabilities> _capabilities;
+  StreamSubscription<bool>? _accessChanges;
   String? get officeName => widget.officeName;
   Office? get office => widget.office;
   bool get offlinePreview => widget.offlinePreview;
@@ -246,7 +252,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   void didUpdateWidget(covariant DashboardPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.officeName != widget.officeName || oldWidget.offlinePreview != widget.offlinePreview) {
-      _capabilities = capabilitiesOf(context, offlinePreview: widget.offlinePreview);
+      _capabilities = capabilitiesOf(context, offlinePreview: widget.offlinePreview, company: officeName);
     }
   }
 
@@ -254,20 +260,27 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final client = context.read<FrappeApiClient?>();
+    _accessChanges = (client is FrappeClient ? client.accessChanges : client?.authenticationChanges)
+        ?.listen((_) {
+          if (mounted) setState(() => _capabilities = capabilitiesOf(context,
+              offlinePreview: widget.offlinePreview, company: officeName));
+        });
     _capabilities =
-        capabilitiesOf(context, offlinePreview: widget.offlinePreview);
+        capabilitiesOf(context, offlinePreview: widget.offlinePreview, company: officeName);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_accessChanges?.cancel());
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
-      setState(() => _capabilities = capabilitiesOf(context, offlinePreview: widget.offlinePreview));
+      setState(() => _capabilities = capabilitiesOf(context, offlinePreview: widget.offlinePreview, company: officeName));
     }
   }
 
@@ -322,6 +335,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                           ],
                           if (!hasOffice && !loadError)
                             FutureBuilder<Capabilities>(
+                                key: ValueKey(('office', _capabilities)),
                                 future: _capabilities,
                                 builder: (context, caps) => caps
                                             .data?.canCreateOffice ==
@@ -369,6 +383,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                                     fontSize: 14, fontWeight: FontWeight.w900)),
                             const SizedBox(height: 8),
                             FutureBuilder<Capabilities>(
+                              key: ValueKey(('shortcuts', _capabilities)),
                               future: _capabilities,
                               builder: (context, snapshot) {
                                 if (!snapshot.hasData) {

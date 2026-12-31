@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "lib/core/network/frappe_client.dart": {
-    "mtime": 1798655853.1291401,
-    "seen": 1798656050.0485747,
-    "ast_hash": "7fe8a11a52e2e87dcafc6bbbe6d6f932",
+    "mtime": 1798676379.0476637,
+    "seen": 1798676903.023227,
+    "ast_hash": "aa5239576f54c903e22f38713955ca1c",
     "semantic_hash": ""
   },
   "lib/core/network/session_vault.dart": {
@@ -168,9 +168,9 @@
     "semantic_hash": ""
   },
   "lib/features/accounting/presentation/cubit/account_form_cubit.dart": {
-    "mtime": 1797628547.6806147,
-    "seen": 1798579643.5740433,
-    "ast_hash": "21e8da576517f2e59514d1aac67e6d3e",
+    "mtime": 1798676403.3506866,
+    "seen": 1798676903.023227,
+    "ast_hash": "cc5815f3fff08610e8349437f5a5c087",
     "semantic_hash": ""
   },
   "lib/features/accounting/presentation/cubit/account_form_state.dart": {
@@ -198,9 +198,9 @@
     "semantic_hash": ""
   },
   "lib/features/accounting/presentation/pages/account_form_page.dart": {
-    "mtime": 1798655186.226194,
-    "seen": 1798656050.0485747,
-    "ast_hash": "a9fca272a54af582275c3f88d0cabf0b",
+    "mtime": 1798676379.0552332,
+    "seen": 1798676903.023227,
+    "ast_hash": "49ca42a8db4f604a8d3c8ea0f93409fb",
     "semantic_hash": ""
   },
   "lib/features/accounting/presentation/pages/account_level_page.dart": {
@@ -210,9 +210,9 @@
     "semantic_hash": ""
   },
   "lib/features/accounting/presentation/pages/accounting_home_page.dart": {
-    "mtime": 1798655186.2330904,
-    "seen": 1798656050.0485747,
-    "ast_hash": "820f17d2e0fc25d7d760ffd2e7dde254",
+    "mtime": 1798676443.8144403,
+    "seen": 1798676903.023227,
+    "ast_hash": "df390c183a2de96330b29614ea2e98b4",
     "semantic_hash": ""
   },
   "lib/features/accounting/presentation/pages/chart_excel_import_page.dart": {
@@ -228,9 +228,9 @@
     "semantic_hash": ""
   },
   "lib/features/accounting/presentation/pages/chart_setup_page.dart": {
-    "mtime": 1798655186.2351298,
-    "seen": 1798656050.0485747,
-    "ast_hash": "1711df53589934c44be22f54568782c0",
+    "mtime": 1798676379.0602303,
+    "seen": 1798676903.023227,
+    "ast_hash": "3631dee5c75fb1e638ccd393ab0e69a2",
     "semantic_hash": ""
   },
   "lib/features/accounting/presentation/pages/chart_template_page.dart": {
@@ -318,9 +318,9 @@
     "semantic_hash": ""
   },
   "lib/features/base_setup/presentation/pages/base_accounting_setup_page.dart": {
-    "mtime": 1798655186.2412062,
-    "seen": 1798656050.0485747,
-    "ast_hash": "3abbec1f41a24534483a27de04094d0f",
+    "mtime": 1798676690.3456705,
+    "seen": 1798676903.023227,
+    "ast_hash": "e768c81bf002d5217d2bb0ae482781ad",
     "semantic_hash": ""
   },
   "lib/features/base_setup/presentation/pages/fiscal_years_page.dart": {
@@ -336,9 +336,9 @@
     "semantic_hash": ""
   },
   "lib/features/dashboard/presentation/pages/dashboard_page.dart": {
-    "mtime": 1798655186.2484045,
-    "seen": 1798656050.0485747,
-    "ast_hash": "e3aa399f16f0570b2adefa41517b5db3",
+    "mtime": 1798677251.6563973,
+    "seen": 1798677272.778421,
+    "ast_hash": "3d224ad63f795b14bd782856cea2f830",
     "semantic_hash": ""
   },
   "lib/features/dashboard/presentation/pages/first_office_card.dart": {
@@ -348,9 +348,9 @@
     "semantic_hash": ""
   },
   "lib/features/dashboard/presentation/pages/settings_dashboard_content.dart": {
-    "mtime": 1798655790.905393,
-    "seen": 1798656050.0485747,
-    "ast_hash": "95dcaced87c4bbb8b7490b91d67f9203",
+    "mtime": 1798677251.6546664,
+    "seen": 1798677272.778421,
+    "ast_hash": "b9a42991bb1ba3142436e5e336c74ce7",
     "semantic_hash": ""
   },
   "lib/features/hr/data/frappe_hr_repository.dart": {
@@ -894,9 +894,9 @@
     "semantic_hash": ""
   },
   "lib/features/workflows/presentation/pages/workflow_notifications_page.dart": {
-    "mtime": 1798579122.3120582,
-    "seen": 1798579643.5750597,
-    "ast_hash": "e478b71082a17b26777a4d869bd7989a",
+    "mtime": 1798677084.942524,
+    "seen": 1798677272.778421,
+    "ast_hash": "99b0406c698c3a5761f6190ebfc96427",
     "semantic_hash": ""
   },
   "lib/features/workflows/presentation/pages/workflow_stage_settings_page.dart": {
@@ -966,9 +966,9 @@
     "semantic_hash": ""
   },
   "test/features/accounting/account_form_cubit_test.dart": {
-    "mtime": 1797628547.863165,
-    "seen": 1798579643.5750597,
-    "ast_hash": "f1a443e3bc8412c39858124ae0f4595a",
+    "mtime": 1798676495.3685267,
+    "seen": 1798676903.023227,
+    "ast_hash": "1d82e5858146ccb7e957e7184cdf3373",
     "semantic_hash": ""
   },
   "test/features/accounting/account_tree_interaction_test.dart": {
@@ -1392,9 +1392,9 @@
     "semantic_hash": ""
   },
   "lib/features/employee/domain/employee_mode.dart": {
-    "mtime": 1798655186.257874,
-    "seen": 1798656050.0485747,
-    "ast_hash": "565a54f9f8f86e273f946b1705424ce6",
+    "mtime": 1798676690.3443718,
+    "seen": 1798676903.023227,
+    "ast_hash": "2cf64b6bc6bfca89bb929247e534eeaf",
     "semantic_hash": ""
   },
   "lib/features/employee/presentation/pages/employee_home_page.dart": {
@@ -1770,9 +1770,9 @@
     "semantic_hash": ""
   },
   "lib/core/auth/capabilities.dart": {
-    "mtime": 1798655853.1291401,
-    "seen": 1798656050.0485747,
-    "ast_hash": "e758668653df86f89401758edfbec8d8",
+    "mtime": 1798676821.2713838,
+    "seen": 1798676903.023227,
+    "ast_hash": "aaacc08feda3748c53e161a2ed05ed7c",
     "semantic_hash": ""
   },
   "lib/core/offline/queued_offline_exception.dart": {
@@ -3084,9 +3084,9 @@
     "semantic_hash": ""
   },
   "test/core/auth/capabilities_test.dart": {
-    "mtime": 1798655875.492021,
-    "seen": 1798656050.0603244,
-    "ast_hash": "f83718adc9d6f32525ed7dcbd4e44dea",
+    "mtime": 1798676835.9952705,
+    "seen": 1798676903.023227,
+    "ast_hash": "05170f7014f606c3f4ceb60f8dcdd971",
     "semantic_hash": ""
   },
   "test/core/network/directive_read_methods_test.dart": {
@@ -5418,15 +5418,15 @@
     "semantic_hash": ""
   },
   "lib/features/dashboard/data/operations_repository.dart": {
-    "mtime": 1798655558.2484984,
-    "seen": 1798656050.0485747,
-    "ast_hash": "0b1b98f4e98c0812b3d3b4c6c268eff2",
+    "mtime": 1798676403.3536868,
+    "seen": 1798676903.023227,
+    "ast_hash": "3dc211d18a301f133790abf19be6ec28",
     "semantic_hash": ""
   },
   "lib/features/dashboard/presentation/pages/operations_page.dart": {
-    "mtime": 1798488955.2798157,
-    "seen": 1798579643.5740433,
-    "ast_hash": "9e5b98c2e55f2c4adfcd819cc5710fb7",
+    "mtime": 1798676690.346328,
+    "seen": 1798676903.023227,
+    "ast_hash": "9d4fd10f2dc615f47ec28f4d0dceb0a5",
     "semantic_hash": ""
   },
   "lib/features/employee/presentation/pages/daily_work_view.dart": {
@@ -5520,9 +5520,9 @@
     "semantic_hash": ""
   },
   "lib/features/roles/presentation/access_profiles_page.dart": {
-    "mtime": 1798656076.6754727,
-    "seen": 1798656123.750568,
-    "ast_hash": "1add2dafa326062aa25caa40ea466902",
+    "mtime": 1798677080.6636305,
+    "seen": 1798677272.778421,
+    "ast_hash": "d472dae2a85de4c41a471367a53f0672",
     "semantic_hash": ""
   },
   "lib/features/roles/presentation/office_access_layout.dart": {
@@ -5532,21 +5532,21 @@
     "semantic_hash": ""
   },
   "lib/features/roles/presentation/office_account_create.dart": {
-    "mtime": 1798655655.5839076,
-    "seen": 1798656050.0567763,
-    "ast_hash": "70231845186d5d7751b70d3969b96a94",
+    "mtime": 1798677080.6658182,
+    "seen": 1798677272.778421,
+    "ast_hash": "09f1893a6831ccafacc98c6eea34bc63",
     "semantic_hash": ""
   },
   "lib/features/roles/presentation/office_users_page.dart": {
-    "mtime": 1798655685.8675785,
-    "seen": 1798656050.0567763,
-    "ast_hash": "eb2683d6c5199fdbc4746bf65d548e1e",
+    "mtime": 1798676756.984797,
+    "seen": 1798676903.023227,
+    "ast_hash": "2d2f866d4410dfb05dc1367a7d2e5286",
     "semantic_hash": ""
   },
   "lib/features/roles/presentation/secretariat_permission_groups.dart": {
-    "mtime": 1798655186.2744884,
-    "seen": 1798656050.0567763,
-    "ast_hash": "f7b24537841a70ce6a04a6dc0ec0555b",
+    "mtime": 1798676973.5231812,
+    "seen": 1798677272.778421,
+    "ast_hash": "1799f7d632be7fe5d17af6d7681fd575",
     "semantic_hash": ""
   },
   "lib/features/secretariats/data/secretariat_numbering_format.dart": {
@@ -5562,9 +5562,9 @@
     "semantic_hash": ""
   },
   "lib/features/secretariats/data/secretariat_repository.dart": {
-    "mtime": 1798655186.2775033,
-    "seen": 1798656050.05927,
-    "ast_hash": "0a1c2a8df695ad8933b2604586f3c0b4",
+    "mtime": 1798677085.9772303,
+    "seen": 1798677272.778421,
+    "ast_hash": "ac6787ec309ffc0fdbba061cf01bbae6",
     "semantic_hash": ""
   },
   "lib/features/secretariats/data/secretariat_workflows.dart": {
@@ -5610,9 +5610,9 @@
     "semantic_hash": ""
   },
   "lib/features/secretariats/presentation/secretariat_home_page.dart": {
-    "mtime": 1798655186.2775033,
-    "seen": 1798656050.05927,
-    "ast_hash": "ec6346148bbedec355c17b454c919a68",
+    "mtime": 1798677093.3459022,
+    "seen": 1798677272.778421,
+    "ast_hash": "dcbdbf934761d0e656b17dc019acc581",
     "semantic_hash": ""
   },
   "lib/features/secretariats/presentation/secretariat_members_page.dart": {
@@ -6060,9 +6060,9 @@
     "semantic_hash": ""
   },
   "test/ui/office_access_profiles_test.dart": {
-    "mtime": 1798655853.1341977,
-    "seen": 1798656050.0603244,
-    "ast_hash": "ff727561e46c858903ea3e8ffb01c1ab",
+    "mtime": 1798677023.9614327,
+    "seen": 1798677272.778421,
+    "ast_hash": "e81aa09272868887cc6641e0a093ccd4",
     "semantic_hash": ""
   },
   "test/ui/operations_page_test.dart": {
@@ -6102,9 +6102,9 @@
     "semantic_hash": ""
   },
   "test/ui/secretariat_permission_groups_test.dart": {
-    "mtime": 1798655186.3044934,
-    "seen": 1798656050.0603244,
-    "ast_hash": "675a327ebb4e996b566f962a632d608c",
+    "mtime": 1798677016.4933956,
+    "seen": 1798677272.778421,
+    "ast_hash": "08bd1b805acb4855480ebe2e313347ff",
     "semantic_hash": ""
   },
   "test/ui/secretariat_registers_page_test.dart": {
@@ -6786,9 +6786,9 @@
     "semantic_hash": ""
   },
   "lib/features/secretariats/presentation/letter_pages.dart": {
-    "mtime": 1798655186.2775033,
-    "seen": 1798656050.05927,
-    "ast_hash": "21baa4172144abe9e34783de367ceefc",
+    "mtime": 1798677004.6805665,
+    "seen": 1798677272.778421,
+    "ast_hash": "d9196558b57986a3eedd46af2e1160c3",
     "semantic_hash": ""
   },
   "test/features/directives/directive_detail_test.dart": {
@@ -6810,15 +6810,27 @@
     "semantic_hash": ""
   },
   "test/features/secretariats/letter_pages_test.dart": {
-    "mtime": 1798655186.2974782,
-    "seen": 1798656050.0603244,
-    "ast_hash": "9a92401e1d3957441bab9b37d91c7c93",
+    "mtime": 1798677016.4947085,
+    "seen": 1798677272.778421,
+    "ast_hash": "cf01ce6bc274433a5b5d394879b8b8d2",
     "semantic_hash": ""
   },
   "docs/parties-delivery-2026-12-29.md": {
     "mtime": 1798574763.6522694,
     "seen": 1798579643.5770438,
     "ast_hash": "2c90b83f49b12c9e6707e8bc67728a6c",
+    "semantic_hash": ""
+  },
+  "lib/features/roles/presentation/access_permission_navigation.dart": {
+    "mtime": 1798677100.8415394,
+    "seen": 1798677272.778421,
+    "ast_hash": "580b6c138c301bede4303494a9560f91",
+    "semantic_hash": ""
+  },
+  "test/features/roles/independent_profile_permissions_test.dart": {
+    "mtime": 1798677054.0723822,
+    "seen": 1798677272.778421,
+    "ast_hash": "ada02ec7d5a75ba4d4a19287d6f6020a",
     "semantic_hash": ""
   }
 }

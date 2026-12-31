@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -52,17 +54,22 @@ class SettingsDashboardContent extends StatefulWidget {
 
 class _SettingsDashboardContentState extends State<SettingsDashboardContent> with WidgetsBindingObserver {
   Future<FrappeUserContext?>? user;
+  StreamSubscription<bool>? _accessChanges;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final client = context.read<FrappeApiClient?>();
+    _accessChanges = (client is FrappeClient ? client.accessChanges : client?.authenticationChanges)
+        ?.listen((_) { if (mounted) _refreshUser(); });
     user = _loadUser();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _accessChanges?.cancel();
     super.dispose();
   }
 
@@ -82,7 +89,12 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> wit
     try {
       final client = context.read<FrappeApiClient>();
       if (!client.isAuthenticated) return null;
-      return await client.getCurrentUser().timeout(const Duration(seconds: 8));
+      final result = await (client is FrappeClient
+          ? client.getCurrentUser(allowOffline: false) : client.getCurrentUser())
+          .timeout(const Duration(seconds: 8));
+      if (result.permissions.contains('business.scope_checked') && widget.company != null &&
+          result.permissionCompany != widget.company) return null;
+      return result;
     } catch (_) {
       // Profile failure must not block the navigation hub or imply admin access.
       return null;
@@ -195,6 +207,7 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> wit
             ],
             const SizedBox(height: 16),
             FutureBuilder<FrappeUserContext?>(
+              key: ValueKey(('profile', user)),
               future: user,
               builder: (context, snapshot) {
                 final profile = snapshot.data;
@@ -299,6 +312,7 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> wit
               ),
             const SizedBox(height: 10),
             FutureBuilder<FrappeUserContext?>(
+              key: ValueKey(('permissions', user)),
               future: user,
               builder: (context, snapshot) {
                 final capabilities = Capabilities.fromRoles(

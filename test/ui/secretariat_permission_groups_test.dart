@@ -68,10 +68,17 @@ void main() {
     expect(changeActionSelection(download, true, groups, selected, const [], grants), isNotNull);
     expect(selected, isEmpty);
     expect(grants, isEmpty);
+    expect(changeActionSelection(download, true, groups, selected, native, grants), isNotNull);
+    expect(selected, isEmpty);
+    expect(grants, isEmpty);
+    grants[letter] = ['read'];
     expect(changeActionSelection(download, true, groups, selected, native, grants), isNull);
     expect(selected, {read, view, attachment, download});
     expect(grants, {letter: ['read']});
-    expect(changeActionSelection(attachment, false, groups, selected, native, grants), isNotNull);
+    expect(changeActionSelection(attachment, false, groups, selected, native, grants), isNull);
+    expect(selected, {read, view});
+    expect(grants, {letter: ['read']});
+    expect(changeActionSelection(attachment, true, groups, selected, native, grants), isNull);
     expect(changeActionSelection(download, false, groups, selected, native, grants), isNull);
     expect(selected, {read, view, attachment});
   });
@@ -83,6 +90,29 @@ void main() {
           'permissions': [{'action_keys': ['form.$title.submit'], 'title': '$title · ارسال فرم'}]},
     ]);
     expect(labels.values, unorderedEquals(['مرخصی · ارسال فرم', 'مأموریت · ارسال فرم']));
+  });
+
+  test('specialized selection never changes native ticks', () {
+    final selected = <String>{};
+    final grants = <String, List<String>>{};
+    const action = 'secretariat.draft.update';
+    final catalog = <AccessMap>[
+      {'doctype': letter, 'actions': ['read', 'write']},
+    ];
+    final groups = <AccessMap>[
+      {'permissions': [
+        {'action_keys': [action], 'requires': <String>[],
+          'requires_grants': {letter: ['write']},
+          'grantable': true, 'editable': true},
+      ]},
+    ];
+    expect(changeActionSelection(action, true, groups, selected, catalog, grants), isNotNull);
+    expect(grants, isEmpty);
+    expect(selected, isEmpty);
+    grants[letter] = ['write'];
+    expect(changeActionSelection(action, true, groups, selected, catalog, grants), isNull);
+    expect(selected, {action});
+    expect(grants, {letter: ['write']});
   });
 
   for (final width in [320.0, 390.0, 430.0]) {

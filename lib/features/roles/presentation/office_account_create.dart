@@ -9,6 +9,7 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
   Future<AccessMap>? hrSnapshot;
   late Future<dynamic> officeProfiles;
   AccessMap? selectedProfile;
+  bool liveProfile = false;
   List<AccessMap> selectedGroups = [];
   Map<String, List<String>>? manualGrants;
   Set<String> get selectedActions => actionPermissionKeys(selectedProfile?['action_permissions']);
@@ -33,6 +34,7 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
     error = null;
     channels.clear();
     selectedProfile = null;
+    liveProfile = false;
     manualGrants = null;
     selectedGroups = [];
     grants = {};
@@ -92,6 +94,21 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
     });
     var created = false;
     try {
+      AccessMap? profilePreview;
+      if (selectedProfile case final profile?) {
+        final response = await widget.repository.call('get_profile', {
+          'company': widget.company, 'name': profile['name'], 'preview': 1,
+          'title': profile['title'], 'description': profile['description'] ?? '',
+          'enabled': 1, 'grants': grants,
+          'action_permissions': selectedActions.toList()..sort(),
+        });
+        if (response is! Map || response['preview'] is! Map) throw const ApiException.protocol();
+        profilePreview = Map<String, dynamic>.from(response['preview'] as Map);
+        if (profilePreview['effective_grants'] is! Map || profilePreview['effective_actions'] is! List) {
+          throw const ApiException.protocol();
+        }
+      }
+      if (!mounted) return;
       final confirm = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
@@ -106,10 +123,17 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
               const Text('دسترسی اولیه: پایهٔ شخصی در همین دفتر'),
               if (selectedProfile case final profile?)
                 Text('پروفایل دسترسی: ${profile['title']}'),
+              if (selectedProfile != null) ...[
+                Text(liveProfile ? 'اتصال زنده: تغییرات تأییدشده بعدی پروفایل روی سهم این حساب اعمال می‌شود.'
+                    : 'کپی ثابت: تغییرات بعدی پروفایل، این حساب را تغییر نمی‌دهد.'),
+                const Text('این پیش‌نمایش، سهم پروفایل برای حساب جدید است؛ حساب هنوز ساخته نشده است.'),
+                Text('${profilePreview?['scope_notice'] ?? ''}'),
+              ],
               for (final change in permissionChanges(
-                before: const {}, after: grants,
+                before: const {}, after: profilePreview == null ? grants : accessGrants(profilePreview['effective_grants']),
                 catalog: accessRows(person['catalog']), groups: selectedGroups,
-                initialActions: const {}, selectedActions: selectedActions,
+                initialActions: const {}, selectedActions: profilePreview == null
+                    ? selectedActions : actionPermissionKeys(profilePreview['effective_actions']),
               ))
                 Text(change),
               if (generate)
@@ -138,6 +162,7 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
         if (selectedProfile case final profile?) ...{
           'profile': profile['name'],
           'profile_revision': profile['modified'],
+          'profile_operation': liveProfile ? 'link' : 'apply',
           if (selectedActions.isNotEmpty) 'action_permissions': selectedActions.toList()..sort(),
         },
         if (selectedProfile != null ||
@@ -379,6 +404,7 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
                   void selectProfile(AccessMap? profile) {
                     setState(() {
                       if (profile == null) {
+                        liveProfile = false;
                         grants = manualGrants ?? {};
                         manualGrants = null;
                         selectedGroups = [];
@@ -443,7 +469,11 @@ class _OfficeAccountCreateState extends State<OfficeAccountCreate> {
                             const Text('کادر نارنجی نشان‌دهنده مجوز اختصاصی این حساب است.', style: _createHelp),
                         ],
                         if (selectedProfile != null) ...[
-                          const Text('مجوزهای سند و اقدامات تخصصی پروفایل با هم کپی می‌شوند. تغییر اختصاصی پس از ایجاد حساب در دسترس است.',
+                          SwitchListTile(value: liveProfile,
+                            title: const Text('اتصال زنده به پروفایل'),
+                            subtitle: const Text('خاموش: کپی ثابت؛ روشن: سهم پروفایل با ذخیره‌های تأییدشده بعدی به‌روز می‌شود.'),
+                            onChanged: busy ? null : (value) => setState(() => liveProfile = value)),
+                          const Text('نوع اتصال و مجوزها پیش از ایجاد بازبینی می‌شوند. تغییر اختصاصی پس از ایجاد حساب در دسترس است.',
                               style: _createHelp),
                         ],
                         OutlinedButton(

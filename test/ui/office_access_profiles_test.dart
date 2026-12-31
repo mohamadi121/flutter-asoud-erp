@@ -87,6 +87,18 @@ class Repo extends AccessManagementRepository {
   };
   @override
   Future<dynamic> call(String method, Map<String, dynamic> args) async {
+    if (method == 'get_profile') {
+      reads.add({'endpoint': method, ...args});
+      return {
+        'name': args['name'], 'modified': 'stamp', 'history': <Map>[], 'history_next': null,
+        if (args['preview'] == 1) 'preview': {
+          'confirmation': 'reviewed-impact', 'added_count': 0, 'removed_count': 0,
+          'affected_users': <Map>[], 'affected_count': 0, 'snapshot_count': 0,
+          'effective_grants': args['grants'], 'effective_actions': args['action_permissions'],
+          'scope_notice': 'تابع دفتر و قواعد رکورد',
+        },
+      };
+    }
     if (method == 'get_system_administration') {
       throw const ApiException(kind: ApiFailureKind.forbidden, message: 'denied');
     }
@@ -228,6 +240,10 @@ Widget app(Widget child) => MaterialApp(
     home: child);
 
 Future<void> expandMatrix(WidgetTester tester) async {
+  if (find.widgetWithText(TextField, 'جست‌وجوی بخش، صفحه، سند یا مجوز').evaluate().isNotEmpty) {
+    await selectFocusedResource(tester, 'سند حسابداری');
+    return;
+  }
   for (final label in ['مالی', 'ثبت حسابداری']) {
     final entry = find.text(label);
     await Scrollable.ensureVisible(tester.element(entry), alignment: .5);
@@ -235,6 +251,17 @@ Future<void> expandMatrix(WidgetTester tester) async {
     await tester.tap(entry.hitTestable());
     await tester.pumpAndSettle();
   }
+}
+
+Future<void> selectFocusedResource(WidgetTester tester, String title) async {
+  final search = find.widgetWithText(TextField, 'جست‌وجوی بخش، صفحه، سند یا مجوز');
+  await tester.ensureVisible(search);
+  await tester.enterText(search, title);
+  await tester.pumpAndSettle();
+  final result = find.widgetWithText(ListTile, title).last;
+  await tester.ensureVisible(result);
+  await tester.tap(result);
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -254,15 +281,13 @@ void main() {
       find.byKey(const ValueKey('grant:Journal Entry:delete')));
     expect(delete.value, isTrue);
     expect(delete.onChanged, isNull);
-    final group = find.text('کنترل و نظارت');
+    await selectFocusedResource(tester, 'کنترل و نظارت');
+    final group = find.textContaining('عملیات تخصصی ·');
     await tester.ensureVisible(group);
-    await tester.pumpAndSettle();
-    await tester.tap(group);
-    await tester.pumpAndSettle();
-    final action = tester.widget<CheckboxListTile>(find.byKey(const ValueKey(actionGrant)));
+    final action = tester.widget<CheckboxListTile>(find.byKey(const ValueKey('focused-action:$actionGrant')));
     expect(action.value, isTrue);
     expect(action.onChanged, isNull);
-    expect(find.text('ذخیره پروفایل'), findsNothing);
+    expect(find.text('بررسی و ذخیره'), findsNothing);
     expect(repo.writes, isEmpty);
     expect(tester.takeException(), isNull);
   });
@@ -298,7 +323,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('report is a real grant, always paired with document read', (tester) async {
+  testWidgets('native report selection does not silently grant document read', (tester) async {
     final grants = <String, List<String>>{};
     await tester.pumpWidget(app(StatefulBuilder(builder: (_, update) => Scaffold(
       body: ListView(children: [
@@ -312,10 +337,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('grant:GL Entry:report')));
     await tester.pumpAndSettle();
+    expect(grants['GL Entry'], unorderedEquals(['report']));
+    await tester.tap(find.byKey(const ValueKey('grant:GL Entry:read')));
+    await tester.pumpAndSettle();
     expect(grants['GL Entry'], unorderedEquals(['read', 'report']));
     await tester.tap(find.byKey(const ValueKey('grant:GL Entry:read')));
     await tester.pumpAndSettle();
-    expect(grants['GL Entry'], isEmpty);
+    expect(grants['GL Entry'], unorderedEquals(['report']));
   });
 
   testWidgets('linked legacy access is adopted only after an explicit review', (tester) async {
@@ -626,8 +654,7 @@ void registerCatalogTreeTests() {
     await tester.pumpWidget(
         app(AccessProfilesPage(company: 'دفتر الف', repository: repo)));
     await tester.pumpAndSettle();
-    await tap(find.text('پروفایل جدید'));
-    await tap(find.text('مدیریت کاتالوگ مشترک'));
+    await tap(find.byTooltip('مدیریت کاتالوگ مشترک'));
     await tap(find.text('افزودن ماژول'));
     await name('مکاتبات');
     await tap(find.text('مکاتبات'));
@@ -648,11 +675,13 @@ void registerCatalogTreeTests() {
     await tap(find.text('ذخیره کاتالوگ'));
     expect(repo.writes.single['endpoint'], 'save_catalog_layout');
     expect(repo.writes.single['version'], 'initial');
-    await tap(find.text('مکاتبات'));
-    await tap(find.text('نامه'));
-    expect(find.text('تاریخ نامه'), findsOneWidget);
-    expect(find.text('پیوست نامه'), findsNothing);
-    expect(find.byType(Checkbox), findsNothing);
+    final savedModule = (repo.layout!['modules'] as List).single as Map;
+    final savedDocument = (savedModule['children'] as List).single as Map;
+    expect((savedDocument['children'] as List).single['title'], 'تاریخ نامه');
+    await tap(find.text('پروفایل جدید'));
+    expect(find.byTooltip('مدیریت کاتالوگ مشترک'), findsNothing);
+    await selectFocusedResource(tester, 'نامه');
+    expect(find.byType(Checkbox), findsNothing); // Display-only rows grant no capability.
     expect(tester.takeException(), isNull);
   });
 }
@@ -859,12 +888,13 @@ void registerProfileFieldTests() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('پروفایل جدید'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('ذخیره پروفایل'));
-    await tester.pumpAndSettle();
-    expect(find.text('نام پروفایل را وارد کنید.'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'بررسی و ذخیره')).onPressed, isNull);
     expect(repo.writes, isEmpty);
     await tester.enterText(find.byType(TextFormField).first, 'جدید');
-    await tester.tap(find.text('ذخیره پروفایل'));
+    await tester.tap(find.text('بررسی و ذخیره'));
+    await tester.pumpAndSettle();
+    expect(repo.writes, isEmpty);
+    await tester.tap(find.text('تأیید تغییرات'));
     await tester.pumpAndSettle();
     expect(repo.writes.single['title'], 'جدید');
     await tester.tap(find.text('حسابدار'));
@@ -916,20 +946,15 @@ void registerExplicitTemplateTests() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('حسابدار').first);
     await tester.pumpAndSettle();
-    final scroll = find.byType(Scrollable).last;
-    await tester.scrollUntilVisible(find.text('کنترل و نظارت'), 180,
-        scrollable: scroll);
-    await Scrollable.ensureVisible(tester.element(find.text('کنترل و نظارت')), alignment: .45);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('کنترل و نظارت').hitTestable());
-    await tester.pumpAndSettle();
-    final check = find.byKey(const ValueKey(actionGrant));
+    await selectFocusedResource(tester, 'کنترل و نظارت');
+    await tester.ensureVisible(find.textContaining('عملیات تخصصی ·'));
+    final check = find.byKey(const ValueKey('focused-action:$actionGrant'));
     await tester.ensureVisible(check);
     expect(tester.widget<CheckboxListTile>(check).value, isTrue);
     await tester.tap(check);
     await tester.pumpAndSettle();
     expect(repo.writes, isEmpty);
-    await tester.tap(find.text('ذخیره پروفایل'));
+    await tester.tap(find.text('بررسی و ذخیره'));
     await tester.pumpAndSettle();
     expect(find.text('تأیید تغییر الگوی مجوز'), findsOneWidget);
     expect(find.textContaining('حذف: تعیین تکلیف'), findsOneWidget);

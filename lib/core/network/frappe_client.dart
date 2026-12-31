@@ -576,13 +576,13 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
   }
 
   @override
-  Future<FrappeUserContext> getCurrentUser() async {
+  Future<FrappeUserContext> getCurrentUser({bool allowOffline = true}) async {
     final generation = _sessionGeneration;
     dynamic data;
     try {
       data = await callAsoudMethod('asoud_erp.api.v1.auth.current_user');
     } catch (error) {
-      if (isRetryableOfflineFailure(error) &&
+      if (allowOffline && isRetryableOfflineFailure(error) &&
           generation == _sessionGeneration &&
           isAuthenticated &&
           _knownUser != null &&

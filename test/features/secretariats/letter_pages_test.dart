@@ -4,6 +4,7 @@ import 'package:asoud_erp/core/network/api_exception.dart';
 import 'package:asoud_erp/core/network/frappe_client.dart';
 import 'package:asoud_erp/features/secretariats/data/letter_repository.dart';
 import 'package:asoud_erp/features/secretariats/presentation/letter_pages.dart';
+import 'package:asoud_erp/features/secretariats/presentation/letter_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,6 +13,7 @@ class _Client extends Fake implements FrappeApiClient {
   final calls = <Map<String, dynamic>>[];
   Completer<Map<String, dynamic>>? pending;
   Object? failure;
+  Map<String, dynamic>? detail;
   bool authenticated = true;
   bool registerOnly = false;
   @override
@@ -27,7 +29,7 @@ class _Client extends Fake implements FrappeApiClient {
     return {
       'message': {
         'ok': true,
-        'data': {
+        'data': detail ?? {
           'company': 'office',
           'total': 31,
           'next_start': data?['start'] == 30 ? null : 30,
@@ -56,6 +58,37 @@ class _Client extends Fake implements FrappeApiClient {
 }
 
 void main() {
+  testWidgets('explicit referenced draft edit uses bounded edit projection', (tester) async {
+    final client = _Client()..detail = {
+      'company': 'office', 'id': 'draft-id', 'revision': 'one',
+      'letter_direction': 'Incoming', 'letter_state': 'Draft',
+      'subject': 'پیش‌نویس خودم', 'content': 'متن مجاز',
+      'capabilities': {'draft.update': true, 'correspondence.read': true},
+    };
+    addTearDown(client.changes.close);
+    await tester.pumpWidget(MaterialApp(home: LetterDetailPage(
+        repository: LetterRepository(client, 'office'), name: 'draft-id', forEdit: true)));
+    await tester.pumpAndSettle();
+    expect(client.calls.single['for_edit'], 1);
+    expect(client.calls.single['name'], 'draft-id');
+    expect(find.byType(LetterEditor), findsOneWidget);
+    expect(find.text('ثبت قطعی و تخصیص شماره'), findsNothing);
+    client.changes.add(false);
+    await tester.pumpAndSettle();
+    expect(find.byType(LetterEditor), findsNothing);
+  });
+
+  testWidgets('denied referenced edit does not display editor or query a list', (tester) async {
+    final client = _Client()..failure = const ApiException(
+        kind: ApiFailureKind.forbidden, message: 'دسترسی ندارید.');
+    addTearDown(client.changes.close);
+    await tester.pumpWidget(MaterialApp(home: LetterDetailPage(
+        repository: LetterRepository(client, 'office'), name: 'foreign-id', forEdit: true)));
+    await tester.pumpAndSettle();
+    expect(client.calls.single['for_edit'], 1);
+    expect(find.byType(LetterEditor), findsNothing);
+  });
+
   for (final width in [320.0, 390.0, 430.0]) {
     testWidgets(
         'letter page preserves server paging and clears scope at $width',

@@ -81,6 +81,7 @@ class Capabilities {
     final sharedMasters = system || !hasOfficeAssignment;
     final workflowDesign = permits('workflow.design', configurationWriter);
     final chartRead = permits('accounting.chart.read', legacyAccounts);
+    final chartCreate = permits('accounting.chart.create', configurationWriter);
     final accessManagement = permissions.contains('access.scope_checked')
         ? permissions.contains('access.manage')
         : system || names.contains('ASOUD Role Assigner');
@@ -121,21 +122,22 @@ class Capabilities {
       canManageUserAccess: accessManagement,
       canWriteHrRecords: permits('hr.personnel.edit', system),
       canWriteOwnHrRecords: system || names.contains('Employee'),
-      canSeeAccounting: chartRead || (sharedMasters && legacyAccounts),
+      canSeeAccounting: chartRead || chartCreate || permissions.contains('party.read') ||
+          permissions.contains('reports.read') || (sharedMasters && legacyAccounts),
       canReadChart: chartRead,
-      canCreateChart: chartRead && permits('accounting.chart.create', configurationWriter),
-      canEditChart: chartRead && permits('accounting.chart.edit', configurationWriter),
-      canDeleteChart: chartRead && permits('accounting.chart.delete', configurationWriter),
+      canCreateChart: chartCreate,
+      canEditChart: permits('accounting.chart.edit', configurationWriter),
+      canDeleteChart: permits('accounting.chart.delete', configurationWriter),
       canReadDetailGroups: sharedMasters && legacyAccounts,
       canManageDetailGroups: sharedMasters && configurationWriter,
       canSeeReports: permissions.contains('reports.scope_checked')
           ? permissions.contains('reports.read')
           : system || accountsManager || accountsUser,
-      canSeeSettingsAdmin: configurationWriter,
+      canSeeSettingsAdmin: permits('setup.structure', configurationWriter),
       canReadManagerViews: workflowDesign ||
           (!hasOfficeAssignment &&
               (system || accountsManager || accountsUser || hrManager)),
-      canReadRoleCatalog: system || hrManager,
+      canReadRoleCatalog: checked ? accessManagement : system || hrManager,
       canReadOrganization: permits('organization.read', system || hrManager || hrUser),
       // Creating an office is its own permission, not part of managing one.
       canCreateOffice: permissions.contains('access.scope_checked')
@@ -273,7 +275,8 @@ Future<Capabilities> loadCapabilities(
   String? company,
 }) async {
   if (!client.isAuthenticated) return offlinePreview ? Capabilities.full : Capabilities.none;
-  final user = await client.getCurrentUser();
+  final user = await (client is FrappeClient
+      ? client.getCurrentUser(allowOffline: false) : client.getCurrentUser());
   if (company != null &&
       user.permissions.contains('business.scope_checked') &&
       user.permissionCompany != company) {

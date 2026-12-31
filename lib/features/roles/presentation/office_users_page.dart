@@ -647,6 +647,7 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
     final source = account?['permission_sources'];
     return source is Map ? source['profile'] as String? : null;
   }
+  bool get liveProfile => (account?['permission_sources'] as Map?)?['link_mode'] == 'live';
   String? profileOperation, profileRevision;
   int historyStart = 0;
   final actionRequest = ActionPermissionRequest();
@@ -686,7 +687,7 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
   AccessMap? get selectedProfile =>
       profiles.where((p) => p['name'] == selected).firstOrNull;
 
-  bool get canRefresh => selected != null && selected == copiedProfile &&
+  bool get canRefresh => !liveProfile && selected != null && selected == copiedProfile &&
       selectedProfile?['enabled'] != false && !mismatch && profileOperation == null;
 
   String _profileTitle(Object? name) {
@@ -696,8 +697,10 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
   }
 
   String? get _operationLabel => switch (profileOperation) {
+    'link' => 'اتصال زنده به ${_profileTitle(selected)}؛ تغییرات تأییدشده بعدی پروفایل روی سهم آن اعمال می‌شود.',
+    'freeze' => 'تبدیل اتصال زنده به کپی ثابت با حفظ دسترسی فعلی و استثناهای شخصی',
     'base' => 'همه مجوزهای اختصاصی و کپی‌شده این دفتر پاک می‌شوند.',
-    'revoke' => 'لغو کپی ${_profileTitle(copiedProfile)} با حفظ مجوزهای اختصاصی',
+    'revoke' => 'حذف سهم پروفایل ${_profileTitle(copiedProfile)} با حفظ مجوزهای اختصاصی',
     'refresh' => 'به‌روزرسانی کپی ${_profileTitle(selected)} با حفظ مجوزهای اختصاصی',
     'apply' => 'تغییر پروفایل از ${_profileTitle(account?['profile'])} به ${_profileTitle(selected)} با حفظ مجوزهای اختصاصی',
     _ => null,
@@ -823,8 +826,8 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
     if (busy || !editable) return;
     final sequence = loadSequence;
     final old = account!;
-    final requested = operation == 'refresh' ? copiedProfile : target;
-    final copying = operation == 'apply' || operation == 'refresh';
+    final requested = operation == 'refresh' || operation == 'freeze' ? copiedProfile : target;
+    final copying = const {'apply', 'refresh', 'link', 'freeze'}.contains(operation);
     setState(() {
       busy = true;
       error = null;
@@ -953,13 +956,20 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
           ListTile(dense: true, title: Text('${documentTitle(entry.key)} · ${grantLabel(action)}'),
             subtitle: Text([
               if (personal[entry.key]?.contains(action) == true) 'اختصاصی',
-              if (copied[entry.key]?.contains(action) == true) 'کپی پروفایل',
+              if (copied[entry.key]?.contains(action) == true) liveProfile ? 'اتصال زنده پروفایل' : 'کپی پروفایل',
             ].join(' و '))),
       for (final action in assignedActions)
         ListTile(dense: true, title: Text(grantLabel(action)), subtitle: Text([
           if (actionPermissionKeys(source['personal_actions']).contains(action)) 'اختصاصی',
-          if (actionPermissionKeys(source['copied_actions']).contains(action)) 'کپی پروفایل',
+          if (actionPermissionKeys(source['copied_actions']).contains(action)) liveProfile ? 'اتصال زنده پروفایل' : 'کپی پروفایل',
         ].join(' و '))),
+      for (final entry in accessGrants(source['denied']).entries)
+        for (final action in entry.value)
+          ListTile(dense: true, title: Text('${documentTitle(entry.key)} · ${grantLabel(action)}'),
+            subtitle: const Text('منع شخصی؛ بر سهم اتصال زنده اولویت دارد')),
+      for (final action in actionPermissionKeys(source['denied_actions']))
+        ListTile(dense: true, title: Text(grantLabel(action)),
+          subtitle: const Text('منع شخصی؛ بر سهم اتصال زنده اولویت دارد')),
     ])];
   }
 
@@ -981,6 +991,7 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
     final before = actionPermissionKeys(detail['before']).map(grantLabel).join('، ');
     final after = actionPermissionKeys(detail['after']).map(grantLabel).join('، ');
     final operation = const {'apply': 'کپی پروفایل', 'refresh': 'به‌روزرسانی کپی',
+        'link': 'اتصال زنده پروفایل', 'freeze': 'تبدیل اتصال زنده به کپی ثابت',
       'revoke': 'لغو کپی', 'base': 'دسترسی پایه', 'manual': 'ویرایش اختصاصی'}[detail['operation']] ?? 'تغییر دسترسی';
     return '$operation · ${documentTitle('${detail['document']}')}\nقبل: $before\nبعد: $after';
   }
@@ -1298,7 +1309,7 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
                                         cancelPreview();
                                       }
                                     } else {
-                                      previewProfile('apply', target: value);
+                                      previewProfile(liveProfile ? 'link' : 'apply', target: value);
                                     }
                                   },
                                 ),
@@ -1313,6 +1324,12 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
                                   ),
                                 ] else if (editable) ...[
                                   Wrap(spacing: 8, children: [
+                                    if (!liveProfile && selected != null && selectedProfile?['enabled'] != false && !mismatch)
+                                      TextButton(onPressed: busy ? null : () => previewProfile('link', target: selected),
+                                        child: const Text('اتصال زنده پس از بازبینی')),
+                                    if (liveProfile)
+                                      TextButton(onPressed: busy ? null : () => previewProfile('freeze'),
+                                        child: const Text('تبدیل اتصال زنده به کپی ثابت')),
                                     if (canRefresh)
                                       TextButton(onPressed: busy ? null : () => previewProfile('refresh'),
                                         child: const Text('به‌روزرسانی کپی پروفایل')),
@@ -1321,7 +1338,7 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
                                         child: const Text('بازبینی و اعمال پروفایل')),
                                     if (copiedProfile != null || mismatch)
                                       TextButton(onPressed: busy ? null : () => previewProfile('revoke'),
-                                        child: const Text('لغو کپی و حفظ مجوزهای اختصاصی')),
+                                        child: const Text('حذف سهم پروفایل و حفظ مجوزهای اختصاصی')),
                                     if (!mismatch && (assignedActions.isNotEmpty ||
                                         grants.values.any((actions) => actions.isNotEmpty)))
                                       TextButton(
@@ -1330,7 +1347,7 @@ class _OfficeAccountDetailsState extends State<OfficeAccountDetails> {
                                         child: const Text('پاک‌کردن همه مجوزهای افزوده این دفتر'),
                                       ),
                                   ]),
-                                  const Text('انتخاب پروفایل، پیش‌نمایش را آماده می‌کند. مجوزهای اختصاصی با لغو کپی حفظ می‌شوند.',
+                                  const Text('انتخاب پروفایل، پیش‌نمایش را آماده می‌کند. حذف سهم پروفایل، مجوزهای اختصاصی را حفظ می‌کند.',
                                       style: TextStyle(fontSize: 11, color: AsoudColors.muted)),
                                 ],
                               ],

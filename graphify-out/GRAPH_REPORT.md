@@ -3154,3 +3154,8 @@ _Questions this graph is uniquely positioned to answer:_
   _High betweenness centrality (0.003) - this node is a cross-community bridge._
 - **Should `organization_focus_editor.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.02937625754527163 - nodes in this community are weakly interconnected._
+## Access contract: targeted static refresh (2026-12-31)
+
+Refreshed changed access profile, independent operation, scoped navigation and secretary sources only. Existing native permission/provenance, File and workflow services are reused. Unrelated graph sources are preserved.
+Changed sources: 27; graph: 21390 nodes, 33697 edges.
+Local source extraction only (0 LLM tokens). No application/test/build/analyzer/CI execution; this graph is not runtime validation.

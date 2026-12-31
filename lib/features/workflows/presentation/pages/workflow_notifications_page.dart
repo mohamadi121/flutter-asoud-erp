@@ -68,7 +68,7 @@ class _ViewState extends State<_View> with WidgetsBindingObserver {
     try {
       final client = context.read<FrappeApiClient>();
       _authenticated = client.isAuthenticated;
-      _session = client.authenticationChanges.listen((authenticated) {
+      _session = (client is FrappeClient ? client.accessChanges : client.authenticationChanges).listen((authenticated) {
         _authenticated = authenticated;
         if (!mounted) return;
         context.read<WorkflowNotificationsCubit>().invalidate();
