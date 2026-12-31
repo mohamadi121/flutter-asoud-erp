@@ -124,7 +124,7 @@ class FrappeWorkflowTaskRepository
       'asoud_erp.api.v1.workflow_runtime.list_my_workflow_tasks',
       {'status': status, if (query.isNotEmpty) 'query': query,
        if (documentType != null) 'document_type': documentType,
-       if (sortOrder != null) 'sort_order': sortOrder, if (view != null) 'view': view, if (filters.isNotEmpty) 'filters': filters,
+       if (sortOrder != null) 'sort_order': sortOrder, if (view != null) 'view': view, if (view != null) 'windowed': 1, if (filters.isNotEmpty) 'filters': filters,
        if (cartableCounts && cursor == '0') 'cartable_counts': true, if (allOffices) 'all_offices': 1,
        if (!allOffices && company != null && company.isNotEmpty) 'company': company}, cursor);
     final items = page.items.whereType<Map>().map((raw) {
@@ -188,11 +188,11 @@ class FrappeWorkflowTaskRepository
       'asoud_erp.api.v1.workflow_runtime.list_my_workflow_instances',
       {if (status != null) 'status': status, if (company != null) 'company': company,
        if (documentType != null) 'document_type': documentType,
-       if (sortOrder != null) 'sort_order': sortOrder, if (view != null) 'view': view, if (filters.isNotEmpty) 'filters': filters,
+       if (sortOrder != null) 'sort_order': sortOrder, if (view != null) 'view': view, if (view != null) 'windowed': 1, if (filters.isNotEmpty) 'filters': filters,
        if (allOffices) 'all_offices': 1, if (query.isNotEmpty) 'query': query}, cursor);
     return WorkflowPage(page.items.whereType<Map>()
         .map((raw) => _instance(Map<String, dynamic>.from(raw))).toList(),
-        nextCursor: page.nextCursor, total: page.total, documentTypes: page.documentTypes, documentModules: page.documentModules);
+        nextCursor: page.nextCursor, total: page.total, counts: page.counts, documentTypes: page.documentTypes, documentModules: page.documentModules);
   }
 
   @override
@@ -484,6 +484,8 @@ WorkflowInstanceSummary _instance(Map<String, dynamic> item) =>
       referenceName: item['reference_name']?.toString() ?? '',
       startedOn: DateTime.tryParse(item['started_on']?.toString() ?? ''),
       completedOn: DateTime.tryParse(item['completed_on']?.toString() ?? ''),
+      cartableDueKnown: item.containsKey('cartable_due_on'),
+      cartableDueOn: DateTime.tryParse(item['cartable_due_on']?.toString() ?? ''),
       endOutcome: item['end_outcome']?.toString() ?? '',
       priority: item['priority']?.toString() ?? '',
       company: item['company']?.toString() ?? '',

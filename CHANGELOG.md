@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Workflow: allow safe reactivation of the latest inactive publication and consume server-filtered cartable counts for every tab and selected type. Keep current Asoud page layout and Excel entry points. Requires paired backend; no tests, build, analyzer or CI run.
+
 - Directives: authorized cross-office viewing with confirmed office switching before actions; server draft/file grants; private recovery acknowledgement; cancelled executor history labels and bounded recovery navigation. Requires matching directive API changes. No tests, build, analyze or CI were executed.
 
 - Directives: use the existing cartable and action forms for scoped pending-receipt lookup, manager replacement, cancellation and extension; retain Asoud visuals and secure metadata only. Requires paired backend; tests and CI were not run.
