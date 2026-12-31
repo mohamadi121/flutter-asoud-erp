@@ -326,7 +326,7 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
     if (repository is ServerSecretariatRepository && action.index >= _Action.newIncoming.index) {
       final capabilities = _metrics?['capabilities'] as Map? ?? {};
       final required = switch (action) {
-        _Action.newIncoming => 'registration.incoming',
+        _Action.newIncoming => 'Incoming',
         _Action.receive => 'delivery.receive',
         _Action.send => 'delivery.send',
         _Action.report || _Action.performance => 'correspondence.report',
@@ -342,10 +342,10 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
       switch (action) {
         case _Action.incomingLetters: filters['direction'] = 'Incoming';
         case _Action.outgoingLetters: filters['direction'] = 'Outgoing';
-        case _Action.pendingRegistration: filters['view'] = 'pending_registration';
-        case _Action.pendingReferral: filters['view'] = 'pending_referral';
+        case _Action.pendingRegistration: filters.addAll({'view': 'pending_registration', 'direction': 'Outgoing'});
+        case _Action.pendingReferral: filters.addAll({'view': 'pending_referral', 'direction': 'Incoming'});
         case _Action.pendingSend || _Action.send: filters['view'] = 'pending_send';
-        case _Action.deliveryFollowup: filters['view'] = 'pending_send';
+        case _Action.deliveryFollowup: filters['view'] = 'delivery_followup';
         case _Action.pendingAction: filters['view'] = 'pending_action';
         case _Action.awaitingResponse: filters['view'] = 'awaiting_response';
         case _Action.receive: filters['view'] = 'pending_receive';

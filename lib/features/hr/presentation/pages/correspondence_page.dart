@@ -12,6 +12,16 @@ import '../../../../core/utils/identity_request_id.dart';
 import '../../../../core/widgets/asoud_ui.dart';
 import '../../data/correspondence_repository.dart';
 
+Future<void> openCorrespondenceDetail(BuildContext context,
+    CorrespondenceRepository repository, String name) async {
+  await repository.call('mark_correspondence_read', {'name': name});
+  final detail = await repository.call('get_correspondence', {'name': name});
+  if (!context.mounted) return;
+  await showModalBottomSheet<void>(
+      context: context, isScrollControlled: true,
+      builder: (_) => _CorrespondenceDetail(repository: repository, detail: detail));
+}
+
 class CorrespondencePage extends StatefulWidget {
   const CorrespondencePage(
       {required this.repository, this.initialBox = 'inbox', super.key});
@@ -88,17 +98,7 @@ class _CorrespondencePageState extends State<CorrespondencePage> {
 
   Future<void> _open(Map row) async {
     try {
-      final generation = _generation;
-      await widget.repository
-          .call('mark_correspondence_read', {'name': row['id']});
-      final detail = await widget.repository
-          .call('get_correspondence', {'name': row['id']});
-      if (!mounted || generation != _generation) return;
-      await showModalBottomSheet<void>(
-          context: context,
-          isScrollControlled: true,
-          builder: (_) => _CorrespondenceDetail(
-              repository: widget.repository, detail: detail));
+      await openCorrespondenceDetail(context, widget.repository, row['id'] as String);
       if (mounted) await _load();
     } catch (error) {
       if (mounted) {
@@ -238,13 +238,13 @@ class _CorrespondenceDetailState extends State<_CorrespondenceDetail> {
 
   Future<void> _fileChange(String method, Map<String, dynamic> data) async {
     if (_revoked) return;
-    final fingerprint = jsonEncode([method, data]);
+    final fingerprint = jsonEncode([method, _data['revision'], data]);
     if (_fileFingerprint != fingerprint) {
       _fileFingerprint = fingerprint;
       _fileKey = newIdentityRequestId();
     }
     final result = await widget.repository.call(method, {
-      'name': _data['id'], ...data, 'request_key': _fileKey,
+      'name': _data['id'], 'revision': _data['revision'], ...data, 'request_key': _fileKey,
     });
     if (mounted && !_revoked) setState(() {
       _data = result;
@@ -496,8 +496,8 @@ class _CorrespondenceEditorState extends State<_CorrespondenceEditor> {
     if (_busy || _revoked || (send && !widget.canSend)) return;
     if (_subject.text.trim().isEmpty ||
         _content.text.trim().isEmpty ||
-        _recipients.isEmpty) {
-      setState(() => _error = 'موضوع، متن و گیرنده را تکمیل کنید.');
+        !_recipients.any((row) => row['kind'] == 'To') || _recipients.length > 100) {
+      setState(() => _error = 'موضوع، متن و حداقل یک گیرنده اصلی را تکمیل کنید (حداکثر ۱۰۰ گیرنده).');
       return;
     }
     final payload = <String, dynamic>{

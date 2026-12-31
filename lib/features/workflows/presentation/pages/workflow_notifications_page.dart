@@ -23,7 +23,10 @@ import '../../../../core/widgets/states.dart';
 import '../../domain/entities/workflow_notification.dart';
 import '../../domain/repositories/workflow_notification_repository.dart';
 import '../cubit/workflow_notifications_cubit.dart';
+import '../../../../core/utils/failure_message.dart';
 import 'workflow_instance_detail_page.dart';
+import '../../../hr/data/correspondence_repository.dart';
+import '../../../hr/presentation/pages/correspondence_page.dart';
 
 class WorkflowNotificationsPage extends StatelessWidget {
   const WorkflowNotificationsPage({super.key, this.repository, this.company});
@@ -272,6 +275,15 @@ Future<void> openNotificationTarget(BuildContext context, WorkflowNotification i
   if (item.documentType == 'ASOUD Internal Communication' && item.target['kind'] == 'Formal Letter') {
     await Navigator.push<void>(context, MaterialPageRoute(
       builder: (_) => LetterDetailPage(repository: LetterRepository(client, item.company), name: item.instance)));
+    return;
+  }
+  if (item.documentType == 'ASOUD Internal Communication') {
+    try {
+      await openCorrespondenceDetail(context, CorrespondenceRepository(client, item.company), item.instance);
+    } catch (error) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failureMessage(error))));
+    }
     return;
   }
   final Widget? page = switch (item.documentType) {

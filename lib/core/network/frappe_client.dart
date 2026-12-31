@@ -37,6 +37,9 @@ const _onlinePersonnelMethods = {
   'asoud_erp.api.v1.correspondence.save_correspondence',
   'asoud_erp.api.v1.correspondence.mark_correspondence_read',
   'asoud_erp.api.v1.correspondence.archive_correspondence',
+  'asoud_erp.api.v1.correspondence.reply_correspondence',
+  'asoud_erp.api.v1.correspondence.upload_attachment',
+  'asoud_erp.api.v1.correspondence.remove_attachment',
   'asoud_erp.api.v1.personnel_file.update_announcement',
   'asoud_erp.api.v1.personnel_file.mark_announcement_read',
   'asoud_erp.api.v1.workflow_runtime.mark_all_workflow_notifications_read',
@@ -738,6 +741,7 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     // shared persisted mutation queue.
     if (_isReadOnlyAsoudMethod(method) || isAccessOnlineOnly(method) ||
         isDirectiveOnlineOnly(method) ||
+        method.startsWith('asoud_erp.api.v1.secretariat_correspondence.') ||
         method.startsWith('asoud_erp.api.v1.calendar.') ||
         method == 'asoud_erp.api.v1.workflow_runtime.complete_workflow_task' ||
         method == 'asoud_erp.api.v1.workflow_runtime.start_workflow_instance' ||
@@ -840,6 +844,11 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     if (operation == 'asoud_method' && target.startsWith('asoud_erp.api.v1.calendar.')) {
       throw const ApiException(kind: ApiFailureKind.validation,
         message: 'تغییر تقویم از صف عمومی ارسال نشد؛ آن را در تقویم بازبینی و ارسال کنید.');
+    }
+    if (operation == 'asoud_method' && (target.startsWith('asoud_erp.api.v1.secretariat_correspondence.') ||
+        target.startsWith('asoud_erp.api.v1.correspondence.'))) {
+      throw const ApiException(kind: ApiFailureKind.validation,
+        message: 'عملیات مکاتبه از صف عمومی ارسال نشد؛ نامه را در دبیرخانه بازبینی کنید.');
     }
     if (operation == 'asoud_method' && isAccessOnlineOnly(target)) {
       throw const ApiException(kind: ApiFailureKind.validation,

@@ -4,7 +4,9 @@ import '../../../core/network/frappe_client.dart';
 
 /// Uses the existing HR correspondence document; writes are confirmed online.
 class CorrespondenceRepository {
-  CorrespondenceRepository(this.client, this.company);
+  CorrespondenceRepository(this.client, this.company)
+      : _scope = client is FrappeClient ? client.queueContext : null;
+  final Object? _scope;
   final FrappeApiClient client;
   final String company;
   Stream<bool> get accessChanges => client is FrappeClient
@@ -19,12 +21,14 @@ class CorrespondenceRepository {
           message: 'ابتدا وارد حساب شوید.');
     }
     final api = client;
-    final scope = api is FrappeClient ? api.queueContext : null;
+    if (api is FrappeClient && api.queueContext != _scope) {
+      throw FrappeClient.queueContextChanged;
+    }
     final response = await api.callMethod(
         'asoud_erp.api.v1.correspondence.$method',
         data: {'company': company, ...data});
     if (!api.isAuthenticated ||
-        (api is FrappeClient && api.queueContext != scope)) {
+        (api is FrappeClient && api.queueContext != _scope)) {
       throw FrappeClient.queueContextChanged;
     }
     final result =

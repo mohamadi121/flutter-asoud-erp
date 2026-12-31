@@ -869,6 +869,8 @@ class _CartablePageState extends State<CartablePage> with WidgetsBindingObserver
                           _metricCard(_Metric.overdue, 'معوق', Icons.schedule,
                               AsoudColors.danger),
                         ]),
+                    const Text('آمار کل کارتابل در محدوده دفتر انتخابی؛ مستقل از فیلترهای فهرست.',
+                      style: TextStyle(fontSize: 11)),
                     if (_offices.length > 1) ...[
                       const SizedBox(height: 10),
                       _officeSelector(),

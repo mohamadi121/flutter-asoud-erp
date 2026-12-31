@@ -56,3 +56,6 @@ String letterLabel(Object? value) =>
       'Failed': 'عدم تحویل',
     }[value] ??
     '${value ?? '—'}';
+
+String letterDeliveryLabel(Object? value, Object? direction) =>
+    value == 'Pending' && direction == 'Incoming' ? 'در انتظار دریافت' : letterLabel(value);

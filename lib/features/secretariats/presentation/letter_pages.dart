@@ -42,6 +42,7 @@ class _LetterListPageState extends State<LetterListPage> {
   Map<String, dynamic> appliedFilters = {};
   bool busy = true, revoked = false;
   String search = '';
+  final searchController = TextEditingController();
   DateTime? from, to;
   String state = 'all', directionFilter = 'all', viewFilter = 'all';
   Object? error;
@@ -66,11 +67,16 @@ class _LetterListPageState extends State<LetterListPage> {
   @override
   void dispose() {
     scope?.cancel();
+    searchController.dispose();
     super.dispose();
   }
 
   Future<void> load({bool more = false, int? offset}) async {
     if (revoked) return;
+    if (from != null && to != null && from!.isAfter(to!)) {
+      setState(() => error = 'تاریخ شروع باید قبل از تاریخ پایان باشد.');
+      return;
+    }
     final request = ++generation;
     final start = offset ?? (more ? next ?? 0 : 0);
     final filters = <String, dynamic>{
@@ -153,6 +159,7 @@ class _LetterListPageState extends State<LetterListPage> {
                   onRefresh: load,
                   child: ListView(padding: const EdgeInsets.all(16), children: [
                     TextField(
+                        controller: searchController,
                         decoration: InputDecoration(
                             labelText: capabilities['correspondence.read'] == false
                                 ? 'جست‌وجوی شماره رسمی'
@@ -188,6 +195,7 @@ class _LetterListPageState extends State<LetterListPage> {
                                 DropdownMenuItem(value: 'awaiting_response', child: Text('وارده در انتظار پاسخ')),
                                 DropdownMenuItem(value: 'overdue_response', child: Text('مهلت پاسخ گذشته')),
                                 DropdownMenuItem(value: 'pending_send', child: Text('در انتظار ارسال')),
+                                DropdownMenuItem(value: 'delivery_followup', child: Text('پیگیری تحویل نامه')),
                                 DropdownMenuItem(value: 'pending_receive', child: Text('در انتظار ثبت دریافت')),
                                 DropdownMenuItem(value: 'delivery', child: Text('سوابق ارسال و دریافت')),
                               ],
@@ -218,13 +226,13 @@ class _LetterListPageState extends State<LetterListPage> {
                                   ? null
                                   : (value) => setState(() => state = value!)),
                           DirectiveDateField(
-                              label: 'از تاریخ',
+                              label: 'از تاریخ ثبت / دریافت / ایجاد',
                               value: from,
                               firstDate: DateTime(1900),
                               lastDate: DateTime(2200),
                               onChanged: (v) => setState(() => from = v)),
                           DirectiveDateField(
-                              label: 'تا تاریخ',
+                              label: 'تا تاریخ ثبت / دریافت / ایجاد',
                               value: to,
                               firstDate: DateTime(1900),
                               lastDate: DateTime(2200),
@@ -232,7 +240,7 @@ class _LetterListPageState extends State<LetterListPage> {
                           Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                             TextButton(
                               onPressed: busy ? null : () {
-                                setState(() { state = directionFilter = viewFilter = 'all'; from = to = null; });
+                                setState(() { state = directionFilter = viewFilter = 'all'; from = to = null; search = ''; searchController.clear(); });
                                 load();
                               },
                               child: const Text('پاک‌کردن فیلترها')),
@@ -253,6 +261,7 @@ class _LetterListPageState extends State<LetterListPage> {
                             'pending_referral': 'در انتظار ارجاع',
                             'pending_action': 'در گردش کار',
                             'pending_send': 'در انتظار ارسال',
+                            'delivery_followup': 'پیگیری تحویل نامه',
                             'pending_receive': 'در انتظار دریافت',
                             'awaiting_response': 'در انتظار پاسخ',
                             'overdue_response': 'مهلت پاسخ گذشته',
@@ -269,7 +278,7 @@ class _LetterListPageState extends State<LetterListPage> {
                       OutlinedButton(
                           onPressed: busy ? null : export,
                           child: const Text('خروجی CSV همین صفحه')),
-                    if (error != null) Text(failureMessage(error!)),
+                    if (error != null) Text(error is String ? error as String : failureMessage(error!)),
                     if (!busy && error == null)
                       Text('تعداد کل: ${toPersianDigits(total.toString())}'),
                     if (!widget.report)
@@ -310,7 +319,7 @@ class _LetterListPageState extends State<LetterListPage> {
                               subtitle: Text(
                                   '${row['official_number'] ?? 'بدون شماره رسمی'} · ${letterLabel(row['state'])}'
                                   '${row['state'] == 'Archived' && (row['voided'] == true || row['voided'] == 1) ? ' · باطل‌شده' : ''}\n'
-                                  '${row['sender'] ?? 'اطلاعات ثبتی'} · ${letterLabel(row['delivery_status'])}'
+                                  '${row['sender'] ?? 'اطلاعات ثبتی'} · ${letterDeliveryLabel(row['delivery_status'], row['direction'])}'
                                   '${row['due_date'] != null ? ' · مهلت: ${formatJalaliDateTimeIso('${row['due_date']}')}' : ''}'),
                               onTap: capabilities['correspondence.read'] == true && row['id'] is String
                                   ? () => open(row['id'] as String)
@@ -387,7 +396,10 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
     }
   }
 
+  bool historyBusy = false;
   Future<void> history({bool more = false}) async {
+    if (historyBusy || revoked || (more && next == null)) return;
+    setState(() => historyBusy = true);
     try {
       final value = await widget.repository
           .call('get_history', {'name': widget.name, 'start': more ? next : 0});
@@ -402,7 +414,9 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => historyError = e);
+      if (mounted && !revoked) setState(() => historyError = e);
+    } finally {
+      if (mounted) setState(() => historyBusy = false);
     }
   }
 
@@ -415,7 +429,6 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
       'revision': detail!['revision'],
       ...extra
     };
-    if (method == 'upload_attachment') data.remove('revision');
     final encoded = jsonEncode([method, data]);
     if (fingerprint != encoded) {
       fingerprint = encoded;
@@ -461,6 +474,7 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
           await pickLetterOption(context, widget.repository, 'گردش کار', {
         'kind': 'workflows',
         'direction': detail!['letter_direction'],
+        'name': widget.name,
       });
       if (choice != null && mounted) {
         if (!mounted || revoked) return;
@@ -503,6 +517,8 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
   }
 
   Future<void> download(String id) async {
+    if (busy || revoked) return;
+    setState(() => busy = true);
     try {
       final value = await widget.repository
           .call('download_attachment', {'name': widget.name, 'attachment': id});
@@ -511,14 +527,15 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
           fileName: value['filename'] as String,
           bytes: base64Decode(value['content_base64'] as String));
     } catch (e) {
-      if (mounted) setState(() => error = e);
+      if (mounted && !revoked) setState(() => error = e);
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final d = detail;
-    final draft = d?['letter_state'] == 'Draft';
     final registered = d?['letter_state'] == 'Registered';
     final kinds = (d?['delivery_kinds'] as List? ?? const []).whereType<String>().toList();
     return Directionality(
@@ -573,7 +590,7 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
                                 Text(
                                     'شماره مرجع: ${d['reference_number'] ?? '—'}'),
                                 Text(
-                                    'تحویل: ${letterLabel(d['delivery_status'])}'),
+                                    'تحویل: ${letterDeliveryLabel(d['delivery_status'], d['letter_direction'])}'),
                                 for (final r in letterRows(d['recipients']))
                                   Text(
                                       '${r['title']} · ${r['kind'] == 'CC' ? 'رونوشت' : 'گیرنده'}'),
@@ -624,8 +641,7 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
                                     if (mounted && !revoked) await load();
                                   },
                             child: const Text('تنظیم پاسخ صادره مرتبط')),
-                      if (draft &&
-                          can('registration.${('${d['letter_direction']}').toLowerCase()}'))
+                      if (d['can_edit'] == true)
                         OutlinedButton(
                             onPressed: busy
                                 ? null
@@ -640,22 +656,19 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
                                                         d['letter_direction']
                                                             as String,
                                                     canMarkConfidential: can('correspondence.confidential.read'),
+                                                    confidentialReply: d['confidential_reply'] == true,
                                                     draft: d)));
-                                    if (mounted && result != null) {
+                                    if (mounted && !revoked && result != null) {
                                       setState(() => detail = result);
                                     }
                                   },
                             child: const Text('ویرایش پیش‌نویس')),
-                      if (can('registration.${('${d['letter_direction']}').toLowerCase()}') &&
-                          (draft && d['letter_direction'] == 'Incoming' ||
-                              d['letter_state'] == 'Approved'))
+                      if (d['can_register'] == true)
                         FilledButton(
                             onPressed:
                                 busy ? null : () => act('register_letter'),
                             child: const Text('ثبت قطعی و تخصیص شماره')),
-                      if (can('correspondence.route') &&
-                          (registered ||
-                              draft && d['letter_direction'] == 'Outgoing'))
+                      if (d['can_route'] == true)
                         OutlinedButton(
                             onPressed: busy ? null : () => act('submit_letter'),
                             child: Text(d['can_retry_workflow'] == true ? 'ارجاع مجدد به گردش کار' : 'ارجاع به گردش کار')),
@@ -728,11 +741,7 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
                                         },
                                         icon: const Icon(Icons.delete_outline)),
                                   ])),
-                            if (can('attachments.read') &&
-                                (draft &&
-                                        can(
-                                            'registration.${('${d['letter_direction']}').toLowerCase()}') ||
-                                    registered && kinds.isNotEmpty))
+                            if (d['can_upload'] == true || d['can_upload_proof'] == true)
                               TextButton(
                                   onPressed: busy || picking ? null : upload,
                                   child: Text(registered
@@ -741,8 +750,9 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
                           ])),
                       if (can('correspondence.history.read')) ...[
                         TextButton(
-                            onPressed: history,
+                            onPressed: historyBusy || busy ? null : history,
                             child: const Text('سوابق نامه')),
+                        if (historyBusy) const LinearProgressIndicator(),
                         if (historyError != null)
                           Text(failureMessage(historyError!)),
                         for (final event in events)
@@ -753,7 +763,7 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
                                   '${event['actor']} · ${formatJalaliDateTimeIso('${event['at']}')}')),
                         if (next != null)
                           TextButton(
-                              onPressed: () => history(more: true),
+                              onPressed: historyBusy || busy ? null : () => history(more: true),
                               child: const Text('سوابق بیشتر')),
                       ],
                     ],
@@ -777,6 +787,7 @@ class _LetterActionState extends State<_LetterAction> {
   final note = TextEditingController(), channel = TextEditingController();
   late String kind = widget.kinds.isEmpty ? '' : widget.kinds.first;
   String? proof;
+  DateTime occurredAt = DateTime.now();
   @override
   void dispose() {
     note.dispose();
@@ -798,6 +809,23 @@ class _LetterActionState extends State<_LetterAction> {
                       DropdownMenuItem(value: value, child: Text(letterLabel(value))),
                   ],
                   onChanged: (v) => setState(() => kind = v!)),
+              DirectiveDateField(
+                  label: 'تاریخ واقعی دریافت / ارسال',
+                  value: occurredAt,
+                  firstDate: DateTime(1900),
+                  lastDate: DateTime.now(),
+                  onChanged: (v) => setState(() => occurredAt = DateTime(
+                      v.year, v.month, v.day, occurredAt.hour, occurredAt.minute))),
+              TextButton(
+                onPressed: () async {
+                  final value = await showTimePicker(context: context,
+                      initialTime: TimeOfDay.fromDateTime(occurredAt));
+                  if (mounted && value != null) setState(() => occurredAt = DateTime(
+                    occurredAt.year, occurredAt.month, occurredAt.day, value.hour, value.minute));
+                },
+                child: Text('ساعت: ${TimeOfDay.fromDateTime(occurredAt).format(context)}')),
+              if (occurredAt.isAfter(DateTime.now()))
+                const Text('زمان تحویل نمی‌تواند در آینده باشد.'),
               TextField(
                   controller: channel,
                   onChanged: (_) => setState(() {}),
@@ -839,7 +867,7 @@ class _LetterActionState extends State<_LetterAction> {
                 child: const Text('انصراف')),
             FilledButton(
                 onPressed: (const {'void_letter', 'stop_blocked_workflow', 'retry_workflow'}.contains(widget.method) && note.text.trim().isEmpty) ||
-                    (widget.method == 'record_delivery' && (channel.text.trim().isEmpty || (kind == 'Failed' && note.text.trim().isEmpty)))
+                    (widget.method == 'record_delivery' && (occurredAt.isAfter(DateTime.now()) || channel.text.trim().isEmpty || (kind == 'Failed' && note.text.trim().isEmpty)))
                     ? null : () => Navigator.pop(context, <String, dynamic>{
                       if (const {'void_letter', 'stop_blocked_workflow', 'retry_workflow'}.contains(widget.method))
                         'reason': note.text.trim(),
@@ -847,7 +875,7 @@ class _LetterActionState extends State<_LetterAction> {
                         'kind': kind,
                         'method': channel.text.trim(),
                         'note': note.text.trim(),
-                        'occurred_at': DateTime.now().toUtc().toIso8601String(),
+                        'occurred_at': occurredAt.toUtc().toIso8601String(),
                         'proof_file': proof,
                       },
                     }),

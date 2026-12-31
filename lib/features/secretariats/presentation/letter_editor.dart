@@ -125,6 +125,22 @@ class _LetterEditorState extends State<LetterEditor> {
   String? date(DateTime? value) => value?.toIso8601String().split('T').first;
   Future<void> save() async {
     if (busy || revoked) return;
+    final validation = subject.text.trim().length < 3 || subject.text.trim().length > 140
+        ? 'موضوع نامه باید بین ۳ تا ۱۴۰ نویسه باشد.'
+        : content.text.trim().isEmpty || content.text.length > 100000
+        ? 'متن نامه را تکمیل کنید (حداکثر ۱۰۰٬۰۰۰ نویسه).'
+        : secretariat == null || register == null
+        ? 'دبیرخانه و دفتر ثبت را انتخاب کنید.'
+        : party == null ? 'طرف مکاتبه را انتخاب کنید.'
+        : !recipients.any((r) => r['kind'] == 'To') || recipients.length > 100
+        ? 'حداقل یک گیرنده اصلی و حداکثر ۱۰۰ گیرنده انتخاب کنید.'
+        : widget.direction == 'Incoming' && received.isAfter(DateTime.now())
+        ? 'زمان دریافت نمی‌تواند در آینده باشد.'
+        : null;
+    if (validation != null) {
+      setState(() => error = validation);
+      return;
+    }
     final receivedOn = received.toUtc().toIso8601String();
     final payload = {
       if (widget.draft != null) 'id': widget.draft!['id'],
@@ -209,7 +225,7 @@ class _LetterEditorState extends State<LetterEditor> {
                     absorbing: busy,
                     child:
                         ListView(padding: const EdgeInsets.all(16), children: [
-                      if (error != null) Text(failureMessage(error!)),
+                      if (error != null) Text(error is String ? error as String : failureMessage(error!)),
                       DirectiveSection(
                           title: 'اطلاعات نامه',
                           child: Column(children: [
