@@ -83,7 +83,8 @@ class WorkflowNotificationsCubit extends Cubit<WorkflowNotificationsState> {
     }
     final generation = ++_loadGeneration;
     final previous = state;
-    final oldest = previous.items.last.createdAt;
+    final boundary = previous.items.last;
+    final oldest = boundary.createdAt;
     emit(WorkflowNotificationsState(status: previous.status, items: previous.items,
       unreadOnly: previous.unreadOnly, offline: previous.offline,
       nextCursor: previous.nextCursor, unreadTotal: previous.unreadTotal, busy: true));
@@ -104,8 +105,15 @@ class WorkflowNotificationsCubit extends Cubit<WorkflowNotificationsState> {
         unread = page?.unread;
         cursor = page?.nextCursor;
         if (cursor != null && !cursors.add(cursor)) throw const ApiException.protocol();
-        if (cursor == null || (oldest == null ? rows.length >= previous.items.length :
-            items.any((item) => item.createdAt != null && !item.createdAt!.isAfter(oldest)))) break;
+        final reachedBoundary = oldest == null
+            ? rows.length >= previous.items.length
+            : items.any((item) {
+                final date = item.createdAt;
+                if (date == null) return false;
+                final order = date.compareTo(oldest);
+                return order < 0 || (order == 0 && item.id.compareTo(boundary.id) <= 0);
+              });
+        if (cursor == null || reachedBoundary) break;
       } while (true);
       // Every retained row was freshly authorized; revoked records disappear.
       final items = rows.values.toList()..sort((a, b) {

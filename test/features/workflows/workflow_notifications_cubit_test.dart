@@ -63,6 +63,20 @@ class _RefreshRepository extends _OfflineRepository implements WorkflowNotificat
   }
 }
 
+class _EqualTimestampRepository extends _OfflineRepository implements WorkflowNotificationPages {
+  final date = DateTime(2026, 1, 2);
+  bool refreshing = false;
+  final refreshedCursors = <String?>[];
+
+  @override
+  Future<WorkflowNotificationPage> getPage({bool unreadOnly = false, String? cursor}) async {
+    if (refreshing) refreshedCursors.add(cursor);
+    return WorkflowNotificationPage([
+      WorkflowNotification(id: cursor == null ? 'z' : 'a', title: 'اعلان', createdAt: date),
+    ], unread: 2, nextCursor: cursor == null ? 'older-page' : null);
+  }
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -83,6 +97,19 @@ void main() {
     expect(cubit.state.items.map((row) => row.id), ['arrival', 'older']);
     expect(cubit.state.unreadCount, 3);
     expect(cubit.state.busy, isFalse);
+    await cubit.close();
+  });
+
+  test('refresh preserves both pages when timestamps match', () async {
+    final repository = _EqualTimestampRepository();
+    final cubit = WorkflowNotificationsCubit(repository);
+    await cubit.load();
+    await cubit.loadMore();
+    repository.refreshing = true;
+    await cubit.refresh();
+    expect(repository.refreshedCursors, [null, 'older-page']);
+    expect(cubit.state.items.map((row) => row.id), ['z', 'a']);
+    expect(cubit.state.nextCursor, isNull);
     await cubit.close();
   });
 

@@ -431,7 +431,7 @@ class PersonnelFileRepository {
     } finally { await subscription.cancel(); }
   }
 
-  Future<Map<String, dynamic>> announcementManagement({int start = 0, String search = '', int optionStart = 0}) =>
+  Future<Map<String, dynamic>> announcementManagement({int start = 0, String search = '', int optionStart = 0, String audienceScope = 'Company'}) =>
       announcementCall('list_announcements', {'management': 1, 'start': start,
-        'search': search, 'option_start': optionStart, if (scopedCompany != null) 'company': scopedCompany});
+        'search': search, 'option_start': optionStart, 'audience_scope': audienceScope, if (scopedCompany != null) 'company': scopedCompany});
 }

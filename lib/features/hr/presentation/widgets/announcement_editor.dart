@@ -94,7 +94,7 @@ class _EditorState extends State<_Editor> {
         : Set<String>.from((_values[key] as List?) ?? const []);
     final result = await showModalBottomSheet<Map<String, String>>(context: context,
       isScrollControlled: true, showDragHandle: true,
-      builder: (_) => _Audience(repository: widget.repository, kind: key, title: title, selected: selected));
+      builder: (_) => _Audience(repository: widget.repository, kind: key, title: title, selected: selected, scope: "${_values['scope'] ?? 'Company'}"));
     if (result == null || !mounted || _invalid) return;
     setState(() {
       _labels.addAll(result);
@@ -123,6 +123,8 @@ class _EditorState extends State<_Editor> {
         items: const [DropdownMenuItem(value: 'Company', child: Text('دفتر انتخاب‌شده')),
           DropdownMenuItem(value: 'Global', child: Text('سراسری'))], onChanged: _busy ? null : (value) => setState(() {
             _values['scope'] = value; _values['department'] = null;
+            _values['company'] = value == 'Company' ? widget.capabilities['company'] : null;
+            if (value == 'Company') _values['users'] = <String>[];
           })),
       DropdownButtonFormField<String>(value: '${_values['status'] ?? 'Draft'}',
         decoration: const InputDecoration(labelText: 'وضعیت انتشار'),
@@ -152,9 +154,9 @@ class _EditorState extends State<_Editor> {
 }
 
 class _Audience extends StatefulWidget {
-  const _Audience({required this.repository, required this.kind, required this.title, required this.selected});
+  const _Audience({required this.repository, required this.kind, required this.title, required this.selected, required this.scope});
   final PersonnelFileRepository repository;
-  final String kind, title;
+  final String kind, title, scope;
   final Set<String> selected;
   @override
   State<_Audience> createState() => _AudienceState();
@@ -184,7 +186,7 @@ class _AudienceState extends State<_Audience> {
     final generation = ++_generation;
     setState(() { _busy = true; _error = null; _rows = []; });
     try {
-      final result = await widget.repository.announcementManagement(search: _search.text, optionStart: _start);
+      final result = await widget.repository.announcementManagement(search: _search.text, optionStart: _start, audienceScope: widget.scope);
       if (mounted && generation == _generation) {
         _rows = ((result['options'] as Map?)?[widget.kind] as List? ?? const []).whereType<Map>().toList();
       }

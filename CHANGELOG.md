@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Notifications follow-up: preserve equal-timestamp pages during refresh; pass selected
+  announcement audience scope to the existing picker and reset incompatible audience choices.
+  No style or navigation redesign; executable verification not performed.
+
 - Notifications: refresh the authorized loaded window without clearing the list or
   filter, reject stale session/office responses, route ordinary correspondence to its
   existing detail, and refresh home counts. Extend the existing announcements page
