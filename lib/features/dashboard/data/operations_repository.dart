@@ -25,7 +25,8 @@ class OperationsRepository {
     // refresh must not retain cards from the previous office or permissions.
     final results = await Future.wait([
       FrappeOfficeRepository(client).getDefaultOffice(),
-      client.callAsoudMethod('asoud_erp.api.v1.auth.current_user'),
+      client is FrappeClient ? (client as FrappeClient).getCurrentUser(allowOffline: false)
+          : client.callAsoudMethod('asoud_erp.api.v1.auth.current_user'),
     ]);
     final office = results[0];
     if (office is! Office || office.name != company) {
@@ -35,10 +36,11 @@ class OperationsRepository {
       );
     }
     final rawUser = results[1];
-    if (rawUser is! Map) throw const ApiException.protocol();
+    if (rawUser is! Map && rawUser is! FrappeUserContext) throw const ApiException.protocol();
     final FrappeUserContext user;
     try {
-      user = FrappeUserContext.fromJson(Map<String, dynamic>.from(rawUser));
+      user = rawUser is FrappeUserContext ? rawUser
+          : FrappeUserContext.fromJson(Map<String, dynamic>.from(rawUser as Map));
     } on Object {
       throw const ApiException.protocol();
     }

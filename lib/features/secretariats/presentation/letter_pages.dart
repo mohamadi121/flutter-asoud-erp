@@ -230,8 +230,11 @@ class _LetterListPageState extends State<LetterListPage> {
                                                     secretariat: widget.filters[
                                                             'secretariat']
                                                         as String?)));
-                                        if (mounted && result != null) {
+                                        if (mounted && result != null &&
+                                            (result['capabilities'] as Map?)?['correspondence.read'] == true) {
                                           await open(result['id'] as String);
+                                        } else if (mounted && result != null) {
+                                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('پیش‌نویس ثبت شد.')));
                                         }
                                       },
                                 child: Text(
@@ -264,9 +267,10 @@ class _LetterListPageState extends State<LetterListPage> {
 
 class LetterDetailPage extends StatefulWidget {
   const LetterDetailPage(
-      {required this.repository, required this.name, super.key});
+      {required this.repository, required this.name, this.forEdit = false, super.key});
   final LetterRepository repository;
   final String name;
+  final bool forEdit;
   @override
   State<LetterDetailPage> createState() => _LetterDetailPageState();
 }
@@ -303,7 +307,9 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
   Future<void> load() async {
     try {
       final value =
-          await widget.repository.call('get_letter', {'name': widget.name});
+          await widget.repository.call('get_letter', {
+            'name': widget.name, if (widget.forEdit) 'for_edit': 1,
+          });
       if (mounted && !revoked) {
         setState(() {
           detail = value;
@@ -413,6 +419,8 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
         'filename': file.name,
         'purpose':
             detail?['letter_state'] == 'Registered' ? 'delivery' : 'attachment',
+        if (detail?['letter_state'] == 'Registered')
+          'delivery_kind': detail?['letter_direction'] == 'Incoming' ? 'Received' : 'Sent',
         'content_base64': base64Encode(await file.readAsBytes())
       });
     } catch (e) {
@@ -440,6 +448,14 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
     final d = detail;
     final draft = d?['letter_state'] == 'Draft';
     final registered = d?['letter_state'] == 'Registered';
+    if (widget.forEdit && d != null && !revoked) {
+      if (!draft || !can('draft.update')) {
+        return const Scaffold(body: Center(child: Text('این پیش‌نویس قابل ویرایش نیست.')));
+      }
+      return LetterEditor(repository: widget.repository,
+          direction: d['letter_direction'] as String,
+          canMarkConfidential: can('correspondence.confidential.read'), draft: d);
+    }
     return Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
@@ -511,8 +527,7 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
                                     if (mounted) await load();
                                   },
                             child: const Text('تنظیم پاسخ صادره مرتبط')),
-                      if (draft &&
-                          can('registration.${('${d['letter_direction']}').toLowerCase()}'))
+                      if (draft && can('draft.update'))
                         OutlinedButton(
                             onPressed: busy
                                 ? null
@@ -520,16 +535,13 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
                                     final result = await Navigator.of(context)
                                         .push<Map<String, dynamic>>(
                                             MaterialPageRoute(
-                                                builder: (_) => LetterEditor(
+                                                builder: (_) => LetterDetailPage(
                                                     repository:
                                                         widget.repository,
-                                                    direction:
-                                                        d['letter_direction']
-                                                            as String,
-                                                    canMarkConfidential: can('correspondence.confidential.read'),
-                                                    draft: d)));
+                                                    name: widget.name,
+                                                    forEdit: true)));
                                     if (mounted && result != null) {
-                                      setState(() => detail = result);
+                                      await load();
                                     }
                                   },
                             child: const Text('ویرایش پیش‌نویس')),
@@ -557,8 +569,8 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
                                         context: context,
                                         builder: (_) => _LetterAction(
                                             method: 'record_delivery',
-                                            canSend: can('delivery.send'),
-                                            canReceive: can('delivery.receive'),
+                                            canSend: d['letter_direction'] == 'Outgoing' && can('delivery.send'),
+                                            canReceive: d['letter_direction'] == 'Incoming' && can('delivery.receive'),
                                             files:
                                                 letterRows(d['attachments'])));
                                     if (extra != null && mounted) {
@@ -590,10 +602,9 @@ class _LetterDetailPageState extends State<LetterDetailPage> {
                                               download(file['name'] as String),
                                           icon: const Icon(Icons.download))
                                       : null),
-                            if (can('attachments.read') &&
+                            if (can('attachments.upload') &&
                                 (draft &&
-                                        can(
-                                            'registration.${('${d['letter_direction']}').toLowerCase()}') ||
+                                        can('draft.update') ||
                                     registered &&
                                         (can('delivery.send') ||
                                             can('delivery.receive'))))

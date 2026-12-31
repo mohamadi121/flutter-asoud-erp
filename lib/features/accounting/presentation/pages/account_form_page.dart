@@ -15,6 +15,7 @@ class AccountFormPage extends StatelessWidget {
   const AccountFormPage({
     this.account,
     this.allowDetailGroups = true,
+    this.canReadAccounts = true,
     this.company,
     this.repository,
     this.initialLevel,
@@ -24,6 +25,7 @@ class AccountFormPage extends StatelessWidget {
 
   final AccountNode? account;
   final bool allowDetailGroups;
+  final bool canReadAccounts;
   final String? company;
   final ChartOfAccountsRepository? repository;
   final AccountLevel? initialLevel;
@@ -35,6 +37,7 @@ class AccountFormPage extends StatelessWidget {
           account: account,
           company: company,
           repository: repository,
+          canReadAccounts: canReadAccounts,
           initialLevel: initialLevel,
           initialParentId: initialParentId,
           lockHierarchy: account != null ||
@@ -48,7 +51,7 @@ class AccountFormPage extends StatelessWidget {
               contextual: account != null ||
                   initialLevel != null ||
                   initialParentId != null,
-              accounts: repository == null || company == null
+              accounts: !canReadAccounts || repository == null || company == null
                   ? Future.value(const <AccountNode>[])
                   : repository!.getAccounts(company!),
             )),

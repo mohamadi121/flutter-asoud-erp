@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/auth/capabilities.dart';
 import '../../../../core/network/frappe_client.dart';
 import '../../../../core/offline/offline_sync_service.dart';
 import '../../../../core/theme/asoud_colors.dart';
@@ -49,10 +52,11 @@ class OperationsPage extends StatefulWidget {
   State<OperationsPage> createState() => _OperationsPageState();
 }
 
-class _OperationsPageState extends State<OperationsPage> {
+class _OperationsPageState extends State<OperationsPage> with WidgetsBindingObserver {
   final _search = TextEditingController();
   late Future<Set<OperationsModule>> _access;
   bool _opening = false;
+  StreamSubscription<bool>? _scope;
 
   bool get _preview =>
       widget.preview &&
@@ -70,6 +74,11 @@ class _OperationsPageState extends State<OperationsPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final client = context.read<FrappeApiClient?>();
+    _scope = (client is FrappeClient ? client.accessChanges : client?.authenticationChanges)?.listen((_) {
+      if (mounted) unawaited(_refresh());
+    });
     _access = _load();
   }
 
@@ -84,8 +93,15 @@ class _OperationsPageState extends State<OperationsPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _scope?.cancel();
     _search.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) unawaited(_refresh());
   }
 
   Future<void> _refresh() async {
@@ -117,6 +133,9 @@ class _OperationsPageState extends State<OperationsPage> {
         return;
       }
       final company = widget.company;
+      final setupAllowed = id == OperationsModule.finance && widget.financeNeedsSetup &&
+          (_preview || (await loadCapabilities(context.read<FrappeApiClient>(), company: company)).canManageOfficeStructure);
+      if (!mounted || requestedCompany != widget.company) return;
       final page = switch (id) {
         OperationsModule.hr => HrHomePage(company: company, offlinePreview: _preview),
         OperationsModule.secretariat => SecretariatHomePage(
@@ -125,7 +144,7 @@ class _OperationsPageState extends State<OperationsPage> {
                 ServerSecretariatRepository(context.read<FrappeApiClient>()),
             syncService: context.read<OfflineSyncService?>(),
           ),
-        OperationsModule.finance when widget.financeNeedsSetup =>
+        OperationsModule.finance when setupAllowed =>
           BaseAccountingSetupPage(
               officeName: company, offlinePreview: _preview),
         OperationsModule.finance => AccountingHomePage(company: company),
@@ -231,7 +250,7 @@ class _OperationsPageState extends State<OperationsPage> {
                   const SizedBox(height: 12),
                   const Divider(color: AsoudColors.border),
                   FutureBuilder<Set<OperationsModule>>(
-                    key: ValueKey(widget.company),
+                    key: ObjectKey(_access),
                     future: _access,
                     builder: (context, snapshot) {
                       if (snapshot.connectionState == ConnectionState.waiting &&

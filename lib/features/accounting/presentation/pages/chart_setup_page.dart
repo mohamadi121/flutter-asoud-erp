@@ -21,6 +21,11 @@ class ChartSetupPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!capabilities.canReadChart) {
+      if (capabilities.canCreateChart) {
+        return AccountFormPage(company: company,
+            repository: context.read<ChartOfAccountsRepository>(),
+            initialLevel: AccountLevel.group, canReadAccounts: false, allowDetailGroups: false);
+      }
       return const Scaffold(body: Center(child: Text('مجوز مشاهده سرفصل‌های این دفتر را ندارید.')));
     }
     if (!capabilities.canCreateChart) {

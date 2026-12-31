@@ -41,7 +41,7 @@ enum _Action {
   newIncoming, incomingLetters, pendingReferral, pendingRegistration,
   outgoingLetters, pendingSend, receive, send, deliveryHistory,
   pendingAction, awaitingResponse, deliveryFollowup, incomingArchive,
-  outgoingArchive, report, performance
+  outgoingArchive, report, performance, newOutgoing
 }
 
 typedef _Sub = (String, IconData, _Action?);
@@ -63,6 +63,7 @@ const _groups = <_Group>[
     Icons.send_outlined,
     _blue,
     [
+      ('پیش‌نویس نامه صادره', Icons.edit_note, _Action.newOutgoing),
       ('در انتظار ثبت رسمی', Icons.assignment_outlined, _Action.pendingRegistration),
       ('فهرست نامه‌های صادره', Icons.list_alt_outlined, _Action.outgoingLetters),
       ('در انتظار ارسال', Icons.outbox_outlined, _Action.pendingSend),
@@ -169,7 +170,7 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
   Future<SecretariatDetails>? _details;
   Object? _error;
   bool _loading = true;
-  bool _canSettings = false, _canLetters = false, _canInternal = false;
+  bool _canSettings = false, _canLetters = false, _canInternal = false, _canDraft = false;
   int _loadVersion = 0;
   Map<String, dynamic>? _metrics;
   Object? _metricsError;
@@ -187,7 +188,7 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
             _entries = [];
             _selected = null;
             _details = null;
-            _canSettings = _canLetters = _canInternal = false;
+            _canSettings = _canLetters = _canInternal = _canDraft = false;
             _metrics = null;
           });
         }
@@ -222,7 +223,7 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
     final version = ++_loadVersion;
     setState(() {
       _loading = true;
-      _canSettings = _canLetters = _canInternal = false;
+      _canSettings = _canLetters = _canInternal = _canDraft = false;
       _error = null;
       _entries = const [];
       _selected = null;
@@ -241,6 +242,7 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
         _canSettings = scope?.canManageSettings == true;
         _canLetters = scope?.canReadLetters == true;
         _canInternal = scope?.canReadInternal == true;
+        _canDraft = scope?.canCreateLetterDrafts == true;
         _entries = entries;
         _choose(entries.where((item) => item.id == oldId).firstOrNull ??
             (_entries.length == 1 ? _entries.single : null));
@@ -265,6 +267,21 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
     _metricsError = null;
     if (_canLetters && entry != null && repository is ServerSecretariatRepository) {
       _loadMetrics(LetterRepository(repository.client, widget.company), entry.id, _loadVersion);
+    } else if (_canDraft && entry != null && _details != null) {
+      _loadDraftCapabilities(_details!, entry.id, _loadVersion);
+    }
+  }
+
+  Future<void> _loadDraftCapabilities(Future<SecretariatDetails> details, String id, int version) async {
+    try {
+      final result = await details;
+      if (mounted && version == _loadVersion && _selected?.id == id) {
+        setState(() => _metrics = {'capabilities': result.letterCapabilities});
+      }
+    } catch (error) {
+      if (mounted && version == _loadVersion && _selected?.id == id) {
+        setState(() => _metricsError = error);
+      }
     }
   }
 
@@ -296,6 +313,7 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
       _Action.correspondence || _Action.correspondenceDrafts ||
       _Action.correspondenceArchive => _canInternal,
       _Action.report || _Action.performance => capabilities['correspondence.report'] == true,
+      _Action.newIncoming || _Action.newOutgoing => _canDraft && capabilities['draft.create'] == true,
       null => false,
       _ => _canLetters,
     });
@@ -326,7 +344,7 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
     if (repository is ServerSecretariatRepository && action.index >= _Action.newIncoming.index) {
       final capabilities = _metrics?['capabilities'] as Map? ?? {};
       final required = switch (action) {
-        _Action.newIncoming => 'registration.incoming',
+        _Action.newIncoming || _Action.newOutgoing => 'draft.create',
         _Action.receive => 'delivery.receive',
         _Action.send => 'delivery.send',
         _Action.report || _Action.performance => 'correspondence.report',
@@ -334,8 +352,8 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
       };
       if (capabilities[required] != true) return null;
       final letters = LetterRepository(repository.client, company);
-      if (action == _Action.newIncoming) {
-        return LetterEditor(repository: letters, direction: 'Incoming', secretariat: entry.id,
+      if (action == _Action.newIncoming || action == _Action.newOutgoing) {
+        return LetterEditor(repository: letters, direction: action == _Action.newIncoming ? 'Incoming' : 'Outgoing', secretariat: entry.id,
             canMarkConfidential: capabilities['correspondence.confidential.read'] == true);
       }
       final filters = <String, dynamic>{'secretariat': entry.id};
@@ -425,6 +443,9 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
                   children: [
                     _grid(2, 114, [
                       for (final (label, icon, action) in group.$4)
+                        if (widget.repository is! ServerSecretariatRepository ||
+                            (action != null && version == _loadVersion &&
+                                _destination(action, state.data) != null))
                         Builder(builder: (tileContext) {
                           final detail =
                               state.connectionState == ConnectionState.done
@@ -540,6 +561,7 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
                     style: const TextStyle(
                         fontSize: 12, color: AsoudColors.muted))),
           ]),
+          if (details?.letterScopeIssue != null) Text(details!.letterScopeIssue!),
         ]),
       );
 

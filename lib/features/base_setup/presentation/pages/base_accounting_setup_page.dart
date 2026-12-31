@@ -340,7 +340,7 @@ class AccountingBaseSetupPage extends StatelessWidget {
               status: officeName == null
                   ? 'ابتدا دفتر فعال را انتخاب کنید'
                   : 'انتخاب قالب یا ایجاد دستی',
-              onTap: officeName == null || !capabilities.canReadChart
+              onTap: officeName == null || (!capabilities.canReadChart && !capabilities.canCreateChart)
                   ? null
                   : () => Navigator.of(context).push(
                         MaterialPageRoute<void>(

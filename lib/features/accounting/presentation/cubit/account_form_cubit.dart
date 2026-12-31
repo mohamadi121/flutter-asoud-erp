@@ -15,6 +15,7 @@ class AccountFormCubit extends Cubit<AccountFormState> {
     this.company,
     this.repository,
     this.lockHierarchy = false,
+    this.canReadAccounts = true,
   }) : super(AccountFormState(
           mode: account == null ? AccountFormMode.create : AccountFormMode.edit,
           originalId: account?.id,
@@ -32,6 +33,7 @@ class AccountFormCubit extends Cubit<AccountFormState> {
   final String? company;
   final ChartOfAccountsRepository? repository;
   final bool lockHierarchy;
+  final bool canReadAccounts;
 
   void setTitle(String value) => emit(state.copyWith(title: value));
   void setCode(String value) => emit(state.copyWith(code: value));
@@ -77,6 +79,7 @@ class AccountFormCubit extends Cubit<AccountFormState> {
       return;
     }
     emit(state.copyWith(status: AccountFormStatus.saving, clearMessage: true));
+    if (canReadAccounts) {
     try {
       final accounts = await repository!.getAccounts(company!);
       final all = <AccountNode>[];
@@ -106,6 +109,7 @@ class AccountFormCubit extends Cubit<AccountFormState> {
           status: AccountFormStatus.failure,
           message: 'بررسی ساختار حساب ممکن نشد؛ اطلاعات ذخیره نشده است.'));
       return;
+    }
     }
     try {
       final saved = state.mode == AccountFormMode.create

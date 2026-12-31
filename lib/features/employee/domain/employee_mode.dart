@@ -18,7 +18,7 @@ bool isEmployeeOnly(FrappeUserContext user) =>
     user.employeeId != null &&
     !user.roles.any(managerRoles.contains) &&
     !user.permissions.any((key) => const {
-      'site.admin', 'access.manage', 'accounting.chart.read', 'secretariat.open', 'forms.design',
+      'site.admin', 'access.manage', 'accounting.chart.read', 'accounting.chart.create', 'secretariat.open', 'forms.design',
       'workflow.design', 'documents.design', 'calendar.holidays', 'party.read', 'organization.read', 'reports.read',
       'hr.personnel.view', 'hr.contract.issue', 'hr.hiring.issue',
       'hr.introduction.issue', 'hr.certificate.issue', 'salary.settings.read',

@@ -18,6 +18,20 @@ class _EmployeeClient extends Fake implements FrappeApiClient {
 }
 
 void main() {
+  for (var bits = 0; bits < 16; bits++) {
+    test('chart operation combination $bits does not imply read or other writes', () {
+      const operations = ['read', 'create', 'edit', 'delete'];
+      final caps = Capabilities.fromRoles(['Employee'], permissions: [
+        'business.scope_checked', 'business.assigned',
+        for (var index = 0; index < operations.length; index++)
+          if ((bits & (1 << index)) != 0) 'accounting.chart.${operations[index]}',
+      ]);
+      final actual = [caps.canReadChart, caps.canCreateChart, caps.canEditChart, caps.canDeleteChart];
+      for (var index = 0; index < operations.length; index++) {
+        expect(actual[index], (bits & (1 << index)) != 0);
+      }
+    });
+  }
   test('live office scope wins over a stale manager role', () {
     final caps = Capabilities.fromRoles(['System Manager', 'HR Manager'],
         permissions: ['business.scope_checked', 'access.scope_checked', 'business.assigned']);
@@ -29,6 +43,18 @@ void main() {
     expect(caps.canOpenSecretariat, isFalse);
     expect(caps.canReadChart, isFalse);
     expect(caps.canManageOfficeStructure, isFalse);
+    expect(caps.canSeeSettingsAdmin, isFalse);
+    expect(caps.canReadRoleCatalog, isFalse);
+  });
+
+  test('create-only chart permission opens operations for an employee', () {
+    const user = FrappeUserContext(userId: 'staff', fullName: 'کارمند',
+      roles: ['Employee'], employeeId: 'EMP-01', permissionCompany: 'A',
+      permissions: ['business.scope_checked', 'business.assigned', 'accounting.chart.create']);
+    expect(isEmployeeOnly(user), isFalse);
+    final caps = Capabilities.fromRoles(user.roles, permissions: user.permissions);
+    expect(caps.canSeeAccounting, isTrue);
+    expect(caps.canReadChart, isFalse);
   });
 
   test('a delegated lookup does not enable writes or global masters', () {

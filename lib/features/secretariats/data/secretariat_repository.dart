@@ -86,10 +86,14 @@ class SecretariatDetails {
         modifier = row['modified_by_label'] as String?,
         canEdit = row['can_edit'] == true,
         canManageSettings = row['can_manage_settings'] != false,
+        letterCapabilities = Map<String, dynamic>.from(row['letter_capabilities'] as Map? ?? {}),
+        letterScopeIssue = row['letter_scope_issue'] as String?,
         canManageMembers = (row['can_manage_members'] ?? row['can_edit']) == true,
         canReadWorkflow = row['can_read_workflow'] != false;
 
   final bool canManageSettings, canManageMembers, canReadWorkflow;
+  final Map<String, dynamic> letterCapabilities;
+  final String? letterScopeIssue;
   final SecretariatEntry entry;
   final String officeName;
   final List<String> branches;
@@ -143,12 +147,13 @@ class SecretariatPageData {
         canManageSettings = data['can_manage_settings'] != false,
         canReadLetters = data['can_read_letters'] != false,
         canReadInternal = data['can_read_internal'] != false,
+        canCreateLetterDrafts = data['can_create_letter_drafts'] == true,
         total = data['total'] as int,
         nextStart = data['next_start'] as int?;
 
   final Map<SecretariatStatus, int> counts;
   final List<SecretariatEntry> items;
-  final bool canCreate, canManageSettings, canReadLetters, canReadInternal;
+  final bool canCreate, canManageSettings, canReadLetters, canReadInternal, canCreateLetterDrafts;
   final int total;
   final int? nextStart;
   final bool offline, cached;

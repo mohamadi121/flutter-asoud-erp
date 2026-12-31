@@ -63,12 +63,7 @@ bool mayAddAction(AccessMap? row) =>
     row?['editable'] == true && row?['grantable'] == true && row?['operational'] != false;
 
 Set<String> _dependencies(String key, AccessMap row, Map<String, AccessMap> rows) {
-  final result = <String>{...actionPermissionKeys(row['requires'])};
-  if (key.startsWith('form.') && key.endsWith('.submit')) {
-    final read = key.replaceFirst(RegExp(r'\.submit$'), '.read');
-    if (rows.containsKey(read)) result.add(read);
-  }
-  return result;
+  return actionPermissionKeys(row['requires']);
 }
 
 /// Resolve the whole change in memory. An unavailable prerequisite must leave
@@ -80,13 +75,19 @@ String? changeActionSelection(
   const unavailable = 'یکی از مجوزهای لازم قابل واگذاری نیست. مجوزهای این دفتر را بررسی کنید.';
   if (!checked) {
     if (rows[key]?['revocable'] != true && !mayAddAction(rows[key])) return unavailable;
-    for (final action in selected) {
-      final owner = rows[action];
-      if (owner != null && _dependencies(action, owner, rows).contains(key)) {
-        return 'ابتدا مجوز وابسته «${actionPermissionLabels(groups)[action]}» را بردارید.';
+    final removed = <String>{key};
+    bool changed;
+    do {
+      changed = false;
+      for (final action in selected.difference(removed)) {
+        final owner = rows[action];
+        if (owner != null && _dependencies(action, owner, rows).any(removed.contains)) {
+          removed.add(action);
+          changed = true;
+        }
       }
-    }
-    selected.remove(key);
+    } while (changed);
+    selected.removeAll(removed);
     return null;
   }
 
@@ -107,26 +108,63 @@ String? changeActionSelection(
       final doc = definitions[entry.key];
       if (doc == null || doc['inactive'] == true) return unavailable;
       final allowed = actionPermissionKeys(doc['editable_actions'] ?? doc['actions']);
-      final needed = {'read', ...entry.value};
+      final needed = entry.value.toSet();
       if (!needed.every((a) => allowed.contains(a) || grants[entry.key]?.contains(a) == true)) {
         return unavailable;
       }
       native.putIfAbsent(entry.key, () => <String>{}).addAll(needed);
     }
   }
-  selected.addAll(toGrant);
+  final missing = <String>[];
+  const actionTitles = {'read': 'مشاهده', 'create': 'ثبت', 'write': 'ویرایش',
+    'delete': 'حذف', 'print': 'چاپ', 'export': 'خروجی', 'submit': 'تأیید نهایی'};
   for (final entry in native.entries) {
-    grants[entry.key] = {...?grants[entry.key], ...entry.value}.toList();
+    for (final action in entry.value) {
+      if (grants[entry.key]?.contains(action) != true) {
+        missing.add('${actionTitles[action] ?? action} ${definitions[entry.key]?['title'] ?? entry.key}');
+      }
+    }
   }
+  if (missing.isNotEmpty) {
+    return 'ابتدا مجوزهای لازم را به‌صورت مستقل انتخاب کنید: ${missing.join('، ')}';
+  }
+  selected.addAll(toGrant);
   return null;
 }
 
-void updateActionSelection(
+Future<void> updateActionSelection(
     BuildContext context, String key, bool checked,
     List<AccessMap> groups, Set<String> selected, List<AccessMap> catalog,
-    Map<String, List<String>> grants, VoidCallback onChanged) {
-  final error = changeActionSelection(key, checked, groups, selected, catalog, grants);
+    Map<String, List<String>> grants, VoidCallback onChanged) async {
+  final before = jsonEncode([selected.toList()..sort(), grants]);
+  final proposed = {...selected};
+  final proposedGrants = {for (final entry in grants.entries) entry.key: List<String>.of(entry.value)};
+  final error = changeActionSelection(key, checked, groups, proposed, catalog, proposedGrants);
   if (error == null) {
+    final labels = actionPermissionLabels(groups);
+    final dependencies = <String>[
+      for (final action in proposed.difference(selected).where((action) => action != key))
+        'افزودن ${labels[action] ?? 'مجوز وابسته'}',
+      for (final action in selected.difference(proposed).where((action) => action != key))
+        'برداشتن ${labels[action] ?? 'مجوز وابسته'}',
+      for (final entry in proposedGrants.entries)
+        for (final action in entry.value.where((value) => !(grants[entry.key] ?? []).contains(value)))
+          'افزودن ${const {'read': 'مشاهده', 'create': 'ثبت', 'write': 'ویرایش', 'delete': 'حذف', 'print': 'چاپ', 'export': 'خروجی'}[action] ?? 'عملیات'} '
+              '${catalog.where((row) => row['doctype'] == entry.key).firstOrNull?['title'] ?? 'سند مرتبط'}',
+    ];
+    if (dependencies.isNotEmpty) {
+      final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+        title: const Text('بررسی مجوزهای وابسته'),
+        content: SingleChildScrollView(child: Text(dependencies.join('\n'))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('تأیید تغییرات')),
+        ],
+      ));
+      if (!context.mounted || confirmed != true) return;
+    }
+    if (!context.mounted || before != jsonEncode([selected.toList()..sort(), grants])) return;
+    selected..clear()..addAll(proposed);
     onChanged();
   } else {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
@@ -250,7 +288,7 @@ class SecretariatPermissionGroups extends StatelessWidget {
                     if (actionPermissionKeys(row['requires']).isNotEmpty ||
                         accessGrants(row['requires_grants']).isNotEmpty ||
                         (key.startsWith('form.') && key.endsWith('.submit')))
-                      'مجوزهای پیش‌نیاز همراه این گزینه انتخاب می‌شوند.',
+                      'افزودن یا برداشتن مجوزهای وابسته پس از تأیید شما انجام می‌شود.',
                   ].join('\n')),
                   value: selected.contains(key),
                   onChanged: (mayAddAction(row) || (selected.contains(key) && row['revocable'] == true)) &&
