@@ -29,6 +29,7 @@ class SalaryChangeOrdersPage extends StatelessWidget {
     this.canDesign = false,
     this.canExecutePayroll = false,
     this.initialMode = SalaryChangeOrdersMode.list,
+    this.initialOrder,
     this.templateOnly = false,
     this.employee,
     this.employeeName,
@@ -41,6 +42,7 @@ class SalaryChangeOrdersPage extends StatelessWidget {
   final bool canDesign;
   final bool canExecutePayroll;
   final SalaryChangeOrdersMode initialMode;
+  final String? initialOrder;
   final bool templateOnly;
   final String? employee, employeeName;
 
@@ -63,6 +65,7 @@ class SalaryChangeOrdersPage extends StatelessWidget {
         canDesign: canDesign,
         canExecutePayroll: canExecutePayroll,
         initialMode: initialMode,
+        initialOrder: initialOrder,
         templateOnly: templateOnly,
         employee: employee,
         employeeName: employeeName,
@@ -78,6 +81,7 @@ class _SalaryChangeOrdersView extends StatefulWidget {
     required this.canDesign,
     required this.canExecutePayroll,
     required this.initialMode,
+    this.initialOrder,
     required this.templateOnly,
     this.employee,
     this.employeeName,
@@ -88,6 +92,7 @@ class _SalaryChangeOrdersView extends StatefulWidget {
   final bool canDesign;
   final bool canExecutePayroll;
   final SalaryChangeOrdersMode initialMode;
+  final String? initialOrder;
   final bool templateOnly;
   final String? employee, employeeName;
 
@@ -433,6 +438,38 @@ class _SalaryChangeOrdersViewState extends State<_SalaryChangeOrdersView> {
                 ? _SalaryChangeViewMode.preview
                 : _SalaryChangeViewMode.list;
     _initDefaultTemplate();
+    if (widget.initialOrder != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openExactOrder(widget.initialOrder!).ignore();
+      });
+    }
+  }
+
+  Future<void> _openExactOrder(String id) async {
+    final cubit = context.read<SalaryChangeOrdersCubit>();
+    await cubit.loadOrder(id);
+    if (!mounted) return;
+    final detail = cubit.state.currentOrder;
+    if (detail == null || detail.name != id) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(cubit.state.errorMessage ?? 'حکم موردنظر در دسترس نیست.')));
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _mode = _SalaryChangeViewMode.preview;
+      _orderId = detail.name;
+      _revision = detail.revision;
+      _personId = detail.employee;
+      _employeeName = detail.employeeName;
+      _employeeNumber = detail.employeeNumber;
+      _unit = detail.department;
+      _position = detail.designation;
+      _reason = detail.reason;
+      _description = detail.description;
+      _effectiveDate = detail.effectiveDate;
+    });
+    await cubit.loadPrint(id);
   }
 
   @override

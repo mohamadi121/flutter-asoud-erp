@@ -1,5 +1,6 @@
 import 'workflow_pending_operation.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/network/frappe_client.dart';
 import '../../form_builder/form_repository.dart';
 
 /// Uses the existing runtime only, without offline-queued completion success.
@@ -89,12 +90,17 @@ class WorkflowActionRepository extends FormRepository
     if (!uploads) {
       throw StateError('افزودن پیوست جدید برای این اقدام مجاز نیست.');
     }
+    final api = client;
+    final scope = api is FrappeClient ? api.queueContext : null;
     _uploadsInFlight++;
     onUploadChanged?.call(true);
     try {
       final result = await runtime('upload_workflow_attachment',
           {'filename': data['filename'], 'content_base64': data['content']});
-      if (result['name'] is! String) throw const ApiException.protocol();
+      if (!api.isAuthenticated || (api is FrappeClient && api.queueContext != scope)) {
+        throw FrappeClient.queueContextChanged;
+      }
+      if (result['name'] is! String || (result['name'] as String).isEmpty) throw const ApiException.protocol();
       labels['${result['name']}'] = '${result['file_name'] ?? 'پیوست'}';
       return {'name': result['name'], 'label': result['file_name']};
     } finally {

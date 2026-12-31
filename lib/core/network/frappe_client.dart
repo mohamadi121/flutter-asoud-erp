@@ -743,10 +743,13 @@ class FrappeClient implements FrappeApiClient, FrappeBinaryDownload {
     if (_isReadOnlyAsoudMethod(method) || isAccessOnlineOnly(method) ||
         method.startsWith('asoud_erp.api.v1.calendar.') ||
         method == 'asoud_erp.api.v1.forms.upload_file' ||
+        method == 'asoud_erp.api.v1.forms.remove_temporary_attachment' ||
+        method == 'asoud_erp.api.v1.forms.restore_temporary_attachment' ||
         method == 'asoud_erp.api.v1.workflow_runtime.upload_workflow_attachment' ||
         method == 'asoud_erp.api.v1.directives.upload_attachment' ||
         (method == 'asoud_erp.api.v1.workflow_request.update_request' &&
-            data?['attachments'] != null) ||
+            (data?['attachments'] != null || data?['restore_attachments'] != null ||
+             data?['remove_attachments'] != null)) ||
         method == 'asoud_erp.api.v1.workflow_runtime.complete_workflow_task' ||
         method == 'asoud_erp.api.v1.workflow_runtime.start_workflow_instance' ||
         method == 'asoud_erp.api.v1.workflow_templates.create_from_template' ||

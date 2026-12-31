@@ -19,6 +19,7 @@ import '../../../hr/data/hr_contracts_repository.dart';
 import '../../../hr/presentation/pages/contracts/hr_contract_print_page.dart';
 import '../../../hr/presentation/pages/correspondence_page.dart';
 import '../../../hr/presentation/pages/personnel_page.dart';
+import '../../../hr/presentation/pages/salary_change_orders_page.dart';
 import '../../../workflows/presentation/pages/workflow_task_detail_page.dart';
 import '../../../secretariats/data/letter_repository.dart';
 import '../../../secretariats/presentation/letter_pages.dart';
@@ -50,6 +51,8 @@ class _AttachmentInventoryState extends State<AttachmentInventoryPage> {
     'date_from': from?.toIso8601String().substring(0, 10) ?? '',
     'date_to': to?.toIso8601String().substring(0, 10) ?? '',
     'file_type': fileType, 'status': status};
+  Map<String, String> appliedFilters = const {};
+  Set<String> availableModules = const {'request'};
   int offset = 0;
   bool opening = false;
   bool current = true;
@@ -74,7 +77,8 @@ class _AttachmentInventoryState extends State<AttachmentInventoryPage> {
       final route = ModalRoute.of(context);
       if (route != null && route.isActive) navigator.removeRoute(route);
     });
-    page = repository.attachmentInventory(module, term, offset, filters: filters);
+    appliedFilters = filters;
+    page = fetchPage(0, null);
   }
 
   @override
@@ -89,10 +93,21 @@ class _AttachmentInventoryState extends State<AttachmentInventoryPage> {
     super.dispose();
   }
 
+  Future<Map<String, dynamic>> fetchPage(int start, String? cursor) async {
+    final result = await repository.attachmentInventory(module, term, cursor == null ? start : 0,
+        filters: {...appliedFilters, if (cursor != null) 'cursor': cursor,
+          if (cursor != null) 'include_summary': '0'});
+    if (mounted && current && result['available_modules'] is List) {
+      final modules = (result['available_modules'] as List).whereType<String>().toSet();
+      if (modules.contains(module)) setState(() => availableModules = modules);
+    }
+    return result;
+  }
+
   void load(int start, {bool submit = false, String? nextCursor}) {
     if (!mounted || !current) return;
     setState(() {
-      if (submit) term = search.text.trim();
+      if (submit) { term = search.text.trim(); appliedFilters = filters; }
       if (start == 0) {
         pageCursors
           ..clear()
@@ -105,9 +120,7 @@ class _AttachmentInventoryState extends State<AttachmentInventoryPage> {
       }
       offset = start;
       final cursor = pageCursors.length > start ~/ 25 ? pageCursors[start ~/ 25] : null;
-      page = repository.attachmentInventory(module, term, cursor == null ? start : 0,
-          filters: {...filters, if (cursor != null) 'cursor': cursor,
-            if (cursor != null) 'include_summary': '0'});
+      page = fetchPage(start, cursor);
     });
   }
 
@@ -167,7 +180,7 @@ class _AttachmentInventoryState extends State<AttachmentInventoryPage> {
         final modules = data['modules'] as Map;
         const labels = {'request': 'درخواست‌ها', 'communication': 'مکاتبات', 'directive': 'دستورات',
           'form': 'فرم‌ها', 'personnel': 'پرسنلی', 'contract': 'قراردادها', 'task': 'وظایف',
-          'temporary': 'موقت', 'salary': 'حقوق و مزایا'};
+          'temporary': 'موقت', 'salary': 'تخصیص ساختار حقوق'};
         return SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('حجم منطقی: ${volume(data['logical_bytes'])}'),
           Text('حجم فیزیکی: ${volume(data['physical_bytes'])}'),
@@ -206,6 +219,12 @@ class _AttachmentInventoryState extends State<AttachmentInventoryPage> {
       if (module == 'communication' && item['formal_letter'] != true) {
         await openCorrespondenceDetail(context,
             CorrespondenceRepository(client, widget.company), name);
+      } else if (module == 'salary') {
+        final order = item['salary_order'];
+        final employee = item['employee'];
+        if (order is! String || order.isEmpty || employee is! String || employee.isEmpty) return;
+        await pushScoped(SalaryChangeOrdersPage(company: widget.company,
+            employee: employee, initialOrder: order, initialMode: SalaryChangeOrdersMode.preview));
       } else if (module == 'contract') {
         final contracts = ServerHrContractsRepository(client);
         final contract = await contracts.getContract(company: widget.company, id: name);
@@ -213,7 +232,7 @@ class _AttachmentInventoryState extends State<AttachmentInventoryPage> {
         await pushScoped(HrContractPrintPage(contract: contract,
             loadPayload: () => contracts.getPrintPayload(company: widget.company, id: name)));
       } else {
-        if (module == 'personnel' || module == 'salary') people = PersonnelRepository(client).scopedFor(widget.company);
+        if (module == 'personnel') people = PersonnelRepository(client).scopedFor(widget.company);
         final Widget? destination = switch (module) {
           'communication' => LetterDetailPage(repository: LetterRepository(client, widget.company), name: name),
           'request' => RequestDetailScaffold(repository: repository, name: name),
@@ -221,10 +240,10 @@ class _AttachmentInventoryState extends State<AttachmentInventoryPage> {
           'form' => TrafficRequestDetailsPage(repository: FormRepository(client, widget.company),
               entry: name, genericTitle: '${item['parent_title']}'),
           'task' => WorkflowTaskDetailPage(task: name, recoveryCompany: widget.company),
-          'personnel' || 'salary' => PersonnelDetailPage(
-              id: module == 'salary' ? '${item['employee']}' : name, repository: people!,
+          'personnel' => PersonnelDetailPage(
+              id: name, repository: people!,
               fileRepository: PersonnelFileRepository(client, scopedCompany: widget.company),
-              showDocuments: module == 'personnel', showEmployment: module == 'salary',
+              showDocuments: true, showEmployment: false,
               scopeIsCurrent: () => current),
           _ => null,
         };
@@ -294,11 +313,11 @@ class _AttachmentInventoryState extends State<AttachmentInventoryPage> {
           DropdownMenuItem(value: 'form', child: Text('فرم‌ها')),
           DropdownMenuItem(value: 'personnel', child: Text('پرونده پرسنلی')),
           DropdownMenuItem(value: 'contract', child: Text('قراردادهای پرسنلی')),
-          DropdownMenuItem(value: 'salary', child: Text('احکام حقوق و مزایا')),
+          DropdownMenuItem(value: 'salary', child: Text('تخصیص ساختار حقوق')),
           DropdownMenuItem(value: 'directive', child: Text('دستورات مدیران')),
           DropdownMenuItem(value: 'task', child: Text('وظایف')),
           DropdownMenuItem(value: 'temporary', child: Text('بارگذاری‌های موقت من')),
-        ],
+        ].where((item) => availableModules.contains(item.value)).toList(),
         onChanged: (value) {
           if (value == null) return;
           module = value;

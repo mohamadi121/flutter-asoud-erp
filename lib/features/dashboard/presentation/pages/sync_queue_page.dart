@@ -122,7 +122,14 @@ class _SyncQueuePageState extends State<SyncQueuePage> {
 
   Future<void> _reviewPrivate(LocalRecord row) async {
     if (!_current || !mounted) return;
-    final payload = await widget.service.reviewPrivate(row.id);
+    final Map<String, dynamic> payload;
+    try {
+      payload = await widget.service.reviewPrivate(row.id);
+    } catch (error) {
+      if (mounted && _current) ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(failureMessage(error))));
+      return;
+    }
     if (!_current || !mounted) return;
     final files = recoverPrivateQueueFiles(payload);
     final route = DialogRoute<void>(context: context, builder: (context) => AlertDialog(

@@ -53,6 +53,7 @@ class PrivateQueueVault {
     final raw = await _storage.read(key: key);
     if (raw == null) throw StateError('نسخه امن فایل در دسترس نیست.');
     final manifest = jsonDecode(raw) as Map;
+    if (manifest['deleting'] == true) throw StateError('حذف تأییدشده فایل در حال تکمیل است.');
     final count = manifest['count'];
     if (count is! int || count <= 0) throw StateError('نسخه امن فایل معتبر نیست.');
     final buffer = StringBuffer();
@@ -68,16 +69,27 @@ class PrivateQueueVault {
     return content;
   }
 
+  Future<bool> deletionPending(LocalRecord row) async {
+    final raw = await _storage.read(key: _key(row));
+    return raw != null && (jsonDecode(raw) as Map)['deleting'] == true;
+  }
+
   Future<void> delete(LocalRecord row) async {
     final key = _key(row);
     final raw = await _storage.read(key: key);
     if (raw == null) return;
-    final count = (jsonDecode(raw) as Map)['count'];
+    final manifest = jsonDecode(raw) as Map;
+    final count = manifest['count'];
     if (count is! int || count <= 0) throw StateError('نسخه امن فایل معتبر نیست.');
+    // Journal the explicit discard before deleting any encrypted chunk.
+    await _storage.write(key: key, value: jsonEncode({...manifest, 'deleting': true}));
     for (var index = 0; index < count; index++) {
       await _storage.delete(key: '$key:$index');
     }
-    await _storage.delete(key: key);
+  }
+
+  Future<void> finishDeletion(LocalRecord row) async {
+    if (await deletionPending(row)) await _storage.delete(key: _key(row));
   }
 
   Map<String, dynamic> marker(LocalRecord row) {

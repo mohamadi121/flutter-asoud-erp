@@ -497,6 +497,15 @@ void main() {
     });
   });
 
+  test('file recovery sends no request values or resubmission flag', () async {
+    client.asoud = (method, data) async {
+      expect(method, 'update_request');
+      expect(data, {'name': 'PR-1', 'restore_attachments': ['FILE-1']});
+      return {};
+    };
+    await repo.restoreAttachment('PR-1', 'FILE-1');
+  });
+
   group('leave and attachments', () {
     test('leaveBalance and previewLeave read the leave module', () async {
       client.asoud = (method, data) async => switch (method) {
@@ -548,13 +557,16 @@ void main() {
         addTearDown(() => tester.binding.setSurfaceSize(null));
         client.asoud = (method, data) async {
           expect(method, 'get_attachment_inventory');
-          expect(data, {'company': 'دفتر', 'module': 'request', 'search': '', 'offset': 0});
+          expect(data, {'company': 'دفتر', 'module': 'request', 'search': '', 'offset': 0,
+            'owner': '', 'date_from': '', 'date_to': '', 'file_type': '', 'status': 'all'});
           return {
             'total': 1, 'logical_bytes': 1200, 'next_offset': null,
+            'available_modules': ['request'], 'summary_complete': true,
             'items': [{
               'filename': 'نام بسیار بلند پیوست مربوط به درخواست ثبت شده در دفتر.pdf',
               'author': 'کاربر', 'parent': 'درخواست', 'size': 1200,
-              'created': '2026-01-02 10:00:00', 'pending': 0, 'duplicate': 0,
+              'created': '2026-01-02 10:00:00', 'pending': 0, 'state': 'attached',
+              'name': 'file-1', 'allowed_actions': ['open_request'],
             }],
           };
         };

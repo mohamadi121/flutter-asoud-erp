@@ -61,12 +61,16 @@ class _FileInputState extends State<_FileInput> {
   FormRepository? _batchRepository;
   String? _batchForm;
   Object? _batchKey, _batchScope;
+  Route<String>? _temporaryRoute;
 
   void _subscribe() {
     final client = widget.repository.client;
     _access = (client is FrappeClient ? client.accessChanges : client.authenticationChanges).listen((_) {
       if (!mounted) return;
       _uploadCancel?.cancel();
+      final route = _temporaryRoute;
+      if (route != null && route.isActive) route.navigator?.removeRoute(route);
+      _batchRepository = null;
       setState(() {
         _cancel = true; _pending.clear(); _retryBytes = null; _uploadProgress = null;
         _names.clear(); _completedLabels.clear(); _completed = 0; _total = 0;
@@ -79,7 +83,8 @@ class _FileInputState extends State<_FileInput> {
   void initState() { super.initState(); _subscribe(); }
 
   bool get _current {
-    if (!mounted || !widget.enabled || !identical(widget.repository, _batchRepository) ||
+    if (!mounted || (!widget.enabled && widget.repository is! FormAttachmentPolicy) ||
+        !identical(widget.repository, _batchRepository) ||
         widget.formName != _batchForm || widget.f['key'] != _batchKey) return false;
     final client = widget.repository.client;
     return client is! FrappeClient || client.queueContext == _batchScope;
@@ -109,10 +114,9 @@ class _FileInputState extends State<_FileInput> {
           allowMultiple: maxFiles > 1, type: FileType.custom,
           allowedExtensions: (field['extensions'] as List? ??
               (field['type'] == 'File' ? ['pdf', 'jpg', 'png'] : ['jpg', 'jpeg', 'png'])).cast<String>());
-      if (result == null || !_current) return;
-      final policy = widget.repository is FormAttachmentPolicy ? widget.repository as FormAttachmentPolicy : null;
+      if (result == null || !_current || !widget.enabled) return;
       final value = widget.value;
-      if (policy?.appendUploads == true && maxFiles > 1) {
+      if (maxFiles > 1) {
         _names.addAll((value is List ? value : value == null ? [] : [value]).map((name) => '$name'));
       }
       if (result.files.length + _names.toSet().length > maxFiles ||
@@ -136,6 +140,7 @@ class _FileInputState extends State<_FileInput> {
     final maxFiles = (widget.f['max_files'] as num?)?.toInt() ?? 1;
     while (_pending.isNotEmpty && _current && !_cancel) {
       final file = _pending.first;
+      final before = _names.length;
       if (_batchForm == null) {
         _names.add('پیش‌نمایش محلی: ${file.name}');
       } else {
@@ -187,7 +192,9 @@ class _FileInputState extends State<_FileInput> {
         if (!_names.contains(name)) _names.add(name);
       }
       if (!_current) return;
-      widget.onChanged(maxFiles > 1 ? List<String>.of(_names) : _names.single);
+      if (_names.length != before) {
+        widget.onChanged(maxFiles > 1 ? List<String>.of(_names) : _names.single);
+      }
       if (!_current) return;
       setState(() {
         _pending.removeAt(0); _retryBytes = null; _uploadProgress = null;
@@ -212,6 +219,9 @@ class _FileInputState extends State<_FileInput> {
     if (!identical(oldWidget.repository, widget.repository) || oldWidget.formName != widget.formName ||
         oldWidget.f['key'] != widget.f['key']) {
       _uploadCancel?.cancel();
+      final route = _temporaryRoute;
+      if (route != null && route.isActive) route.navigator?.removeRoute(route);
+      _batchRepository = null;
       _cancel = true; _pending.clear(); _retryBytes = null; _uploadProgress = null; _completedLabels.clear(); _error = null;
     }
   }
@@ -250,14 +260,17 @@ class _FileInputState extends State<_FileInput> {
       if (candidates.isEmpty || (maxFiles > 1 && existing.length >= maxFiles)) {
         throw StateError('فایل موقت قابل انتخاب یا ظرفیت خالی وجود ندارد.');
       }
-      final name = await showDialog<String>(context: context, builder: (context) => SimpleDialog(
+      final route = DialogRoute<String>(context: context, builder: (context) => SimpleDialog(
         title: const Text('انتخاب فایل موقت'),
         children: [for (final row in candidates) SimpleDialogOption(
           onPressed: () => Navigator.pop(context, row['name'] as String),
           child: Text(fileNamesLabel(row['label']))),
         ],
       ));
-      if (!_current || name == null) return;
+      _temporaryRoute = route;
+      final name = await Navigator.of(context, rootNavigator: true).push(route);
+      if (identical(_temporaryRoute, route)) _temporaryRoute = null;
+      if (!_current || !widget.enabled || name == null) return;
       widget.onChanged(maxFiles > 1 ? [...existing, name] : name);
     } catch (error) {
       _report(error);

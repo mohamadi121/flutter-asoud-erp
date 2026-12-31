@@ -363,9 +363,7 @@ class _RequestDetailScaffoldState extends State<RequestDetailScaffold> {
     if (_busy || !canEdit || data == null) return;
     setState(() => _busy = true);
     try {
-      await widget.repository.update(widget.name, '${data!['subject'] ?? ''}',
-          Map<String, dynamic>.from(data!['values'] as Map? ?? const {}),
-          restoreAttachments: [name]);
+      await widget.repository.restoreAttachment(widget.name, name);
       await load();
       _message('پیوست با سطح محرمانگی قبلی بازیابی شد.');
     } catch (error) {

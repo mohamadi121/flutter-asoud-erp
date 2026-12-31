@@ -129,7 +129,19 @@ class OfflineSyncService {
     final safeRows = <LocalRecord>[];
     for (final row in rows) {
       if (context != _context || !isAuthenticated) return const [];
-      safeRows.add(await _quarantinePrivate(row, scope, context));
+      if (row.payload[privateQueueMarker] == true) {
+        try {
+          if (await _privateVault.deletionPending(row)) {
+            if (context != _context || !isAuthenticated) return const [];
+            await discardReturning(row.id);
+            continue;
+          }
+        } catch (_) {
+          // A failed secure-storage operation keeps the scoped marker for retry.
+        }
+      }
+      final safe = await _quarantinePrivate(row, scope, context);
+      if (_ownedBy(safe, scope)) safeRows.add(safe);
     }
     return context == _context && isAuthenticated ? safeRows : const [];
   }
@@ -420,6 +432,9 @@ class OfflineSyncService {
     }
     for (final row in removed) {
       await _local.delete(row.id);
+    }
+    if (record.payload[privateQueueMarker] == true) {
+      await _privateVault.finishDeletion(record);
     }
     _notify();
     return removed;

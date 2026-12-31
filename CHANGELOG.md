@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- اصلاح ایمنی بازیابی و مصرف پیوست خصوصی، کنترل محدوده و وضعیت فایل‌ها و قرارداد موجودی پیوست‌ها؛ بدون تغییر هسته یا نیاز جدید به مهاجرت.
+
 - Extend the existing attachment inventory with authorized module navigation, Jalali date filters, request trash, temporary-review states and measured storage totals. Reuse existing record pages and private previews; disable unsafe legacy private-queue retries and show recoverable queue errors. See `docs/attachments-review-20261229.md`. No tests/build/analyzer/lint executed.
 
 - Attachment follow-up: reconcile the existing branch and 19-file patches; preserve original confidentiality on restore, centralize office inventory authorization, include owned form files, and retain bounded form-upload retries in memory. No tests/build/analyzer/CI execution. See docs/attachments-review-20261229.md for remaining axes.

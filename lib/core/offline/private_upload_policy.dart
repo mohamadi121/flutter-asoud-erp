@@ -15,6 +15,8 @@ bool containsPrivateUpload(Object? value) {
   if (value[privateQueueMarker] == true) return true;
   for (final entry in value.entries) {
     final key = entry.key.toString().toLowerCase();
+    if (const {'restore_attachments', 'remove_attachments'}.contains(key) &&
+        entry.value is List && (entry.value as List).isNotEmpty) return true;
     if (const {'content_base64', 'file_base64', 'base64', 'file_content'}.contains(key) &&
         entry.value != null && entry.value != '') return true;
     if (key == 'file' && (value['kind'] == 'photo' || value['kind'] == 'document' ||
@@ -36,4 +38,7 @@ bool containsPrivateUpload(Object? value) {
 
 bool privateUploadOperation(String target, Object? payload) =>
     target.split('.').last.startsWith('upload') || target == 'File' ||
+    const {'remove_temporary_attachment', 'restore_temporary_attachment'}.contains(target.split('.').last) ||
+    (target.endsWith('.update_request') && payload is Map &&
+      (payload.containsKey('restore_attachments') || payload.containsKey('remove_attachments'))) ||
     containsPrivateUpload(payload);

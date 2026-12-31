@@ -483,8 +483,20 @@ class GenericRequestRepository {
         'remove_attachments': removeAttachments,
       if (restoreAttachments != null && restoreAttachments.isNotEmpty)
         'restore_attachments': restoreAttachments,
+      if (restoreAttachments != null && restoreAttachments.isNotEmpty)
+        'apply_edits': 1,
     });
     return Map<String, dynamic>.from(result as Map);
+  }
+
+  /// Recover a file without modifying the request or advancing its workflow.
+  Future<void> restoreAttachment(String name, String file) async {
+    if (isSampleRequest(name)) throw StateError(_sampleEditMessage);
+    if (isLocal) throw StateError(_localMessage);
+    await identify();
+    await remote('update_request', {
+      'name': name, 'restore_attachments': [file],
+    });
   }
 
   /// Withdraws a request that is still in progress.

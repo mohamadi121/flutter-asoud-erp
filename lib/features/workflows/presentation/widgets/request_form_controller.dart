@@ -132,7 +132,7 @@ class RequestFormController extends ChangeNotifier {
     _initial = {
       for (final entry in initialValues.entries) entry.key: _copy(entry.value)
     };
-    _values.addAll(_initial);
+    _values.addAll({for (final entry in _initial.entries) entry.key: _copy(entry.value)});
     if (applyDefaults) {
       for (final field in this.fields) {
         if (_values.containsKey(field.key)) continue;
@@ -250,6 +250,7 @@ class RequestFormController extends ChangeNotifier {
 
   void toggleRestore(RequestAttachment file) {
     if (_restored.remove(file.name)) {
+      if (file.fileUrl.isNotEmpty) _clearReferences(file.fileUrl);
       notifyListeners();
       return;
     }
@@ -634,6 +635,8 @@ class RequestFormController extends ChangeNotifier {
   /// pointed at it.
   void removeExistingAttachment(String name) {
     if (_restored.remove(name)) {
+      final file = detachedAttachments.where((f) => f.name == name).firstOrNull;
+      if (file != null && file.fileUrl.isNotEmpty) _clearReferences(file.fileUrl);
       notifyListeners();
       return;
     }
@@ -644,18 +647,19 @@ class RequestFormController extends ChangeNotifier {
   }
 
   void _clearReferences(String reference) {
-    for (final key in _values.keys.toList()) {
-      final value = _values[key];
-      if (value == reference) {
-        _values.remove(key);
-      } else if (value is List) {
-        for (final row in value) {
-          if (row is Map && row['attachment'] == reference) {
-            row.remove('attachment');
+    void clear(Map values, List<WorkflowFormFieldDefinition> definitions) {
+      for (final field in definitions) {
+        final value = values[field.key];
+        if (field.type == 'Attachment' && value == reference) {
+          values.remove(field.key);
+        } else if (field.type == 'Table' && value is List) {
+          for (final row in value) {
+            if (row is Map) clear(row, field.columns);
           }
         }
       }
     }
+    clear(_values, fields);
   }
 
   /// The filename to show for a stored file reference.
@@ -677,7 +681,7 @@ class RequestFormController extends ChangeNotifier {
       return draft(reference.substring('attachment:'.length)) != null;
     }
     return keptExistingAttachments.any((file) => file.fileUrl == reference) ||
-        existingAttachments.every((file) => file.fileUrl != reference);
+        [...existingAttachments, ...detachedAttachments].every((file) => file.fileUrl != reference);
   }
 
   Set<String> _referencedRefs() {
