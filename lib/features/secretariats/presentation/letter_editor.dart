@@ -19,12 +19,13 @@ class LetterEditor extends StatefulWidget {
       this.secretariat,
       this.replyTo,
       this.canMarkConfidential = false,
+      this.confidentialReply = false,
       super.key});
   final LetterRepository repository;
   final String direction;
   final String? secretariat;
   final String? replyTo;
-  final bool canMarkConfidential;
+  final bool canMarkConfidential, confidentialReply;
   final Map<String, dynamic>? draft;
   @override
   State<LetterEditor> createState() => _LetterEditorState();
@@ -44,7 +45,7 @@ class _LetterEditorState extends State<LetterEditor> {
   late String partyType = widget.draft?['party_type'] as String? ?? 'Contact';
   late String? party = widget.draft?['party_name'] as String?;
   late String priority = widget.draft?['priority'] as String? ?? 'Medium';
-  late bool confidential = widget.draft?['confidential'] == true;
+  late bool confidential = widget.confidentialReply || widget.draft?['confidential'] == true;
   late DateTime? referenceDate =
       DateTime.tryParse('${widget.draft?['reference_date'] ?? ''}');
   late DateTime? due = DateTime.tryParse('${widget.draft?['due_date'] ?? ''}');
@@ -318,7 +319,7 @@ class _LetterEditorState extends State<LetterEditor> {
                               SwitchListTile(
                                 title: const Text('محرمانه'),
                                 value: confidential,
-                                onChanged: (v) =>
+                                onChanged: widget.confidentialReply ? null : (v) =>
                                     setState(() => confidential = v)),
                           ])),
                       DirectiveSection(

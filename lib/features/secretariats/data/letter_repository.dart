@@ -47,6 +47,7 @@ String letterLabel(Object? value) =>
       'Registered': 'ثبت قطعی',
       'Voided': 'باطل‌شده',
       'Archived': 'بایگانی',
+      'Discarded': 'پیش‌نویس کنارگذاشته‌شده',
       'Incoming': 'وارده',
       'Outgoing': 'صادره',
       'Pending': 'در انتظار ارسال',

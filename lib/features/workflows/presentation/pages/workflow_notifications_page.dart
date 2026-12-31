@@ -1,5 +1,7 @@
 import '../../../hr/presentation/widgets/announcement_detail.dart';
 import '../../../directives/presentation/directive_pages.dart';
+import '../../../secretariats/data/letter_repository.dart';
+import '../../../secretariats/presentation/letter_pages.dart';
 import 'dart:async';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../calendar/calendar_page.dart';
@@ -265,6 +267,11 @@ Future<void> openNotificationTarget(BuildContext context, WorkflowNotification i
   if (item.documentType == 'ASOUD Internal Communication' && item.target['kind'] == 'Directive') {
     await Navigator.push<void>(context, MaterialPageRoute(
       builder: (_) => DirectiveDetailPage(id: item.instance, company: item.company)));
+    return;
+  }
+  if (item.documentType == 'ASOUD Internal Communication' && item.target['kind'] == 'Formal Letter') {
+    await Navigator.push<void>(context, MaterialPageRoute(
+      builder: (_) => LetterDetailPage(repository: LetterRepository(client, item.company), name: item.instance)));
     return;
   }
   final Widget? page = switch (item.documentType) {

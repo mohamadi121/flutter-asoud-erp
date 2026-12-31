@@ -342,19 +342,21 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
       switch (action) {
         case _Action.incomingLetters: filters['direction'] = 'Incoming';
         case _Action.outgoingLetters: filters['direction'] = 'Outgoing';
-        case _Action.pendingRegistration: filters.addAll({'direction': 'Outgoing', 'view': 'pending_registration'});
+        case _Action.pendingRegistration: filters['view'] = 'pending_registration';
         case _Action.pendingReferral: filters['view'] = 'pending_referral';
-        case _Action.pendingSend || _Action.deliveryFollowup: filters['view'] = 'pending_send';
+        case _Action.pendingSend || _Action.send: filters['view'] = 'pending_send';
+        case _Action.deliveryFollowup: filters['view'] = 'pending_send';
         case _Action.pendingAction: filters['view'] = 'pending_action';
         case _Action.awaitingResponse: filters['view'] = 'awaiting_response';
-        case _Action.receive || _Action.send: filters['state'] = 'Registered';
+        case _Action.receive: filters['view'] = 'pending_receive';
         case _Action.deliveryHistory: filters['view'] = 'delivery';
         case _Action.incomingArchive: filters.addAll({'direction': 'Incoming', 'state': 'Archived'});
         case _Action.outgoingArchive: filters.addAll({'direction': 'Outgoing', 'state': 'Archived'});
         default: break;
       }
       return LetterListPage(repository: letters, title: action == _Action.performance ? 'عملکرد و وضعیت مکاتبات' : 'مکاتبات دبیرخانه',
-        filters: filters, report: action == _Action.report || action == _Action.performance);
+        filters: filters, report: action == _Action.report || action == _Action.performance,
+        performance: action == _Action.performance);
     }
     if (!_canSettings || !details.canManageSettings) return null;
     return switch (action) {
@@ -446,9 +448,14 @@ class _SecretariatHomePageState extends State<SecretariatHomePage> {
                                     if (!mounted || version != _loadVersion) {
                                       return;
                                     }
-                                    await Navigator.of(tileContext)
+                                    final result = await Navigator.of(tileContext)
                                         .push<Object?>(MaterialPageRoute(
                                             builder: (_) => page));
+                                    if (page is LetterEditor && result is Map && result['id'] is String &&
+                                        tileContext.mounted && mounted && version == _loadVersion) {
+                                      await Navigator.of(tileContext).push(MaterialPageRoute<void>(
+                                        builder: (_) => LetterDetailPage(repository: page.repository, name: result['id'] as String)));
+                                    }
                                     changed = true;
                                   },
                           );

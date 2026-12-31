@@ -439,6 +439,7 @@ String persianFrequencyLabel(String frequency) => switch (frequency.trim()) {
 
 String persianDoctypeLabel(String doctype) => switch (doctype.trim()) {
       'ASOUD Workflow Request' => 'درخواست گردش‌کار',
+      'ASOUD Internal Communication' => 'مکاتبات و نامه دبیرخانه',
       'Material Request' => 'درخواست کالا / خرید',
       'Leave Application' => 'درخواست مرخصی',
       'Job Applicant' => 'متقاضی استخدام',

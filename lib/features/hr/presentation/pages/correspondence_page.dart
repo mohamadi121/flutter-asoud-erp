@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:file_selector/file_selector.dart';
 
 import 'package:flutter/material.dart';
 
@@ -229,14 +233,69 @@ class _CorrespondenceDetailState extends State<_CorrespondenceDetail> {
   final _reply = TextEditingController();
   List<Map> _history = [];
   int? _nextHistory;
-  String? _replyKey, _replyText;
+  String? _replyKey, _replyText, _fileKey, _fileFingerprint;
+  late Map<String, dynamic> _data = widget.detail;
+
+  Future<void> _fileChange(String method, Map<String, dynamic> data) async {
+    if (_revoked) return;
+    final fingerprint = jsonEncode([method, data]);
+    if (_fileFingerprint != fingerprint) {
+      _fileFingerprint = fingerprint;
+      _fileKey = newIdentityRequestId();
+    }
+    final result = await widget.repository.call(method, {
+      'name': _data['id'], ...data, 'request_key': _fileKey,
+    });
+    if (mounted && !_revoked) setState(() {
+      _data = result;
+      _fileFingerprint = null;
+      _error = null;
+    });
+  }
+
+  Future<void> _attachmentAction(String action, [Map? file]) async {
+    if (_busy || _revoked) return;
+    setState(() => _busy = true);
+    try {
+      if (action == 'upload_attachment') {
+        final selected = await openFile();
+        if (selected == null || !mounted || _revoked) return;
+        if (await selected.length() > 10 * 1024 * 1024) {
+          throw StateError('حجم فایل بیش از ده مگابایت است.');
+        }
+        await _fileChange(action, {'filename': selected.name,
+          'content_base64': base64Encode(await selected.readAsBytes())});
+      } else if (action == 'remove_attachment') {
+        final confirm = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+          title: const Text('حذف پیوست پیش‌نویس؟'),
+          content: Text('${file?['file_name']}'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('انصراف')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('حذف')),
+          ],
+        ));
+        if (confirm == true && mounted && !_revoked) {
+          await _fileChange(action, {'attachment': file?['name']});
+        }
+      } else if (action == 'download_attachment') {
+        final result = await widget.repository.call(action, {'name': _data['id'], 'attachment': file?['name']});
+        if (!mounted || _revoked) return;
+        await FilePicker.platform.saveFile(fileName: result['filename'] as String,
+            bytes: base64Decode(result['content_base64'] as String));
+      }
+    } catch (error) {
+      if (mounted) setState(() { _error = failureMessage(error); _revoked = failureIsForbidden(error); });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Future<void> _loadHistory({bool more = false}) async {
     if (_busy || _revoked) return;
     setState(() => _busy = true);
     try {
       final result = await widget.repository.call('get_history', {
-        'name': widget.detail['id'], 'start': more ? _nextHistory : 0,
+        'name': _data['id'], 'start': more ? _nextHistory : 0,
       });
       if (mounted && !_revoked) {
         setState(() {
@@ -259,7 +318,7 @@ class _CorrespondenceDetailState extends State<_CorrespondenceDetail> {
     setState(() => _busy = true);
     try {
       await widget.repository.call('reply_correspondence', {
-        'name': widget.detail['id'], 'text': text, 'request_key': _replyKey,
+        'name': _data['id'], 'text': text, 'request_key': _replyKey,
       });
       if (mounted && !_revoked) {
         _reply.clear();
@@ -294,7 +353,7 @@ class _CorrespondenceDetailState extends State<_CorrespondenceDetail> {
       return const SafeArea(
           child: Text('نشست تغییر کرده است؛ صفحه را دوباره باز کنید.'));
     }
-    final data = widget.detail;
+    final data = _data;
     return SafeArea(
         child: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
@@ -316,6 +375,21 @@ class _CorrespondenceDetailState extends State<_CorrespondenceDetail> {
                         trailing: Text(row['read_at'] == null
                             ? 'خوانده‌نشده'
                             : 'خوانده‌شده')),
+                  if ((data['attachments'] as List? ?? const []).isNotEmpty || data['can_upload'] == true) ...[
+                    const AsoudSectionTitle(title: 'پیوست‌های خصوصی'),
+                    for (final file in (data['attachments'] as List? ?? const []).whereType<Map>())
+                      ListTile(title: Text('${file['file_name']}'),
+                        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                          IconButton(tooltip: 'دریافت', icon: const Icon(Icons.download),
+                            onPressed: _busy ? null : () => _attachmentAction('download_attachment', file)),
+                          if (file['can_remove'] == true)
+                            IconButton(tooltip: 'حذف', icon: const Icon(Icons.delete_outline),
+                              onPressed: _busy ? null : () => _attachmentAction('remove_attachment', file)),
+                        ])),
+                    if (data['can_upload'] == true)
+                      TextButton.icon(icon: const Icon(Icons.attach_file), label: const Text('افزودن پیوست پیش‌نویس'),
+                        onPressed: _busy ? null : () => _attachmentAction('upload_attachment')),
+                  ],
                   if (_error != null) Text(_error!),
                   if (data['can_reply'] == true) ...[
                     TextField(controller: _reply, enabled: !_busy, maxLength: 10000,

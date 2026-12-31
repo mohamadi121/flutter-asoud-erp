@@ -15,6 +15,8 @@ import '../../domain/repositories/workflow_task_repository.dart';
 import '../widgets/workflow_activity_timeline.dart';
 import '../widgets/workflow_manual_start_dialog.dart';
 import '../../../directives/presentation/directive_pages.dart';
+import '../../../secretariats/data/letter_repository.dart';
+import '../../../secretariats/presentation/letter_pages.dart';
 
 class WorkflowInstanceDetailPage extends StatefulWidget {
   const WorkflowInstanceDetailPage({required this.instance, super.key});
@@ -128,6 +130,18 @@ class _WorkflowInstanceDetailPageState extends State<WorkflowInstanceDetailPage>
                       name: detail.summary.referenceName,
                       repository: GenericRequestRepository(context.read<FrappeApiClient>(), detail.summary.company),
                       tasks: context.read<WorkflowTaskRepository>())));
+                    if (mounted) _reload();
+                  }),
+              if (detail.summary.referenceDoctype == 'ASOUD Internal Communication' &&
+                  detail.summary.referenceName.isNotEmpty && !detail.summary.localOnly)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.mail_outline),
+                  label: const Text('مشاهده نامه اصلی'),
+                  onPressed: () async {
+                    await Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => LetterDetailPage(
+                        repository: LetterRepository(context.read<FrappeApiClient>(), detail.summary.company),
+                        name: detail.summary.referenceName)));
                     if (mounted) _reload();
                   }),
               if (detail.canRestart && !detail.summary.localOnly) ...[

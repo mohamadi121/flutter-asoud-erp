@@ -27,6 +27,8 @@ import '../widgets/workflow_activity_timeline.dart';
 import '../widgets/user_action_execution.dart';
 import '../widgets/user_action_reassignment_picker.dart';
 import '../../../directives/presentation/directive_pages.dart';
+import '../../../secretariats/data/letter_repository.dart';
+import '../../../secretariats/presentation/letter_pages.dart';
 import '../../../form_builder/form_repository.dart';
 import '../../../form_builder/form_runtime/form_fields_view.dart';
 import '../../../form_builder/form_runtime/traffic_entry_style.dart';
@@ -415,6 +417,17 @@ class _TaskDetailView extends StatelessWidget {
                             _TechnicalDetailsSection(
                                 values: _technicalValues(detail)),
                           ],
+                          if (detail.referenceDoctype == 'ASOUD Internal Communication' && detail.referenceName.isNotEmpty)
+                            TextButton.icon(icon: const Icon(Icons.mail_outline),
+                              label: const Text('مشاهده نامه اصلی'),
+                              onPressed: () async {
+                                final cubit = context.read<WorkflowTaskDetailCubit>();
+                                await Navigator.of(context).push<void>(MaterialPageRoute(
+                                  builder: (_) => LetterDetailPage(
+                                    repository: LetterRepository(context.read<FrappeApiClient>(), detail.task.company),
+                                    name: detail.referenceName)));
+                                if (context.mounted) await cubit.load();
+                              }),
                           if (detail.task.instance.isNotEmpty)
                             TextButton.icon(icon: const Icon(Icons.history),
                               label: const Text('پیگیری گردش و تاریخچهٔ قدیمی‌تر'),
