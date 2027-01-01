@@ -51,8 +51,106 @@ class _DeferredRepository extends _OfflineRepository {
   Future<List<WorkflowNotification>> getNotifications({bool unreadOnly = false}) => response.future;
 }
 
+class _RefreshRepository extends _OfflineRepository implements WorkflowNotificationPages {
+  bool refreshing = false;
+  final pending = Completer<WorkflowNotificationPage>();
+  @override
+  Future<WorkflowNotificationPage> getPage({bool unreadOnly = false, String? cursor}) async {
+    if (refreshing && cursor == null) return pending.future;
+    return WorkflowNotificationPage([WorkflowNotification(id: cursor == null ? 'newer' : 'older',
+      title: 'اعلان', createdAt: DateTime(2026, 1, cursor == null ? 2 : 1))],
+      unread: 2, nextCursor: cursor == null ? 'older-page' : null);
+  }
+}
+
+class _EqualTimestampRepository extends _OfflineRepository implements WorkflowNotificationPages {
+  final date = DateTime(2026, 1, 2);
+  bool refreshing = false;
+  final refreshedCursors = <String?>[];
+
+  @override
+  Future<WorkflowNotificationPage> getPage({bool unreadOnly = false, String? cursor}) async {
+    if (refreshing) refreshedCursors.add(cursor);
+    return WorkflowNotificationPage([
+      WorkflowNotification(id: cursor == null ? 'z' : 'a', title: 'اعلان', createdAt: date),
+    ], unread: 2, nextCursor: cursor == null ? 'older-page' : null);
+  }
+}
+
+class _WindowRepository extends _OfflineRepository
+    implements WorkflowNotificationPages, WorkflowNotificationWindowPages {
+  final windowSizes = <int>[];
+  final date = DateTime(2026, 1, 2);
+
+  List<WorkflowNotification> rows(int start, int end) => [
+    for (var i = start; i > end; i--)
+      WorkflowNotification(id: i.toString().padLeft(4, '0'), title: 'اعلان', createdAt: date),
+  ];
+
+  @override
+  Future<WorkflowNotificationPage> getPage({bool unreadOnly = false, String? cursor}) async =>
+      WorkflowNotificationPage(cursor == null ? rows(400, 200) : rows(200, 0),
+        unread: 400, nextCursor: cursor == null ? '0201' : null);
+
+  @override
+  Future<WorkflowNotificationPage> getWindow(
+      {bool unreadOnly = false, String? cursor, required int pageSize}) async {
+    windowSizes.add(pageSize);
+    return WorkflowNotificationPage(rows(400, 0).where((row) => row.id != '0399').toList(),
+      unread: 399);
+  }
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('refresh retains loaded pages while pending and revalidates the full window', () async {
+    final repository = _RefreshRepository();
+    final cubit = WorkflowNotificationsCubit(repository);
+    await cubit.load();
+    await cubit.loadMore();
+    repository.refreshing = true;
+    final refreshing = cubit.refresh();
+    expect(cubit.state.status, WorkflowNotificationsStatus.ready);
+    expect(cubit.state.items.map((row) => row.id), ['newer', 'older']);
+    expect(cubit.state.busy, isTrue);
+    repository.pending.complete(WorkflowNotificationPage([
+      WorkflowNotification(id: 'arrival', title: 'جدید', createdAt: DateTime(2026, 1, 3)),
+    ], unread: 3, nextCursor: 'older-page'));
+    await refreshing;
+    expect(cubit.state.items.map((row) => row.id), ['arrival', 'older']);
+    expect(cubit.state.unreadCount, 3);
+    expect(cubit.state.busy, isFalse);
+    await cubit.close();
+  });
+
+  test('refresh fetches the loaded window once and removes revoked rows', () async {
+    final repository = _WindowRepository();
+    final cubit = WorkflowNotificationsCubit(repository);
+    await cubit.load();
+    await cubit.loadMore();
+    expect(cubit.state.items.length, 400);
+    await cubit.refresh();
+    expect(repository.windowSizes, [400]);
+    expect(cubit.state.items.length, 399);
+    expect(cubit.state.items.any((row) => row.id == '0399'), isFalse);
+    expect(cubit.state.unreadCount, 399);
+    expect(cubit.state.nextCursor, isNull);
+    await cubit.close();
+  });
+
+  test('refresh preserves both pages when timestamps match', () async {
+    final repository = _EqualTimestampRepository();
+    final cubit = WorkflowNotificationsCubit(repository);
+    await cubit.load();
+    await cubit.loadMore();
+    repository.refreshing = true;
+    await cubit.refresh();
+    expect(repository.refreshedCursors, [null, 'older-page']);
+    expect(cubit.state.items.map((row) => row.id), ['z', 'a']);
+    expect(cubit.state.nextCursor, isNull);
+    await cubit.close();
+  });
 
   test('bulk read preserves the server cutoff across batches and reloads new arrivals', () async {
     final repository = _BulkRepository();

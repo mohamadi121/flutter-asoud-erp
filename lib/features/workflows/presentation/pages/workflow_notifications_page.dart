@@ -1,3 +1,5 @@
+import '../../../hr/presentation/pages/correspondence_page.dart';
+import '../../../hr/data/correspondence_repository.dart';
 import '../../../hr/presentation/widgets/announcement_detail.dart';
 import '../../../directives/presentation/directive_pages.dart';
 import 'dart:async';
@@ -69,10 +71,10 @@ class _ViewState extends State<_View> with WidgetsBindingObserver {
       final client = context.read<FrappeApiClient>();
       _authenticated = client.isAuthenticated;
       _session = (client is FrappeClient ? client.accessChanges : client.authenticationChanges).listen((authenticated) {
-        _authenticated = authenticated;
+        _authenticated = false;
         if (!mounted) return;
         context.read<WorkflowNotificationsCubit>().invalidate();
-        if (authenticated) _refresh();
+        _timer?.cancel();
       });
     } on ProviderNotFoundException { /* Repository-only demo and widget tests. */ }
   }
@@ -85,7 +87,7 @@ class _ViewState extends State<_View> with WidgetsBindingObserver {
       return;
     }
     final cubit = context.read<WorkflowNotificationsCubit>();
-    if (cubit.canRefresh) unawaited(cubit.load());
+    if (cubit.canRefresh) unawaited(cubit.refresh());
   }
 
   @override
@@ -119,7 +121,7 @@ class _ViewState extends State<_View> with WidgetsBindingObserver {
                 onRetry: context.read<WorkflowNotificationsCubit>().load);
           }
           return RefreshIndicator(
-            onRefresh: context.read<WorkflowNotificationsCubit>().load,
+            onRefresh: context.read<WorkflowNotificationsCubit>().refresh,
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
               children: [
@@ -168,7 +170,7 @@ class _NotificationCard extends StatelessWidget {
             if (!read) return;
             if (context.mounted && item.instance.isNotEmpty) {
               await openNotificationTarget(context, item);
-              if (context.mounted) await context.read<WorkflowNotificationsCubit>().load();
+              if (context.mounted) await context.read<WorkflowNotificationsCubit>().refresh();
             }
           },
           child: Padding(
@@ -258,22 +260,24 @@ Future<void> openNotificationTarget(BuildContext context, WorkflowNotification i
     return;
   }
   final client = context.read<FrappeApiClient>();
-  if (item.documentType == 'Note') {
-    await showAnnouncementDetail(context, client, item.instance);
+  if (routeType == 'Note') {
+    await showAnnouncementDetail(context, client, routeName);
     return;
   }
-  if (item.documentType == 'ASOUD Internal Communication' && item.target['kind'] == 'Directive') {
+  if (routeType == 'ASOUD Internal Communication' && item.target['kind'] == 'Directive') {
     await Navigator.push<void>(context, MaterialPageRoute(
-      builder: (_) => DirectiveDetailPage(id: item.instance, company: item.company)));
+      builder: (_) => DirectiveDetailPage(id: routeName, company: item.company)));
     return;
   }
-  final Widget? page = switch (item.documentType) {
-    'ASOUD Workflow Instance' => WorkflowInstanceDetailPage(instance: item.instance),
-    'ASOUD Workflow Task' => WorkflowTaskDetailPage(task: item.instance),
-    'ASOUD Workflow Request' => RequestDetailPage(name: item.instance,
+  final Widget? page = switch (routeType) {
+    'ASOUD Internal Communication' => CorrespondencePage(
+      repository: CorrespondenceRepository(client, item.company), initialName: routeName),
+    'ASOUD Workflow Instance' => WorkflowInstanceDetailPage(instance: routeName),
+    'ASOUD Workflow Task' => WorkflowTaskDetailPage(task: routeName),
+    'ASOUD Workflow Request' => RequestDetailPage(name: routeName,
       repository: GenericRequestRepository(client, item.company)),
     'ASOUD Form Entry' => TrafficRequestDetailsPage(
-      repository: FormRepository(client, item.company), entry: item.instance,
+      repository: FormRepository(client, item.company), entry: routeName,
       genericTitle: 'جزئیات درخواست'),
     'Event' => AsoudCalendar(company: item.company,
         initialDate: DateTime.tryParse('${item.target['date'] ?? ''}'),
@@ -285,10 +289,10 @@ Future<void> openNotificationTarget(BuildContext context, WorkflowNotification i
     return;
   }
   // Native Desk remains the existing authorized detail for standard documents.
-  if (client is FrappeClient && client.isAuthenticated && item.instance.isNotEmpty) {
-    final route = item.documentType.toLowerCase().replaceAll(' ', '-');
+  if (client is FrappeClient && client.isAuthenticated && routeName.isNotEmpty) {
+    final route = routeType.toLowerCase().replaceAll(' ', '-');
     final uri = Uri.parse(client.serverIdentity).resolve(
-      '/app/${Uri.encodeComponent(route)}/${Uri.encodeComponent(item.instance)}');
+      '/app/${Uri.encodeComponent(route)}/${Uri.encodeComponent(routeName)}');
     if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
   }
   if (context.mounted) {

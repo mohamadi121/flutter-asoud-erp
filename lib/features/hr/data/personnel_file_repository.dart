@@ -206,17 +206,20 @@ class PersonnelFileRepository {
   Future<EmployeeHome> myHome() async {
     if (_preview) return EmployeeHome.fromJson(demoData.home());
     return EmployeeHome.fromJson(
-        Map<String, dynamic>.from(await _read('get_my_home', {}) as Map));
+        Map<String, dynamic>.from(await _read('get_my_home', {'notification_company': scopedCompany ??
+          (client is FrappeClient ? (client as FrappeClient).queueOffice : null)}) as Map));
   }
 
   Future<EmployeeHome> myDailyWork(String company) async {
     var sessionChanged = false;
     final server = _server;
+    final scope = client is FrappeClient ? (client as FrappeClient).queueContext : null;
     final subscription =
         client.authenticationChanges.listen((_) => sessionChanged = true);
     try {
       final result = await _remote('get_my_home', {'company': company});
-      if (sessionChanged || !client.isAuthenticated || server != _server) {
+      if (sessionChanged || !client.isAuthenticated || server != _server ||
+          (client is FrappeClient && (client as FrappeClient).queueContext != scope)) {
         throw StateError('نشست کاربر تغییر کرده است.');
       }
       return EmployeeHome.fromJson(Map<String, dynamic>.from(result as Map));
@@ -410,4 +413,25 @@ class PersonnelFileRepository {
       if (scopedCompany != null) 'company': scopedCompany,
     });
   }
+
+  Future<Map<String, dynamic>> announcementCall(String method, Map<String, dynamic> data) async {
+    final transport = client;
+    final scope = transport is FrappeClient ? transport.queueContext : null;
+    var changed = false;
+    final subscription = transport.authenticationChanges.listen((_) { changed = true; });
+    try {
+      final result = await _remote(method, data);
+      if (changed || !transport.isAuthenticated ||
+          (transport is FrappeClient && transport.queueContext != scope)) {
+        throw FrappeClient.queueContextChanged;
+      }
+      if (result is List && method == 'create_announcement') return const {};
+      if (result is! Map) throw const ApiException.protocol();
+      return Map<String, dynamic>.from(result);
+    } finally { await subscription.cancel(); }
+  }
+
+  Future<Map<String, dynamic>> announcementManagement({int start = 0, String search = '', int optionStart = 0, String audienceScope = 'Company'}) =>
+      announcementCall('list_announcements', {'management': 1, 'start': start,
+        'search': search, 'option_start': optionStart, 'audience_scope': audienceScope, if (scopedCompany != null) 'company': scopedCompany});
 }

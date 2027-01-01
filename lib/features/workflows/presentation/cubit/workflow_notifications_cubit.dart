@@ -75,6 +75,66 @@ class WorkflowNotificationsCubit extends Cubit<WorkflowNotificationsState> {
     }
   }
 
+  Future<void> refresh() async {
+    if (!canRefresh) return;
+    if (state.status != WorkflowNotificationsStatus.ready || state.items.isEmpty) {
+      await load();
+      return;
+    }
+    final generation = ++_loadGeneration;
+    final previous = state;
+    final boundary = previous.items.last;
+    final oldest = boundary.createdAt;
+    emit(WorkflowNotificationsState(status: previous.status, items: previous.items,
+      unreadOnly: previous.unreadOnly, offline: previous.offline,
+      nextCursor: previous.nextCursor, unreadTotal: previous.unreadTotal, busy: true));
+    try {
+      final repository = _repository;
+      final rows = <String, WorkflowNotification>{};
+      String? cursor;
+      int? unread;
+      final cursors = <String>{};
+      do {
+        // Revalidate the loaded range with fewer requests, without changing ordinary
+        // pagination or retaining any row not freshly authorized by the server.
+        final remaining = previous.items.length - rows.length;
+        final pageSize = (((remaining + 199) ~/ 200) * 200).clamp(200, 1000).toInt();
+        final page = repository is WorkflowNotificationWindowPages && pageSize > 200
+            ? await (repository as WorkflowNotificationWindowPages).getWindow(
+                unreadOnly: previous.unreadOnly, cursor: cursor, pageSize: pageSize)
+            : repository is WorkflowNotificationPages
+                ? await (repository as WorkflowNotificationPages).getPage(
+                    unreadOnly: previous.unreadOnly, cursor: cursor)
+                : null;
+        final items = page?.items ?? await repository.getNotifications(unreadOnly: previous.unreadOnly);
+        if (isClosed || generation != _loadGeneration) return;
+        for (final item in items) { rows[item.id] = item; }
+        unread = page?.unread;
+        cursor = page?.nextCursor;
+        if (cursor != null && !cursors.add(cursor)) throw const ApiException.protocol();
+        final reachedBoundary = oldest == null
+            ? rows.length >= previous.items.length
+            : items.any((item) {
+                final date = item.createdAt;
+                if (date == null) return false;
+                final order = date.compareTo(oldest);
+                return order < 0 || (order == 0 && item.id.compareTo(boundary.id) <= 0);
+              });
+        if (cursor == null || reachedBoundary) break;
+      } while (true);
+      // Every retained row was freshly authorized; revoked records disappear.
+      final items = rows.values.toList()..sort((a, b) {
+        final byDate = (b.createdAt ?? DateTime(1970)).compareTo(a.createdAt ?? DateTime(1970));
+        return byDate == 0 ? b.id.compareTo(a.id) : byDate;
+      });
+      emit(WorkflowNotificationsState(status: WorkflowNotificationsStatus.ready,
+        items: items, unreadOnly: previous.unreadOnly, offline: previous.offline,
+        nextCursor: cursor, unreadTotal: unread));
+    } catch (error) {
+      if (!isClosed && generation == _loadGeneration) _error(error);
+    }
+  }
+
   void _error(Object error) {
     if (isClosed) return;
     final denied = error is ApiException && {

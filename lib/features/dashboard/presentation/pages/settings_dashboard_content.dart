@@ -28,6 +28,7 @@ import '../../../secretariats/presentation/secretariat_home_page.dart';
 import '../../../workflows/presentation/pages/generic_request_page.dart';
 import '../../../workflows/presentation/pages/workflow_list_page.dart';
 import '../../../workflows/presentation/pages/workflow_notifications_page.dart';
+import '../../../workflows/presentation/widgets/notification_preferences.dart';
 import '../../../workflows/presentation/pages/cartable_page.dart';
 import 'sync_queue_page.dart';
 import 'sync_status_indicator.dart';
@@ -206,6 +207,9 @@ class _SettingsDashboardContentState extends State<SettingsDashboardContent> wit
               ),
             ],
             const SizedBox(height: 16),
+            if (!widget.offlinePreview) ListTile(
+              leading: const Icon(Icons.notifications_outlined), title: const Text('تنظیمات اعلان'),
+              onTap: () => showNotificationPreferences(context, context.read<FrappeApiClient>())),
             FutureBuilder<FrappeUserContext?>(
               key: ValueKey(('profile', user)),
               future: user,

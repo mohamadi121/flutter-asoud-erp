@@ -38,6 +38,8 @@ const _onlinePersonnelMethods = {
   'asoud_erp.api.v1.correspondence.mark_correspondence_read',
   'asoud_erp.api.v1.correspondence.archive_correspondence',
   'asoud_erp.api.v1.personnel_file.update_announcement',
+  'asoud_erp.api.v1.personnel_file.create_announcement',
+  'asoud_erp.api.v1.workflow_runtime.save_notification_preferences',
   'asoud_erp.api.v1.personnel_file.mark_announcement_read',
   'asoud_erp.api.v1.workflow_runtime.mark_all_workflow_notifications_read',
   'asoud_erp.api.v1.hr_onboarding.register_personnel',

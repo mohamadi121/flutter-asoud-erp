@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Notifications follow-up: preserve equal-timestamp pages during refresh; pass selected
+  announcement audience scope to the existing picker and reset incompatible audience choices.
+  No style or navigation redesign; executable verification not performed.
+
+- Notifications: refresh the authorized loaded window without clearing the list or
+  filter, reject stale session/office responses, route ordinary correspondence to its
+  existing detail, and refresh home counts. Extend the existing announcements page
+  with backend-authorized editing, publication, audiences, dates and revision checks.
+  Add optional native notification/email preferences to existing settings.
+  Requires the matching notification backend migration. Static review only; no local
+  tests, build, analyzer or lint were run and device layouts remain unverified.
+
 - Access: simplify the existing profile editor to dependent module/section/document selectors, independent CRUD and specialized/sensitive groups; add server preview, affected-user confirmation and explicit live-link/freeze controls. Refresh scoped navigation, open create-only accounting/secretary forms and preserve protected-admin server identity. Static review only; tests/build/analyzer/CI not run.
 
 - CI #763: model designated administrators with explicit site authority; pass accounting edit capabilities into injected page tests, provide HR document grants, and keep denied-user assertions. Preserve the golden baseline. Use cancellable test-zone session streams and explicitly expand the locked permission section. No local test, analyzer or build was run.
