@@ -5,7 +5,7 @@ import '../../domain/repositories/workflow_notification_repository.dart';
 import '../demo/task_notification_demo_data.dart';
 
 class PreviewWorkflowNotificationRepository
-    implements WorkflowNotificationRepository, WorkflowNotificationPages, WorkflowNotificationBulkRead {
+    implements WorkflowNotificationRepository, WorkflowNotificationPages, WorkflowNotificationWindowPages, WorkflowNotificationBulkRead {
   PreviewWorkflowNotificationRepository(this._remote, {required this.isPreview});
   final bool Function() isPreview;
   final WorkflowNotificationRepository _remote;
@@ -39,6 +39,16 @@ class PreviewWorkflowNotificationRepository
   }
 
   @override
+  Future<WorkflowNotificationPage> getWindow(
+      {bool unreadOnly = false, String? cursor, required int pageSize}) {
+    if (!isPreview() && _remote is WorkflowNotificationWindowPages) {
+      return (_remote as WorkflowNotificationWindowPages).getWindow(
+          unreadOnly: unreadOnly, cursor: cursor, pageSize: pageSize);
+    }
+    return getPage(unreadOnly: unreadOnly, cursor: cursor);
+  }
+
+  @override
   bool get supportsBulkRead => !isPreview() && _remote is WorkflowNotificationBulkRead &&
       (_remote as WorkflowNotificationBulkRead).supportsBulkRead;
 
@@ -63,3 +73,4 @@ class PreviewWorkflowNotificationRepository
   }
 
 }
+

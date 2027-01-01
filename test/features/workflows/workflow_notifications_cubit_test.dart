@@ -77,6 +77,30 @@ class _EqualTimestampRepository extends _OfflineRepository implements WorkflowNo
   }
 }
 
+class _WindowRepository extends _OfflineRepository
+    implements WorkflowNotificationPages, WorkflowNotificationWindowPages {
+  final windowSizes = <int>[];
+  final date = DateTime(2026, 1, 2);
+
+  List<WorkflowNotification> rows(int start, int end) => [
+    for (var i = start; i > end; i--)
+      WorkflowNotification(id: i.toString().padLeft(4, '0'), title: 'اعلان', createdAt: date),
+  ];
+
+  @override
+  Future<WorkflowNotificationPage> getPage({bool unreadOnly = false, String? cursor}) async =>
+      WorkflowNotificationPage(cursor == null ? rows(400, 200) : rows(200, 0),
+        unread: 400, nextCursor: cursor == null ? '0201' : null);
+
+  @override
+  Future<WorkflowNotificationPage> getWindow(
+      {bool unreadOnly = false, String? cursor, required int pageSize}) async {
+    windowSizes.add(pageSize);
+    return WorkflowNotificationPage(rows(400, 0).where((row) => row.id != '0399').toList(),
+      unread: 399);
+  }
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -97,6 +121,21 @@ void main() {
     expect(cubit.state.items.map((row) => row.id), ['arrival', 'older']);
     expect(cubit.state.unreadCount, 3);
     expect(cubit.state.busy, isFalse);
+    await cubit.close();
+  });
+
+  test('refresh fetches the loaded window once and removes revoked rows', () async {
+    final repository = _WindowRepository();
+    final cubit = WorkflowNotificationsCubit(repository);
+    await cubit.load();
+    await cubit.loadMore();
+    expect(cubit.state.items.length, 400);
+    await cubit.refresh();
+    expect(repository.windowSizes, [400]);
+    expect(cubit.state.items.length, 399);
+    expect(cubit.state.items.any((row) => row.id == '0399'), isFalse);
+    expect(cubit.state.unreadCount, 399);
+    expect(cubit.state.nextCursor, isNull);
     await cubit.close();
   });
 

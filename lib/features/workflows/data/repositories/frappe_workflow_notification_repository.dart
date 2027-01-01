@@ -3,7 +3,7 @@ import '../../domain/entities/workflow_notification.dart';
 import '../../domain/repositories/workflow_notification_repository.dart';
 
 class FrappeWorkflowNotificationRepository
-    implements WorkflowNotificationRepository, WorkflowNotificationPages, WorkflowNotificationBulkRead {
+    implements WorkflowNotificationRepository, WorkflowNotificationPages, WorkflowNotificationWindowPages, WorkflowNotificationBulkRead {
   const FrappeWorkflowNotificationRepository(this._client, {this.company});
   final FrappeApiClient _client;
   final String? company;
@@ -56,12 +56,22 @@ class FrappeWorkflowNotificationRepository
   }
 
   @override
-  Future<WorkflowNotificationPage> getPage({bool unreadOnly = false, String? cursor}) async {
+  Future<WorkflowNotificationPage> getPage({bool unreadOnly = false, String? cursor}) =>
+      _getPage(unreadOnly: unreadOnly, cursor: cursor);
+
+  @override
+  Future<WorkflowNotificationPage> getWindow(
+      {bool unreadOnly = false, String? cursor, required int pageSize}) =>
+      _getPage(unreadOnly: unreadOnly, cursor: cursor, pageSize: pageSize);
+
+  Future<WorkflowNotificationPage> _getPage(
+      {required bool unreadOnly, String? cursor, int? pageSize}) async {
     final data = await _call(
       'asoud_erp.api.v1.workflow_runtime.list_my_workflow_notifications', data: {
         'unread_only': unreadOnly ? 1 : 0, 'paged': 1,
         if (company != null && company!.isNotEmpty) 'company': company,
         if (cursor != null) 'cursor': cursor,
+        if (pageSize != null) 'page_size': pageSize,
       });
     if (data is! Map || data['items'] is! List || data['unread'] is! num) {
       throw StateError('پاسخ اعلان‌ها معتبر نیست.');

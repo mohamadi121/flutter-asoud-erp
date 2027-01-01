@@ -95,10 +95,17 @@ class WorkflowNotificationsCubit extends Cubit<WorkflowNotificationsState> {
       int? unread;
       final cursors = <String>{};
       do {
-        final page = repository is WorkflowNotificationPages
-            ? await (repository as WorkflowNotificationPages).getPage(
-                unreadOnly: previous.unreadOnly, cursor: cursor)
-            : null;
+        // Revalidate the loaded range with fewer requests, without changing ordinary
+        // pagination or retaining any row not freshly authorized by the server.
+        final remaining = previous.items.length - rows.length;
+        final pageSize = (((remaining + 199) ~/ 200) * 200).clamp(200, 1000).toInt();
+        final page = repository is WorkflowNotificationWindowPages && pageSize > 200
+            ? await (repository as WorkflowNotificationWindowPages).getWindow(
+                unreadOnly: previous.unreadOnly, cursor: cursor, pageSize: pageSize)
+            : repository is WorkflowNotificationPages
+                ? await (repository as WorkflowNotificationPages).getPage(
+                    unreadOnly: previous.unreadOnly, cursor: cursor)
+                : null;
         final items = page?.items ?? await repository.getNotifications(unreadOnly: previous.unreadOnly);
         if (isClosed || generation != _loadGeneration) return;
         for (final item in items) { rows[item.id] = item; }
