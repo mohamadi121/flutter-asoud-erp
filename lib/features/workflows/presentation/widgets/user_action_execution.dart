@@ -23,7 +23,8 @@ class _UserActionExecutionState extends State<UserActionExecution> {
       context.read<FrappeApiClient>(),
       widget.detail.actionCompany,
       widget.detail.task.id,
-      uploads: widget.detail.allowAddAttachments, onUploadChanged: (value) {
+      uploads: widget.detail.allowAddAttachments,
+      currentValues: () => context.read<WorkflowTaskDetailCubit>().state.values, onUploadChanged: (value) {
     if (mounted) setState(() => uploading = value);
   });
   Future<void> submit(String action) async {

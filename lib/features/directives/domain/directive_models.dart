@@ -23,8 +23,9 @@ class DirectiveAttachment {
       {required this.id,
       required this.filename,
       required this.size,
-      this.contentType = ''});
+      this.contentType = '', this.canDiscard = false});
   final String id, filename, contentType;
+  final bool canDiscard;
   final int size;
 }
 

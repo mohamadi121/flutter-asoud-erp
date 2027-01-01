@@ -150,7 +150,7 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
         id: r['id'] as String,
         filename: r['filename'] as String,
         size: (r['size'] as num? ?? 0).toInt(),
-        contentType: r['content_type'] as String? ?? '');
+        contentType: r['content_type'] as String? ?? '', canDiscard: r['can_discard'] == true);
   }
 
   DirectiveFilePolicy? _policy(dynamic raw) {
@@ -445,6 +445,16 @@ class ApiDirectiveRepository implements DirectiveRepository, DirectiveLifecycleR
       'content_base64': base64Encode(bytes),
       'request_key': requestKey
     }));
+  }
+
+  Future<void> discardPendingAttachment(String company, String directiveId,
+      String attachmentId, {required String requestKey}) async {
+    final result = await _call('upload_attachment', company, {
+      'directive': directiveId,
+      'discard_file': attachmentId,
+      'request_key': requestKey,
+    });
+    if (result['id'] != directiveId) throw StateError('کنارگذاری پیوست تأیید نشد.');
   }
 
   @override

@@ -59,6 +59,17 @@ class Client extends Fake implements FrappeApiClient {
       throw const ApiException(
           kind: ApiFailureKind.validation, message: 'ثبت انجام نشد.');
     }
+    if (method.endsWith('.upload_workflow_attachment')) {
+      if (data?['pending'] == 1) return {
+        'message': {'ok': true, 'data': {'pending_attachments': [
+          {'name': 'pending', 'label': 'proof.pdf', 'size': 100},
+          {'name': 'other', 'label': 'other.pdf', 'size': 200},
+        ]}}
+      };
+      if (data?['discard_file'] != null) return {
+        'message': {'ok': true, 'data': {'removed': true, 'name': data!['discard_file']}}
+      };
+    }
     return {
       'message': {
         'ok': true,
@@ -163,6 +174,23 @@ void main() {
     expect(client.calls.single['response'], {'action_note': 'نیمه‌تمام'});
     expect(
         client.calls.single['method'], endsWith('.save_workflow_task_draft'));
+  });
+
+  test('a reopened task recovers only explicit unselected pending attachments', () async {
+    final client = Client();
+    final repository = WorkflowActionRepository(client, 'company', 'task', uploads: true,
+        currentValues: () => {'table': [{'file': 'other'}]});
+    final rows = await repository.pendingAttachments();
+    expect(rows.map((row) => row['name']), ['pending']);
+    expect(repository.fileLabel('pending'), 'proof.pdf');
+    expect(client.calls.single['task'], 'task');
+    expect(client.calls.single['pending'], 1);
+    await expectLater(repository.discardPendingAttachment('other'), throwsStateError);
+    expect(client.calls, hasLength(1));
+    await repository.discardPendingAttachment('pending');
+    expect(client.calls.last['discard_file'], 'pending');
+    expect(client.calls.last['task'], 'task');
+    expect(client.calls.last.containsKey('response'), isFalse);
   });
 
   for (final width in [320.0, 390.0, 430.0]) {

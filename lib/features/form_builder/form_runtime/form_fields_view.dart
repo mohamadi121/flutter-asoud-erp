@@ -649,6 +649,7 @@ class FormFieldsView extends StatelessWidget {
       repository: repository,
       formName: formName,
       onChanged: set,
+      currentValues: () => computed,
     );
     if (fileWidget != null) {
       return _withAutomaticPlaceholder(f, v, fileWidget);

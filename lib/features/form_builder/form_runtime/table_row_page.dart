@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/asoud_colors.dart';
+import '../../../../core/network/frappe_client.dart';
 import '../../../../core/utils/persian_format.dart';
 import '../form_repository.dart';
 import 'form_fields_view.dart';
@@ -33,14 +36,28 @@ class _TableRowPageState extends State<TableRowPage> {
   final _formKey = GlobalKey<FormState>();
   late FormMap _values;
   String? _error;
+  StreamSubscription<bool>? _access;
+  bool _invalidated = false;
 
   @override
   void initState() {
     super.initState();
     _values = copyForm(widget.row);
+    final client = widget.repository.client;
+    _access = (client is FrappeClient ? client.accessChanges : client.authenticationChanges).listen((_) {
+      if (!mounted) return;
+      setState(() { _invalidated = true; _values.clear(); });
+    });
+  }
+
+  @override
+  void dispose() {
+    _access?.cancel();
+    super.dispose();
   }
 
   void _update(String key, dynamic value) {
+    if (_invalidated) return;
     setState(() {
       _values[key] = value;
       _error = null;
@@ -62,6 +79,7 @@ class _TableRowPageState extends State<TableRowPage> {
   }
 
   void _save() {
+    if (_invalidated) return;
     if (_formKey.currentState?.validate() != true) {
       return;
     }
@@ -84,6 +102,10 @@ class _TableRowPageState extends State<TableRowPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_invalidated) return Scaffold(
+      appBar: AppBar(title: const Text('دسترسی تغییر کرده است')),
+      body: const Center(child: Text('به فرم اصلی برگردید و اطلاعات را دوباره دریافت کنید.')),
+    );
     final evaluated = _evaluateCurrent();
 
     return Directionality(
@@ -313,6 +335,7 @@ class _TableRowPageState extends State<TableRowPage> {
       repository: widget.repository,
       formName: widget.formName,
       onChanged: (v) => _update(key, v),
+      currentValues: () => _values,
     );
     if (file != null) return file;
 

@@ -59,17 +59,20 @@ class WorkflowTaskDetailState extends Equatable {
 class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
   WorkflowTaskDetailCubit(this._repository, this.task, {this.actionClient})
        : super(const WorkflowTaskDetailState()) {
-    _authentication = actionClient?.authenticationChanges.listen((_) {
+    final client = actionClient;
+    _authentication = (client is FrappeClient ? client.accessChanges : client?.authenticationChanges)?.listen((_) {
+      _scopeInvalidated = true;
       _invalidate();
       if (!isClosed) {
         emit(const WorkflowTaskDetailState(status: WorkflowTaskDetailStatus.failure,
-          message: 'نشست تغییر کرده است؛ اطلاعات را دوباره دریافت کنید.'));
+          message: 'نشست یا دفتر تغییر کرده است؛ به کارتابل برگردید و اقدام را دوباره باز کنید.'));
       }
     });
   }
   final WorkflowTaskRepository _repository;
   final String task;
   int _generation = 0;
+  bool _scopeInvalidated = false;
   StreamSubscription<bool>? _authentication;
   bool _active(int generation) => !isClosed && generation == _generation;
   void _invalidate() {
@@ -98,6 +101,7 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
     uploads: state.detail!.allowAddAttachments, taskCompany: state.detail!.task.company);
 
   void setValues(Map<String, dynamic> values) {
+    if (_scopeInvalidated || isClosed) return;
     _valuesEdited = true;
     emit(state.copyWith(clearFeedback: true,
     status: WorkflowTaskDetailStatus.ready, values: values,
@@ -105,6 +109,7 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
   }
 
   void setSupplementaryValues(Map<String, dynamic> values) {
+    if (_scopeInvalidated || isClosed) return;
     _supplementaryEdited = true;
     emit(state.copyWith(clearFeedback: true,
     status: WorkflowTaskDetailStatus.ready,
@@ -127,7 +132,7 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
 
   Future<bool> performAction(String action) async {
     final generation = _generation;
-    if (state.status == WorkflowTaskDetailStatus.saving) return false;
+    if (_scopeInvalidated || state.status == WorkflowTaskDetailStatus.saving || state.detail == null) return false;
     if (actionClient == null || state.offline || !actionClient!.isAuthenticated) {
       _failure(StateError('ثبت اقدام نیازمند ارتباط واقعی با سرور است.')); return false;
     }
@@ -149,7 +154,7 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
   }
 
   Future<void> load() async {
-    if (isClosed) return;
+    if (isClosed || _scopeInvalidated) return;
     final generation = ++_generation;
     emit(state.copyWith(status: WorkflowTaskDetailStatus.loading, clearFeedback: true));
     try {
@@ -192,6 +197,7 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
   }
 
   void setValue(String key, dynamic value) {
+    if (_scopeInvalidated || isClosed) return;
     _valuesEdited = true;
     emit(state.copyWith(clearFeedback: true,
         status: WorkflowTaskDetailStatus.ready,
@@ -299,7 +305,7 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
 
   Future<void> setAttachment(
       String key, String filename, List<int> bytes) async {
-    if (state.status == WorkflowTaskDetailStatus.saving) return;
+    if (_scopeInvalidated || isClosed || state.detail?.task.canAct != true || state.status == WorkflowTaskDetailStatus.saving) return;
     final generation = _generation;
     emit(state.copyWith(clearFeedback: true,
         status: WorkflowTaskDetailStatus.saving,
@@ -315,7 +321,7 @@ class WorkflowTaskDetailCubit extends Cubit<WorkflowTaskDetailState> {
 
   Future<String?> uploadTableAttachment(
       String filename, List<int> bytes) async {
-    if (state.status == WorkflowTaskDetailStatus.saving) return null;
+    if (_scopeInvalidated || isClosed || state.detail?.task.canAct != true || state.status == WorkflowTaskDetailStatus.saving) return null;
     final generation = _generation;
     emit(state.copyWith(clearFeedback: true,
         status: WorkflowTaskDetailStatus.saving,

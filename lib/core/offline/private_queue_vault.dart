@@ -26,6 +26,7 @@ class PrivateQueueVault {
 
   Future<void> retain(LocalRecord row) async {
     final key = _key(row);
+    if (await deletionPending(row)) throw StateError('حذف تأییدشده فایل در حال تکمیل است.');
     final content = base64Encode(utf8.encode(jsonEncode(row.toRow())));
     final digest = sha256.convert(utf8.encode(content)).toString();
     final count = (content.length + _chunkSize - 1) ~/ _chunkSize;
@@ -77,7 +78,7 @@ class PrivateQueueVault {
   Future<void> delete(LocalRecord row) async {
     final key = _key(row);
     final raw = await _storage.read(key: key);
-    if (raw == null) return;
+    if (raw == null) throw StateError('نسخه امن فایل در دسترس نیست؛ اطلاعات صف حفظ شد.');
     final manifest = jsonDecode(raw) as Map;
     final count = manifest['count'];
     if (count is! int || count <= 0) throw StateError('نسخه امن فایل معتبر نیست.');

@@ -378,7 +378,7 @@ class _TaskDetailView extends StatelessWidget {
                             const SizedBox(height: 16),
                             _SupplementaryFormCard(detail: detail),
                           ],
-                          if (detail.actionSchema.isNotEmpty) UserActionExecution(key: ValueKey((detail.task.id, detail.actionCompany, detail.task.canAct)), detail: detail),
+                          if (detail.actionSchema.isNotEmpty) UserActionExecution(key: ValueKey((detail.task.id, detail.actionCompany, detail.task.canAct, detail.allowAddAttachments, detail.actionForm)), detail: detail),
                           if (_advanceApprovalField(detail) case final amount?)
                             _SalaryAdvanceDecisionCard(detail: detail, amountField: amount)
                           else if (detail.actionSchema.isEmpty && detail.fields.isNotEmpty) ...[

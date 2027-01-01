@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:file_selector/file_selector.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/network/api_exception.dart';
+import '../../../../core/network/frappe_client.dart';
 import '../../../../core/theme/asoud_colors.dart';
 import '../../../../core/utils/failure_message.dart';
 import '../../../../core/utils/file_name_label.dart';
@@ -246,17 +248,77 @@ class _DirectiveAttachmentPickerState extends State<DirectiveAttachmentPicker> {
   final removed = <String, DirectiveAttachment>{};
   XFile? pending;
   String? requestKey;
+  final discarded = <String>{};
+  StreamSubscription<bool>? _access;
+  bool _invalidated = false;
+  Object? get _scope {
+    final repository = widget.repository;
+    final client = repository is ApiDirectiveRepository ? repository.client : null;
+    return client is FrappeClient ? client.queueContext : null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final repository = widget.repository;
+    if (repository is ApiDirectiveRepository && repository.client is FrappeClient) {
+      _access = (repository.client as FrappeClient).accessChanges.listen((_) {
+        _invalidated = true;
+        pending = null;
+        requestKey = null;
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _access?.cancel();
+    pending = null;
+    requestKey = null;
+    super.dispose();
+  }
+
+  Future<void> discard(DirectiveAttachment file) async {
+    final repository = widget.repository;
+    final id = widget.directiveId;
+    if (busy || _invalidated || repository is! ApiDirectiveRepository || id == null) return;
+    final scope = _scope;
+    setState(() { busy = true; error = null; });
+    widget.onBusyChanged(true);
+    try {
+      await repository.discardPendingAttachment(widget.company, id, file.id, requestKey: directiveRequestKey());
+      if (!mounted || _invalidated || scope != _scope) return;
+      setState(() { discarded.add(file.id); removed.remove(file.id); });
+    } catch (e) {
+      if (mounted && !_invalidated && scope == _scope) setState(() => error = directiveError(e));
+    } finally {
+      if (mounted && !_invalidated && scope == _scope) {
+        setState(() => busy = false);
+        widget.onBusyChanged(pending != null);
+      }
+    }
+  }
+
   Future<void> upload() async {
-    if (busy || widget.policy == null) return;
+    if (busy || _invalidated || widget.policy == null) return;
+    final scope = _scope;
+    final repository = widget.repository;
+    final company = widget.company;
+    final directive = widget.directiveId;
+    bool current() => mounted && !_invalidated && _scope == scope &&
+        identical(repository, widget.repository) && company == widget.company && directive == widget.directiveId;
     setState(() {
       busy = true;
       error = null;
     });
     widget.onBusyChanged(true);
     try {
-      pending ??= await openFile();
-      if (pending == null) return;
-      final size = await pending!.length();
+      final picked = pending ?? await openFile();
+      if (!current() || picked == null) return;
+      pending = picked;
+      final size = await picked.length();
+      if (!current()) return;
       final invalid = widget.policy!
           .validate(pending!.name, size, widget.attachments.length);
       if (invalid != null) {
@@ -265,20 +327,21 @@ class _DirectiveAttachmentPickerState extends State<DirectiveAttachmentPicker> {
         throw invalid;
       }
       requestKey ??= directiveRequestKey();
-      final attachment = await widget.repository.uploadAttachment(
-          widget.company,
-          directiveId: widget.directiveId,
-          filename: pending!.name,
-          bytes: await pending!.readAsBytes(),
-          requestKey: requestKey!);
-      if (!mounted) return;
-      widget.onChanged([...widget.attachments, attachment]);
+      final bytes = await picked.readAsBytes();
+      if (!current()) return;
+      final attachment = await repository.uploadAttachment(
+          company, directiveId: directive, filename: picked.name,
+          bytes: bytes, requestKey: requestKey!);
+      if (!current()) return;
+      if (!widget.attachments.any((file) => file.id == attachment.id)) {
+        widget.onChanged([...widget.attachments, attachment]);
+      }
       pending = null;
       requestKey = null;
     } catch (e) {
-      if (mounted) setState(() => error = directiveError(e));
+      if (current()) setState(() => error = directiveError(e));
     } finally {
-      if (mounted) {
+      if (current()) {
         setState(() => busy = false);
         widget.onBusyChanged(pending != null);
       }
@@ -286,8 +349,9 @@ class _DirectiveAttachmentPickerState extends State<DirectiveAttachmentPicker> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+  Widget build(BuildContext context) => _invalidated
+      ? const Text('نشست یا دفتر تغییر کرده است؛ دستور را دوباره باز کنید.')
+      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (widget.policy == null)
           const Text(
               'سیاست بارگذاری از سرور دریافت نشده است؛ افزودن فایل فعلاً ممکن نیست.'),
@@ -315,7 +379,7 @@ class _DirectiveAttachmentPickerState extends State<DirectiveAttachmentPicker> {
             for (final file in widget.staged) file.id: file,
             ...removed,
           }.values)
-            if (!widget.attachments.any((item) => item.id == file.id))
+            if (!discarded.contains(file.id) && !widget.attachments.any((item) => item.id == file.id))
               TextButton.icon(
                 icon: const Icon(Icons.restore),
                 label: Text('بازیابی پیوست ${fileNameLabel(file.filename)}',
@@ -326,6 +390,14 @@ class _DirectiveAttachmentPickerState extends State<DirectiveAttachmentPicker> {
                   setState(() => error = invalid);
                   if (invalid == null) widget.onChanged([...widget.attachments, file]);
                 },
+              ),
+        if (widget.enabled && widget.repository is ApiDirectiveRepository)
+          for (final file in widget.staged)
+            if (file.canDiscard && !discarded.contains(file.id) && !widget.attachments.any((item) => item.id == file.id))
+              TextButton.icon(
+                icon: const Icon(Icons.remove_circle_outline),
+                label: Text('کنارگذاری و آزادسازی ظرفیت: ${fileNameLabel(file.filename)}'),
+                onPressed: busy ? null : () => discard(file),
               ),
         if (busy) const LinearProgressIndicator(),
         if (error != null) DirectiveError(error!),

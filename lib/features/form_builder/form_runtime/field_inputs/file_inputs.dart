@@ -22,19 +22,20 @@ Widget? buildFileInput({
   required ValueChanged<dynamic> onChanged,
   bool enabled = true,
   bool compact = false,
+  FormMap Function()? currentValues,
 }) {
   final type = '${f['type']}';
   if (!['File', 'Image', 'Signature'].contains(type)) {
     return null;
   }
   return _FileInput(f: f, value: value, label: label, repository: repository,
-      formName: formName, onChanged: onChanged, enabled: enabled, compact: compact);
+      formName: formName, onChanged: onChanged, enabled: enabled, compact: compact, currentValues: currentValues);
 }
 
 class _FileInput extends StatefulWidget {
   const _FileInput({required this.f, required this.value, required this.label,
     required this.repository, required this.formName, required this.onChanged,
-    required this.enabled, required this.compact});
+    required this.enabled, required this.compact, this.currentValues});
   final FormMap f;
   final dynamic value;
   final String label;
@@ -42,6 +43,7 @@ class _FileInput extends StatefulWidget {
   final String? formName;
   final ValueChanged<dynamic> onChanged;
   final bool enabled, compact;
+  final FormMap Function()? currentValues;
 
   @override
   State<_FileInput> createState() => _FileInputState();
@@ -51,6 +53,7 @@ class _FileInputState extends State<_FileInput> {
   bool _busy = false;
   int _completed = 0, _total = 0;
   bool _cancel = false;
+  bool _scopeInvalidated = false;
   String? _error;
   List<PlatformFile> _pending = [];
   final List<String> _names = [], _completedLabels = [];
@@ -61,7 +64,7 @@ class _FileInputState extends State<_FileInput> {
   FormRepository? _batchRepository;
   String? _batchForm;
   Object? _batchKey, _batchScope;
-  Route<String>? _temporaryRoute;
+  Route<({String name, bool discard})>? _temporaryRoute;
 
   void _subscribe() {
     final client = widget.repository.client;
@@ -71,6 +74,7 @@ class _FileInputState extends State<_FileInput> {
       final route = _temporaryRoute;
       if (route != null && route.isActive) route.navigator?.removeRoute(route);
       _batchRepository = null;
+      _scopeInvalidated = true;
       setState(() {
         _cancel = true; _pending.clear(); _retryBytes = null; _uploadProgress = null;
         _names.clear(); _completedLabels.clear(); _completed = 0; _total = 0;
@@ -83,7 +87,7 @@ class _FileInputState extends State<_FileInput> {
   void initState() { super.initState(); _subscribe(); }
 
   bool get _current {
-    if (!mounted || (!widget.enabled && widget.repository is! FormAttachmentPolicy) ||
+    if (!mounted || _scopeInvalidated || (!widget.enabled && widget.repository is! FormAttachmentPolicy) ||
         !identical(widget.repository, _batchRepository) ||
         widget.formName != _batchForm || widget.f['key'] != _batchKey) return false;
     final client = widget.repository.client;
@@ -96,7 +100,7 @@ class _FileInputState extends State<_FileInput> {
   }
 
   Future<void> _pick() async {
-    if (_busy) return;
+    if (_busy || _scopeInvalidated) return;
     _batchRepository = widget.repository;
     _batchForm = widget.formName;
     _batchKey = widget.f['key'];
@@ -214,7 +218,7 @@ class _FileInputState extends State<_FileInput> {
   void didUpdateWidget(covariant _FileInput oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.repository, widget.repository)) {
-      _access?.cancel(); _subscribe();
+      _access?.cancel(); _scopeInvalidated = false; _subscribe();
     }
     if (!identical(oldWidget.repository, widget.repository) || oldWidget.formName != widget.formName ||
         oldWidget.f['key'] != widget.f['key']) {
@@ -231,11 +235,15 @@ class _FileInputState extends State<_FileInput> {
     _access?.cancel();
     _uploadCancel?.cancel();
     _cancel = true; _pending.clear(); _retryBytes = null;
+    final route = _temporaryRoute;
+    if (route != null) WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (route.isActive) route.navigator?.removeRoute(route);
+    });
     super.dispose();
   }
 
   Future<void> _pickTemporary() async {
-    if (_busy || !widget.enabled || widget.formName == null) return;
+    if (_busy || _scopeInvalidated || !widget.enabled || widget.formName == null) return;
     _batchRepository = widget.repository;
     _batchForm = widget.formName;
     _batchKey = widget.f['key'];
@@ -243,8 +251,18 @@ class _FileInputState extends State<_FileInput> {
     _batchScope = client is FrappeClient ? client.queueContext : null;
     setState(() { _busy = true; _error = null; });
     try {
-      final rows = formMaps(await widget.repository.call('list_temporary_attachments', {'form': _batchForm}));
+      final repository = widget.repository;
+      final recoverable = repository is RecoverableFormAttachments ? repository as RecoverableFormAttachments : null;
+      final available = recoverable != null ? await recoverable.pendingAttachments()
+          : formMaps(await repository.call('list_temporary_attachments', {'form': _batchForm}));
       if (!_current) return;
+      bool containsReference(Object? value, String name) {
+        if (value is Map) return value.values.any((item) => containsReference(item, name));
+        if (value is List) return value.any((item) => containsReference(item, name));
+        return value == name;
+      }
+      final rows = available.where((row) => !containsReference(widget.currentValues?.call(), '${row['name']}') &&
+          !containsReference(widget.value, '${row['name']}')).toList();
       final field = widget.f;
       final extensions = (field['extensions'] as List? ??
           (field['type'] == 'File' ? ['pdf', 'jpg', 'png'] : ['jpg', 'jpeg', 'png'])).cast<String>();
@@ -257,21 +275,33 @@ class _FileInputState extends State<_FileInput> {
             size is num && size > 0 && size <= ((field['max_mb'] as num?) ?? 10) * 1024 * 1024 &&
             extensions.contains('${row['label']}'.split('.').last.toLowerCase());
       }).toList();
-      if (candidates.isEmpty || (maxFiles > 1 && existing.length >= maxFiles)) {
+      final canSelect = maxFiles == 1 || existing.length < maxFiles;
+      if ((candidates.isEmpty || !canSelect) && (recoverable == null || rows.isEmpty)) {
         throw StateError('فایل موقت قابل انتخاب یا ظرفیت خالی وجود ندارد.');
       }
-      final route = DialogRoute<String>(context: context, builder: (context) => SimpleDialog(
+      final route = DialogRoute<({String name, bool discard})>(context: context, builder: (context) => SimpleDialog(
         title: const Text('انتخاب فایل موقت'),
-        children: [for (final row in candidates) SimpleDialogOption(
-          onPressed: () => Navigator.pop(context, row['name'] as String),
-          child: Text(fileNamesLabel(row['label']))),
+        children: [
+          if (canSelect) for (final row in candidates) SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, (name: row['name'] as String, discard: false)),
+            child: Text(fileNamesLabel(row['label']))),
+          if (recoverable != null) for (final row in rows)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, (name: row['name'] as String, discard: true)),
+              child: Text('کنارگذاری و آزادسازی ظرفیت: ${fileNamesLabel(row['label'])}')),
         ],
       ));
       _temporaryRoute = route;
-      final name = await Navigator.of(context, rootNavigator: true).push(route);
+      final selection = await Navigator.of(context, rootNavigator: true).push(route);
       if (identical(_temporaryRoute, route)) _temporaryRoute = null;
-      if (!_current || !widget.enabled || name == null) return;
-      widget.onChanged(maxFiles > 1 ? [...existing, name] : name);
+      if (!_current || !widget.enabled || selection == null) return;
+      if (selection.discard && recoverable != null) {
+        if (containsReference(widget.currentValues?.call(), selection.name) || containsReference(widget.value, selection.name)) return;
+        await recoverable.discardPendingAttachment(selection.name);
+        if (_current) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ظرفیت پیوست آزاد شد.')));
+        return;
+      }
+      widget.onChanged(maxFiles > 1 ? [...existing, selection.name] : selection.name);
     } catch (error) {
       _report(error);
     } finally {
@@ -281,6 +311,7 @@ class _FileInputState extends State<_FileInput> {
 
   @override
   Widget build(BuildContext context) {
+    if (_scopeInvalidated) return const Text('نشست یا دفتر تغییر کرده است؛ فرم را دوباره باز کنید.');
     final value = widget.value, label = widget.label;
     final repository = widget.repository;
     final onChanged = widget.onChanged;
@@ -329,8 +360,8 @@ class _FileInputState extends State<_FileInput> {
           onPressed: !enabled || policy?.allowUploads == false ? null : _pick,
 
         ),
-        if (enabled && widget.formName != null && repository.runtimeType == FormRepository &&
-            repository.client is FrappeClient && policy == null)
+        if (enabled && widget.formName != null && (repository is RecoverableFormAttachments && policy?.allowUploads == true ||
+            repository.runtimeType == FormRepository && repository.client is FrappeClient && policy == null))
           TextButton(onPressed: _pickTemporary, child: const Text('انتخاب از فایل‌های موقت')),
         if (_busy) LinearProgressIndicator(value: _uploadProgress),
         if (_busy && _uploadProgress != null)

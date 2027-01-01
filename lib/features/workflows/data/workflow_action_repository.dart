@@ -5,14 +5,17 @@ import '../../form_builder/form_repository.dart';
 
 /// Uses the existing runtime only, without offline-queued completion success.
 class WorkflowActionRepository extends FormRepository
-    implements FormAttachmentPolicy {
+    implements FormAttachmentPolicy, RecoverableFormAttachments {
   WorkflowActionRepository(super.client, super.company, this.task,
-      {required this.uploads, this.onUploadChanged, this.taskCompany});
+      {required this.uploads, this.onUploadChanged, this.taskCompany, this.currentValues})
+      : _originScope = client is FrappeClient ? client.queueContext : null;
   final String task;
+  final Object? _originScope;
   final _pending = WorkflowPendingOperation();
   final bool uploads;
   final String? taskCompany;
   final void Function(bool)? onUploadChanged;
+  final FormMap Function()? currentValues;
   int _uploadsInFlight = 0;
   final Map<String, String> labels = {};
   @override
@@ -31,9 +34,15 @@ class WorkflowActionRepository extends FormRepository
   }
 
   Future<FormMap> runtime(String method, FormMap data) async {
+    final api = client;
+    final scope = api is FrappeClient ? api.queueContext : null;
+    if (!api.isAuthenticated || scope != _originScope) throw FrappeClient.queueContextChanged;
     final raw = await client.callMethod(
         'asoud_erp.api.v1.workflow_runtime.$method',
         data: {'task': task, ...data});
+    if (!api.isAuthenticated || (api is FrappeClient && api.queueContext != scope)) {
+      throw FrappeClient.queueContextChanged;
+    }
     final envelope = raw['message'];
     if (envelope is! Map ||
         envelope['ok'] != true ||
@@ -41,6 +50,33 @@ class WorkflowActionRepository extends FormRepository
       throw const ApiException.protocol();
     }
     return formMap(envelope['data']);
+  }
+
+  bool _selected(String name, Object? value) {
+    if (value is Map) return value.values.any((item) => _selected(name, item));
+    if (value is List) return value.any((item) => _selected(name, item));
+    return value == name;
+  }
+
+  @override
+  Future<List<FormMap>> pendingAttachments() async {
+    if (!uploads) return [];
+    final result = await runtime('upload_workflow_attachment', {'pending': 1});
+    final rows = formMaps(result['pending_attachments']);
+    for (final row in rows) {
+      labels['${row['name']}'] = '${row['label'] ?? 'پیوست'}';
+    }
+    return rows.where((row) => !_selected('${row['name']}', currentValues?.call())).toList();
+  }
+
+  @override
+  Future<void> discardPendingAttachment(String name) async {
+    if (!uploads || _selected(name, currentValues?.call())) {
+      throw StateError('ابتدا فایل را از فیلدهای فرم بردارید.');
+    }
+    final result = await runtime('upload_workflow_attachment', {'discard_file': name});
+    if (result['removed'] != true || result['name'] != name) throw const ApiException.protocol();
+    labels.remove(name);
   }
 
   Future<void> perform(String action, FormMap values) async {

@@ -18,6 +18,11 @@ abstract interface class FormAttachmentPolicy {
   bool get appendUploads;
   String fileLabel(Object? value);
 }
+/// Task-scoped staged files may be explicitly recovered or discarded online.
+abstract interface class RecoverableFormAttachments {
+  Future<List<FormMap>> pendingAttachments();
+  Future<void> discardPendingAttachment(String name);
+}
 FormMap formMap(Object? value) =>
     Map<String, dynamic>.from(value as Map? ?? {});
 List<FormMap> formMaps(Object? value) =>
